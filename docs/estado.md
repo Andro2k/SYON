@@ -54,7 +54,8 @@ el trabajo sin depender de una conversación.
 
 Quien empieza un frente lo anota aquí **en su primer parche** y solo edita su propia fila; así varias
 personas o IAs pueden trabajar a la vez sin pisarse. Al terminar, la fila pasa a «Hecho» con el hash del
-parche aplicado. La columna «Responsable» la rellena quien coordina; vacía significa que nadie lo tomó.
+parche aplicado. La columna «Responsable» lleva el nombre de la IA (por ejemplo Claude, Gemini o Codex) o de la
+persona que tomó el frente, así que esta tabla también es el registro de quién hizo qué.
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
@@ -71,6 +72,27 @@ parche aplicado. La columna «Responsable» la rellena quien coordina; vacía si
 lock y regenerarlo), `docs/estado.md`, `docs/deps.md`, `docs/requirements/paridad.md`, los índices de
 `docs/adr/` y `docs/designs/`, `crates/syon-engine/src/engine.rs` y `lib.rs`, y
 `crates/syon/src/commands.rs`. Antes de exportar, `git fetch` y `git rebase origin/master`.
+
+## Pendientes por tomar
+
+Lista de trabajo que cualquier IA o persona puede tomar sin que le den instrucciones. Estados: **Libre**
+(nadie lo tomó), **En curso**, **Bloqueado** (espera una decisión), **Autor** (solo lo puede hacer el autor) y
+**Hecho**. Quien toma un pendiente cambia su estado a «En curso» y escribe su nombre en «IA o persona» **en su
+primer parche**, además de anotar su frente en la tabla de arriba; al terminar lo pasa a «Hecho» con el
+walkthrough. Los pendientes nuevos que descubra se añaden aquí con su estado, sin borrar los de otros. Un
+diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota en la fila.
+
+| Id | Pendiente | Estado | IA o persona | Dónde mirar |
+|----|-----------|--------|--------------|-------------|
+| P1 | Identidad propia de Kick: obtener de su API el id del usuario autorizado para `is_self`, que hoy se compara con el `channel_id` de los ajustes. Empieza por un diseño | Libre | | «Riesgos conocidos» de [WT-0.4.2_02](walkthroughs/WT-0.4.2_02.md); `syon-platform-kick` |
+| P2 | Revisión cruzada de lo que aún no se revisó: conectores de Kick y Twitch, traducción de eventos, `redact.rs` y F1. Entrega los hallazgos y parches menores; mejor una IA distinta de la que lo escribió | Libre | | «Riesgos conocidos» de [WT-0.4.2_01](walkthroughs/WT-0.4.2_01.md) |
+| P3 | Automatización: anotar `last_send` al enviar y no al decidir, y decidir qué hacer con el consumidor que espera cada envío en serie | Libre; antes hay que decidir | | `syon-engine/src/commands.rs` y `engine.rs`; [diseño 005](designs/005-comandos-filtros-antispam.md) |
+| P4 | TTS (F4): ejecutar el «Plan de parches» del [diseño 006](designs/006-tts.md) | Bloqueado: el autor debe aceptar el diseño 006 y el ADR-0021 | Claude (diseño) | [ADR-0021](adr/0021-motores-de-tts-como-procesos-externos.md) |
+| P5 | Diseño de F5, recompensas, con paridad con MiniKick | Libre; diseño primero | | [roadmap](roadmap.md) y `docs/requirements/paridad.md` |
+| P6 | Job de Windows de la CI con `syon` y los crates de plataformas | Autor | Autor | Pestaña Actions del repositorio |
+| P7 | Inicio de sesión desde cero con navegador (callback `8080`) y eventos que no son chat | Autor | Autor | Fila «Contraste en vivo» de arriba |
+| P8 | Permisos del archivo de credenciales en Windows y valor real de `channel_id` en los ajustes (el de la prueba parecía de ejemplo) | Autor | Autor | «Pendiente de decidir o verificar» |
+| P9 | Aceptar o corregir el [ADR-0019](adr/0019-guardado-con-esquema-mas-nuevo.md) | Autor | Autor | `docs/adr/` |
 
 ## Pendiente de decidir o verificar
 
@@ -113,7 +135,8 @@ lock y regenerarlo), `docs/estado.md`, `docs/deps.md`, `docs/requirements/parida
 1. `git clone https://github.com/Andro2k/syon`, o `git pull` si ya existe, y `git log --oneline`
    para ver qué parches están aplicados.
 2. Leer [AGENTS.md](../AGENTS.md), este archivo completo y el diseño de tu frente en `docs/designs/` (su
-   sección «Plan de parches»). Si el repositorio contradice lo que te dijeron, manda el repositorio.
+   sección «Plan de parches»). Si no te dieron una tarea concreta, elige un pendiente «Libre» de «Pendientes
+   por tomar». Si el repositorio contradice lo que te dijeron, manda el repositorio.
 3. Recrear el entorno si falta Rust 1.91.1:
    - Con rustup: `rustup toolchain install` (lee `rust-toolchain.toml`).
    - En Ubuntu sin rustup: `apt-get install -y cargo-1.91 rustc-1.91 rust-1.91-clippy rustfmt-1.91
@@ -147,11 +170,18 @@ que para ver el estado de la CI hay que abrir la pestaña Actions del repositori
 
 ## Prompt de traspaso
 
-Para pasar el trabajo a otra IA, pegar esto y completar la última línea. Lo que cambia con el tiempo vive
-en este archivo y no en el prompt, así que no hace falta actualizarlo a mano:
+Para pasar el trabajo a otra IA, pegar este texto tal cual. No hace falta completar nada: lo que cambia con el
+tiempo (pendientes, quién hace qué) vive en este archivo y no en el prompt. Solo si se quiere una tarea
+concreta, se añade una línea al final con ella:
 
 ```text
-Continúa el proyecto SYON (https://github.com/Andro2k/syon). Haz git clone (o git pull --ff-only si ya existe) y lee, en este orden: AGENTS.md, docs/estado.md completo (incluidos «Frentes de trabajo» y «Cómo retomar el trabajo») y el diseño de tu frente en docs/designs/, con su «Plan de parches». Revisa con git log qué parches están aplicados: el autor los aplica con otro hash, así que parte siempre de origin/master.
-Antes de empezar, anota tu frente en la tabla de docs/estado.md y no toques los archivos de otros frentes.
-Entrega parches atómicos de git format-patch, validados con ./validar.sh y repetidos sobre un clon limpio,  con la autoría y la coautoría de AGENTS.md. Actualiza docs/estado.md al terminar cada paso. Si el repositorio contradice este mensaje, manda el repositorio. Tarea concreta: <frente o paso>.
+Continúa el proyecto SYON (https://github.com/Andro2k/syon), una aplicación de escritorio para streamers escrita en Rust. El repositorio tiene todo el contexto; si algo de este mensaje lo contradice, manda el repositorio.
+
+1. Obtén el código con git clone (o git pull --ff-only si ya existe) y parte siempre de origin/master: el autor aplica los parches con otro hash.
+2. Lee en este orden: AGENTS.md, docs/estado.md completo y el «Plan de parches» del diseño que vayas a tocar en docs/designs/.
+3. Elige el trabajo. Si el final de este mensaje trae una tarea concreta, haz esa. Si no, toma de la tabla «Pendientes por tomar» de docs/estado.md el primero con estado «Libre» que puedas hacer sin el autor; los que dicen «Autor» o «Bloqueado» no son tuyos. Si no puedes ejecutar git ni compilar, dilo en tu primera línea y limítate a diseño, documentación o revisión, sin entregar parches sin validar.
+4. Antes de empezar, en tu primer parche, anota tu frente en «Frentes de trabajo» y cambia el pendiente que tomas a «En curso» con el nombre de tu IA en «IA o persona» (por ejemplo Claude, Gemini o Codex). Solo edita tus filas y no toques los archivos de otros frentes.
+5. Entrega parches atómicos de git format-patch numerados 0001-..., con la autoría y la coautoría de AGENTS.md, validados con ./validar.sh (más cargo deny y cargo machete) y repetidos con git am sobre un clon limpio de origin/master con su propio target.
+6. Al terminar cada paso actualiza docs/estado.md: tu pendiente pasa a «Hecho» con su walkthrough y añades a la tabla los pendientes nuevos que descubras, con su estado y sin borrar los de otras IAs.
+7. En tu mensaje final lista los parches y el hash base, las comprobaciones que pasaron con el número de pruebas, las que no pudiste ejecutar, las desviaciones del diseño y los cambios necesarios en otros crates. Si algo queda a medias, termina con un prompt de traspaso para la siguiente IA.
 ```

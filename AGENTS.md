@@ -146,7 +146,9 @@ Ubuntu y Windows.
    paso del plan.
 8. Si varias personas o IAs trabajan a la vez, cada una anota su frente en la tabla «Frentes de trabajo» de
    `docs/estado.md` en su primer parche, solo edita su propia fila y no toca los archivos de otros
-   frentes. Las dudas sobre el contexto se resuelven en ese archivo, no en la conversación.
+   frentes. Si no te dieron una tarea concreta, toma el primer pendiente «Libre» de la tabla «Pendientes por
+   tomar» del mismo archivo y escribe tu nombre en «IA o persona». Las dudas sobre el contexto se resuelven en
+   ese archivo, no en la conversación.
 
 ## Referencias externas
 
