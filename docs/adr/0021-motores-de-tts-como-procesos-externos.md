@@ -1,6 +1,6 @@
 # ADR-0021: Kokoro como único motor de TTS, ejecutado como proceso externo detrás de un puerto
 
-- Estado: Propuesta; corregida el 2026-11-27 para dejar un solo motor
+- Estado: Aceptada el 2026-11-28; corregida el 2026-11-27 para dejar un solo motor
 - Fecha: 2026-11-27
 
 ## Contexto
