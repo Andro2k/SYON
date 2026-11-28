@@ -49,7 +49,8 @@ mantiene la conexión por WebSocket. Sigue la estructura de
 - Atiende los keepalive (plazo anunciado por Twitch más 5 s de margen) y, ante `session_reconnect`,
   abre la conexión nueva antes de soltar la vieja, vaciando lo que esta traiga, sin volver a suscribir.
 - Reconecta sola con espera creciente (1 s a 30 s, `Backoff` de `syon-app`) ante un cierre, un error, el
-  silencio o una suscripción cancelada. El estado pasa por `Connecting`, `Connected`,
+  silencio o una suscripción cancelada. La espera solo vuelve a 1 s tras una conexión de al menos
+  30 s. El estado pasa por `Connecting`, `Connected`,
   `Reconnecting { attempt }` y `Disconnected`.
 - Lee `cost` de cada suscripción y registra al arrancar el total y el límite de la aplicación; lo que
   Twitch no informa se muestra como `?`. Una suscripción que falla se registra y las demás siguen.

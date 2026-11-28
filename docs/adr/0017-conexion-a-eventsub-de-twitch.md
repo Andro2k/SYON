@@ -36,8 +36,8 @@ se marca **sin contrastar** en la tabla y en las consecuencias.
    sigue leyendo la conexión vieja hasta 2 s o hasta que se cierre, publicando lo que traiga, y entonces se
    cambia a la nueva. Las suscripciones pasan solas a la sesión nueva: no se vuelve a suscribir. Si la
    conexión nueva falla, se reconecta desde cero. Mientras tanto el estado sigue `Connected`.
-6. **Reconexión** con `Backoff` de `syon-app` (1 s, 2 s... 30 s), que vuelve a 1 s al crear las
-   suscripciones. Un cierre, un error, el silencio o una suscripción cancelada (`revocation`, por
+6. **Reconexión** con `Backoff` de `syon-app` (1 s, 2 s... 30 s), que vuelve a 1 s solo si
+   la conexión, con las suscripciones creadas, duró al menos 30 s (`STABLE_AFTER`). Un cierre, un error, el silencio o una suscripción cancelada (`revocation`, por
    ejemplo `authorization_revoked`) terminan la sesión y empiezan otra, que crea las suscripciones de
    nuevo.
 7. **Estado:** `Connecting` al arrancar, `Connected` cuando las suscripciones están creadas,
