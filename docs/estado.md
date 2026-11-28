@@ -65,7 +65,7 @@ persona que tomó el frente, así que esta tabla también es el registro de qui�
 | Job de Windows de la CI con `syon` y los crates de plataformas | Pendiente de confirmar | Nada | Autor |
 | TTS (F4) | Solo Kokoro por decisión del autor (2026-11-27): ADR-0021 y [diseño 006](designs/006-tts.md) corregidos, pendientes de aceptación | Solo `docs/adr/` (0021), `docs/designs/` (006), la fila de TTS de `docs/requirements/paridad.md` y mi fila de este archivo; sin código hasta que se acepten | Claude |
 | Revisión de F3 (correcciones tras revisar los frentes de chat, comandos y antispam; comandos de Kick del 2026-11-28) | Hecho: aplicado por el autor (`e07776f`–`bf1de87` y `2f31770`–`26a5569`) y confirmado en vivo el 2026-11-28 ([WT-0.4.2_01](walkthroughs/WT-0.4.2_01.md) y [WT-0.4.2_02](walkthroughs/WT-0.4.2_02.md)) | `syon-platform-kick/src/events.rs`, `syon-engine/src/commands.rs` y mi fila de este archivo | Claude |
-| Traspaso entre IAs: tabla «Pendientes por tomar» y prompt de traspaso genérico | En curso | `docs/estado.md`, la regla 8 de `AGENTS.md` y `docs/walkthroughs/WT-0.4.2_03.md` | Claude |
+| Traspaso entre IAs: tabla «Pendientes por tomar» y prompt de traspaso genérico | Hecho ([WT-0.4.2_03](walkthroughs/WT-0.4.2_03.md)); falta probarlo en otra IA | `docs/estado.md`, la regla 8 de `AGENTS.md` y `docs/walkthroughs/WT-0.4.2_03.md` | Claude |
 
 **Archivos que varios frentes tocan** y donde hay que tener más cuidado: `Cargo.toml` y `Cargo.lock`
 (regenerar con `cargo check --workspace --offline`, nunca `cargo update`; si hay conflicto, descartar el
