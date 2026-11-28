@@ -1,6 +1,6 @@
 # Diseño 007: identidad propia de Kick
 
-- Estado: Propuesta
+- Estado: Aceptado (2026-11-28)
 - Fase: F3 (corrección)
 - Fecha: 2026-11-28
 
@@ -102,3 +102,5 @@ respuesta posible. Con sesión, la ventana es de una fracción de segundo tras c
 3. Hasta 5 intentos con espera creciente y un solo refresco de token ante un 401; si no se consigue, aviso
    en el registro y la identidad queda desconocida.
 4. Sin dependencias nuevas, sin permisos nuevos y sin cambios en Twitch ni en el dominio.
+
+Aceptado por el autor el 2026-11-28 sin cambios.
