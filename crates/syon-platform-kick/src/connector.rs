@@ -33,6 +33,8 @@ const TERMINAL_FLOOR: Duration = Duration::from_secs(5);
 /// Margen que se suma a dos intervalos de ping antes de dar la conexión por muerta.
 const SILENCE_SLACK: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Plazo para abrir el WebSocket (TCP, TLS y saludo HTTP); `connect_async` no trae uno propio.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -95,6 +97,8 @@ pub(crate) struct Timing {
     pub(crate) delay_divisor: u32,
     /// Silencio tras el cual se da la conexión por muerta; `None` usa dos pings más un margen.
     pub(crate) silence_limit: Option<Duration>,
+    /// Plazo para abrir el WebSocket.
+    pub(crate) connect_timeout: Duration,
 }
 
 impl Default for Timing {
@@ -102,6 +106,7 @@ impl Default for Timing {
         Self {
             delay_divisor: 1,
             silence_limit: None,
+            connect_timeout: CONNECT_TIMEOUT,
         }
     }
 }
@@ -272,8 +277,9 @@ async fn session(
     request
         .headers_mut()
         .insert("Origin", HeaderValue::from_static("https://kick.com"));
-    let (mut socket, _) = connect_async(request)
+    let (mut socket, _) = time::timeout(ctx.timing.connect_timeout, connect_async(request))
         .await
+        .map_err(|_| "se agotó el tiempo al abrir el WebSocket".to_owned())?
         .map_err(|error| format!("no se pudo abrir el WebSocket: {error}"))?;
 
     let feeds = feed_names(&channel);
@@ -536,6 +542,7 @@ mod tests {
         Timing {
             delay_divisor: 1000,
             silence_limit: None,
+            connect_timeout: CONNECT_TIMEOUT,
         }
     }
 
@@ -734,12 +741,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn si_el_servidor_no_contesta_al_abrir_el_websocket_se_agota_el_plazo_y_reconecta() {
+        let (listener, port) = listener().await;
+        let server = fake_server(negotiation(port, 2, true)).await;
+        let timing = Timing {
+            connect_timeout: Duration::from_millis(100),
+            ..fast()
+        };
+        let (connector, _sink) = start(KickChannel::new("ana"), &server, timing);
+
+        // Primera conexión: se acepta el TCP y no se contesta al saludo HTTP del WebSocket.
+        let (_mudo, _) = listener.accept().await.unwrap();
+        eventually("se da el intento por fallido y se reintenta", || {
+            matches!(connector.status(), ConnectionStatus::Reconnecting { .. })
+        })
+        .await;
+
+        let _socket = handshake(&listener).await;
+        eventually("conecta en el segundo intento", || {
+            connector.status() == ConnectionStatus::Connected
+        })
+        .await;
+    }
+
+    #[tokio::test]
     async fn si_el_servidor_calla_da_la_conexion_por_muerta_y_reconecta() {
         let (listener, port) = listener().await;
         let server = fake_server(negotiation(port, 2, true)).await;
         let timing = Timing {
-            delay_divisor: 1000,
             silence_limit: Some(Duration::from_millis(200)),
+            ..fast()
         };
         let (_connector, _sink) = start(KickChannel::new("ana"), &server, timing);
 
