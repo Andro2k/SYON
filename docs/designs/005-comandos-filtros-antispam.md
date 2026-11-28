@@ -76,7 +76,8 @@ payload puede diferir y sigue **por confirmar en vivo**. En el contraste del 202
 de Kick no respondían, lo que cuadra con que el feed no traiga `sender.user_id`; el traductor ahora lee también
 `sender.id` y falta confirmar en vivo que con eso responden. El traductor lee esos campos solo si están
 presentes y del tipo esperado, reconoce únicamente los tipos de badge conocidos y deja los demás en
-`false`. La identidad propia se compara con el id del canal configurado; si falta el id del autor o
+`false`. La identidad propia se compara con el id del canal configurado (el [diseño 007](007-identidad-propia-de-kick.md)
+lo corrige: debe ser el id del usuario autorizado); si falta el id del autor o
 del canal queda desconocida y el mensaje no dispara automatización. No se habilitan roles por el
 nombre o texto visible de una insignia.
 

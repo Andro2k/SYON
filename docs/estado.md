@@ -66,6 +66,7 @@ persona que tomó el frente, así que esta tabla también es el registro de qui�
 | TTS (F4) | Solo Kokoro por decisión del autor (2026-11-27): ADR-0021 y [diseño 006](designs/006-tts.md) corregidos, pendientes de aceptación | Solo `docs/adr/` (0021), `docs/designs/` (006), la fila de TTS de `docs/requirements/paridad.md` y mi fila de este archivo; sin código hasta que se acepten | Claude |
 | Revisión de F3 (correcciones tras revisar los frentes de chat, comandos y antispam; comandos de Kick del 2026-11-28) | Hecho: aplicado por el autor (`e07776f`–`bf1de87` y `2f31770`–`26a5569`) y confirmado en vivo el 2026-11-28 ([WT-0.4.2_01](walkthroughs/WT-0.4.2_01.md) y [WT-0.4.2_02](walkthroughs/WT-0.4.2_02.md)) | `syon-platform-kick/src/events.rs`, `syon-engine/src/commands.rs` y mi fila de este archivo | Claude |
 | Traspaso entre IAs: tabla «Pendientes por tomar» y prompt de traspaso genérico | Hecho ([WT-0.4.2_03](walkthroughs/WT-0.4.2_03.md)); falta probarlo en otra IA | `docs/estado.md`, la regla 8 de `AGENTS.md` y `docs/walkthroughs/WT-0.4.2_03.md` | Claude |
+| Identidad propia de Kick ([diseño 007](designs/007-identidad-propia-de-kick.md), pendiente P1) | Diseño propuesto, pendiente de aceptación; sin código hasta entonces | Ahora solo `docs/designs/` (007 y su índice, y una nota en 005) y mi fila de este archivo; después `syon-platform-kick` y `syon-engine/src/engine.rs` y `platforms.rs` | Claude |
 
 **Archivos que varios frentes tocan** y donde hay que tener más cuidado: `Cargo.toml` y `Cargo.lock`
 (regenerar con `cargo check --workspace --offline`, nunca `cargo update`; si hay conflicto, descartar el
@@ -84,7 +85,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 
 | Id | Pendiente | Estado | IA o persona | Dónde mirar |
 |----|-----------|--------|--------------|-------------|
-| P1 | Identidad propia de Kick: obtener de su API el id del usuario autorizado para `is_self`, que hoy se compara con el `channel_id` de los ajustes. Empieza por un diseño | Libre | | «Riesgos conocidos» de [WT-0.4.2_02](walkthroughs/WT-0.4.2_02.md); `syon-platform-kick` |
+| P1 | Identidad propia de Kick: obtener de su API el id del usuario autorizado para `is_self`, que hoy se compara con el `channel_id` de los ajustes. Empieza por un diseño | En curso: [diseño 007](designs/007-identidad-propia-de-kick.md) propuesto | Claude | «Riesgos conocidos» de [WT-0.4.2_02](walkthroughs/WT-0.4.2_02.md); `syon-platform-kick` |
 | P2 | Revisión cruzada de lo que aún no se revisó: conectores de Kick y Twitch, traducción de eventos, `redact.rs` y F1. Entrega los hallazgos y parches menores; mejor una IA distinta de la que lo escribió | Libre | | «Riesgos conocidos» de [WT-0.4.2_01](walkthroughs/WT-0.4.2_01.md) |
 | P3 | Automatización: anotar `last_send` al enviar y no al decidir, y decidir qué hacer con el consumidor que espera cada envío en serie | Libre; antes hay que decidir | | `syon-engine/src/commands.rs` y `engine.rs`; [diseño 005](designs/005-comandos-filtros-antispam.md) |
 | P4 | TTS (F4): ejecutar el «Plan de parches» del [diseño 006](designs/006-tts.md) | Bloqueado: el autor debe aceptar el diseño 006 y el ADR-0021 | Claude (diseño) | [ADR-0021](adr/0021-motores-de-tts-como-procesos-externos.md) |
