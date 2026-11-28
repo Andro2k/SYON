@@ -54,6 +54,24 @@ impl KickApi {
             .ok_or_else(|| ApiError::Unreadable("falta broadcaster_user_id en /channels".into()))
     }
 
+    /// Consulta el id del usuario al que pertenece el token (`GET /users` sin parámetros, permiso
+    /// `user:read`). Es la cuenta que envía con [`KickApi::send_chat`].
+    pub async fn current_user_id(&self, token: &str) -> Result<u64, ApiError> {
+        let request = self
+            .http
+            .get(format!("{}/users", self.base_url))
+            .bearer_auth(token);
+        let response = read_json(request).await?;
+        let first = response["data"]
+            .as_array()
+            .and_then(|items| items.first())
+            .ok_or_else(|| ApiError::Unreadable("falta data[0] en /users de Kick".into()))?;
+        first["user_id"]
+            .as_u64()
+            .filter(|id| *id > 0)
+            .ok_or_else(|| ApiError::Unreadable("falta user_id en /users".into()))
+    }
+
     /// Envía un mensaje de chat al canal `broadcaster_user_id` (`POST /chat`).
     pub async fn send_chat(
         &self,
@@ -121,5 +139,61 @@ async fn rejected(response: Response) -> ApiError {
     ApiError::Rejected {
         status,
         body: body.chars().take(BODY_PREVIEW_CHARS).collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::fake_server;
+
+    #[tokio::test]
+    async fn current_user_id_lee_el_primer_usuario_y_envia_el_token() {
+        let body = r#"{"data":[{"user_id":123,"name":"ana"}],"message":"OK"}"#;
+        let server = fake_server(vec![(200, body)]).await;
+        let api = KickApi::for_tests(&server.url());
+
+        assert_eq!(api.current_user_id("tok-1").await.unwrap(), 123);
+
+        let request = &server.requests()[0];
+        assert!(request.starts_with("GET /users "), "{request}");
+        assert!(
+            request
+                .to_ascii_lowercase()
+                .contains("authorization: bearer tok-1"),
+            "{request}"
+        );
+    }
+
+    #[tokio::test]
+    async fn current_user_id_rechaza_respuestas_sin_id_valido() {
+        for body in [
+            r#"{"data":[]}"#,
+            r#"{"data":[{"name":"ana"}]}"#,
+            r#"{"data":[{"user_id":0}]}"#,
+            r#"{"data":[{"user_id":"123"}]}"#,
+            "[]",
+        ] {
+            let server = fake_server(vec![(200, body)]).await;
+            let api = KickApi::for_tests(&server.url());
+            assert!(
+                matches!(api.current_user_id("t").await, Err(ApiError::Unreadable(_))),
+                "{body}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn current_user_id_distingue_401_y_otros_rechazos() {
+        let server = fake_server(vec![(401, "{}"), (403, r#"{"message":"no"}"#)]).await;
+        let api = KickApi::for_tests(&server.url());
+        assert!(matches!(
+            api.current_user_id("t").await,
+            Err(ApiError::Unauthorized)
+        ));
+        assert!(matches!(
+            api.current_user_id("t").await,
+            Err(ApiError::Rejected { status: 403, .. })
+        ));
     }
 }

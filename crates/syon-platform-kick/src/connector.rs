@@ -6,6 +6,7 @@ use crate::{
         CONNECT_ID, Channel, DEFAULT_PING, FIRST_SUBSCRIBE_ID, Inbound, centrifugo_url,
         channel_from_json, classify, feed_names, is_terminal,
     },
+    identity::OwnUserId,
 };
 use futures_util::{SinkExt, StreamExt};
 use reqwest::Client;
@@ -45,6 +46,9 @@ pub struct KickChannel {
     pub id: Option<u64>,
     /// Id numérico del chat del canal.
     pub chatroom_id: Option<u64>,
+    /// Id del usuario que autorizó la sesión, con el que se decide qué chats son propios. Empieza
+    /// desconocido y lo rellena quien resuelve la identidad; el id del canal no interviene.
+    pub own_user_id: OwnUserId,
 }
 
 impl KickChannel {
@@ -54,6 +58,7 @@ impl KickChannel {
             slug: slug.into(),
             id: None,
             chatroom_id: None,
+            own_user_id: OwnUserId::new(),
         }
     }
 
@@ -323,7 +328,7 @@ async fn session(
                         Inbound::SubscribeFailed { feed, message } => {
                             log::warn!("kick: no se pudo suscribir a {feed}: {message}");
                         }
-                        Inbound::Publication { data, .. } => publish(ctx, &data, channel.id),
+                        Inbound::Publication { data, .. } => publish(ctx, &data),
                         Inbound::Disconnect { code, reason } => {
                             log::warn!("kick: el servidor pidió desconectar: {reason}");
                             return Ok(Some(code));
@@ -342,11 +347,12 @@ async fn session(
     }
 }
 
-/// Traduce una publicación y la entrega al sumidero. Una que no se entiende se descarta.
-fn publish(ctx: &Context, data: &Value, self_user_id: u64) {
+/// Traduce una publicación y la entrega al sumidero. Una que no se entiende se descarta. La autoría
+/// propia se decide con el id de la cuenta de la sesión, que puede no conocerse todavía.
+fn publish(ctx: &Context, data: &Value) {
     let received_at = now();
-    let Some(kind) = event_from_publication_with_user_id(data, received_at, Some(self_user_id))
-    else {
+    let own_user_id = ctx.channel.own_user_id.get();
+    let Some(kind) = event_from_publication_with_user_id(data, received_at, own_user_id) else {
         return;
     };
     if let EventKind::Unknown { name } = &kind {
@@ -634,6 +640,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn la_autoria_propia_usa_el_id_de_la_cuenta_y_no_el_del_canal() {
+        let (listener, port) = listener().await;
+        let server = fake_server(negotiation(port, 1, true)).await;
+        let channel = KickChannel::new("ana");
+        let own = channel.own_user_id.clone();
+        let (_connector, sink) = start(channel, &server, fast());
+        let mut socket = handshake(&listener).await;
+        let chat = |id: &str, sender: u64| {
+            let body =
+                json!({ "id": id, "content": "hola", "sender": { "id": sender, "username": "x" } });
+            publication("App\\Events\\ChatMessageEvent", body)
+        };
+
+        socket.send(chat("m-1", 7)).await.unwrap();
+        eventually("llega el primer chat", || sink.kinds().len() == 1).await;
+        own.set(5);
+        socket.send(chat("m-2", 5)).await.unwrap();
+        socket.send(chat("m-3", 7)).await.unwrap();
+        eventually("llegan los tres chats", || sink.kinds().len() == 3).await;
+
+        let is_self: Vec<Option<bool>> = sink
+            .kinds()
+            .iter()
+            .map(|kind| match kind {
+                EventKind::Chat(message) => message.is_self,
+                other => panic!("debía ser un chat: {other:?}"),
+            })
+            .collect();
+        // El 7 coincide con el id del canal (7): aun así es ajeno y, sin identidad, desconocido.
+        assert_eq!(is_self, [None, Some(true), Some(false)]);
+    }
+
+    #[tokio::test]
     async fn con_los_ids_indicados_no_consulta_el_canal() {
         let (listener, port) = listener().await;
         let server = fake_server(negotiation(port, 1, false)).await;
@@ -641,6 +680,7 @@ mod tests {
             slug: "ana".into(),
             id: Some(7),
             chatroom_id: Some(9),
+            own_user_id: OwnUserId::new(),
         };
         let (_connector, _sink) = start(channel, &server, fast());
         let _socket = handshake(&listener).await;
