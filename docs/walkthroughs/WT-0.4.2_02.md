@@ -49,9 +49,9 @@ Se numeran desde `0001` porque el autor ya aplicó la tanda de WT-0.4.2_01.
 - Prueba nueva `chat_del_feed_con_sender_id_conoce_al_autor`.
 - `./validar.sh` más `cargo deny` y `cargo machete` sobre un clon limpio de `origin/master` con los parches
   aplicados con `git am` sin `-3` y su propio `target`.
-- **Pendiente, a cargo del autor:** repetir `!p hola` desde otra cuenta de Kick con estos parches. Si sigue
-  sin responder, el registro debe traer el aviso nuevo, y hará falta una publicación real del feed (con los
-  textos y nombres tapados) para ver sus campos.
+- **Confirmado en vivo por el autor el 2026-11-28:** con estos parches, `!p hola` y `!p final` desde otra
+  cuenta de Kick respondieron una vez por mensaje, igual que `!p xd` desde Twitch; un mensaje sin comando
+  (`xd`) no produjo respuesta. Como antes del parche no respondía, el feed trae el id del autor en `sender.id`.
 
 ## Riesgos conocidos
 

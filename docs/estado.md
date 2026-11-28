@@ -46,8 +46,9 @@ el trabajo sin depender de una conversación.
 - F3 empieza con el [diseño 004](designs/004-chat-unificado-y-envio.md), aceptado el 2026-11-27: chat
   unificado y envío de mensajes a Kick y Twitch. Los comandos, filtros y antispam van en otro diseño.
   Sus cinco parches de código están implementados (`syon-app`, `syon-platform-twitch`,
-  `syon-platform-kick`, `syon-engine` y `syon`); queda el contraste en vivo de envío a ambas
-  plataformas a cargo del autor.
+  `syon-platform-kick`, `syon-engine` y `syon`). El autor confirmó en vivo el 2026-11-28 el envío a ambas
+  plataformas y los comandos del chat (en Kick hizo falta leer `sender.id`, ver
+  [WT-0.4.2_02](walkthroughs/WT-0.4.2_02.md)).
 
 ## Frentes de trabajo
 
@@ -57,9 +58,9 @@ parche aplicado. La columna «Responsable» la rellena quien coordina; vacía si
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
-| Chat unificado y envío ([diseño 004](designs/004-chat-unificado-y-envio.md)) | Implementado (5 parches de código); falta contraste en vivo de envío | `syon-app`, `syon-platform-twitch`, `syon-platform-kick`, `syon-engine`, `syon` | Gemini |
-| Comandos, filtros y antispam (F3, parte 2) | Implementado en 5 parches de código; límites corregidos para aplicarse por destino; falta confirmar en vivo la forma de los campos opcionales del feed de Kick | `syon-domain`, `syon-app`, `syon-platform-kick`, `syon-platform-twitch`, `syon-storage-toml`, `syon-engine` | Codex |
-| Contraste en vivo de Kick y Twitch (F2) | Pendiente: `syon login` de ambas, eventos reales y la línea de coste de EventSub | Nada de código; con la aplicación real | Autor |
+| Chat unificado y envío ([diseño 004](designs/004-chat-unificado-y-envio.md)) | Hecho: 5 parches de código y envío a Kick y Twitch confirmado en vivo el 2026-11-28 | `syon-app`, `syon-platform-twitch`, `syon-platform-kick`, `syon-engine`, `syon` | Gemini |
+| Comandos, filtros y antispam (F3, parte 2) | Implementado en 5 parches de código; límites corregidos para aplicarse por destino. Confirmado en vivo el 2026-11-28: `!p` responde en Kick y en Twitch una vez por mensaje; sin ver en vivo los roles por insignia | `syon-domain`, `syon-app`, `syon-platform-kick`, `syon-platform-twitch`, `syon-storage-toml`, `syon-engine` | Codex |
+| Contraste en vivo de Kick y Twitch (F2) | En parte, el 2026-11-28: sesión renovada en ambas, conexión de las dos (Twitch 8 de 8 suscripciones, coste 0, total de la aplicación 0 de 10), chat y envío en ambas. Falta ver eventos que no son chat y un inicio de sesión desde cero con navegador y callback `8080` | Nada de código; con la aplicación real | Autor |
 | Job de Windows de la CI con `syon` y los crates de plataformas | Pendiente de confirmar | Nada | Autor |
 | TTS (F4) | Solo Kokoro por decisión del autor (2026-11-27): ADR-0021 y [diseño 006](designs/006-tts.md) corregidos, pendientes de aceptación | Solo `docs/adr/` (0021), `docs/designs/` (006), la fila de TTS de `docs/requirements/paridad.md` y mi fila de este archivo; sin código hasta que se acepten | Claude |
 | Revisión de F3 (correcciones tras revisar los frentes de chat, comandos y antispam; comandos de Kick del 2026-11-28) | Hecho: aplicado por el autor (`e07776f`–`bf1de87` y `2f31770`–`26a5569`) y confirmado en vivo el 2026-11-28 ([WT-0.4.2_01](walkthroughs/WT-0.4.2_01.md) y [WT-0.4.2_02](walkthroughs/WT-0.4.2_02.md)) | `syon-platform-kick/src/events.rs`, `syon-engine/src/commands.rs` y mi fila de este archivo | Claude |
@@ -73,9 +74,10 @@ lock y regenerarlo), `docs/estado.md`, `docs/deps.md`, `docs/requirements/parida
 
 ## Pendiente de decidir o verificar
 
-- Contraste en vivo con la aplicación real, a cargo del autor: `syon login kick`, `syon login twitch`,
-  eventos reales de ambas plataformas y la línea de coste de EventSub en `syon.log`
-  ([suscripciones](architecture/suscripciones.md)). F2 no se da por cerrada hasta verlo.
+- Contraste en vivo con la aplicación real, a cargo del autor: el 2026-11-28 quedaron verificados la renovación
+  de sesión, la conexión, el chat, el envío y los comandos en ambas plataformas, y el coste de EventSub
+  ([suscripciones](architecture/suscripciones.md)). Falta ver eventos distintos del chat (seguidores y el
+  resto) y un inicio de sesión desde cero con navegador. F2 no se da por cerrada hasta verlo.
 - Confirmar el job de Windows de la CI con el crate `syon` y los crates de plataformas, que solo se han
   ejecutado en Linux.
 - Antes de publicar (F10): verificar los términos de Kick y de Twitch sobre secretos de aplicación
@@ -83,7 +85,8 @@ lock y regenerarlo), `docs/estado.md`, `docs/deps.md`, `docs/requirements/parida
   ([ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md)).
 - Los límites de Twitch del diseño 002 (300 suscripciones por conexión, 3 conexiones, `max_total_cost` de
   10 con token de usuario, coste 0 con permiso del usuario) salen de documentación y foros consultados el
-  2026-11-26; el plazo de bienvenida y el coste real se confirman en vivo al implementar.
+  2026-11-26; el plazo de bienvenida se confirma en vivo. El coste real se confirmó el 2026-11-28: 0 con 8 de 8
+  suscripciones y 0 de 10 en total para la aplicación.
 - Motor de TTS: el autor decidió empezar solo con Kokoro. El [ADR-0021](adr/0021-motores-de-tts-como-procesos-externos.md) lo propone ejecutado con `sherpa-onnx-offline-tts` como proceso externo; falta aceptarlo, y confirmar en vivo los argumentos del programa, el paquete de modelo y la calidad del español, de lo que depende el diseño 006.
 - Interfaz: GPUI directo ([ADR-0005](adr/0005-ui-gpui-directo.md)); el spike de F9 valida los criterios.
 - `chrono` sigue en el prototipo con su aviso ignorado en `deny.toml`; se va con el prototipo.
@@ -93,12 +96,12 @@ lock y regenerarlo), `docs/estado.md`, `docs/deps.md`, `docs/requirements/parida
   `schema_version` del archivo o de los ajustes es mayor que `SCHEMA_VERSION` (la decisión estaba abierta; se
   eligió no perder claves). Ningún código de producción llama aún a `save`; la interfaz de F9 deberá mostrar
   el error.
-- El feed de Kick solo se probó con servidores HTTP y WebSocket locales falsos: falta contrastarlo en vivo
-  (nombres de campo, endpoints de `web.kick.com` y `kick.com/api/v2`, el 403 de la consulta del canal
-  y la forma real de las publicaciones).
-- El OAuth de Kick solo se probó con servidores locales falsos: falta un inicio de sesión real contra
-  `id.kick.com` (endpoints, permisos y puerto de callback `8080`, que debe estar registrado en la aplicación
-  de Kick).
+- El feed de Kick se contrastó en vivo el 2026-11-28 solo para el chat (conexión, mensajes de otras cuentas y
+  los campos del autor, con `sender.id`). Faltan los demás tipos de evento, los endpoints de
+  `web.kick.com` y `kick.com/api/v2` y el 403 de la consulta del canal.
+- El OAuth de Kick y el de Twitch se contrastaron en vivo el 2026-11-28 solo en la renovación de sesión. Falta
+  un inicio de sesión desde cero contra `id.kick.com` (endpoints, permisos y puerto de callback `8080`, que
+  debe estar registrado en la aplicación de Kick).
 - Si el usuario no mira el log, no se entera de que se ignoró un `settings.toml` inválido; una
   notificación en la interfaz queda para F9 (ADR 0010).
 - Decisión del autor: «últimas 5 ejecuciones» se implementó de forma literal (se podan las marcas más
