@@ -8,7 +8,7 @@ dependencia.
 
 `xtask` y `syon-domain` usan solo la biblioteca estándar y `syon-app` solo depende de
 `syon-domain`. `syon-engine` depende también de los adaptadores `syon-platform-kick` y `syon-platform-twitch` (arrancan su conector e inician sesión) y `syon-storage-credentials` (guarda los tokens); son crates del workspace y no suman dependencias externas. Dependencias directas de `syon-engine` y de los adaptadores `syon-storage-toml`,
-`syon-storage-credentials` y `syon-platform-kick` (este último reutiliza `toml` y `serde`, [ADR-0012](adr/0012-almacen-de-credenciales.md)). `syon-tts-kokoro` solo usa `log` y `tokio` (con `process` y `time`), sin dependencias nuevas ([ADR-0021](adr/0021-motores-de-tts-como-procesos-externos.md)):
+`syon-storage-credentials` y `syon-platform-kick` (este último reutiliza `toml` y `serde`, [ADR-0012](adr/0012-almacen-de-credenciales.md)). `syon-tts-kokoro` solo usa `log` y `tokio` (con `process` y `time`), sin dependencias nuevas ([ADR-0021](adr/0021-motores-de-tts-como-procesos-externos.md)). `syon-tts-rodio` suma `rodio` ([ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md)) y usa `tokio` solo con `sync`:
 
 | Dependencia | Para qué | Alternativa | Riesgo |
 |-------------|----------|-------------|--------|
@@ -24,6 +24,7 @@ dependencia.
 | rand 0.9 | Bytes aleatorios del `verifier` y del `state` | — | Pre-1.0 |
 | tokio-tungstenite 0.26 (`rustls-tls-webpki-roots`) | WebSocket del feed de Kick y, después, de EventSub de Twitch ([ADR-0015](adr/0015-conexion-al-feed-de-kick.md)) | async-tungstenite, fastwebsockets | Pre-1.0; comparte `rustls` con `reqwest` (solo `ring`) |
 | futures-util 0.3 (`std`, `sink`) | `StreamExt` y `SinkExt` sobre el WebSocket | — | Pre-1.0 |
+| rodio `=0.23.0` (`playback`, `hound`; sin funciones por defecto) | Reproducir el WAV de la voz en el dispositivo por defecto, solo en `syon-tts-rodio` ([ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md)) | `cpal` directo con `hound`; reproductor del sistema como proceso externo | 0.x, por eso va exacta; en Linux compilar exige `libasound2-dev` y `pkg-config` (ALSA), y el `Cargo.lock` suma unos 58 paquetes porque lista las plataformas que no se compilan aquí (macOS, Android y otras) |
 
 ## prototypes/kick-console
 

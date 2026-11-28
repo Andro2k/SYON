@@ -18,6 +18,7 @@ syon-platform-kick = { path = "crates/syon-platform-kick" }
 syon-platform-twitch = { path = "crates/syon-platform-twitch" }
 syon-engine = { path = "crates/syon-engine" }
 syon-tts-kokoro = { path = "crates/syon-tts-kokoro" }
+syon-tts-rodio = { path = "crates/syon-tts-rodio" }
 
 # Dependencias externas (ADR-0004): cada una tiene su fila en docs/deps.md.
 tokio = { version = "1", default-features = false, features = ["sync"] }
@@ -39,6 +40,9 @@ tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
 # Solo `SinkExt` y `StreamExt` para leer y escribir en el WebSocket.
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
 toml = { version = "1", default-features = false, features = ["std", "serde", "parse", "display"] }
+# Reproducción de la voz (ADR-0022): solo salida de audio y WAV. Exacta porque es 0.x y su API cambia
+# entre versiones menores; solo la conoce syon-tts-rodio.
+rodio = { version = "=0.23.0", default-features = false, features = ["playback", "hound"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

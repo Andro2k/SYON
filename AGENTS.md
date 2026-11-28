@@ -38,6 +38,7 @@ crates/
   syon-platform-kick/   adaptador de Kick: feed en tiempo real con reconexión, traducción de eventos y OAuth
   syon-platform-twitch/ adaptador de Twitch: OAuth, API de Helix y conexión a EventSub
   syon-tts-kokoro/      adaptador de voz: Kokoro con sherpa-onnx-offline-tts como proceso externo
+  syon-tts-rodio/       adaptador de reproducción: suena el WAV de la voz con rodio
   syon-engine/          ensambla todo: bus, rutas, logging, runtime, conectores; corre sin interfaz
   syon/                 binario de consola: run (conecta y muestra eventos) y login; credenciales de la aplicación
 xtask/                  tareas de mantenimiento (cargo xtask)

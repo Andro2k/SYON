@@ -20,6 +20,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      # La salida de audio de rodio usa ALSA en Linux (ADR-0022); Windows no necesita nada.
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
       # rustup >= 1.28 ya no instala solo la toolchain de rust-toolchain.toml
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2

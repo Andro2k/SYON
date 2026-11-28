@@ -66,3 +66,13 @@ repositorio, y **no** dentro del workspace; se vuelve a comprobar en el parche q
   y oír el sonido en Windows y en Linux, a cargo del autor.
 
 Aceptado por el autor el 2026-11-28 sin cambios.
+
+## Confirmación al implementar (2026-11-28)
+
+- La API de `rodio` 0.23.0 es `DeviceSinkBuilder::open_default_sink`, `Player` y `Decoder`, no la de
+  versiones anteriores (`OutputStream`, `Sink`); `syon-tts-rodio` usa esa.
+- Dentro del workspace, el `Cargo.lock` suma unos 58 paquetes: el archivo lista también las plataformas que
+  no se compilan en cada sistema (macOS, Android y otras), así que no contradice los 19 de Linux y 26 de
+  Windows de arriba, que cuentan lo que se compila.
+- Sin tarjeta de sonido, ALSA no da «sin dispositivo» sino un error al leer la configuración
+  (`DefaultSinkConfigError`); el adaptador lo trata como `PlayError::NoDevice`, que es lo que pide la decisión 5.
