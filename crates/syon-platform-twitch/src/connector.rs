@@ -15,9 +15,9 @@ use std::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
-use syon_app::{Backoff, ConnectionStatus, EventSink, PlatformConnector};
+use syon_app::{Backoff, ConnectionStatus, EventSink, PlatformConnector, STABLE_AFTER};
 use syon_domain::{Event, EventKind, Platform};
 use tokio::{net::TcpStream, runtime::Handle, task::AbortHandle, time};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async, tungstenite::Message};
@@ -46,6 +46,9 @@ pub(crate) struct Timing {
     pub(crate) welcome_timeout: Duration,
     /// Plazo para vaciar la conexión vieja en un cambio de conexión.
     pub(crate) drain_timeout: Duration,
+    /// Cuánto debe durar una conexión para que la próxima caída empiece otra vez con la espera
+    /// mínima.
+    pub(crate) stable_after: Duration,
 }
 
 impl Default for Timing {
@@ -56,6 +59,7 @@ impl Default for Timing {
             silence_limit: None,
             welcome_timeout: WELCOME_TIMEOUT,
             drain_timeout: DRAIN_TIMEOUT,
+            stable_after: STABLE_AFTER,
         }
     }
 }
@@ -177,7 +181,17 @@ impl Drop for TwitchConnector {
 async fn run(ctx: Context) {
     let mut backoff = Backoff::new();
     loop {
-        let reason = match session(&ctx, &mut backoff).await {
+        let mut connected_since = None;
+        let outcome = session(&ctx, &mut connected_since).await;
+        // La espera solo vuelve al mínimo si la conexión aguantó: una que cae nada más lograrse
+        // no debe hacer reintentar cada segundo ni crear ocho suscripciones por vuelta.
+        if let Some(since) = connected_since {
+            backoff.reset_if_stable(
+                Instant::now().duration_since(since),
+                ctx.timing.stable_after,
+            );
+        }
+        let reason = match outcome {
             Ok(code) => format!(
                 "conexión cerrada (código {})",
                 code.map_or_else(|| "-".to_owned(), |c| c.to_string())
@@ -194,8 +208,12 @@ async fn run(ctx: Context) {
 }
 
 /// Una conexión completa: valida el token, abre el WebSocket, crea las suscripciones y publica hasta
-/// que se cierra. Devuelve el código de cierre, si lo hubo.
-async fn session(ctx: &Context, backoff: &mut Backoff) -> Result<Option<u16>, String> {
+/// que se cierra. Devuelve el código de cierre, si lo hubo. Anota en `connected_since` cuándo quedó
+/// conectada, para que quien llama sepa cuánto duró la conexión.
+async fn session(
+    ctx: &Context,
+    connected_since: &mut Option<Instant>,
+) -> Result<Option<u16>, String> {
     let info = with_token(ctx, |token| async move { ctx.api.validate(&token).await }).await?;
     let (socket, welcome) = open(&ctx.eventsub_url, &ctx.timing).await?;
 
@@ -223,7 +241,7 @@ async fn session(ctx: &Context, backoff: &mut Backoff) -> Result<Option<u16>, St
         cost_summary(&created, requests.len())
     );
     ctx.shared.set(ConnectionStatus::Connected);
-    backoff.reset();
+    *connected_since = Some(Instant::now());
 
     read_events(ctx, socket, welcome.keepalive, &info.user_id).await
 }
@@ -519,6 +537,9 @@ mod tests {
     fn fast() -> Timing {
         Timing {
             delay_divisor: 1000,
+            // Con cero, toda conexión lograda cuenta como estable: lo que dan por hecho las
+            // pruebas que no miden la espera.
+            stable_after: Duration::ZERO,
             ..Timing::default()
         }
     }
@@ -609,6 +630,43 @@ mod tests {
             sink,
             http,
         }
+    }
+
+    #[tokio::test]
+    async fn una_conexion_que_cae_enseguida_no_reinicia_la_espera_de_reconexion() {
+        let (listener, url) = listener().await;
+        // Esperas de 100 ms, 200 ms, 400 ms...; ninguna conexión dura lo bastante para ser estable.
+        let timing = Timing {
+            delay_divisor: 10,
+            stable_after: Duration::from_secs(3600),
+            ..Timing::default()
+        };
+        let fx = start(api_responses(3), &url, timing).await;
+
+        let mut dropped_at: Option<Instant> = None;
+        let mut gaps = Vec::new();
+        for _ in 0..3 {
+            let mut ws = time::timeout(Duration::from_secs(5), accept(&listener))
+                .await
+                .expect("debía reconectar");
+            if let Some(dropped_at) = dropped_at {
+                gaps.push(dropped_at.elapsed());
+            }
+            send(&mut ws, welcome("S")).await;
+            eventually("la conexión queda lista", || {
+                fx.connector.status() == ConnectionStatus::Connected
+            })
+            .await;
+            ws.close(None).await.unwrap();
+            dropped_at = Some(Instant::now());
+            eventually("se nota la caída", || {
+                matches!(fx.connector.status(), ConnectionStatus::Reconnecting { .. })
+            })
+            .await;
+        }
+        // La primera espera es de 100 ms; la segunda, de 200 ms y no otra vez de 100 ms.
+        assert!(gaps[0] >= Duration::from_millis(95), "{gaps:?}");
+        assert!(gaps[1] >= Duration::from_millis(190), "{gaps:?}");
     }
 
     #[tokio::test]
