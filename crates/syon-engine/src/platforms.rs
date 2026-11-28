@@ -109,4 +109,12 @@ mod tests {
                 .contains("iniciar sesión")
         );
     }
+
+    #[test]
+    fn la_identidad_propia_de_kick_empieza_desconocida_aunque_haya_channel_id() {
+        let mut kick = settings("ana");
+        kick.channel_id = Some(123_456);
+        let channel = kick_channel(&kick).unwrap();
+        assert_eq!(channel.own_user_id.get(), None);
+    }
 }

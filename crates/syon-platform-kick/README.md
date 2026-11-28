@@ -19,9 +19,13 @@ sesión OAuth. Migra `events.rs`, `oauth.rs` y `realtime.rs` del prototipo (`pro
   un contenido que no es JSON llega como `EventKind::Unknown { name }`, sin su contenido original.
 - El chat conserva el id del mensaje, que el prototipo descartaba. Si el feed no trae el id se fabrica
   uno (`autor@milisegundos`) para no perder el mensaje, y un borrado posterior no lo encontrará.
-- Si la publicación incluye `sender.user_id` (o `sender.id`, que el feed probablemente manda: por confirmar en vivo) e `identity.badges[].type`, conserva el id de autor y
+- Si la publicación incluye `sender.user_id` (o `sender.id`, que es lo que manda el feed, confirmado en vivo el 2026-11-28) e `identity.badges[].type`, conserva el id de autor y
   reconoce `broadcaster`, `moderator`, `vip` y `subscriber`. El WebSocket actual no tiene contrato
   oficial; los campos ausentes quedan desconocidos o falsos y no autorizan comandos privilegiados.
+- `ChatMessage::is_self` compara el autor con el id de la cuenta que autorizó la sesión
+  ([diseño 007](../../docs/designs/007-identidad-propia-de-kick.md)): `KickChannel::own_user_id` es una celda
+  compartida (`OwnUserId`) que `resolve_own_user_id` rellena en segundo plano con `GET /users` (hasta 5
+  intentos y un refresco de token ante un 401). Mientras esté vacía, `is_self` es `None`.
 
 ### Feed en tiempo real ([ADR-0015](../../docs/adr/0015-conexion-al-feed-de-kick.md))
 

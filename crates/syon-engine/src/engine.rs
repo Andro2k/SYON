@@ -233,15 +233,23 @@ impl Engine {
         }
         let channel = kick_channel(&self.settings.kick)?;
         let slug = channel.slug.clone();
+        let own_user_id = channel.own_user_id.clone();
         let sink = Arc::new(self.bus.clone());
         let connector = kick::KickConnector::start(&self.runtime.handle().clone(), channel, sink)
             .map_err(|error| PlatformStartError::Connect(error.to_string()))?;
         self.connectors.add(Box::new(connector));
-        self.register_kick_sender(app, &slug);
+        self.register_kick_sender(app, &slug, own_user_id);
         Ok(())
     }
 
-    fn register_kick_sender(&self, app: Option<&AppCredentials>, slug: &str) {
+    /// Con sesión recuperable registra el emisor y empieza a identificar la cuenta de la sesión en
+    /// segundo plano; sin ella, la identidad propia de Kick queda desconocida (diseño 007).
+    fn register_kick_sender(
+        &self,
+        app: Option<&AppCredentials>,
+        slug: &str,
+        own_user_id: kick::OwnUserId,
+    ) {
         let Some(app) = app else {
             self.chat.mark_logged_out(Platform::Kick);
             return;
@@ -260,7 +268,15 @@ impl Engine {
                     "engine: sesión de Kick para envío lista ({:?})",
                     LoginOutcome::from(source)
                 );
-                match kick::KickChatSender::new(Arc::new(tokens), slug) {
+                let tokens = Arc::new(tokens);
+                if let Err(error) = kick::resolve_own_user_id(
+                    self.runtime.handle(),
+                    Arc::clone(&tokens),
+                    own_user_id,
+                ) {
+                    log::warn!("engine: no se pudo preparar la identidad de Kick: {error}");
+                }
+                match kick::KickChatSender::new(tokens, slug) {
                     Ok(sender) => self.chat.add_sender(Arc::new(sender)),
                     Err(error) => {
                         log::warn!("engine: no se pudo preparar el emisor de Kick: {error}");

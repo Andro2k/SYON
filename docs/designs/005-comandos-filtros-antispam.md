@@ -73,12 +73,13 @@ Kick documenta para su evento oficial de webhook `chat.message.sent` los campos
 en [Webhook Payloads](https://github.com/KickEngineering/KickDevDocs/blob/main/events/event-types.md).
 El conector actual, sin embargo, lee el feed WebSocket de la página de Kick, no ese webhook; su
 payload puede diferir y sigue **por confirmar en vivo**. En el contraste del 2026-11-28 los comandos
-de Kick no respondían, lo que cuadra con que el feed no traiga `sender.user_id`; el traductor ahora lee también
-`sender.id` y falta confirmar en vivo que con eso responden. El traductor lee esos campos solo si están
+de Kick no respondían porque el feed no trae `sender.user_id`; el traductor lee también `sender.id` y, con eso,
+los comandos respondieron en vivo. El traductor lee esos campos solo si están
 presentes y del tipo esperado, reconoce únicamente los tipos de badge conocidos y deja los demás en
-`false`. La identidad propia se compara con el id del canal configurado (el [diseño 007](007-identidad-propia-de-kick.md)
-lo corrige: debe ser el id del usuario autorizado); si falta el id del autor o
-del canal queda desconocida y el mensaje no dispara automatización. No se habilitan roles por el
+`false`. La identidad propia se compara con el id de la cuenta que autorizó la sesión, que el engine pide a
+`GET /users` en segundo plano ([diseño 007](007-identidad-propia-de-kick.md)); el id del canal ya no
+interviene. Si falta el id del autor o el de la cuenta, queda desconocida y el mensaje no dispara
+automatización. No se habilitan roles por el
 nombre o texto visible de una insignia.
 
 ## 4. Exclusión de mensajes propios y prevención de bucles
