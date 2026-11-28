@@ -27,7 +27,7 @@ pub use config::{DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, KickAppConfig};
 pub use connector::{KickChannel, KickConnector};
 pub use error::{ApiError, ConnectError, OAuthError};
 pub use events::event_from_publication;
-pub use identity::OwnUserId;
+pub use identity::{OwnUserId, resolve_own_user_id};
 pub use oauth_client::OAuthClient;
 pub use sender::KickChatSender;
 pub use session::{Source, TokenManager};

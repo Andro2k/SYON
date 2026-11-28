@@ -1,7 +1,10 @@
 //! Utilidades de prueba: un servidor HTTP local que responde con respuestas fijas y anota las
 //! peticiones, para probar el OAuth sin red.
 
+use crate::{DEFAULT_SCOPES, KickAppConfig, OAuthClient, TokenManager};
 use std::sync::{Arc, Mutex};
+use syon_app::{CredentialError, CredentialStore, Credentials};
+use syon_domain::{Platform, Timestamp};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -84,4 +87,43 @@ pub(crate) fn free_port() -> u16 {
         .local_addr()
         .unwrap()
         .port()
+}
+
+/// Almacén de credenciales en memoria.
+pub(crate) struct MemoryStore(pub(crate) Mutex<Option<Credentials>>);
+
+impl CredentialStore for MemoryStore {
+    fn load(&self, _platform: Platform) -> Result<Option<Credentials>, CredentialError> {
+        Ok(self.0.lock().unwrap().clone())
+    }
+
+    fn save(&self, _platform: Platform, credentials: &Credentials) -> Result<(), CredentialError> {
+        *self.0.lock().unwrap() = Some(credentials.clone());
+        Ok(())
+    }
+
+    fn clear(&self, _platform: Platform) -> Result<(), CredentialError> {
+        *self.0.lock().unwrap() = None;
+        Ok(())
+    }
+}
+
+/// Un `TokenManager` con una sesión vigente restaurada del almacén en memoria; renueva contra
+/// `{base_url}/oauth/token`.
+pub(crate) async fn restored_tokens(base_url: &str, access_token: &str) -> Arc<TokenManager> {
+    let mut config = KickAppConfig::new("cid-app", "secret-app");
+    config.redirect_uri = format!("http://127.0.0.1:{}/auth/callback", free_port());
+    let oauth = OAuthClient::for_tests(config, format!("{base_url}/oauth/token"));
+    let credentials = Credentials {
+        access_token: access_token.to_owned(),
+        refresh_token: Some("rt-0".to_owned()),
+        expires_at: Some(Timestamp::from_unix_ms(4_000_000_000_000)),
+        scopes: DEFAULT_SCOPES.iter().map(|&s| s.to_owned()).collect(),
+    };
+    let store = Arc::new(MemoryStore(Mutex::new(Some(credentials))));
+    let (tokens, _) = TokenManager::try_restore(oauth, store)
+        .await
+        .unwrap()
+        .expect("debería restaurar la sesión");
+    Arc::new(tokens)
 }

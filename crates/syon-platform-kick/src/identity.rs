@@ -1,10 +1,19 @@
 //! Identidad propia en Kick (diseño 007): el id del usuario que autorizó la sesión, necesario para
 //! saber si un chat lo escribió la propia cuenta.
 
-use std::sync::{
-    Arc,
-    atomic::{AtomicU64, Ordering},
+use crate::{api::KickApi, error::ApiError, session::TokenManager};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
 };
+use syon_app::Backoff;
+use tokio::{runtime::Handle, time};
+
+/// Intentos de identificar la cuenta antes de rendirse.
+const MAX_ATTEMPTS: u32 = 5;
 
 /// Id del usuario que autorizó la sesión de Kick. Es una celda compartida: el conector la lee en cada
 /// publicación y quien resuelve la identidad la rellena cuando la tiene, así que el conector no tiene
@@ -42,9 +51,115 @@ impl PartialEq for OwnUserId {
 
 impl Eq for OwnUserId {}
 
+/// Resuelve en segundo plano el id de la cuenta de la sesión y lo guarda en `own`.
+///
+/// Reintenta con espera creciente hasta 5 veces; si no lo consigue deja un aviso y la identidad
+/// desconocida, de modo que los chats de Kick no disparan automatización. No registra tokens.
+pub fn resolve_own_user_id(
+    handle: &Handle,
+    tokens: Arc<TokenManager>,
+    own: OwnUserId,
+) -> Result<(), ApiError> {
+    let api = KickApi::new()?;
+    handle.spawn(run(api, tokens, own, 1));
+    Ok(())
+}
+
+async fn run(api: KickApi, tokens: Arc<TokenManager>, own: OwnUserId, delay_divisor: u32) {
+    let mut backoff = Backoff::new();
+    loop {
+        match try_once(&api, &tokens).await {
+            Ok(id) => {
+                own.set(id);
+                log::info!("kick: cuenta de la sesión identificada");
+                return;
+            }
+            Err(detail) if backoff.attempt() + 1 >= MAX_ATTEMPTS => {
+                log::warn!(
+                    "kick: no se pudo identificar la cuenta de la sesión ({detail}); los comandos de Kick no responderán hasta reiniciar"
+                );
+                return;
+            }
+            Err(detail) => {
+                log::debug!("kick: reintentando identificar la cuenta de la sesión: {detail}");
+                let delay: Duration = backoff.next_delay() / delay_divisor;
+                time::sleep(delay).await;
+            }
+        }
+    }
+}
+
+/// Un intento: con un 401 renueva el token una vez y vuelve a preguntar.
+async fn try_once(api: &KickApi, tokens: &TokenManager) -> Result<u64, String> {
+    let token = tokens.access_token().await.map_err(|e| e.to_string())?;
+    match api.current_user_id(&token).await {
+        Ok(id) => Ok(id),
+        Err(ApiError::Unauthorized) => {
+            let token = tokens.force_refresh().await.map_err(|e| e.to_string())?;
+            api.current_user_id(&token).await.map_err(|e| e.to_string())
+        }
+        Err(error) => Err(error.to_string()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{fake_server, restored_tokens};
+
+    const USERS: &str = r#"{"data":[{"user_id":123,"name":"ana"}]}"#;
+    const REFRESHED: &str = r#"{"access_token":"tok-nuevo","refresh_token":"rt-1","expires_in":3600,"scope":"user:read channel:read chat:write"}"#;
+
+    async fn resolve(responses: Vec<(u16, &'static str)>) -> (OwnUserId, Vec<String>) {
+        let server = fake_server(responses).await;
+        let api = KickApi::for_tests(&server.url());
+        let tokens = restored_tokens(&server.url(), "tok-viejo").await;
+        let own = OwnUserId::new();
+        run(api, tokens, own.clone(), 1000).await;
+        (own, server.requests())
+    }
+
+    #[tokio::test]
+    async fn identifica_la_cuenta_a_la_primera() {
+        let (own, requests) = resolve(vec![(200, USERS)]).await;
+        assert_eq!(own.get(), Some(123));
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].starts_with("GET /users "));
+    }
+
+    #[tokio::test]
+    async fn con_un_401_renueva_el_token_una_vez_y_vuelve_a_preguntar() {
+        let (own, requests) = resolve(vec![(401, "{}"), (200, REFRESHED), (200, USERS)]).await;
+        assert_eq!(own.get(), Some(123));
+        assert_eq!(requests.len(), 3);
+        assert!(requests[1].starts_with("POST /oauth/token "));
+        assert!(
+            requests[2]
+                .to_ascii_lowercase()
+                .contains("authorization: bearer tok-nuevo")
+        );
+    }
+
+    #[tokio::test]
+    async fn reintenta_tras_un_fallo_pasajero() {
+        let (own, requests) = resolve(vec![(500, "{}"), (200, USERS)]).await;
+        assert_eq!(own.get(), Some(123));
+        assert_eq!(requests.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn tras_cinco_fallos_se_rinde_y_deja_la_identidad_desconocida() {
+        let (own, requests) = resolve(vec![(500, "{}"); 5]).await;
+        assert_eq!(own.get(), None);
+        assert_eq!(requests.len(), 5);
+    }
+
+    #[tokio::test]
+    async fn un_cuerpo_sin_user_id_cuenta_como_fallo() {
+        let (own, requests) = resolve(vec![(200, r#"{"data":[]}"#), (200, USERS)]).await;
+        assert_eq!(own.get(), Some(123));
+        assert_eq!(requests.len(), 2);
+    }
 
     #[test]
     fn empieza_desconocida_y_las_copias_comparten_el_valor() {

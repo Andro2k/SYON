@@ -126,54 +126,14 @@ fn map_api_error(error: ApiError) -> SendError {
 mod tests {
     use super::*;
     use crate::{
-        DEFAULT_SCOPES, KickAppConfig, OAuthClient,
-        test_support::{fake_server, free_port},
+        KickAppConfig, OAuthClient,
+        test_support::{MemoryStore, fake_server, free_port, restored_tokens},
     };
     use std::sync::Mutex as StdMutex;
-    use syon_app::{CredentialError, CredentialStore, Credentials};
-    use syon_domain::Timestamp;
-
-    struct MemoryStore(StdMutex<Option<Credentials>>);
-
-    impl CredentialStore for MemoryStore {
-        fn load(&self, _platform: Platform) -> Result<Option<Credentials>, CredentialError> {
-            Ok(self.0.lock().unwrap().clone())
-        }
-
-        fn save(
-            &self,
-            _platform: Platform,
-            credentials: &Credentials,
-        ) -> Result<(), CredentialError> {
-            *self.0.lock().unwrap() = Some(credentials.clone());
-            Ok(())
-        }
-
-        fn clear(&self, _platform: Platform) -> Result<(), CredentialError> {
-            *self.0.lock().unwrap() = None;
-            Ok(())
-        }
-    }
-
-    fn valid_credentials(access_token: &str) -> Credentials {
-        Credentials {
-            access_token: access_token.to_owned(),
-            refresh_token: Some("rt-0".to_owned()),
-            expires_at: Some(Timestamp::from_unix_ms(4_000_000_000_000)),
-            scopes: DEFAULT_SCOPES.iter().map(|&s| s.to_owned()).collect(),
-        }
-    }
 
     async fn build_sender(base_url: &str, token: &str) -> KickChatSender {
-        let mut config = KickAppConfig::new("cid-app", "secret-app");
-        config.redirect_uri = format!("http://127.0.0.1:{}/auth/callback", free_port());
-        let oauth = OAuthClient::for_tests(config, format!("{base_url}/oauth/token"));
-        let store = Arc::new(MemoryStore(StdMutex::new(Some(valid_credentials(token)))));
-        let (tokens, _) = TokenManager::try_restore(oauth, store)
-            .await
-            .unwrap()
-            .expect("debería restaurar la sesión");
-        KickChatSender::with_api(KickApi::for_tests(base_url), Arc::new(tokens), "mi_canal")
+        let tokens = restored_tokens(base_url, token).await;
+        KickChatSender::with_api(KickApi::for_tests(base_url), tokens, "mi_canal")
     }
 
     #[tokio::test]
