@@ -1,6 +1,6 @@
 # Diseño 007: identidad propia de Kick
 
-- Estado: Aceptado (2026-11-28)
+- Estado: Implementado (2026-11-28); aceptado el 2026-11-28; falta el contraste en vivo
 - Fase: F3 (corrección)
 - Fecha: 2026-11-28
 
