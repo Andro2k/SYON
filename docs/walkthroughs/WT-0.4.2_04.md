@@ -48,14 +48,15 @@ que el 0004 la rellene.
   otro autor aunque su id coincida con el del canal) y el engine (la celda empieza vacía con `channel_id`).
 - `./validar.sh` más `cargo deny` y `cargo machete` sobre un clon limpio de `origin/master` con los parches
   aplicados con `git am` sin `-3` y su propio `target`. Solo en Linux.
-- **No verificado en vivo:** que `GET /users` devuelva `data[0].user_id` como dice la documentación pública de
-  Kick, y el criterio de salida del diseño: con la aplicación real, un `!p` escrito a mano desde la cuenta de la
-  sesión en el chat de Kick no debe responder y uno de otra cuenta sí (pendiente P10).
+- **Confirmado en vivo por el autor el 2026-11-28 (P10):** con la aplicación real, un `!p` escrito a mano desde
+  la cuenta de la sesión no respondió ni en Kick ni en Twitch, y uno de otra cuenta sí respondió en las dos. No se
+  revisó el registro, así que la forma de `GET /users` (`data[0].user_id`) se da por buena por el comportamiento.
 
 ## Riesgos conocidos
 
 - Si `GET /users` responde con otra forma, el lector rechaza la respuesta, la tarea se rinde tras 5 intentos y
-  los chats de Kick no disparan comandos hasta corregirlo; el aviso del registro lo deja a la vista (pendiente P10).
+  los chats de Kick no disparan comandos hasta corregirlo; el aviso del registro lo deja a la vista. En la prueba en
+  vivo no hizo falta, porque la identidad se resolvió.
 - Si se inicia sesión con otra cuenta con la aplicación en marcha, la celda conserva el id anterior hasta
   reiniciar. Hoy `syon run` arranca una sola vez; la interfaz de F9 deberá volver a resolverlo (pendiente P11).
 - El `channel_id` de los ajustes ya no afecta a la identidad; sigue usándose para conectar al feed.
