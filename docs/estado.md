@@ -67,6 +67,7 @@ persona que tomó el frente, así que esta tabla también es el registro de qui�
 | Revisión de F3 (correcciones tras revisar los frentes de chat, comandos y antispam; comandos de Kick del 2026-11-28) | Hecho: aplicado por el autor (`e07776f`–`bf1de87` y `2f31770`–`26a5569`) y confirmado en vivo el 2026-11-28 ([WT-0.4.2_01](walkthroughs/WT-0.4.2_01.md) y [WT-0.4.2_02](walkthroughs/WT-0.4.2_02.md)) | `syon-platform-kick/src/events.rs`, `syon-engine/src/commands.rs` y mi fila de este archivo | Claude |
 | Traspaso entre IAs: tabla «Pendientes por tomar» y prompt de traspaso genérico | Hecho ([WT-0.4.2_03](walkthroughs/WT-0.4.2_03.md)); falta probarlo en otra IA | `docs/estado.md`, la regla 8 de `AGENTS.md` y `docs/walkthroughs/WT-0.4.2_03.md` | Claude |
 | Identidad propia de Kick ([diseño 007](designs/007-identidad-propia-de-kick.md), pendiente P1) | Hecho ([WT-0.4.2_04](walkthroughs/WT-0.4.2_04.md)): diseño 007 aceptado el 2026-11-28 y código en 4 parches; falta contrastarlo en vivo (P10) | `syon-platform-kick` (`api.rs`, `connector.rs`, `lib.rs` y `identity.rs` nuevo), `syon-engine/src/engine.rs`, `docs/designs/` (005 y 007), el README del crate de Kick y mi fila de este archivo | Claude |
+| Corrección del adaptador de voz de Kokoro tras su revisión (opciones colables por el texto leído) | En curso | `syon-tts-kokoro/src/engine.rs` (solo `spoken_text` y sus pruebas), `docs/walkthroughs/WT-0.4.2_05.md` y mi fila de este archivo | Claude |
 
 **Archivos que varios frentes tocan** y donde hay que tener más cuidado: `Cargo.toml` y `Cargo.lock`
 (regenerar con `cargo check --workspace --offline`, nunca `cargo update`; si hay conflicto, descartar el
@@ -96,6 +97,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P9 | Aceptar o corregir el [ADR-0019](adr/0019-guardado-con-esquema-mas-nuevo.md) | Autor | Autor | `docs/adr/` |
 | P10 | Contrastar en vivo la identidad propia de Kick: que `GET /users` devuelva `data[0].user_id` y que un `!p` escrito a mano desde la cuenta de la sesión no responda y uno de otra cuenta sí. Si falla, el registro trae el aviso de identidad | Autor | Autor | [WT-0.4.2_04](walkthroughs/WT-0.4.2_04.md) |
 | P11 | Volver a resolver la identidad de Kick si se inicia sesión con otra cuenta con la aplicación en marcha | Bloqueado: depende de la interfaz de F9 | | «Riesgos conocidos» de [WT-0.4.2_04](walkthroughs/WT-0.4.2_04.md) |
+| P12 | Pulir el adaptador de Kokoro y su uso: llamadas de disco bloqueantes dentro de código asíncrono, `stderr` sin límite de memoria, borrar el WAV parcial si falla la espera y `CREATE_NO_WINDOW` en Windows; y que el engine redacte `TtsError::Failed` antes de registrarlo | Libre; coordinar con P4 | | «Hallazgos menores» de WT-0.4.2_05 (aún sin escribir) |
 
 ## Pendiente de decidir o verificar
 
