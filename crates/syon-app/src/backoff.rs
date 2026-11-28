@@ -2,11 +2,15 @@ use std::time::Duration;
 
 const MIN_DELAY: Duration = Duration::from_secs(1);
 const MAX_DELAY: Duration = Duration::from_secs(30);
+/// Tiempo que una conexión debe durar para darla por estable (véase [`Backoff::reset_if_stable`]).
+pub const STABLE_AFTER: Duration = Duration::from_secs(30);
 
 /// Espera creciente entre reconexiones: 1 s, 2 s, 4 s... hasta 30 s.
 ///
-/// Es lógica pura: quien la usa decide cómo esperar. Tras una conexión lograda hay que llamar a
-/// [`Backoff::reset`] para que la próxima caída empiece otra vez en 1 s.
+/// Es lógica pura: quien la usa decide cómo esperar. Tras una conexión estable hay que llamar a
+/// [`Backoff::reset_if_stable`] para que la próxima caída empiece otra vez en 1 s. No se reinicia
+/// al conectar, sino al comprobar cuánto duró: una conexión que se cae nada más lograrse haría
+/// reintentar cada segundo para siempre.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Backoff {
     next: Duration,
@@ -39,6 +43,15 @@ impl Backoff {
     pub fn reset(&mut self) {
         *self = Self::new();
     }
+
+    /// Reinicia la espera solo si la conexión que acaba de terminar duró `connected_for`, al menos
+    /// `stable_after` (normalmente [`STABLE_AFTER`]). Una conexión que cae enseguida deja la espera
+    /// creciendo, para no reconectar sin pausa contra un servidor que la corta al instante.
+    pub fn reset_if_stable(&mut self, connected_for: Duration, stable_after: Duration) {
+        if connected_for >= stable_after {
+            self.reset();
+        }
+    }
 }
 
 impl Default for Backoff {
@@ -67,5 +80,25 @@ mod tests {
         backoff.reset();
         assert_eq!(backoff.attempt(), 0);
         assert_eq!(backoff.next_delay(), Duration::from_secs(1));
+    }
+
+    #[test]
+    fn una_conexion_estable_reinicia_la_espera() {
+        let mut backoff = Backoff::new();
+        backoff.next_delay();
+        backoff.next_delay();
+        backoff.reset_if_stable(STABLE_AFTER, STABLE_AFTER);
+        assert_eq!(backoff.attempt(), 0);
+        assert_eq!(backoff.next_delay(), Duration::from_secs(1));
+    }
+
+    #[test]
+    fn una_conexion_que_cae_enseguida_no_reinicia_la_espera() {
+        let mut backoff = Backoff::new();
+        backoff.next_delay();
+        backoff.next_delay();
+        backoff.reset_if_stable(STABLE_AFTER - Duration::from_millis(1), STABLE_AFTER);
+        assert_eq!(backoff.attempt(), 2);
+        assert_eq!(backoff.next_delay(), Duration::from_secs(4));
     }
 }
