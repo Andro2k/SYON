@@ -1,5 +1,8 @@
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
-use syon_app::{ChatCommand, ChatSettings, ChatUserFilter, LogLevel, MinimumChatRole, Settings};
+use syon_app::{
+    ChatCommand, ChatSettings, ChatUserFilter, LogLevel, MAX_SPEECH_CHARS, MinimumChatRole,
+    Settings, TtsAudioSettings, TtsKokoroSettings, TtsSettings,
+};
 use syon_domain::Platform;
 use toml::{Table, Value};
 
@@ -13,6 +16,7 @@ struct SettingsFile {
     kick: KickSection,
     twitch: TwitchSection,
     chat: ChatSection,
+    tts: TtsSection,
 }
 
 /// Sección `[logging]`.
@@ -99,6 +103,17 @@ struct UserFilterSection {
     author_id: Option<String>,
     name: Option<String>,
 }
+fn parse_role(name: &str) -> Option<MinimumChatRole> {
+    match name {
+        "everyone" => Some(MinimumChatRole::Everyone),
+        "subscriber" => Some(MinimumChatRole::Subscriber),
+        "vip" => Some(MinimumChatRole::Vip),
+        "moderator" => Some(MinimumChatRole::Moderator),
+        "broadcaster" => Some(MinimumChatRole::Broadcaster),
+        _ => None,
+    }
+}
+
 fn role_name(role: MinimumChatRole) -> String {
     match role {
         MinimumChatRole::Everyone => "everyone",
@@ -234,19 +249,12 @@ impl TryFrom<ChatSection> for ChatSettings {
             }
             let destinations =
                 parse_platforms(&command.destinations, &command.name, "destinations")?;
-            let minimum_role = match command.minimum_role.as_str() {
-                "everyone" => MinimumChatRole::Everyone,
-                "subscriber" => MinimumChatRole::Subscriber,
-                "vip" => MinimumChatRole::Vip,
-                "moderator" => MinimumChatRole::Moderator,
-                "broadcaster" => MinimumChatRole::Broadcaster,
-                other => {
-                    return Err(format!(
-                        "chat.commands.{}.minimum_role: rol desconocido {other}",
-                        command.name
-                    ));
-                }
-            };
+            let minimum_role = parse_role(&command.minimum_role).ok_or_else(|| {
+                format!(
+                    "chat.commands.{}.minimum_role: rol desconocido {}",
+                    command.name, command.minimum_role
+                )
+            })?;
             commands.push(ChatCommand {
                 name: command.name,
                 aliases: command.aliases,
@@ -283,6 +291,190 @@ impl TryFrom<ChatSection> for ChatSettings {
             platform_interval_seconds: section.platform_interval_seconds,
         })
     }
+}
+
+/// Sección `[tts]`. Ausente o incompleta toma los valores por defecto, que dejan la voz apagada.
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct TtsSection {
+    enabled: bool,
+    read_chat: bool,
+    read_author: bool,
+    platforms: Vec<String>,
+    min_role: String,
+    ignored_users: Vec<UserFilterSection>,
+    max_chars: usize,
+    queue_size: usize,
+    timeout_seconds: u64,
+    kokoro: KokoroSection,
+    audio: AudioSection,
+}
+
+/// Subsección `[tts.kokoro]`.
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct KokoroSection {
+    executable: String,
+    model_dir: String,
+    lexicon: String,
+    dict_dir: String,
+    voice: u32,
+    speed: f64,
+}
+
+/// Subsección `[tts.audio]`.
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct AudioSection {
+    volume: f64,
+}
+
+impl Default for TtsSection {
+    fn default() -> Self {
+        Self::from(&TtsSettings::default())
+    }
+}
+
+impl Default for KokoroSection {
+    fn default() -> Self {
+        Self::from(&TtsKokoroSettings::default())
+    }
+}
+
+impl Default for AudioSection {
+    fn default() -> Self {
+        Self::from(&TtsAudioSettings::default())
+    }
+}
+
+impl From<&TtsSettings> for TtsSection {
+    fn from(settings: &TtsSettings) -> Self {
+        Self {
+            enabled: settings.enabled,
+            read_chat: settings.read_chat,
+            read_author: settings.read_author,
+            platforms: settings.platforms.iter().map(platform_name).collect(),
+            min_role: role_name(settings.min_role),
+            ignored_users: settings
+                .ignored_users
+                .iter()
+                .map(|user| UserFilterSection {
+                    author_id: user.author_id.clone(),
+                    name: user.name.clone(),
+                })
+                .collect(),
+            max_chars: settings.max_chars,
+            queue_size: settings.queue_size,
+            timeout_seconds: settings.timeout_seconds,
+            kokoro: KokoroSection::from(&settings.kokoro),
+            audio: AudioSection::from(&settings.audio),
+        }
+    }
+}
+
+impl From<&TtsKokoroSettings> for KokoroSection {
+    fn from(settings: &TtsKokoroSettings) -> Self {
+        Self {
+            executable: settings.executable.clone(),
+            model_dir: settings.model_dir.clone(),
+            lexicon: settings.lexicon.clone(),
+            dict_dir: settings.dict_dir.clone(),
+            voice: settings.voice,
+            speed: f32_to_f64(settings.speed),
+        }
+    }
+}
+
+impl From<&TtsAudioSettings> for AudioSection {
+    fn from(settings: &TtsAudioSettings) -> Self {
+        Self {
+            volume: f32_to_f64(settings.volume),
+        }
+    }
+}
+
+impl TryFrom<TtsSection> for TtsSettings {
+    type Error = String;
+    fn try_from(section: TtsSection) -> Result<Self, Self::Error> {
+        if section.max_chars == 0 || section.max_chars > MAX_SPEECH_CHARS {
+            return Err(format!(
+                "tts.max_chars: debe estar entre 1 y {MAX_SPEECH_CHARS}"
+            ));
+        }
+        if section.queue_size == 0 || section.queue_size > 100 {
+            return Err("tts.queue_size: debe estar entre 1 y 100".into());
+        }
+        if section.timeout_seconds == 0 || section.timeout_seconds > 300 {
+            return Err("tts.timeout_seconds: debe estar entre 1 y 300".into());
+        }
+        let speed = f64_to_f32(section.kokoro.speed, 0.5, 2.0)
+            .ok_or("tts.kokoro.speed: debe estar entre 0.5 y 2.0")?;
+        let volume = f64_to_f32(section.audio.volume, 0.0, 1.0)
+            .ok_or("tts.audio.volume: debe estar entre 0.0 y 1.0")?;
+        let min_role = parse_role(&section.min_role)
+            .ok_or_else(|| format!("tts.min_role: rol desconocido {}", section.min_role))?;
+        let platforms = section
+            .platforms
+            .iter()
+            .map(|platform| match platform.as_str() {
+                "kick" => Ok(Platform::Kick),
+                "twitch" => Ok(Platform::Twitch),
+                _ => Err(format!("tts.platforms: plataforma desconocida {platform}")),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut unique = Vec::new();
+        for platform in platforms {
+            if !unique.contains(&platform) {
+                unique.push(platform);
+            }
+        }
+        for user in &section.ignored_users {
+            if user.author_id.as_deref().unwrap_or_default().is_empty()
+                && user.name.as_deref().unwrap_or_default().trim().is_empty()
+            {
+                return Err("tts.ignored_users: cada filtro necesita author_id o name".into());
+            }
+        }
+        Ok(Self {
+            enabled: section.enabled,
+            read_chat: section.read_chat,
+            read_author: section.read_author,
+            platforms: unique,
+            min_role,
+            ignored_users: section
+                .ignored_users
+                .into_iter()
+                .map(|user| ChatUserFilter {
+                    author_id: user.author_id,
+                    name: user.name,
+                })
+                .collect(),
+            max_chars: section.max_chars,
+            queue_size: section.queue_size,
+            timeout_seconds: section.timeout_seconds,
+            kokoro: TtsKokoroSettings {
+                executable: section.kokoro.executable,
+                model_dir: section.kokoro.model_dir,
+                lexicon: section.kokoro.lexicon,
+                dict_dir: section.kokoro.dict_dir,
+                voice: section.kokoro.voice,
+                speed,
+            },
+            audio: TtsAudioSettings { volume },
+        })
+    }
+}
+
+/// Convierte un `f32` a `f64` por su forma decimal más corta, para que `1.1` se escriba `1.1` y
+/// no `1.100000023841858`.
+fn f32_to_f64(value: f32) -> f64 {
+    value.to_string().parse().unwrap_or(f64::from(value))
+}
+
+/// Convierte a `f32` un valor leído del archivo; `None` si no es finito o está fuera de rango.
+fn f64_to_f32(value: f64, min: f32, max: f32) -> Option<f32> {
+    let value = value as f32;
+    (value.is_finite() && (min..=max).contains(&value)).then_some(value)
 }
 
 fn platform_name(platform: &Platform) -> String {
@@ -358,6 +550,7 @@ pub(crate) fn render(settings: &Settings) -> Result<String, toml::ser::Error> {
             enabled: settings.twitch.enabled,
         },
         chat: ChatSection::from(&settings.chat),
+        tts: TtsSection::from(&settings.tts),
     })
 }
 
@@ -389,6 +582,8 @@ pub(crate) fn parse(text: &str) -> Result<Settings, String> {
     }
     let chat: ChatSection = read::<ChatSection>(&table, &["chat"])?.unwrap_or_default();
     settings.chat = chat.try_into()?;
+    let tts: TtsSection = read::<TtsSection>(&table, &["tts"])?.unwrap_or_default();
+    settings.tts = tts.try_into()?;
     Ok(settings)
 }
 

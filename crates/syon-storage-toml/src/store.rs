@@ -529,6 +529,88 @@ mod tests {
     }
 
     #[test]
+    fn guardar_y_cargar_conserva_la_voz() {
+        let dir = TempDir::new();
+        let store = TomlSettingsStore::new(dir.file());
+        let mut settings = Settings::default();
+        settings.tts.enabled = true;
+        settings.tts.read_chat = true;
+        settings.tts.read_author = true;
+        settings.tts.platforms = vec![Platform::Twitch];
+        settings.tts.min_role = MinimumChatRole::Subscriber;
+        settings.tts.ignored_users.push(ChatUserFilter {
+            author_id: Some("17".into()),
+            name: None,
+        });
+        settings.tts.max_chars = 120;
+        settings.tts.queue_size = 4;
+        settings.tts.timeout_seconds = 30;
+        settings.tts.kokoro.executable = "C:\\Herramientas con espacios\\tts.exe".into();
+        settings.tts.kokoro.model_dir = "modelos/kokoro ñ".into();
+        settings.tts.kokoro.lexicon = "a.txt,b.txt".into();
+        settings.tts.kokoro.dict_dir = "dict".into();
+        settings.tts.kokoro.voice = 12;
+        settings.tts.kokoro.speed = 1.1;
+        settings.tts.audio.volume = 0.7;
+        store.save(&settings).unwrap();
+        let text = fs::read_to_string(dir.file()).unwrap();
+        assert!(text.contains("speed = 1.1\n"), "{text}");
+        assert!(text.contains("volume = 0.7\n"), "{text}");
+        assert_eq!(store.load().unwrap(), settings);
+    }
+
+    #[test]
+    fn seccion_tts_ausente_deja_la_voz_apagada() {
+        let dir = TempDir::new();
+        fs::write(dir.file(), "[logging]\nlevel = \"warn\"\n").unwrap();
+        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert_eq!(loaded.tts, Default::default());
+        assert!(!loaded.tts.enabled && !loaded.tts.read_chat);
+    }
+
+    #[test]
+    fn tts_acepta_enteros_donde_se_espera_un_decimal_y_conserva_claves_ausentes() {
+        let dir = TempDir::new();
+        fs::write(
+            dir.file(),
+            "[tts]\nenabled = true\n[tts.kokoro]\nspeed = 2\n[tts.audio]\nvolume = 0\n",
+        )
+        .unwrap();
+        let tts = TomlSettingsStore::new(dir.file()).load().unwrap().tts;
+        assert!(tts.enabled);
+        assert_eq!(tts.kokoro.speed, 2.0);
+        assert_eq!(tts.audio.volume, 0.0);
+        assert_eq!(tts.max_chars, 200);
+        assert_eq!(tts.queue_size, 8);
+    }
+
+    #[test]
+    fn valida_tts_y_no_modifica_el_archivo_invalido() {
+        for (content, expected) in [
+            ("[tts]\nmax_chars = 0\n", "tts.max_chars"),
+            ("[tts]\nmax_chars = 501\n", "tts.max_chars"),
+            ("[tts]\nqueue_size = 0\n", "tts.queue_size"),
+            ("[tts]\nqueue_size = 101\n", "tts.queue_size"),
+            ("[tts]\ntimeout_seconds = 0\n", "tts.timeout_seconds"),
+            ("[tts]\ntimeout_seconds = 301\n", "tts.timeout_seconds"),
+            ("[tts.kokoro]\nspeed = 0.1\n", "tts.kokoro.speed"),
+            ("[tts.kokoro]\nspeed = nan\n", "tts.kokoro.speed"),
+            ("[tts.audio]\nvolume = 1.5\n", "tts.audio.volume"),
+            ("[tts.audio]\nvolume = -0.1\n", "tts.audio.volume"),
+            ("[tts]\nmin_role = \"owner\"\n", "tts.min_role"),
+            ("[tts]\nplatforms = [\"youtube\"]\n", "tts.platforms"),
+            ("[[tts.ignored_users]]\n", "tts.ignored_users"),
+            ("[tts]\nmax_chars = \"mucho\"\n", "tts"),
+        ] {
+            let dir = TempDir::new();
+            fs::write(dir.file(), content).unwrap();
+            let error = TomlSettingsStore::new(dir.file()).load().unwrap_err();
+            assert!(error.to_string().contains(expected), "{error}");
+            assert_eq!(fs::read_to_string(dir.file()).unwrap(), content);
+        }
+    }
+
+    #[test]
     fn valida_chat_y_no_modifica_el_archivo_invalido() {
         for (content, expected) in [
             ("[chat]\nprefix = \"\"\n", "chat.prefix"),

@@ -21,6 +21,10 @@ modelo plano `Settings` (ver [ADR-0008](../../docs/adr/0008-configuracion-toml.m
 - Conserva `[chat]` con prefijo, comandos, alias, plataformas de origen y destinos, rol mínimo,
   exclusiones de usuario, frases y límites. La sección es opcional al leer archivos anteriores;
   valores inválidos devuelven `SettingsError::Invalid` sin modificar el original.
+- Conserva `[tts]` (con `[tts.kokoro]` y `[tts.audio]`): lectura del chat, filtros, límites, programa y
+  modelo de Kokoro, voz, velocidad y volumen. Ausente, deja la voz apagada. Los rangos (`max_chars`,
+  `queue_size`, `timeout_seconds`, `speed`, `volume`), el rol y las plataformas se validan como en `[chat]`:
+  un valor inválido devuelve `Invalid` con la clave.
 
 ## Qué no hace
 
