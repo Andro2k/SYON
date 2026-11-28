@@ -1,0 +1,18 @@
+[package]
+name = "syon-tts-kokoro"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Adaptador de voz de SYON: Kokoro mediante sherpa-onnx-offline-tts como proceso externo"
+
+[dependencies]
+syon-app.workspace = true
+log.workspace = true
+tokio = { workspace = true, features = ["process", "time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "sync"] }
+
+[lints]
+workspace = true

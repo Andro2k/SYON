@@ -8,11 +8,11 @@ dependencia.
 
 `xtask` y `syon-domain` usan solo la biblioteca estándar y `syon-app` solo depende de
 `syon-domain`. `syon-engine` depende también de los adaptadores `syon-platform-kick` y `syon-platform-twitch` (arrancan su conector e inician sesión) y `syon-storage-credentials` (guarda los tokens); son crates del workspace y no suman dependencias externas. Dependencias directas de `syon-engine` y de los adaptadores `syon-storage-toml`,
-`syon-storage-credentials` y `syon-platform-kick` (este último reutiliza `toml` y `serde`, [ADR-0012](adr/0012-almacen-de-credenciales.md)):
+`syon-storage-credentials` y `syon-platform-kick` (este último reutiliza `toml` y `serde`, [ADR-0012](adr/0012-almacen-de-credenciales.md)). `syon-tts-kokoro` solo usa `log` y `tokio` (con `process` y `time`), sin dependencias nuevas ([ADR-0021](adr/0021-motores-de-tts-como-procesos-externos.md)):
 
 | Dependencia | Para qué | Alternativa | Riesgo |
 |-------------|----------|-------------|--------|
-| tokio 1 (`sync`; `syon-engine` añade `rt-multi-thread` y `time`; `syon`, el binario, añade `rt` y `signal`) | Canales acotados del bus ([ADR-0007](adr/0007-bus-de-eventos.md)) y runtime asíncrono del engine ([ADR-0011](adr/0011-runtime-asincrono-del-engine.md)) | flume, async-channel; smol | Bajo; `signal` suma `signal-hook-registry` y `errno` al `Cargo.lock` (Ctrl+C del binario) |
+| tokio 1 (`sync`; `syon-tts-kokoro` añade `process` y `time`; `syon-engine` añade `rt-multi-thread` y `time`; `syon`, el binario, añade `rt` y `signal`) | Canales acotados del bus ([ADR-0007](adr/0007-bus-de-eventos.md)) y runtime asíncrono del engine ([ADR-0011](adr/0011-runtime-asincrono-del-engine.md)) | flume, async-channel; smol | Bajo; `signal` suma `signal-hook-registry` y `errno` al `Cargo.lock` (Ctrl+C del binario) |
 | log 0.4 | Fachada de registro ([ADR-0006](adr/0006-registro-de-diagnostico.md)) | tracing con su puente a `log` | Pre-1.0, pero estable de hecho |
 | env_logger 0.11 (funciones por defecto) | Filtros por módulo, `SYON_LOG` y hora de las líneas, en `syon-engine` ([ADR-0006](adr/0006-registro-de-diagnostico.md)) | tracing con `tracing-subscriber` | Pre-1.0; con las funciones por defecto trae `jiff` 1.x, `regex`, `anstream` y `env_filter` (MIT o Apache-2.0, aceptadas por `deny.toml`) |
 | toml 1 (`std`, `serde`, `parse`, `display`) | Leer y escribir `settings.toml` en `syon-storage-toml` ([ADR-0008](adr/0008-configuracion-toml.md)) | toml_edit, si hace falta conservar comentarios | Bajo; trae `winnow` y los crates `toml_*` y `serde_spanned` (MIT o Apache-2.0) |

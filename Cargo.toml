@@ -17,6 +17,7 @@ syon-storage-credentials = { path = "crates/syon-storage-credentials" }
 syon-platform-kick = { path = "crates/syon-platform-kick" }
 syon-platform-twitch = { path = "crates/syon-platform-twitch" }
 syon-engine = { path = "crates/syon-engine" }
+syon-tts-kokoro = { path = "crates/syon-tts-kokoro" }
 
 # Dependencias externas (ADR-0004): cada una tiene su fila en docs/deps.md.
 tokio = { version = "1", default-features = false, features = ["sync"] }

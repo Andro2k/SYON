@@ -1267,6 +1267,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "syon-tts-kokoro"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "syon-app",
+ "tokio",
+]
+
+[[package]]
 name = "thiserror"
 version = "2.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
