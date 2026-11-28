@@ -166,9 +166,13 @@ impl TtsEngine for KokoroEngine {
     }
 }
 
-/// Texto que se pasa al programa: sin guiones al inicio, para que nunca parezca una opción.
+/// Texto que se pasa al programa: sin guiones ni espacios al inicio, para que nunca parezca una
+/// opción. Se quitan juntos: quitar solo los guiones dejaría pasar `- --opción`, que tras recortar el
+/// espacio empezaría por `--`.
 fn spoken_text(text: &str) -> Result<String, TtsError> {
-    let spoken = text.trim_start_matches('-').trim();
+    let spoken = text
+        .trim_start_matches(|c: char| c == '-' || c.is_whitespace())
+        .trim_end();
     if spoken.is_empty() {
         Err(TtsError::Empty)
     } else {
@@ -262,6 +266,9 @@ mod tests {
             "--help",
             "-x -y --sid=99",
             "--output-filename=/tmp/pwned.wav hola",
+            "- --help",
+            "-  --output-filename=/tmp/pwned.wav hola",
+            "- - --sid=99",
             "\"; rm -rf /; \"",
             "$(touch pwned) `id`",
             "línea uno\nlínea dos",
@@ -281,7 +288,21 @@ mod tests {
     #[test]
     fn un_texto_de_solo_guiones_queda_vacio() {
         assert_eq!(spoken_text("---"), Err(TtsError::Empty));
-        assert_eq!(spoken_text("- - ").unwrap(), "-");
+        assert_eq!(spoken_text("- - "), Err(TtsError::Empty));
+        assert_eq!(spoken_text(" \n - \t-"), Err(TtsError::Empty));
+    }
+
+    #[test]
+    fn los_guiones_con_espacios_no_dejan_pasar_una_opcion() {
+        assert_eq!(spoken_text("- --help").unwrap(), "help");
+        assert_eq!(
+            spoken_text("-  --output-filename=/tmp/x.wav hola").unwrap(),
+            "output-filename=/tmp/x.wav hola"
+        );
+        assert_eq!(spoken_text("- - --sid=9").unwrap(), "sid=9");
+        assert_eq!(spoken_text("-\n--sid=9").unwrap(), "sid=9");
+        // Lo que no está al inicio se conserva.
+        assert_eq!(spoken_text("- hola - mundo --").unwrap(), "hola - mundo --");
     }
 
     #[test]
@@ -432,6 +453,33 @@ printf '%s\n' "$@" > "$dir/args.txt"
             for created in ["pwned", "pwned2", "pwned3"] {
                 assert!(!root.path().join(created).exists());
             }
+        }
+
+        #[tokio::test]
+        async fn un_guion_con_espacio_antes_de_una_opcion_no_cambia_el_archivo_de_salida() {
+            let _guard = SERIAL.lock().await;
+            let root = TempDir::new("guion-opcion");
+            let dir = model_dir(&root);
+            let program = script(&root, "printf 'RIFF' > \"$out\"\n");
+            let evil = root.path().join("evil.wav");
+            let hostile = format!("- --output-filename={} hola", evil.display());
+            let out_dir = root.path().join("audio");
+            let clip = engine(&settings(&program, &dir))
+                .synthesize(&speech(&hostile), &out_dir)
+                .await
+                .unwrap();
+            assert!(clip.path.starts_with(&out_dir));
+            assert!(!evil.exists());
+            let args = fs::read_to_string(root.path().join("args.txt")).unwrap();
+            assert_eq!(
+                args.lines()
+                    .filter(|l| l.starts_with("--output-filename="))
+                    .count(),
+                1,
+                "{args}"
+            );
+            assert!(args.lines().all(|l| !l.starts_with("--output-filename=")
+                || l.contains(&out_dir.display().to_string())));
         }
 
         #[tokio::test]
