@@ -68,6 +68,7 @@ persona que tomó el frente, así que esta tabla también es el registro de qui�
 | Traspaso entre IAs: tabla «Pendientes por tomar» y prompt de traspaso genérico | Hecho ([WT-0.4.2_03](walkthroughs/WT-0.4.2_03.md)); falta probarlo en otra IA | `docs/estado.md`, la regla 8 de `AGENTS.md` y `docs/walkthroughs/WT-0.4.2_03.md` | Claude |
 | Identidad propia de Kick ([diseño 007](designs/007-identidad-propia-de-kick.md), pendiente P1) | Hecho ([WT-0.4.2_04](walkthroughs/WT-0.4.2_04.md)): diseño 007 aceptado el 2026-11-28 y código en 4 parches; falta contrastarlo en vivo (P10) | `syon-platform-kick` (`api.rs`, `connector.rs`, `lib.rs` y `identity.rs` nuevo), `syon-engine/src/engine.rs`, `docs/designs/` (005 y 007), el README del crate de Kick y mi fila de este archivo | Claude |
 | Corrección del adaptador de voz de Kokoro tras su revisión (opciones colables por el texto leído) | Hecho ([WT-0.4.2_05](walkthroughs/WT-0.4.2_05.md)); falta que el autor aplique los parches | `syon-tts-kokoro/src/engine.rs` (solo `spoken_text` y sus pruebas), `docs/walkthroughs/WT-0.4.2_05.md` y mi fila de este archivo | Claude |
+| Cierre de las pruebas en vivo del 2026-11-28 y aceptación del ADR-0022 | En curso | `docs/estado.md`, `docs/adr/` (0022 y su índice), `docs/designs/` (006 y 007), `docs/walkthroughs/WT-0.4.2_04.md` y `WT-0.4.2_06.md` | Claude |
 
 **Archivos que varios frentes tocan** y donde hay que tener más cuidado: `Cargo.toml` y `Cargo.lock`
 (regenerar con `cargo check --workspace --offline`, nunca `cargo update`; si hay conflicto, descartar el
