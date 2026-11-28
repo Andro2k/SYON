@@ -10,6 +10,7 @@ mod event_sink;
 mod platform_connector;
 mod settings;
 mod settings_store;
+mod tts;
 
 pub use backoff::Backoff;
 pub use chat_sender::{ChatSender, ChatText, MAX_CHAT_LENGTH, SendError, SendFuture, SentMessage};
@@ -18,6 +19,11 @@ pub use event_sink::EventSink;
 pub use platform_connector::{ConnectionStatus, PlatformConnector};
 pub use settings::{
     ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel, LoggingSettings,
-    MinimumChatRole, SCHEMA_VERSION, Settings, TwitchSettings,
+    MinimumChatRole, SCHEMA_VERSION, Settings, TtsAudioSettings, TtsKokoroSettings, TtsSettings,
+    TwitchSettings,
 };
 pub use settings_store::{SettingsError, SettingsStore};
+pub use tts::{
+    AudioClip, AudioPlayer, MAX_SPEECH_CHARS, PlayError, PlayFuture, SpeechText, SynthFuture,
+    TtsEngine, TtsError,
+};

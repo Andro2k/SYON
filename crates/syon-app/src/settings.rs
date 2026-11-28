@@ -3,7 +3,7 @@ pub const SCHEMA_VERSION: u32 = 1;
 
 /// Ajustes persistentes del usuario. Modelo plano, sin formato de archivo: cada
 /// adaptador de [`SettingsStore`](crate::SettingsStore) traduce a su propio formato.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     /// Versión del esquema con el que se escribieron los ajustes.
     pub schema_version: u32,
@@ -15,6 +15,8 @@ pub struct Settings {
     pub twitch: TwitchSettings,
     /// Ajustes de comandos, filtros y antispam del chat.
     pub chat: ChatSettings,
+    /// Ajustes de la voz (TTS).
+    pub tts: TtsSettings,
 }
 
 impl Default for Settings {
@@ -25,6 +27,7 @@ impl Default for Settings {
             kick: KickSettings::default(),
             twitch: TwitchSettings::default(),
             chat: ChatSettings::default(),
+            tts: TtsSettings::default(),
         }
     }
 }
@@ -98,6 +101,94 @@ impl Default for ChatSettings {
             response_cooldown_seconds: 5,
             platform_interval_seconds: 1,
         }
+    }
+}
+
+/// Ajustes de la voz. Por defecto todo está apagado: ni se sintetiza ni se lee el chat.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TtsSettings {
+    /// Enciende la voz.
+    pub enabled: bool,
+    /// Lee en voz alta el chat que pase el filtro.
+    pub read_chat: bool,
+    /// Antepone el nombre del autor a lo leído.
+    pub read_author: bool,
+    /// Plataformas cuyo chat se lee; vacío permite todas.
+    pub platforms: Vec<syon_domain::Platform>,
+    /// Nivel mínimo del autor para que se lea su mensaje.
+    pub min_role: MinimumChatRole,
+    /// Usuarios cuyos mensajes no se leen, por id o nombre.
+    pub ignored_users: Vec<ChatUserFilter>,
+    /// Largo máximo de lo leído, en caracteres.
+    pub max_chars: usize,
+    /// Frases que esperan turno; con la cola llena se descarta la más antigua.
+    pub queue_size: usize,
+    /// Plazo en segundos para sintetizar una frase.
+    pub timeout_seconds: u64,
+    /// Programa y modelo de Kokoro.
+    pub kokoro: TtsKokoroSettings,
+    /// Reproducción del audio.
+    pub audio: TtsAudioSettings,
+}
+
+impl Default for TtsSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            read_chat: false,
+            read_author: false,
+            platforms: Vec::new(),
+            min_role: MinimumChatRole::Everyone,
+            ignored_users: Vec::new(),
+            max_chars: 200,
+            queue_size: 8,
+            timeout_seconds: 20,
+            kokoro: TtsKokoroSettings::default(),
+            audio: TtsAudioSettings::default(),
+        }
+    }
+}
+
+/// Ajustes del motor Kokoro, que corre como proceso externo (ADR-0021).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TtsKokoroSettings {
+    /// Ruta de `sherpa-onnx-offline-tts`; vacía busca el programa en `PATH`.
+    pub executable: String,
+    /// Carpeta del modelo que descargó el usuario; vacía deja el motor no disponible.
+    pub model_dir: String,
+    /// Léxicos del paquete multilingüe, separados por comas; vacío si el paquete no los pide.
+    pub lexicon: String,
+    /// Carpeta de diccionarios del paquete multilingüe; vacía si el paquete no la pide.
+    pub dict_dir: String,
+    /// Número de hablante. El valor por defecto es provisional hasta contrastar el modelo real.
+    pub voice: u32,
+    /// Velocidad de habla, 1.0 es la normal. Provisional hasta contrastar el modelo real.
+    pub speed: f32,
+}
+
+impl Default for TtsKokoroSettings {
+    fn default() -> Self {
+        Self {
+            executable: String::new(),
+            model_dir: String::new(),
+            lexicon: String::new(),
+            dict_dir: String::new(),
+            voice: 0,
+            speed: 1.0,
+        }
+    }
+}
+
+/// Ajustes de la reproducción de la voz.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TtsAudioSettings {
+    /// Volumen del reproductor, entre 0.0 y 1.0.
+    pub volume: f32,
+}
+
+impl Default for TtsAudioSettings {
+    fn default() -> Self {
+        Self { volume: 1.0 }
     }
 }
 
@@ -196,6 +287,26 @@ mod tests {
         assert_eq!(chat.response_cooldown_seconds, 5);
         assert_eq!(chat.platform_interval_seconds, 1);
         assert_eq!(chat.duplicate_window_seconds, 10);
+    }
+
+    #[test]
+    fn la_voz_esta_apagada_por_defecto_con_los_limites_del_diseno() {
+        let tts = TtsSettings::default();
+        assert!(!tts.enabled);
+        assert!(!tts.read_chat);
+        assert!(!tts.read_author);
+        assert!(tts.platforms.is_empty());
+        assert_eq!(tts.min_role, MinimumChatRole::Everyone);
+        assert!(tts.ignored_users.is_empty());
+        assert_eq!(tts.max_chars, 200);
+        assert_eq!(tts.queue_size, 8);
+        assert_eq!(tts.timeout_seconds, 20);
+        assert!(tts.kokoro.executable.is_empty());
+        assert!(tts.kokoro.model_dir.is_empty());
+        assert!(tts.kokoro.lexicon.is_empty());
+        assert!(tts.kokoro.dict_dir.is_empty());
+        assert_eq!(tts.audio.volume, 1.0);
+        assert_eq!(Settings::default().tts, tts);
     }
 
     #[test]
