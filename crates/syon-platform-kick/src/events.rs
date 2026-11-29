@@ -1,5 +1,11 @@
 use serde_json::Value;
+use std::sync::atomic::{AtomicU64, Ordering};
 use syon_domain::{ChatMessage, ChatRoles, EventKind, MessageId, Timestamp, User};
+
+/// Contador de los ids fabricados para mensajes que el feed manda sin id. Sin él, dos mensajes del
+/// mismo autor en el mismo milisegundo tendrían el mismo id y el engine descartaría el segundo como
+/// duplicado.
+static FABRICATED_IDS: AtomicU64 = AtomicU64::new(0);
 
 /// Interpreta una publicación del feed (`push.pub`) y la traduce a un [`EventKind`].
 ///
@@ -93,7 +99,10 @@ fn chat(d: &Value, received_at: Timestamp, self_user_id: Option<u64>) -> Option<
     // Se conserva el id recibido; el valor fabricado permite mostrar feeds que no lo traen.
     let id = text(d, &["id"])
         .or_else(|| text(d, &["message_id"]))
-        .unwrap_or_else(|| format!("{author}@{}", received_at.as_unix_ms()));
+        .unwrap_or_else(|| {
+            let sequence = FABRICATED_IDS.fetch_add(1, Ordering::Relaxed);
+            format!("{author}@{}#{sequence}", received_at.as_unix_ms())
+        });
     // La API pública documenta `sender.user_id`; se sospecha que el feed en tiempo real manda `sender.id`.
     let author_id = text(d, &["sender", "user_id"]).or_else(|| text(d, &["sender", "id"]));
     let badges = d["sender"]["identity"]["badges"].as_array();
@@ -319,7 +328,26 @@ mod tests {
         else {
             panic!("debía ser un chat");
         };
-        assert_eq!(message.id.as_str(), "ana@1700");
+        assert!(
+            message.id.as_str().starts_with("ana@1700#"),
+            "{:?}",
+            message.id
+        );
+    }
+
+    #[test]
+    fn dos_chats_sin_id_del_mismo_autor_y_milisegundo_no_comparten_id() {
+        let chat = || {
+            let body = json!({ "content": "hola", "sender": { "username": "ana" } });
+            let Some(EventKind::Chat(message)) =
+                event_from_publication(&publication("ChatMessageEvent", body), AT)
+            else {
+                panic!("debía ser un chat");
+            };
+            message.id
+        };
+
+        assert_ne!(chat(), chat());
     }
 
     #[test]

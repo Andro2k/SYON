@@ -18,7 +18,8 @@ sesión OAuth. Migra `events.rs`, `oauth.rs` y `realtime.rs` del prototipo (`pro
 - Todo campo se lee de forma tolerante. Un evento desconocido, con campos obligatorios ausentes o con
   un contenido que no es JSON llega como `EventKind::Unknown { name }`, sin su contenido original.
 - El chat conserva el id del mensaje, que el prototipo descartaba. Si el feed no trae el id se fabrica
-  uno (`autor@milisegundos`) para no perder el mensaje, y un borrado posterior no lo encontrará.
+  uno (`autor@milisegundos#n`, con un contador del proceso para que dos mensajes del mismo autor en el mismo
+  milisegundo no compartan id) para no perder el mensaje, y un borrado posterior no lo encontrará.
 - Si la publicación incluye `sender.user_id` (o `sender.id`, que es lo que manda el feed, confirmado en vivo el 2026-11-28) e `identity.badges[].type`, conserva el id de autor y
   reconoce `broadcaster`, `moderator`, `vip` y `subscriber`. El WebSocket actual no tiene contrato
   oficial; los campos ausentes quedan desconocidos o falsos y no autorizan comandos privilegiados.
