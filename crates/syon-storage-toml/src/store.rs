@@ -7,15 +7,15 @@ use std::{
 };
 use syon_app::{SCHEMA_VERSION, Settings, SettingsError, SettingsStore};
 
-/// Serializa los guardados de todo el proceso. Dos `save` a la vez usarÃƒÂ­an el mismo temporal
-/// (`settings.toml.<pid>.tmp`) y uno encontrarÃƒÂ­a que el otro ya lo renombrÃƒÂ³. AdemÃƒÂ¡s, dos
-/// `rename` simultÃƒÂ¡neos sobre el mismo destino pueden fallar segÃƒÂºn la plataforma (no se ha
-/// verificado en Windows). Guardar es raro y el archivo es pequeÃƒÂ±o, asÃƒÂ­ que un cierre ÃƒÂºnico
-/// es mÃƒÂ¡s simple que un temporal distinto por llamada.
+/// Serializa los guardados de todo el proceso. Dos `save` a la vez usarían el mismo temporal
+/// (`settings.toml.<pid>.tmp`) y uno encontraría que el otro ya lo renombró. Además, dos
+/// `rename` simultáneos sobre el mismo destino pueden fallar según la plataforma (no se ha
+/// verificado en Windows). Guardar es raro y el archivo es pequeño, así que un cierre único
+/// es más simple que un temporal distinto por llamada.
 static SAVE_LOCK: Mutex<()> = Mutex::new(());
 
 /// Guarda los ajustes en un archivo TOML cuya ruta recibe por constructor: este tipo no
-/// consulta el sistema operativo para ubicarla (diseÃƒÂ±o 001, secciÃƒÂ³n 7).
+/// consulta el sistema operativo para ubicarla (diseño 001, sección 7).
 #[derive(Debug, Clone)]
 pub struct TomlSettingsStore {
     path: PathBuf,
@@ -54,8 +54,8 @@ impl TomlSettingsStore {
         }
     }
 
-    /// Rechaza el guardado si el archivo en disco, o los ajustes recibidos, son de un esquema mÃƒÂ¡s
-    /// nuevo que `SCHEMA_VERSION` (ADR-0019). Reescribirlo borrarÃƒÂ­a las claves que esta versiÃƒÂ³n no
+    /// Rechaza el guardado si el archivo en disco, o los ajustes recibidos, son de un esquema más
+    /// nuevo que `SCHEMA_VERSION` (ADR-0019). Reescribirlo borraría las claves que esta versión no
     /// conoce. Un archivo ausente o ilegible no bloquea: `load` ya lo trata aparte.
     fn refuse_newer_schema(&self, settings: &Settings) -> Result<(), SettingsError> {
         let on_disk = fs::read_to_string(&self.path)
@@ -64,8 +64,8 @@ impl TomlSettingsStore {
         let found = on_disk.unwrap_or(0).max(settings.schema_version);
         if found > SCHEMA_VERSION {
             return Err(self.invalid(format!(
-                "schema_version {found} es mÃƒÂ¡s nuevo que el {SCHEMA_VERSION} que conoce esta \
-                 versiÃƒÂ³n de SYON; no se guarda para no perder las claves que no conoce"
+                "schema_version {found} es más nuevo que el {SCHEMA_VERSION} que conoce esta \
+                 versión de SYON; no se guarda para no perder las claves que no conoce"
             )));
         }
         Ok(())
@@ -89,7 +89,7 @@ impl SettingsStore for TomlSettingsStore {
             Err(error) => return Err(self.io_error(error)),
         };
         let text = String::from_utf8(bytes)
-            .map_err(|_| self.invalid("el archivo no es texto UTF-8 vÃƒÂ¡lido"))?;
+            .map_err(|_| self.invalid("el archivo no es texto UTF-8 válido"))?;
         format::parse(&text).map_err(|detail| self.invalid(detail))
     }
 
@@ -103,7 +103,7 @@ impl SettingsStore for TomlSettingsStore {
         let temp = self.temp_path();
         let result = Self::write_temp(&temp, &content).and_then(|()| fs::rename(&temp, &self.path));
         if let Err(error) = result {
-            // Mejor esfuerzo: el temporal no debe quedar huÃƒÂ©rfano; el original sigue intacto.
+            // Mejor esfuerzo: el temporal no debe quedar huérfano; el original sigue intacto.
             let _ = fs::remove_file(&temp);
             return Err(self.io_error(error));
         }
@@ -118,7 +118,7 @@ mod tests {
     use syon_app::{ChatCommand, ChatUserFilter, LogLevel, MinimumChatRole};
     use syon_domain::Platform;
 
-    /// Carpeta temporal ÃƒÂºnica que se borra al soltarla (sin dependencias de prueba).
+    /// Carpeta temporal única que se borra al soltarla (sin dependencias de prueba).
     struct TempDir(PathBuf);
 
     impl TempDir {
@@ -331,7 +331,7 @@ mod tests {
                     assert!(detail.contains(part), "falta {part:?} en: {detail}");
                 }
             }
-            other => panic!("se esperaba Invalid y llegÃƒÂ³ {other:?}"),
+            other => panic!("se esperaba Invalid y llegó {other:?}"),
         }
         assert!(error.to_string().contains("settings.toml"));
         assert_eq!(
@@ -367,7 +367,7 @@ mod tests {
 
     #[test]
     fn un_archivo_que_no_es_utf8_es_invalid_y_no_se_sobrescribe() {
-        assert_invalid_and_untouched(&[0xff, 0xfe, 0x00, 0x41], &["UTF-8"]);
+        assert_invalid_and_untouched(&[0xff, 0xfe, 0x00, 0x41], &["UTF-8 válido"]);
     }
 
     #[test]
@@ -394,7 +394,7 @@ mod tests {
     #[test]
     fn si_el_rename_falla_no_queda_el_temporal() {
         let dir = TempDir::new();
-        // El destino es una carpeta no vacÃƒÂ­a: el rename del temporal sobre ella falla.
+        // El destino es una carpeta no vacía: el rename del temporal sobre ella falla.
         fs::create_dir_all(dir.file().join("dentro")).unwrap();
         let store = TomlSettingsStore::new(dir.file());
         let error = store.save(&Settings::default()).unwrap_err();
@@ -415,7 +415,7 @@ mod tests {
     #[test]
     fn varios_guardados_a_la_vez_no_fallan_ni_dejan_temporales() {
         let dir = TempDir::new();
-        // Dos instancias sobre el mismo archivo, como harÃƒÂ­an dos partes de la aplicaciÃƒÂ³n.
+        // Dos instancias sobre el mismo archivo, como harían dos partes de la aplicación.
         let stores = [
             TomlSettingsStore::new(dir.file()),
             TomlSettingsStore::new(dir.file()),
@@ -460,7 +460,9 @@ mod tests {
         let store = TomlSettingsStore::new(dir.file());
         let error = store.save(&Settings::default()).unwrap_err();
         assert!(matches!(error, SettingsError::Invalid { .. }), "{error}");
-        assert!(error.to_string().contains("schema_version"), "{error}");
+        // Con tildes bien escritas: una vez salió con la doble codificación rota.
+        assert!(error.to_string().contains("más nuevo"), "{error}");
+        assert!(error.to_string().contains("versión"), "{error}");
         assert_eq!(fs::read_to_string(dir.file()).unwrap(), original);
     }
 
