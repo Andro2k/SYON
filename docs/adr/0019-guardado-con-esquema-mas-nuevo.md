@@ -1,6 +1,6 @@
 # ADR-0019: Un `save` no reescribe ajustes de un esquema más nuevo
 
-- Estado: Propuesta (el pendiente era una decisión del autor; se eligió la opción que no pierde datos)
+- Estado: Aceptada el 2026-11-29 por el autor (se eligió la opción que no pierde datos)
 - Fecha: 2026-11-27
 
 ## Contexto

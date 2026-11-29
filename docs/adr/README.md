@@ -43,7 +43,7 @@ stateDiagram-v2
 | [0016](0016-oauth-y-api-de-twitch.md) | OAuth de Twitch con código de autorización, callback local y cliente mínimo de Helix | Aceptada |
 | [0017](0017-conexion-a-eventsub-de-twitch.md) | Conexión a EventSub de Twitch por WebSocket con cambio de conexión sin pérdidas | Aceptada |
 | [0018](0018-credenciales-de-aplicacion-incrustadas.md) | Credenciales de la aplicación incrustadas en el binario en tiempo de compilación | Aceptada |
-| [0019](0019-guardado-con-esquema-mas-nuevo.md) | Un `save` no reescribe ajustes de un esquema más nuevo | Propuesta |
+| [0019](0019-guardado-con-esquema-mas-nuevo.md) | Un `save` no reescribe ajustes de un esquema más nuevo | Aceptada |
 | [0020](0020-carpeta-personal-punto-syon.md) | Una sola carpeta `~/.SYON` para configuración, datos y caché | Aceptada |
 | [0021](0021-motores-de-tts-como-procesos-externos.md) | Kokoro como único motor de TTS, como proceso externo detrás de un puerto | Aceptada |
 | [0022](0022-reproduccion-de-audio-con-rodio.md) | Reproducción de la voz con `rodio`, detrás del puerto `AudioPlayer` | Aceptada |
