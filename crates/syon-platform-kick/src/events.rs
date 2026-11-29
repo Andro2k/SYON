@@ -10,7 +10,8 @@ pub fn event_from_publication(publication: &Value, received_at: Timestamp) -> Op
     event_from_publication_with_user_id(publication, received_at, None)
 }
 
-/// Traduce una publicación y compara el autor con el id del canal cuando está disponible.
+/// Traduce una publicación y marca como propios los chats cuyo autor tiene el id `self_user_id`, el de
+/// la cuenta que autorizó la sesión, cuando se conoce.
 pub(crate) fn event_from_publication_with_user_id(
     publication: &Value,
     received_at: Timestamp,
@@ -100,10 +101,9 @@ fn chat(d: &Value, received_at: Timestamp, self_user_id: Option<u64>) -> Option<
         |role: &str| badges.is_some_and(|badges| badges.iter().any(|badge| badge["type"] == role));
     let numeric_author_id = author_id.as_deref().and_then(|id| id.parse::<u64>().ok());
     let roles = ChatRoles {
-        broadcaster: has("broadcaster")
-            || numeric_author_id
-                .zip(self_user_id)
-                .is_some_and(|(author_id, self_id)| author_id == self_id),
+        // Solo la insignia: el id propio es el de la cuenta de la sesión, que puede ser un bot o un
+        // moderador y no el dueño del canal (diseño 007).
+        broadcaster: has("broadcaster"),
         moderator: has("moderator"),
         vip: has("vip"),
         subscriber: has("subscriber"),
@@ -223,7 +223,7 @@ mod tests {
             author: user("ana"),
             author_id: Some("42".to_owned()),
             roles: ChatRoles {
-                broadcaster: true,
+                broadcaster: false,
                 moderator: true,
                 vip: true,
                 subscriber: true,
@@ -240,6 +240,35 @@ mod tests {
             ),
             Some(expected)
         );
+    }
+
+    #[test]
+    fn el_rol_de_broadcaster_viene_de_la_insignia_y_no_de_ser_la_cuenta_propia() {
+        let chat = |sender: Value, own: Option<u64>| {
+            let body = json!({ "id": "m-3", "content": "hola", "sender": sender });
+            let Some(EventKind::Chat(message)) = event_from_publication_with_user_id(
+                &publication("ChatMessageEvent", body),
+                AT,
+                own,
+            ) else {
+                panic!("debía ser un chat");
+            };
+            message
+        };
+
+        // La cuenta de la sesión, sin la insignia, no es la dueña del canal.
+        let own = chat(json!({ "user_id": 42, "username": "bot" }), Some(42));
+        assert_eq!(own.is_self, Some(true));
+        assert!(!own.roles.broadcaster);
+
+        // Con la insignia sí lo es, sea o no la cuenta propia.
+        let owner = chat(
+            json!({ "user_id": 7, "username": "ana",
+                    "identity": { "badges": [{ "type": "broadcaster" }] } }),
+            Some(42),
+        );
+        assert_eq!(owner.is_self, Some(false));
+        assert!(owner.roles.broadcaster);
     }
 
     #[test]
