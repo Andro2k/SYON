@@ -48,8 +48,8 @@ pub struct KickSettings {
     pub enabled: bool,
     /// Nombre (slug) del canal que se escucha. Vacío significa que no hay canal elegido.
     pub channel: String,
-    /// Id numérico del canal. Junto con `chatroom_id` evita consultar a Kick, que a veces
-    /// responde 403.
+    /// Id numérico del canal. Junto con `chatroom_id` hace que la conexión no dependa de consultar a
+    /// Kick, que a veces responde 403; aun así se comprueba una vez y se avisa si no coinciden.
     pub channel_id: Option<u64>,
     /// Id numérico de la sala de chat. Solo se usa si `channel_id` también está definido.
     pub chatroom_id: Option<u64>,

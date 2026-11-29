@@ -60,7 +60,8 @@ Solo el binario toca el entorno. El engine y los adaptadores reciben `AppCredent
 [kick]
 enabled = true
 channel = "mi_canal"
-# Opcionales: con los dos se evita consultar a Kick, que a veces responde 403.
+# Opcionales: con los dos la conexión no depende de consultar a Kick, que a veces responde 403.
+# Se comprueban una vez y se avisa en el registro si no coinciden con los del canal.
 channel_id = 123
 chatroom_id = 456
 ```

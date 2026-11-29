@@ -23,7 +23,10 @@ y qué dependencias añade.
    deja crecer la espera. Abrir el WebSocket tiene un plazo de 15 s y escribir en él, uno de 10 s. Un cierre terminal de Centrifugo (códigos 3500-3999 y 4500-4999) espera
    al menos 5 s. Si el servidor calla más de dos intervalos de ping más 5 s, la conexión se da por
    muerta. Los ids del canal se consultan una vez y se conservan; si se indican `id` y `chatroom_id` no
-   se consulta (Kick a veces bloquea esa petición con un 403).
+   se espera a la consulta: la conexión sigue con los ids indicados, pero antes de la primera sesión se
+   pregunta una vez a Kick (plazo de 5 s) y, si los ids no coinciden con los del canal, se avisa en el
+   registro con los dos valores sin corregirlos. Si Kick bloquea la petición (403), la comprobación se
+   anota en depuración y no cambia nada.
    Si Kick rechaza la suscripción al feed del chat (el primero), se da la conexión por fallida y se
    reconecta, porque sin él no llega nada y el estado quedaría en `Connected`; si rechaza uno de los otros
    tres, solo se avisa en el registro y el chat sigue.

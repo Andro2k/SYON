@@ -42,8 +42,9 @@ sesión OAuth. Migra `events.rs`, `oauth.rs` y `realtime.rs` del prototipo (`pro
   red o si el servidor calla más de dos pings más 5 s. Un cierre terminal de Centrifugo espera al menos
   5 s. La espera solo vuelve a 1 s tras una conexión de al menos 30 s, y abrir el WebSocket tiene un
   plazo de 15 s y escribir en él, uno de 10 s. El estado pasa por `Connecting`, `Connected`, `Reconnecting { attempt }` y `Disconnected`.
-- `KickChannel::new("slug")` consulta los ids del canal a Kick; con `id` y `chatroom_id` indicados no
-  consulta (Kick a veces responde 403 a esa petición).
+- `KickChannel::new("slug")` consulta los ids del canal a Kick. Con `id` y `chatroom_id` indicados la
+  conexión no depende de esa consulta (Kick a veces responde 403): se usan tal cual, pero se pregunta una
+  vez al arrancar y se avisa en el registro si no coinciden con los de Kick, sin corregirlos.
 
 ### OAuth 2.1 ([ADR-0014](../../docs/adr/0014-oauth-de-kick.md))
 

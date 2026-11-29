@@ -45,8 +45,8 @@ type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 pub struct KickChannel {
     /// Nombre del canal en la dirección de Kick (`kick.com/<slug>`).
     pub slug: String,
-    /// Id numérico del canal. Con `chatroom_id` evita consultar a Kick, que a veces bloquea esa
-    /// consulta (403).
+    /// Id numérico del canal. Con `chatroom_id` la conexión no depende de consultar a Kick, que a
+    /// veces bloquea esa consulta (403); aun así se pregunta una vez y se avisa si no coinciden.
     pub id: Option<u64>,
     /// Id numérico del chat del canal.
     pub chatroom_id: Option<u64>,
@@ -231,6 +231,7 @@ impl Drop for KickConnector {
 
 /// Mantiene la conexión viva: sesión tras sesión, con espera creciente entre ellas.
 async fn run(ctx: Context) {
+    verify_known_ids(&ctx).await;
     let mut backoff = Backoff::new();
     let mut resolved = ctx.channel.known();
     loop {
@@ -264,6 +265,61 @@ async fn run(ctx: Context) {
         log::warn!("kick: {reason}; reintentando en {delay:?}");
         time::sleep(delay).await;
     }
+}
+
+/// Plazo de la comprobación de los ids indicados. Es un extra: no debe retrasar el arranque.
+const VERIFY_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Si los ajustes dan los dos ids, pregunta una vez a Kick por el canal y avisa si no coinciden. La
+/// conexión no depende de la respuesta: Kick a veces la bloquea (403), y entonces la comprobación se
+/// anota en el nivel de depuración y se sigue con los ids indicados, sin corregirlos.
+async fn verify_known_ids(ctx: &Context) {
+    let Some(given) = ctx.channel.known() else {
+        return;
+    };
+    let real = match time::timeout(VERIFY_TIMEOUT, resolve_channel(ctx)).await {
+        Ok(Ok(real)) => real,
+        Ok(Err(error)) => {
+            log::debug!(
+                "kick: no se pudieron comprobar los ids de {}: {error}",
+                given.slug
+            );
+            return;
+        }
+        Err(_) => {
+            log::debug!(
+                "kick: se agotó el plazo al comprobar los ids de {}",
+                given.slug
+            );
+            return;
+        }
+    };
+    if let Some(warning) = id_mismatch(&given, &real) {
+        log::warn!("kick: {warning}");
+    }
+}
+
+/// Qué ids de los ajustes difieren de los que Kick da para el canal, o `None` si coinciden.
+fn id_mismatch(given: &Channel, real: &Channel) -> Option<String> {
+    let mut differences = Vec::new();
+    if given.id != real.id {
+        differences.push(format!("channel_id es {} y Kick da {}", given.id, real.id));
+    }
+    if given.chatroom_id != real.chatroom_id {
+        differences.push(format!(
+            "chatroom_id es {} y Kick da {}",
+            given.chatroom_id, real.chatroom_id
+        ));
+    }
+    if differences.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "los ids de los ajustes no coinciden con los de «{}»: {}; puede que no lleguen el chat o \
+         los eventos del canal (revisa [kick] en settings.toml)",
+        given.slug,
+        differences.join(", ")
+    ))
 }
 
 /// Una conexión completa: resuelve el canal si hace falta, negocia, se suscribe y publica hasta que
@@ -737,9 +793,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn con_los_ids_indicados_no_consulta_el_canal() {
+    async fn con_los_ids_indicados_se_conecta_con_ellos_aunque_la_consulta_falle() {
         let (listener, port) = listener().await;
-        let server = fake_server(negotiation(port, 1, false)).await;
+        // Kick bloquea la consulta del canal (403): la conexión sigue adelante con los ids dados.
+        let mut responses = vec![(403, "{}")];
+        responses.extend(negotiation(port, 1, false));
+        let server = fake_server(responses).await;
         let channel = KickChannel {
             slug: "ana".into(),
             id: Some(7),
@@ -748,7 +807,59 @@ mod tests {
         };
         let (_connector, _sink) = start(channel, &server, fast());
         let _socket = handshake(&listener).await;
-        assert!(server.requests()[0].starts_with("POST /realtime/auth/connection "));
+        assert!(server.requests()[0].starts_with("GET /api/v2/channels/ana "));
+        assert!(server.requests()[1].starts_with("POST /realtime/auth/connection "));
+    }
+
+    #[tokio::test]
+    async fn con_ids_que_no_coinciden_se_conecta_igual_con_los_indicados() {
+        let (listener, port) = listener().await;
+        // Kick dice que el canal es 7 y su chat 9; los ajustes dicen 1 y 2.
+        let mut responses = vec![(200, CHANNEL)];
+        responses.extend(negotiation(port, 1, false));
+        let server = fake_server(responses).await;
+        let channel = KickChannel {
+            slug: "ana".into(),
+            id: Some(1),
+            chatroom_id: Some(2),
+            own_user_id: OwnUserId::new(),
+        };
+        let (_connector, _sink) = start(channel, &server, fast());
+
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut socket = accept_async(stream).await.unwrap();
+        next_json(&mut socket).await;
+        let subscribe = next_json(&mut socket).await;
+        // No se corrige a los ids de Kick: se suscribe al chat de los ajustes.
+        assert_eq!(subscribe["subscribe"]["channel"], "chatrooms.2.v2");
+        assert!(server.requests()[0].starts_with("GET /api/v2/channels/ana "));
+    }
+
+    #[test]
+    fn id_mismatch_nombra_los_ids_que_difieren() {
+        let channel = |id, chatroom_id| Channel {
+            slug: "ana".into(),
+            id,
+            chatroom_id,
+        };
+        assert_eq!(id_mismatch(&channel(7, 9), &channel(7, 9)), None);
+        let only_channel = id_mismatch(&channel(1, 9), &channel(7, 9)).unwrap();
+        assert!(
+            only_channel.contains("channel_id es 1 y Kick da 7"),
+            "{only_channel}"
+        );
+        assert!(!only_channel.contains("chatroom_id"), "{only_channel}");
+        let only_chat = id_mismatch(&channel(7, 2), &channel(7, 9)).unwrap();
+        assert!(
+            only_chat.contains("chatroom_id es 2 y Kick da 9"),
+            "{only_chat}"
+        );
+        assert!(!only_chat.contains("channel_id"), "{only_chat}");
+        let both = id_mismatch(&channel(1, 2), &channel(7, 9)).unwrap();
+        assert!(
+            both.contains("«ana»") && both.contains("channel_id") && both.contains("chatroom_id"),
+            "{both}"
+        );
     }
 
     #[tokio::test]
