@@ -6,6 +6,23 @@ anterior pasa a `Reemplazada`.
 
 Estados: `Propuesta` · `Aceptada` · `Reemplazada por ADR-NNNN` · `Descartada`.
 
+## Ciclo de vida
+
+Un ADR nunca se borra: cambia de estado y, si la decisión cambia, otro ADR la reemplaza.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Reemplazada por ADR-NNNN" as Reemplazada
+    [*] --> Propuesta: se escribe antes de implementar
+    Propuesta --> Aceptada
+    Propuesta --> Descartada
+    Aceptada --> Reemplazada: otro ADR la sustituye
+    Reemplazada --> [*]
+    Descartada --> [*]
+```
+
+
 | ADR | Título | Estado |
 |-----|--------|--------|
 | [0001](0001-nombre-syon.md) | Nombre del proyecto: SYON | Aceptada |

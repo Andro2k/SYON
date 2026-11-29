@@ -7,6 +7,36 @@ ADR (ver [docs/adr](../adr/README.md)).
 
 Estados: `Propuesta` · `Aceptado` · `Implementado` · `Descartado`.
 
+## Ciclo de vida
+
+Un diseño va antes del código y, si adopta una dependencia o fija una regla duradera, termina en un ADR.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Propuesta: se escribe antes de implementar
+    Propuesta --> Aceptado
+    Propuesta --> Descartado
+    Aceptado --> Implementado
+    Implementado --> [*]
+    Descartado --> [*]
+```
+
+```mermaid
+flowchart LR
+    disenio["Diseño"]:::app -->|"se implementa"| codigo["Código y parches"]:::adp
+    disenio -->|"adopta una dependencia o fija una regla duradera"| adr["ADR"]:::eng
+
+    classDef dom fill:#e9d8fd,stroke:#6b46c1,color:#1a202c
+    classDef app fill:#bee3f8,stroke:#2b6cb0,color:#1a202c
+    classDef adp fill:#c6f6d5,stroke:#2f855a,color:#1a202c
+    classDef eng fill:#feebc8,stroke:#c05621,color:#1a202c
+    classDef bin fill:#e2e8f0,stroke:#4a5568,color:#1a202c
+    classDef ext fill:#fed7d7,stroke:#c53030,color:#1a202c
+    classDef todo fill:#f7fafc,stroke:#718096,color:#1a202c,stroke-dasharray:5 5
+```
+
+
 | Diseño | Título | Fase | Estado |
 |--------|--------|------|--------|
 | [001](001-nucleo-dominio-eventos.md) | Núcleo: dominio, bus de eventos, configuración y logging | F1 | Implementado |
