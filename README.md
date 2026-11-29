@@ -4,7 +4,9 @@ Aplicación de escritorio para streamers escrita en Rust: vincula plataformas
 de streaming y reacciona a su chat y eventos con comandos, recompensas, voz,
 música y overlays. Es la reconstrucción de MiniKick.
 
-Estado: F0 completa (base del repositorio). El prototipo de consola de Kick
+Estado: F0 y F1 cerradas; F2 (Kick y Twitch) y F3 (chat, comandos y antispam)
+implementadas y probadas en vivo; F4 (TTS) en curso. El detalle y los pendientes
+están en [docs/estado.md](docs/estado.md). El prototipo de consola de Kick
 vive en [prototypes/kick-console](prototypes/kick-console/README.md) y está
 descrito en [WT-0.1.0_01](docs/walkthroughs/WT-0.1.0_01.md).
 

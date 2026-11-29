@@ -1,6 +1,6 @@
 # ADR-0022: Reproducción de la voz con `rodio`, detrás del puerto `AudioPlayer`
 
-- Estado: Aceptado (2026-11-28)
+- Estado: Aceptada (2026-11-28)
 - Fecha: 2026-11-28
 
 ## Contexto
@@ -65,7 +65,7 @@ repositorio, y **no** dentro del workspace; se vuelve a comprobar en el parche q
 - **Pendiente:** confirmar la API de `rodio` 0.23.0 al implementar, repetir `cargo deny` dentro del workspace
   y oír el sonido en Windows y en Linux, a cargo del autor.
 
-Aceptado por el autor el 2026-11-28 sin cambios.
+Aceptada por el autor el 2026-11-28 sin cambios.
 
 ## Confirmación al implementar (2026-11-28)
 
