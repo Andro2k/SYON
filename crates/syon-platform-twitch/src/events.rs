@@ -97,7 +97,8 @@ fn chat(e: &Value, self_user_id: Option<&str>) -> Option<EventKind> {
                 .is_some_and(|(broadcaster_id, author_id)| broadcaster_id == author_id),
         moderator: has("moderator"),
         vip: has("vip"),
-        subscriber: has("subscriber"),
+        // Un suscriptor fundador lleva la insignia `founder` y puede no llevar la de `subscriber`.
+        subscriber: has("subscriber") || has("founder"),
     };
     let is_self = author_id
         .as_deref()
@@ -220,6 +221,42 @@ mod tests {
 
     fn user(name: &str) -> User {
         User::new(name)
+    }
+
+    #[test]
+    fn un_suscriptor_fundador_cuenta_como_suscriptor() {
+        let chat = |badges: Value| {
+            let event = json!({
+                "message_id": "m-9",
+                "chatter_user_id": "5",
+                "chatter_user_name": "Ana",
+                "broadcaster_user_id": "1",
+                "message": { "text": "hola" },
+                "badges": badges,
+            });
+            let Some(EventKind::Chat(message)) =
+                translate_for_user("channel.chat.message", &event, None)
+            else {
+                panic!("debía ser un chat");
+            };
+            message
+        };
+
+        assert!(
+            chat(json!([{ "set_id": "founder", "id": "0", "info": "12" }]))
+                .roles
+                .subscriber
+        );
+        assert!(
+            chat(json!([{ "set_id": "subscriber", "id": "3", "info": "3" }]))
+                .roles
+                .subscriber
+        );
+        assert!(
+            !chat(json!([{ "set_id": "vip", "id": "1", "info": "" }]))
+                .roles
+                .subscriber
+        );
     }
 
     #[test]
