@@ -27,6 +27,18 @@ el formato, clippy ni las pruebas del prototipo `kick-console`.
 La auditoría de dependencias se describe en [docs/deps.md](docs/deps.md). Las reglas de
 arquitectura, estilo y entrega están en [AGENTS.md](AGENTS.md).
 
+## Ajustes de Kick
+
+En `~/.SYON/config/settings.toml`, la sección `[kick]` lleva el nombre del canal (`channel`, como en la URL)
+y, si se quiere evitar la consulta a Kick al arrancar, los dos ids juntos: `channel_id` y `chatroom_id`
+(uno solo no se usa). Ninguno es el id de usuario. Para verlos, abre
+`https://kick.com/api/v2/channels/<canal>` en el navegador o con `curl`:
+
+- `channel_id` es el campo `"id"` de nivel superior, el primero de la respuesta, **no** `user_id`.
+- `chatroom_id` es `chatroom.id`.
+
+Un `channel_id` equivocado no da error: el chat sigue funcionando, pero se pierden los eventos del canal.
+
 ## Documentación
 
 - [Visión](docs/00-vision.md)
