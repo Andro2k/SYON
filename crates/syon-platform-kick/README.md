@@ -12,7 +12,9 @@ sesión OAuth. Migra `events.rs`, `oauth.rs` y `realtime.rs` del prototipo (`pro
 - `event_from_publication(publicación, recibido_en)` interpreta una publicación del feed
   (`push.pub`) y devuelve un `syon_domain::EventKind`, o `None` si no trae el nombre de un evento.
 - Traduce chat, borrado de mensaje, ban o timeout, suscripción, regalo de suscripciones, recompensa
-  canjeada, total de seguidores y directo iniciado o terminado.
+  canjeada, total de seguidores y directo iniciado o terminado. El total de seguidores llega como
+  `FollowersUpdated` o como el progreso de una meta de seguidores que cuenta desde la creación del canal
+  (`GoalProgressUpdateEvent`); las demás metas no se traducen.
 - El dato interno puede ser un objeto JSON o una cadena con JSON; el nombre del evento se acepta con
   o sin espacio de nombres (`App\Events\…`).
 - Todo campo se lee de forma tolerante. Un evento desconocido, con campos obligatorios ausentes o con

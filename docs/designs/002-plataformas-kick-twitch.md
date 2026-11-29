@@ -131,6 +131,13 @@ representa lo primero. Propuesta: añadir `EventKind::Followed { user: User }` (
 consumidor existente se rompe) y mantener `FollowersUpdated`. Cada adaptador emite el que su
 plataforma entrega.
 
+En el contraste en vivo del 2026-11-29 Kick no mandó `FollowersUpdated` sino `GoalProgressUpdateEvent`: el progreso
+de una meta (`type`, `count_from_creation`, `current_value`, `target_value`, `status`), cuyo valor subió de 237 a
+238 al seguir el canal. El traductor lo da como `FollowersUpdated` solo si el tipo es `followers` y la meta cuenta
+desde la creación del canal, porque entonces `current_value` es el total; cualquier otra meta se deja sin traducir.
+Que el tipo sea literalmente `followers` se deduce de su longitud (9 caracteres) y del comportamiento, y falta
+confirmarlo en vivo.
+
 ## 9. Presupuesto de suscripciones
 
 | Plataforma | Conexiones | Suscripciones | Límite conocido |

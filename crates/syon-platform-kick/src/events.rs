@@ -53,6 +53,7 @@ fn translate_with_user_id(
         "GiftedSubscriptionsEvent" => gifted_subs(data),
         "RewardRedeemedEvent" => reward(data),
         "FollowersUpdated" => followers(data),
+        "GoalProgressUpdateEvent" => goal_followers(data),
         "StreamerIsLive" => Some(EventKind::StreamStarted {
             title: text(data, &["livestream", "session_title"]),
         }),
@@ -222,6 +223,31 @@ fn reward(d: &Value) -> Option<EventKind> {
 fn followers(d: &Value) -> Option<EventKind> {
     Some(EventKind::FollowersUpdated {
         count: d["followersCount"].as_u64()?,
+    })
+}
+
+/// Longitud máxima del tipo de meta que se anota en el registro.
+const GOAL_TYPE_LOG_CHARS: usize = 32;
+
+/// Progreso de una meta del canal. En el contraste del 2026-11-29 el total de seguidores llegó así y
+/// no como `FollowersUpdated`: una meta de seguidores que cuenta desde la creación del canal tiene como
+/// valor actual el total de seguidores. Cualquier otra meta (otro tipo, o que no cuente desde la
+/// creación) no se traduce: su valor no es el total.
+fn goal_followers(d: &Value) -> Option<EventKind> {
+    let kind = d["type"].as_str()?;
+    if !kind.eq_ignore_ascii_case("followers") {
+        // El tipo de una meta es un valor fijo de Kick, no un dato de nadie: se anota para saber cuáles hay.
+        log::debug!(
+            "kick: meta de otro tipo sin traducir: {}",
+            kind.chars().take(GOAL_TYPE_LOG_CHARS).collect::<String>()
+        );
+        return None;
+    }
+    if d["count_from_creation"].as_bool() != Some(true) {
+        return None;
+    }
+    Some(EventKind::FollowersUpdated {
+        count: d["current_value"].as_u64()?,
     })
 }
 
@@ -535,6 +561,44 @@ mod tests {
                 months: u32::MAX
             }
         );
+    }
+
+    #[test]
+    fn una_meta_de_seguidores_desde_la_creacion_da_el_total_de_seguidores() {
+        let goal = json!({
+            "id": "g-1", "type": "followers", "status": "active",
+            "count_from_creation": true, "current_value": 238, "target_value": 300
+        });
+        assert_eq!(
+            translate("GoalProgressUpdateEvent", &goal, AT),
+            EventKind::FollowersUpdated { count: 238 }
+        );
+        let upper = json!({ "type": "Followers", "count_from_creation": true, "current_value": 5 });
+        assert_eq!(
+            translate("GoalProgressUpdateEvent", &upper, AT),
+            EventKind::FollowersUpdated { count: 5 }
+        );
+    }
+
+    #[test]
+    fn otras_metas_o_datos_incompletos_no_se_traducen() {
+        let unknown = |name: &str| EventKind::Unknown {
+            name: name.to_owned(),
+        };
+        for goal in [
+            json!({ "type": "subscribers", "count_from_creation": true, "current_value": 3 }),
+            json!({ "type": "followers", "count_from_creation": false, "current_value": 3 }),
+            json!({ "type": "followers", "current_value": 3 }),
+            json!({ "type": "followers", "count_from_creation": true }),
+            json!({ "type": "followers", "count_from_creation": true, "current_value": "3" }),
+            json!({ "count_from_creation": true, "current_value": 3 }),
+        ] {
+            assert_eq!(
+                translate("GoalProgressUpdateEvent", &goal, AT),
+                unknown("GoalProgressUpdateEvent"),
+                "{goal}"
+            );
+        }
     }
 
     #[test]
