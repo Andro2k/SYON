@@ -145,6 +145,10 @@ impl Engine {
     /// desactivadas no aparecen en el resultado. Un fallo de una plataforma se avisa en el registro
     /// y no impide arrancar las demás.
     ///
+    /// Bloquea el hilo (restaura la sesión de Kick y, si hace falta, la de Twitch), así que debe llamarse
+    /// desde fuera de un runtime asíncrono: dentro de uno, Kick arranca sin emisor ni identidad y Twitch
+    /// no arranca, con el motivo en el resultado y en el registro.
+    ///
     /// Kick recibe eventos sin credenciales. Twitch necesita la sesión de la persona antes de
     /// conectar: reutiliza la guardada o la renueva y, si no hay una válida, inicia sesión en el
     /// navegador. En ese caso `on_login_url` recibe el enlace y la llamada espera a que la persona
@@ -256,12 +260,14 @@ impl Engine {
         };
         let config = kick::KickAppConfig::new(&app.client_id, &app.client_secret);
         let store = Arc::new(TomlCredentialStore::new(self.paths.credentials_file()));
-        let restored = self.runtime.block_on(async {
-            let oauth = kick::OAuthClient::new(config).map_err(|e| e.to_string())?;
-            kick::TokenManager::try_restore(oauth, store)
-                .await
-                .map_err(|e| e.to_string())
-        });
+        let restored = self
+            .block_outside_runtime(async {
+                let oauth = kick::OAuthClient::new(config).map_err(|e| e.to_string())?;
+                kick::TokenManager::try_restore(oauth, store)
+                    .await
+                    .map_err(|e| e.to_string())
+            })
+            .and_then(|restored| restored);
         match restored {
             Ok(Some((tokens, source))) => {
                 log::info!(
@@ -334,13 +340,12 @@ impl Engine {
     ) -> Result<LoginOutcome, String> {
         let config = kick::KickAppConfig::new(&app.client_id, &app.client_secret);
         let store = Arc::new(TomlCredentialStore::new(self.paths.credentials_file()));
-        self.runtime
-            .block_on(async {
-                let oauth = kick::OAuthClient::new(config)?;
-                kick::TokenManager::start(oauth, store, on_url).await
-            })
-            .map(|(_session, source)| LoginOutcome::from(source))
-            .map_err(|error| error.to_string())
+        self.block_outside_runtime(async {
+            let oauth = kick::OAuthClient::new(config)?;
+            kick::TokenManager::start(oauth, store, on_url).await
+        })?
+        .map(|(_session, source)| LoginOutcome::from(source))
+        .map_err(|error| error.to_string())
     }
 
     /// Sesión de Twitch lista, con su gestor de tokens, que el conector comparte.
@@ -351,13 +356,28 @@ impl Engine {
     ) -> Result<(Arc<twitch::TokenManager>, twitch::Source), String> {
         let config = twitch::TwitchAppConfig::new(&app.client_id, &app.client_secret);
         let store = Arc::new(TomlCredentialStore::new(self.paths.credentials_file()));
-        self.runtime
-            .block_on(async {
-                let oauth = twitch::OAuthClient::new(config)?;
-                twitch::TokenManager::start(oauth, store, on_url).await
-            })
-            .map(|(tokens, source)| (Arc::new(tokens), source))
-            .map_err(|error| error.to_string())
+        self.block_outside_runtime(async {
+            let oauth = twitch::OAuthClient::new(config)?;
+            twitch::TokenManager::start(oauth, store, on_url).await
+        })?
+        .map(|(tokens, source)| (Arc::new(tokens), source))
+        .map_err(|error| error.to_string())
+    }
+
+    /// Espera a `future` en el runtime del engine. Si quien llama ya está dentro de un runtime, Tokio
+    /// entraría en pánico al bloquear; en su lugar se devuelve un error que dice qué hacer.
+    fn block_outside_runtime<F: std::future::Future>(
+        &self,
+        future: F,
+    ) -> Result<F::Output, String> {
+        if Handle::try_current().is_ok() {
+            return Err(
+                "esta operación bloquea el hilo y no puede llamarse desde una tarea asíncrona; \
+                 hazla desde fuera de un runtime, por ejemplo desde el hilo principal"
+                    .to_owned(),
+            );
+        }
+        Ok(self.runtime.block_on(future))
     }
 }
 
