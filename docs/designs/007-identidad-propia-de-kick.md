@@ -45,8 +45,10 @@ documentación pública de Kick y **están por confirmar en vivo**.
 - `KickChannel` lleva un `own_user_id: OwnUserId` (desconocido por defecto). El conector lo lee en **cada**
   publicación en lugar de usar `channel.id`; `channel_id` sirve solo para conectar al feed.
 - Una tarea en segundo plano (`identity.rs`) resuelve el id con el `TokenManager` de la sesión restaurada,
-  reintenta una vez con `force_refresh` si recibe 401 y escribe el resultado en la celda. Otros fallos se
-  reintentan con [`Backoff`](../../crates/syon-app/src/backoff.rs) hasta 5 intentos y luego se registra un
+  reintenta una vez con `force_refresh` si recibe 401 y escribe el resultado en la celda. Los fallos
+  pasajeros (red, 5xx, límite de ritmo) se reintentan con
+  [`Backoff`](../../crates/syon-app/src/backoff.rs) hasta 5 intentos; uno sin remedio (un 403, normalmente
+  por falta del permiso `user:read`, o un 401 tras renovar) corta al instante. En ambos casos se registra un
   aviso y se deja la identidad desconocida.
 - `Engine::start_kick` crea la celda, la entrega al conector dentro de `KickChannel` y a
   `register_kick_sender`, que lanza la tarea solo si hay sesión recuperable.
