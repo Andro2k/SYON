@@ -1,4 +1,20 @@
-# SYON
+<h1 align="center">
+  <img src=".github/images/Logo%20horizontal%20-%20Dark.png" alt="SYON" width="440">
+</h1>
+
+<p align="center">
+  <a href="https://github.com/Andro2k/syon/actions/workflows/ci.yml"><img src="https://github.com/Andro2k/syon/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Rust-1.91.1-dea584?logo=rust&logoColor=white" alt="Rust 1.91.1">
+  <img src="https://img.shields.io/badge/plataformas-Kick%20%7C%20Twitch-6b46c1" alt="Kick y Twitch">
+</p>
+
+<p align="center">
+  <a href="docs/estado.md">Estado</a> ·
+  <a href="docs/roadmap.md">Roadmap</a> ·
+  <a href="docs/00-vision.md">Visión</a> ·
+  <a href="docs/adr/README.md">ADR</a> ·
+  <a href="AGENTS.md">Reglas del repositorio</a>
+</p>
 
 Aplicación de escritorio para streamers escrita en Rust: vincula plataformas
 de streaming y reacciona a su chat y eventos con comandos, recompensas, voz,
@@ -50,3 +66,12 @@ canal. Al arrancar, SYON pregunta una vez a Kick y, si los ids no coinciden, lo 
 - [Decisiones de arquitectura (ADR)](docs/adr/README.md)
 - [Registro de dependencias](docs/deps.md)
 - [Walkthroughs](docs/walkthroughs/)
+
+---
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/images/SYON%20Logo%20-%20Light.png">
+    <img src=".github/images/SYON%20Logo%20-%20Dark.png" alt="Símbolo de SYON" width="56">
+  </picture>
+</p>
