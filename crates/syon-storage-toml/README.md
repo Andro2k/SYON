@@ -5,6 +5,55 @@ Adaptador del puerto `SettingsStore` de [`syon-app`](../syon-app/README.md) sobr
 modelo plano `Settings` (ver [ADR-0008](../../docs/adr/0008-configuracion-toml.md) y el
 [diseño 001](../../docs/designs/001-nucleo-dominio-eventos.md), secciones 5 y 7).
 
+## Cómo se conecta
+
+El engine habla con el puerto `SettingsStore`; este crate lo implementa sobre `settings.toml` y es el único que conoce TOML y `serde`.
+
+```mermaid
+flowchart TB
+    engine["syon-engine<br/>resuelve la ruta"]:::eng
+    port["SettingsStore<br/>puerto de syon-app"]:::app
+    impl["TomlSettingsStore"]:::adp
+    file[("settings.toml")]:::ext
+    engine -->|"load · save"| port
+    port --> impl
+    impl --> file
+    subgraph load["load"]
+        l0{"¿existe el archivo?"}:::bin
+        l1{"¿contenido válido?"}:::bin
+        d["Settings::default, sin escribir nada"]:::adp
+        ok["Settings: lo ausente toma su valor por defecto<br/>y lo desconocido se ignora"]:::adp
+        inv["SettingsError::Invalid con la ruta y la clave<br/>no escribe nada"]:::ext
+        l0 -->|"no"| d
+        l0 -->|"sí"| l1
+        l1 -->|"sí"| ok
+        l1 -->|"no"| inv
+    end
+    subgraph save["save, serializado dentro del proceso"]
+        s1["crea la carpeta si falta"]:::adp
+        s2["escribe un temporal en la misma carpeta"]:::adp
+        s3["lo sincroniza"]:::adp
+        s4["lo renombra sobre el destino"]:::adp
+        s5["el archivo anterior queda intacto<br/>y el temporal se borra"]:::ext
+        s1 --> s2 --> s3 --> s4
+        s2 -.->|"si algo falla"| s5
+    end
+    impl --> load
+    impl --> save
+    inv -.->|"decide el engine"| apartar["aparta settings.toml.invalid y usa los valores por defecto"]:::eng
+
+    classDef dom fill:#e9d8fd,stroke:#6b46c1,color:#1a202c
+    classDef app fill:#bee3f8,stroke:#2b6cb0,color:#1a202c
+    classDef adp fill:#c6f6d5,stroke:#2f855a,color:#1a202c
+    classDef eng fill:#feebc8,stroke:#c05621,color:#1a202c
+    classDef bin fill:#e2e8f0,stroke:#4a5568,color:#1a202c
+    classDef ext fill:#fed7d7,stroke:#c53030,color:#1a202c
+    classDef todo fill:#f7fafc,stroke:#718096,color:#1a202c,stroke-dasharray:5 5
+```
+
+Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores · naranja, engine · gris, binario · rojo, sistemas externos. Línea discontinua: relación que aún no existe o que solo implementa un puerto.
+
+
 ## Qué hace
 
 - Implementa `SettingsStore` con `TomlSettingsStore`.
