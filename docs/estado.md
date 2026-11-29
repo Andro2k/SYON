@@ -70,6 +70,7 @@ persona que tomó el frente, así que esta tabla también es el registro de qui�
 | Seguidores de Kick y contraste en vivo del 2026-11-29 (P7, P8) | Hecho ([WT-0.4.2_13](walkthroughs/WT-0.4.2_13.md)) | `syon-platform-kick/src/events.rs` (solo el registro de la forma de los eventos desconocidos), `README.md`, `docs/estado.md` y `docs/walkthroughs/WT-0.4.2_13.md` | Claude |
 | Seguidor de Kick (P23) y filas desfasadas del estado | Hecho ([WT-0.4.2_15](walkthroughs/WT-0.4.2_15.md)); falta confirmar en vivo el seguidor | `syon-platform-kick/src/events.rs` y `README.md`, `docs/designs/002-plataformas-kick-twitch.md` (sección 8), `docs/estado.md` (filas «falta que el autor aplique los parches» y la regla de la tabla de frentes) y `docs/walkthroughs/WT-0.4.2_15.md` | Claude |
 | Pendientes cortos P13 y P14: reconexión de Kick si falla la suscripción al chat y plazo de las suscripciones de Twitch | Hecho ([WT-0.4.2_14](walkthroughs/WT-0.4.2_14.md)) | `syon-platform-kick/src/connector.rs`, `docs/adr/` (0015 y 0017), el README de Kick, `docs/estado.md` y `docs/walkthroughs/WT-0.4.2_14.md` | Claude |
+| Comprobación de los ids de Kick de los ajustes (P22) | En curso | `syon-platform-kick/src/connector.rs`, `docs/adr/0015-conexion-al-feed-de-kick.md`, el README de Kick, `syon-app/src/settings.rs` y `docs/walkthroughs/WT-0.4.2_16.md` | Claude |
 
 **Archivos que varios frentes tocan** y donde hay que tener más cuidado: `Cargo.toml` y `Cargo.lock`
 (regenerar con `cargo check --workspace --offline`, nunca `cargo update`; si hay conflicto, descartar el
