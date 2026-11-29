@@ -5,6 +5,81 @@ inicio de sesión OAuth, ofrece un cliente mínimo de la API de Helix, traduce l
 mantiene la conexión por WebSocket. Sigue la estructura de
 [`syon-platform-kick`](../syon-platform-kick/README.md), del que no depende.
 
+## Cómo se conecta
+
+Twitch usa tres servicios: `id.twitch.tv` para la sesión, Helix para crear suscripciones y enviar mensajes, y EventSub por WebSocket para recibir los eventos.
+
+### Piezas
+
+```mermaid
+flowchart LR
+    subgraph twitch["Twitch"]
+        oid["id.twitch.tv<br/>OAuth y validate"]:::ext
+        helix["API Helix<br/>suscripciones · POST /chat/messages"]:::ext
+        ws["EventSub<br/>wss://eventsub.wss.twitch.tv/ws"]:::ext
+    end
+    subgraph crate["syon-platform-twitch"]
+        oc["OAuthClient"]:::adp
+        tm["TokenManager"]:::adp
+        api["TwitchApi"]:::adp
+        conn["TwitchConnector"]:::adp
+        ev["event_from_notification"]:::adp
+        sender["TwitchChatSender"]:::adp
+    end
+    store["CredentialStore<br/>syon-app"]:::app
+    sink["EventSink<br/>syon-app"]:::app
+    tm --> oc
+    oc -->|"código de autorización y renovación"| oid
+    tm -->|"load · save · clear"| store
+    conn --> tm
+    conn --> api
+    api -->|"validate"| oid
+    api -->|"create_subscription · list_subscriptions"| helix
+    conn <-->|"keepalive, notificaciones y session_reconnect"| ws
+    conn -->|"traduce"| ev
+    conn -->|"publish"| sink
+    sender --> tm
+    sender -->|"POST /chat/messages"| helix
+
+    classDef dom fill:#e9d8fd,stroke:#6b46c1,color:#1a202c
+    classDef app fill:#bee3f8,stroke:#2b6cb0,color:#1a202c
+    classDef adp fill:#c6f6d5,stroke:#2f855a,color:#1a202c
+    classDef eng fill:#feebc8,stroke:#c05621,color:#1a202c
+    classDef bin fill:#e2e8f0,stroke:#4a5568,color:#1a202c
+    classDef ext fill:#fed7d7,stroke:#c53030,color:#1a202c
+    classDef todo fill:#f7fafc,stroke:#718096,color:#1a202c,stroke-dasharray:5 5
+```
+
+### Conexión a EventSub
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as TwitchConnector
+    participant T as TokenManager
+    participant I as id.twitch.tv
+    participant W as EventSub (WebSocket)
+    participant H as API Helix
+    participant S as EventSink
+    C->>T: access_token()
+    C->>I: validate(token)
+    I-->>C: quién autorizó y sus permisos (user_id del canal)
+    C->>W: abre la conexión
+    W-->>C: bienvenida con el session_id
+    loop las ocho suscripciones
+        C->>H: create_subscription(token, petición, session_id)
+        H-->>C: cost, total_cost y max_total_cost
+    end
+    W-->>C: notification
+    C->>C: event_from_notification
+    C->>S: publish(Event de Twitch)
+    Note over C,W: keepalive más 5 s de margen. Con session_reconnect abre la conexión nueva antes de soltar la vieja
+    Note over C,H: ante un 401 renueva el token y reintenta una vez
+```
+
+Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores · naranja, engine · gris, binario · rojo, sistemas externos. Línea discontinua: relación que aún no existe o que solo implementa un puerto.
+
+
 ## Qué hace
 
 ### Eventos

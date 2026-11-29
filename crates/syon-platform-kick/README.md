@@ -5,6 +5,87 @@ conexión al feed en tiempo real, traduce lo que entrega a eventos del dominio y
 sesión OAuth. Migra `events.rs`, `oauth.rs` y `realtime.rs` del prototipo (`prototypes/kick-console`,
 [WT-0.1.0_01](../../docs/walkthroughs/WT-0.1.0_01.md)).
 
+## Cómo se conecta
+
+Dos caminos: el feed en tiempo real, que entra como eventos del dominio, y la sesión OAuth, que sirve para enviar mensajes y para saber quién es la cuenta propia.
+
+### Eventos, envío y sesión
+
+```mermaid
+flowchart LR
+    subgraph kick["Kick"]
+        ids["kick.com/api/v2/channels<br/>ids del canal"]:::ext
+        feed["Feed en tiempo real<br/>Centrifugo por WebSocket"]:::ext
+        api["API pública<br/>POST /chat · GET /users"]:::ext
+    end
+    subgraph crate["syon-platform-kick"]
+        channel["KickChannel"]:::adp
+        conn["KickConnector"]:::adp
+        ev["event_from_publication"]:::adp
+        sender["KickChatSender"]:::adp
+        own["resolve_own_user_id<br/>llena OwnUserId"]:::adp
+        tm["TokenManager"]:::adp
+    end
+    sink["EventSink<br/>syon-app"]:::app
+    conn --> channel
+    channel -->|"consulta, salvo que los ajustes traigan los ids"| ids
+    conn -->|"invitado, cuatro feeds del canal"| feed
+    feed -->|"publicaciones"| conn
+    conn -->|"traduce"| ev
+    conn -->|"publish"| sink
+    sender -->|"POST /chat"| api
+    own -->|"GET /users"| api
+    sender --> tm
+    own --> tm
+
+    classDef dom fill:#e9d8fd,stroke:#6b46c1,color:#1a202c
+    classDef app fill:#bee3f8,stroke:#2b6cb0,color:#1a202c
+    classDef adp fill:#c6f6d5,stroke:#2f855a,color:#1a202c
+    classDef eng fill:#feebc8,stroke:#c05621,color:#1a202c
+    classDef bin fill:#e2e8f0,stroke:#4a5568,color:#1a202c
+    classDef ext fill:#fed7d7,stroke:#c53030,color:#1a202c
+    classDef todo fill:#f7fafc,stroke:#718096,color:#1a202c,stroke-dasharray:5 5
+```
+
+### Inicio de sesión (OAuth 2.1 con PKCE)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Q as Quien llama
+    participant P as Persona en el navegador
+    participant TM as TokenManager
+    participant S as CredentialStore
+    participant O as OAuthClient
+    participant K as id.kick.com
+    Q->>TM: start(oauth, almacén, on_url)
+    TM->>S: load(Kick)
+    alt credenciales vigentes y con todos los permisos
+        S-->>TM: credenciales
+    else a punto de vencer (margen de 60 s)
+        TM->>O: refresh(credenciales)
+        O->>K: renueva con el refresh_token
+        K-->>O: tokens nuevos
+        O-->>TM: credenciales
+        TM->>S: save(Kick)
+    else no hay, faltan permisos o falla la renovación
+        TM->>O: login(on_url)
+        O-->>Q: on_url con el enlace de autorización
+        Q-->>P: entrega el enlace
+        P->>K: autoriza
+        K-->>O: código en el callback local
+        O->>K: canjea el código con el code_verifier
+        K-->>O: tokens
+        O-->>TM: credenciales
+        TM->>S: save(Kick)
+    end
+    TM-->>Q: sesión lista
+    Note over TM: ante un 401, force_refresh renueva a la fuerza
+```
+
+Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores · naranja, engine · gris, binario · rojo, sistemas externos. Línea discontinua: relación que aún no existe o que solo implementa un puerto.
+
+
 ## Qué hace
 
 ### Eventos
