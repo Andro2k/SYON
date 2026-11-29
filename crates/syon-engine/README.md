@@ -6,6 +6,48 @@ puede nombrar adaptadores concretos (ver
 [ADR-0003](../../docs/adr/0003-arquitectura-hexagonal-workspace.md) y el
 [diseño 001](../../docs/designs/001-nucleo-dominio-eventos.md)).
 
+## Cómo se conecta
+
+El engine es donde se enchufan los adaptadores a los puertos: lee los ajustes, crea el bus, recibe los eventos de las plataformas y envía las respuestas del chat.
+
+```mermaid
+flowchart LR
+    file[("settings.toml")]:::ext
+    store["TomlSettingsStore"]:::adp
+    subgraph engine["syon-engine"]
+        start["Engine::start<br/>ajustes · registro · runtime"]:::eng
+        bus(["EventBus<br/>un canal acotado por consumidor"]):::eng
+        auto["chat_automation<br/>comandos · filtros · antispam"]:::eng
+        handle["ChatHandle<br/>registro de emisores"]:::eng
+    end
+    kick["KickConnector"]:::adp
+    twitch["TwitchConnector"]:::adp
+    ksend["KickChatSender"]:::adp
+    tsend["TwitchChatSender"]:::adp
+    file --> store
+    store -->|"load"| start
+    start -->|"crea"| bus
+    kick -->|"publish del evento"| bus
+    twitch -->|"publish del evento"| bus
+    bus -->|"el evento, en su cola"| auto
+    auto -->|"respuesta"| handle
+    handle --> ksend
+    handle --> tsend
+
+    classDef dom fill:#e9d8fd,stroke:#6b46c1,color:#1a202c
+    classDef app fill:#bee3f8,stroke:#2b6cb0,color:#1a202c
+    classDef adp fill:#c6f6d5,stroke:#2f855a,color:#1a202c
+    classDef eng fill:#feebc8,stroke:#c05621,color:#1a202c
+    classDef bin fill:#e2e8f0,stroke:#4a5568,color:#1a202c
+    classDef ext fill:#fed7d7,stroke:#c53030,color:#1a202c
+    classDef todo fill:#f7fafc,stroke:#718096,color:#1a202c,stroke-dasharray:5 5
+```
+
+`chat_automation` solo existe si `[chat]` tiene comandos configurados. Los conectores y los emisores los registra quien arranca las plataformas (`add_connector` y `add_chat_sender`), no `Engine::start`.
+
+Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores · naranja, engine · gris, binario · rojo, sistemas externos. Línea discontinua: relación que aún no existe o que solo implementa un puerto.
+
+
 ## Qué hace
 
 - `EventBus`: implementa `EventSink` y reparte cada evento a todos los consumidores, cada uno con

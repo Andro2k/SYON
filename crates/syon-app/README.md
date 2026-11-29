@@ -6,6 +6,47 @@ guardan los ajustes. Solo depende de [`syon-domain`](../syon-domain/README.md)
 (ver [ADR-0003](../../docs/adr/0003-arquitectura-hexagonal-workspace.md) y el
 [diseño 001](../../docs/designs/001-nucleo-dominio-eventos.md), sección 5).
 
+## Cómo se conecta
+
+`syon-app` solo declara lo que el núcleo necesita del exterior; cada puerto lo implementa un adaptador en otro crate. Así el núcleo no sabe de TOML, de HTTP ni de audio.
+
+```mermaid
+flowchart LR
+    domain["syon-domain"]:::dom
+    subgraph puertos["syon-app: puertos"]
+        EventSink["EventSink"]:::app
+        SettingsStore["SettingsStore"]:::app
+        CredentialStore["CredentialStore"]:::app
+        PlatformConnector["PlatformConnector"]:::app
+        ChatSender["ChatSender"]:::app
+        TtsEngine["TtsEngine"]:::app
+        AudioPlayer["AudioPlayer"]:::app
+    end
+    puertos --> domain
+    Bus["EventBus<br/>syon-engine"]:::eng -.->|"implementa"| EventSink
+    Settings["TomlSettingsStore<br/>syon-storage-toml"]:::adp -.->|"implementa"| SettingsStore
+    Creds["TomlCredentialStore<br/>syon-storage-credentials"]:::adp -.->|"implementa"| CredentialStore
+    KConn["KickConnector<br/>syon-platform-kick"]:::adp -.->|"implementa"| PlatformConnector
+    TConn["TwitchConnector<br/>syon-platform-twitch"]:::adp -.->|"implementa"| PlatformConnector
+    KSend["KickChatSender<br/>syon-platform-kick"]:::adp -.->|"implementa"| ChatSender
+    TSend["TwitchChatSender<br/>syon-platform-twitch"]:::adp -.->|"implementa"| ChatSender
+    Kokoro["KokoroEngine<br/>syon-tts-kokoro"]:::adp -.->|"implementa"| TtsEngine
+    Rodio["RodioPlayer<br/>syon-tts-rodio"]:::adp -.->|"implementa"| AudioPlayer
+
+    classDef dom fill:#e9d8fd,stroke:#6b46c1,color:#1a202c
+    classDef app fill:#bee3f8,stroke:#2b6cb0,color:#1a202c
+    classDef adp fill:#c6f6d5,stroke:#2f855a,color:#1a202c
+    classDef eng fill:#feebc8,stroke:#c05621,color:#1a202c
+    classDef bin fill:#e2e8f0,stroke:#4a5568,color:#1a202c
+    classDef ext fill:#fed7d7,stroke:#c53030,color:#1a202c
+    classDef todo fill:#f7fafc,stroke:#718096,color:#1a202c,stroke-dasharray:5 5
+```
+
+`cargo xtask arch-check` hace cumplir que `syon-app` solo dependa de `syon-domain`.
+
+Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores · naranja, engine · gris, binario · rojo, sistemas externos. Línea discontinua: relación que aún no existe o que solo implementa un puerto.
+
+
 ## Qué hace
 
 - `EventSink`: puerto por el que las plataformas entregan eventos.
