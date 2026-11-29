@@ -28,7 +28,11 @@ se marca **sin contrastar** en la tabla y en las consecuencias.
    no se crea ninguna, la sesión falla y se reintenta. Con cada respuesta se lee `cost`; al terminar se
    registra el total (`twitch: conectado a <login> con 8 de 8 suscripciones (coste X; total de la
    aplicación Y de Z)`). Lo que Twitch no informa se muestra como `?`. La verificación en vivo del coste
-   real la hace el autor.
+   real la hace el autor. **Plazo tras la bienvenida:** según la documentación de EventSub (consultada el
+   2026-11-29), hay que crear **una** suscripción dentro de los 10 s siguientes o Twitch cierra con el
+   código 4003 («Connection unused»); no exige crear todas en ese plazo, y Twitch avisa de que el límite
+   puede cambiar. Por eso crearlas en serie es válido. Si la primera tardara más de 10 s, Twitch cierra, las
+   demás fallan y, al no crearse ninguna, la sesión se reintenta.
 4. **Keepalive.** Se da la conexión por muerta si pasa el plazo `keepalive_timeout_seconds` de la
    bienvenida (10 s si falta) más 5 s de margen sin ningún mensaje. Los `Ping` de WebSocket se contestan.
 5. **`session_reconnect`: la conexión nueva se abre antes de soltar la vieja.** Ante el mensaje se abre
