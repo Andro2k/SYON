@@ -5,7 +5,7 @@ contra su código antes de cerrar F0. Estados: `Pendiente` · `En curso` · `Hec
 
 | Capacidad | En MiniKick | Fase SYON | Estado |
 |-----------|-------------|-----------|--------|
-| Kick: chat y eventos por WebSocket, OAuth, API pública | Sí | F2 | En curso (eventos, OAuth y feed migrados a `syon-platform-kick` y conectados al engine y al binario `syon`; contrastados en vivo el 2026-11-28: sesión, conexión, chat, envío y canjes; faltan los demás eventos y un inicio de sesión desde cero) |
+| Kick: chat y eventos por WebSocket, OAuth, API pública | Sí | F2 | En curso (eventos, OAuth y feed migrados a `syon-platform-kick` y conectados al engine y al binario `syon`; contrastados en vivo el 2026-11-28: sesión, conexión, chat, envío y canjes; el seguidor de Kick (P23) está implementado y falta verlo en vivo; faltan los demás eventos y un inicio de sesión desde cero) |
 | Twitch: chat y eventos | Sí | F2 | En curso (OAuth, cliente de Helix, traducción de eventos y conector de EventSub en `syon-platform-twitch`, conectados al engine y al binario `syon`; contrastados en vivo el 2026-11-28: sesión, conexión, chat, envío y canjes; faltan los demás eventos y un inicio de sesión desde cero) |
 | Chat unificado con 1, 2 o todas las plataformas | Sí | F3 | En curso (envío implementado en puerto, adaptadores, engine y consola; contrastado en vivo el 2026-11-28; falta el filtro de la interfaz en F9) |
 | Comandos, roles (incluidos moderador), filtros de usuario/texto y antispam | Sí | F3 | Hecho (diseño 005 implementado y contrastado en vivo el 2026-11-28 en Kick y Twitch; los roles por insignia no se han visto en vivo) |

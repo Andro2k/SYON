@@ -30,14 +30,16 @@ arquitectura, estilo y entrega están en [AGENTS.md](AGENTS.md).
 ## Ajustes de Kick
 
 En `~/.SYON/config/settings.toml`, la sección `[kick]` lleva el nombre del canal (`channel`, como en la URL)
-y, si se quiere evitar la consulta a Kick al arrancar, los dos ids juntos: `channel_id` y `chatroom_id`
-(uno solo no se usa). Ninguno es el id de usuario. Para verlos, abre
+y, opcionalmente, los dos ids juntos: `channel_id` y `chatroom_id` (uno solo no se usa). Con ellos la conexión
+no depende de la consulta a Kick, que a veces responde 403. Ninguno es el id de usuario. Para verlos, abre
 `https://kick.com/api/v2/channels/<canal>` en el navegador o con `curl`:
 
 - `channel_id` es el campo `"id"` de nivel superior, el primero de la respuesta, **no** `user_id`.
 - `chatroom_id` es `chatroom.id`.
 
-Un `channel_id` equivocado no da error: el chat sigue funcionando, pero se pierden los eventos del canal.
+Un `channel_id` equivocado no impide arrancar: el chat puede seguir funcionando, pero se pierden los eventos del
+canal. Al arrancar, SYON pregunta una vez a Kick y, si los ids no coinciden, lo avisa en el registro
+(`~/.SYON/data/syon.log`) con el valor de los ajustes y el de Kick, sin corregirlos.
 
 ## Documentación
 

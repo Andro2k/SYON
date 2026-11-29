@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 2026-11-28. Se actualiza en el mismo parche que completa un paso del
+Última actualización: 2026-11-29. Se actualiza en el mismo parche que completa un paso del
 plan (regla 7 de [AGENTS.md](../AGENTS.md)), para que cualquier persona o IA pueda retomar
 el trabajo sin depender de una conversación.
 
@@ -53,7 +53,7 @@ persona que tomó el frente, así que esta tabla también es el registro de qui�
 |--------|--------|----------------------------|-------------|
 | Chat unificado y envío ([diseño 004](designs/004-chat-unificado-y-envio.md)) | Hecho: 5 parches de código y envío a Kick y Twitch confirmado en vivo el 2026-11-28 | `syon-app`, `syon-platform-twitch`, `syon-platform-kick`, `syon-engine`, `syon` | Gemini |
 | Comandos, filtros y antispam (F3, parte 2) | Implementado en 5 parches de código; límites corregidos para aplicarse por destino. Confirmado en vivo el 2026-11-28: `!p` responde en Kick y en Twitch una vez por mensaje; sin ver en vivo los roles por insignia | `syon-domain`, `syon-app`, `syon-platform-kick`, `syon-platform-twitch`, `syon-storage-toml`, `syon-engine` | Codex |
-| Contraste en vivo de Kick y Twitch (F2) | En parte, el 2026-11-28: sesión renovada en ambas, conexión de las dos (Twitch 8 de 8 suscripciones, coste 0, total de la aplicación 0 de 10), chat y envío en ambas. Después, también el 2026-11-28, se vieron canjes de recompensas en ambas. El 2026-11-29 se vio el seguidor de Twitch y, con el `channel_id` correcto, el feed del canal de Kick entrega eventos (`GoalProgressUpdateEvent`), pero el seguidor de Kick no sale como `FollowersUpdated` (P23). Falta ver suscripciones, regalos y raids y un inicio de sesión desde cero con navegador y callback `8080` | Nada de código; con la aplicación real | Autor |
+| Contraste en vivo de Kick y Twitch (F2) | En parte, el 2026-11-28: sesión renovada en ambas, conexión de las dos (Twitch 8 de 8 suscripciones, coste 0, total de la aplicación 0 de 10), chat y envío en ambas. Después, también el 2026-11-28, se vieron canjes de recompensas en ambas. El 2026-11-29 se vio el seguidor de Twitch y, con el `channel_id` correcto, el feed del canal de Kick entrega eventos (`GoalProgressUpdateEvent`), pero el seguidor de Kick no salía como `FollowersUpdated`: P23 ya lo implementa y falta verlo en vivo. Falta ver suscripciones, regalos y raids y un inicio de sesión desde cero con navegador y callback `8080` | Nada de código; con la aplicación real | Autor |
 | Job de Windows de la CI con `syon` y los crates de plataformas | Hecho: el autor confirmó el 2026-11-28 que la CI de Windows (`windows-latest`, con el workspace entero) pasa en verde | Nada | Autor |
 | TTS (F4) | Solo Kokoro por decisión del autor (2026-11-27). ADR-0021 y [diseño 006](designs/006-tts.md) aceptados el 2026-11-28, que reutiliza los `blocked_phrases` del 005; en curso el plan de la sección 10: hechos el parche 1 (aceptación), el 2 (puertos `TtsEngine` y `AudioPlayer` y modelo de `[tts]` en `syon-app`), el 3 (`[tts]` en `syon-storage-toml`) y el 4 (`syon-tts-kokoro`, con un programa falso) y el 5 (`syon-tts-rodio` con `rodio =0.23.0`, [ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md); la CI de Ubuntu instala `libasound2-dev`); siguen el 6 (cola, trabajador y `TtsHandle` en `syon-engine`), el 7 (`syon tts`) y el 8 (cierre) | `syon-app`, `syon-storage-toml`, nuevos `syon-tts-kokoro` y el crate de reproducción, `syon-engine`, `syon`, `Cargo.toml`/`Cargo.lock`, `docs/deps.md`, `docs/requirements/paridad.md` y mi fila de este archivo | Claude |
 | Revisión de F3 (correcciones tras revisar los frentes de chat, comandos y antispam; comandos de Kick del 2026-11-28) | Hecho: aplicado por el autor (`e07776f`–`bf1de87` y `2f31770`–`26a5569`) y confirmado en vivo el 2026-11-28 ([WT-0.4.2_01](walkthroughs/WT-0.4.2_01.md) y [WT-0.4.2_02](walkthroughs/WT-0.4.2_02.md)) | `syon-platform-kick/src/events.rs`, `syon-engine/src/commands.rs` y mi fila de este archivo | Claude |
@@ -105,7 +105,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P13 | Kick: si falla la suscripción al feed del chat (`SubscribeFailed` del primer feed), el estado queda en `Connected` sin chat. Decidir si debe reconectar | Hecho ([WT-0.4.2_14](walkthroughs/WT-0.4.2_14.md)): reconecta si falla el feed del chat | Claude | `syon-platform-kick/src/connector.rs`; [WT-0.4.2_07](walkthroughs/WT-0.4.2_07.md) |
 | P14 | Twitch: crear las ocho suscripciones en serie puede tardar más que el plazo que EventSub da tras la bienvenida. Confirmar el plazo con su documentación y, si hace falta, crearlas en paralelo | Hecho ([WT-0.4.2_14](walkthroughs/WT-0.4.2_14.md)): EventSub exige una suscripción en 10 s, no todas; sin cambios de código | Claude | `syon-platform-twitch/src/connector.rs`; [WT-0.4.2_07](walkthroughs/WT-0.4.2_07.md) |
 | P15 | `redact.rs`: un valor con comilla escapada o con espacios se corta y filtra el resto. Escribir primero la prueba que lo demuestre | Hecho ([WT-0.4.2_08](walkthroughs/WT-0.4.2_08.md)) | Claude | `syon-engine/src/redact.rs`; [WT-0.4.2_07](walkthroughs/WT-0.4.2_07.md) |
-| P16 | Plazo para los envíos por el WebSocket de Kick y *jitter* en `Backoff` | En curso: hecho el plazo de escritura ([WT-0.4.2_09](walkthroughs/WT-0.4.2_09.md)); falta el *jitter*, que exige decidir antes si `syon-app` incorpora `rand` (dependencia nueva, con su ADR) | Claude | `syon-platform-kick/src/connector.rs`, `syon-app/src/backoff.rs` |
+| P16 | Plazo para los envíos por el WebSocket de Kick y *jitter* en `Backoff` | Bloqueado: hecho el plazo de escritura ([WT-0.4.2_09](walkthroughs/WT-0.4.2_09.md)); falta el *jitter*, que exige decidir antes si `syon-app` incorpora `rand` (dependencia nueva, con su ADR) | Claude | `syon-platform-kick/src/connector.rs`, `syon-app/src/backoff.rs` |
 | P17 | Validar el `slug` del canal de Kick (hoy solo se recorta) antes de interpolarlo en la URL del feed; ver qué caracteres admite Kick para no rechazar canales válidos | Hecho ([WT-0.4.2_11](walkthroughs/WT-0.4.2_11.md)) | Claude | `syon-engine/src/platforms.rs` y `syon-storage-toml/src/format.rs`; [WT-0.4.2_09](walkthroughs/WT-0.4.2_09.md) |
 | P18 | Decidir si un valor inválido de `settings.toml` descarta todo el archivo (como hoy, ADR-0010) o solo su sección, para que un error en `[tts]` no desactive Kick | Libre; antes hay que decidir | | `syon-storage-toml/src/format.rs` y `syon-engine/src/settings_loading.rs`; [WT-0.4.2_09](walkthroughs/WT-0.4.2_09.md) |
 | P19 | Confirmar con EventSub en vivo y una cuenta fundadora que `founder` llega sin `subscriber` (la corrección de WT-0.4.2_09 sale de un hilo de IRC de 2020) | Autor | Autor | `syon-platform-twitch/src/events.rs`; [WT-0.4.2_09](walkthroughs/WT-0.4.2_09.md) |
@@ -140,7 +140,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
   eligió no perder claves). Ningún código de producción llama aún a `save`; la interfaz de F9 deberá mostrar
   el error.
 - El feed de Kick se contrastó en vivo el 2026-11-28 solo para el chat (conexión, mensajes de otras cuentas y
-  los campos del autor, con `sender.id`). El 2026-11-29 también llegaron eventos del canal, con el `channel_id` correcto; falta el seguidor (P23). Faltan los demás tipos de evento, los endpoints de
+  los campos del autor, con `sender.id`). El 2026-11-29 también llegaron eventos del canal, con el `channel_id` correcto; el seguidor de Kick (P23) ya está implementado y falta verlo en vivo. Faltan los demás tipos de evento, los endpoints de
   `web.kick.com` y `kick.com/api/v2` y el 403 de la consulta del canal.
 - El OAuth de Kick y el de Twitch se contrastaron en vivo el 2026-11-28 solo en la renovación de sesión. Falta
   un inicio de sesión desde cero contra `id.kick.com` (endpoints, permisos y puerto de callback `8080`, que
@@ -161,9 +161,12 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 3. Recrear el entorno si falta Rust 1.91.1:
    - Con rustup: `rustup toolchain install` (lee `rust-toolchain.toml`).
    - En Ubuntu sin rustup: `apt-get install -y cargo-1.91 rustc-1.91 rust-1.91-clippy rustfmt-1.91
-     build-essential pkg-config libasound2-dev` (esta última, para el audio de `rodio`) y `export PATH=/usr/lib/rust-1.91/bin:$PATH`.
-   - `cargo-deny` (verificado con 0.22.1) y `cargo-machete` (verificado con 0.10.1): binarios de
-     las versiones publicadas en GitHub de EmbarkStudios/cargo-deny y bnjbvr/cargo-machete.
+     build-essential pkg-config libasound2-dev` (esta última, para el audio de `rodio`; si apt no la encuentra, `apt-get update` antes) y `export PATH=/usr/lib/rust-1.91/bin:$PATH`.
+   - `cargo-deny` (verificado con 0.22.1 y 0.22.2) y `cargo-machete` (verificado con 0.10.1): binarios de
+     las versiones publicadas en GitHub de EmbarkStudios/cargo-deny y bnjbvr/cargo-machete. Con
+     `cargo install` no compilan con Rust 1.91.1 (`cargo-deny` pide 1.95 y `cargo-machete` falla con
+     `Path::is_empty`): con rustup, `cargo +stable install cargo-deny cargo-machete --locked` los compila con
+     el toolchain estable sin tocar el del repositorio.
 4. Partir de verde: `./validar.sh` (ver el README) ejecuta las comprobaciones de AGENTS.md y las de
    dependencias. Para entregar, repetirlo sobre un clon limpio de `origin/master` con los parches aplicados
    con `git am` sin `-3` y con su propio `target`, nunca compartido con otra copia.
