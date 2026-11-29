@@ -59,9 +59,60 @@ fn translate_with_user_id(
         "StopStreamBroadcast" => Some(EventKind::StreamEnded),
         _ => None,
     };
-    known.unwrap_or_else(|| EventKind::Unknown {
-        name: short_name(name).to_owned(),
+    known.unwrap_or_else(|| {
+        log::debug!(
+            "kick: evento sin traducir {}: {}",
+            short_name(name),
+            shape(data)
+        );
+        EventKind::Unknown {
+            name: short_name(name).to_owned(),
+        }
     })
+}
+
+/// Profundidad máxima y tamaño máximo (en caracteres) de [`shape`].
+const SHAPE_MAX_DEPTH: usize = 5;
+const SHAPE_MAX_CHARS: usize = 800;
+
+/// Forma de un dato para el registro, sin contenido de texto: conserva los nombres de los campos y
+/// los números, booleanos y nulos, y sustituye cada texto por su longitud. Sirve para ver cómo es un
+/// evento que no se traduce sin dejar en el registro nombres de usuario ni mensajes.
+fn shape(value: &Value) -> String {
+    let mut text = shape_value(value, 0).to_string();
+    if text.chars().count() > SHAPE_MAX_CHARS {
+        text = text.chars().take(SHAPE_MAX_CHARS).collect::<String>() + "…";
+    }
+    text
+}
+
+fn shape_value(value: &Value, depth: usize) -> Value {
+    if depth >= SHAPE_MAX_DEPTH && matches!(value, Value::Object(_) | Value::Array(_)) {
+        return Value::String("…".to_owned());
+    }
+    match value {
+        Value::String(text) => {
+            Value::String(format!("<texto de {} caracteres>", text.chars().count()))
+        }
+        Value::Array(items) => {
+            let mut shown: Vec<Value> = items
+                .iter()
+                .take(2)
+                .map(|item| shape_value(item, depth + 1))
+                .collect();
+            if items.len() > 2 {
+                shown.push(Value::String(format!("…y {} más", items.len() - 2)));
+            }
+            Value::Array(shown)
+        }
+        Value::Object(fields) => Value::Object(
+            fields
+                .iter()
+                .map(|(key, field)| (key.clone(), shape_value(field, depth + 1)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
 }
 
 /// `App\Events\ChatMessageEvent` -> `ChatMessageEvent`.
@@ -484,5 +535,41 @@ mod tests {
                 months: u32::MAX
             }
         );
+    }
+
+    #[test]
+    fn la_forma_conserva_campos_y_numeros_pero_no_textos() {
+        let data = json!({
+            "goal": { "current": 10, "target": null, "done": false },
+            "user": { "username": "ana_secreta", "id": 77 },
+            "names": ["bob", "eva", "zoe", "lia"],
+            "note": "mensaje privado"
+        });
+        let text = shape(&data);
+        assert!(text.contains(r#""current":10"#), "{text}");
+        assert!(text.contains(r#""target":null"#), "{text}");
+        assert!(text.contains(r#""done":false"#), "{text}");
+        assert!(text.contains(r#""id":77"#), "{text}");
+        assert!(text.contains("<texto de 11 caracteres>"), "{text}");
+        assert!(text.contains("…y 2 más"), "{text}");
+        for secret in ["ana_secreta", "mensaje privado", "bob", "eva"] {
+            assert!(!text.contains(secret), "{secret} en {text}");
+        }
+    }
+
+    #[test]
+    fn la_forma_se_acota_en_profundidad_y_en_tamano() {
+        let deep = json!({"a": {"b": {"c": {"d": {"e": {"f": 1}}}}}});
+        assert!(shape(&deep).contains('…'));
+        let wide: serde_json::Map<String, Value> = (0..200)
+            .map(|i| (format!("campo_{i:03}"), json!(i)))
+            .collect();
+        let text = shape(&Value::Object(wide));
+        assert!(
+            text.chars().count() <= SHAPE_MAX_CHARS + 1,
+            "{}",
+            text.len()
+        );
+        assert!(text.ends_with('…'));
     }
 }
