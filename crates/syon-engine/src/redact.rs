@@ -105,12 +105,56 @@ fn secret_span(line: &str, word: &str, after: usize) -> Option<(usize, usize)> {
     }
     pos += 1;
     pos += count_while(bytes, pos, is_blank);
-    pos += count_while(bytes, pos, is_quote);
-    let (from, to) = value_span(bytes, pos)?;
+    let (from, mut to) = secret_value(bytes, pos)?;
     let value = &line[from..to];
     let short_code = word.eq_ignore_ascii_case("code") && value.len() < MIN_AUTH_CODE_LEN;
     // `Authorization: Bearer xyz`: el secreto es `xyz`, que se trata al llegar a `Bearer`.
-    (!short_code && !value.eq_ignore_ascii_case("bearer")).then_some((from, to))
+    if short_code || value.eq_ignore_ascii_case("bearer") {
+        return None;
+    }
+    // `Authorization: Basic xyz`: el esquema y la credencial son un solo secreto.
+    if word.eq_ignore_ascii_case("authorization") {
+        let gap = count_while(bytes, to, is_blank);
+        if gap > 0
+            && let Some((_, end)) = value_span(bytes, to + gap)
+        {
+            to = end;
+        }
+    }
+    Some((from, to))
+}
+
+/// Rango no vacío del valor secreto que empieza en `pos`. Si lo abre una comilla (`"`, `'` o la
+/// comilla escapada `\"` de un JSON dentro de otro texto), llega hasta la que lo cierra y puede
+/// contener espacios, comas y comillas escapadas; si la comilla no se cierra, llega al final de la
+/// línea, porque ocultar de más es mejor que dejar parte del secreto. Sin comillas llega hasta un
+/// separador.
+fn secret_value(bytes: &[u8], pos: usize) -> Option<(usize, usize)> {
+    let slashes = count_while(bytes, pos, |b| b == b'\\');
+    match bytes.get(pos + slashes) {
+        Some(&quote) if quote == b'"' || quote == b'\'' => {
+            let from = pos + slashes + 1;
+            let to = closing_quote(bytes, from, quote, slashes > 0);
+            (to > from).then_some((from, to))
+        }
+        _ => value_span(bytes, pos + count_while(bytes, pos, is_quote)),
+    }
+}
+
+/// Posición de la comilla que cierra un valor que empieza en `from`. Un valor abierto con comilla
+/// escapada (`escaped_open`) se cierra con la primera comilla escapada; uno abierto con comilla
+/// normal, con la primera que no esté escapada. Devuelve el final de la línea si no se cierra.
+fn closing_quote(bytes: &[u8], from: usize, quote: u8, escaped_open: bool) -> usize {
+    let mut i = from;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' if escaped_open && bytes.get(i + 1) == Some(&quote) => return i,
+            b'\\' if !escaped_open => i += 2,
+            b if b == quote && !escaped_open => return i,
+            _ => i += 1,
+        }
+    }
+    bytes.len()
 }
 
 /// Rango no vacío del valor que empieza en `from` y llega hasta un separador.
@@ -232,6 +276,56 @@ mod tests {
             redact(r#"respuesta: "{\"refresh_token\":\"def\"}""#),
             r#"respuesta: "{\"refresh_token\":\"[REDACTADO]\"}""#
         );
+    }
+
+    #[test]
+    fn oculta_el_valor_entero_entre_comillas_con_escapes_espacios_y_separadores() {
+        for (line, expected) in [
+            (
+                r#"{"access_token":"ab\"cd-secreto","expires_in":1}"#,
+                r#"{"access_token":"[REDACTADO]","expires_in":1}"#,
+            ),
+            (
+                r#"client_secret="un secreto, con; signos)""#,
+                r#"client_secret="[REDACTADO]""#,
+            ),
+            ("password: 'a b c' fin", "password: '[REDACTADO]' fin"),
+            (
+                r#"Tokens { access_token: "p@ss,}word", scope: "chat" }"#,
+                r#"Tokens { access_token: "[REDACTADO]", scope: "chat" }"#,
+            ),
+            (
+                r#"respuesta: "{\"password\":\"un secreto\"}""#,
+                r#"respuesta: "{\"password\":\"[REDACTADO]\"}""#,
+            ),
+        ] {
+            assert_eq!(redact(line), expected, "{line}");
+        }
+    }
+
+    #[test]
+    fn oculta_el_esquema_y_la_credencial_de_una_cabecera_que_no_es_bearer() {
+        assert_eq!(
+            redact("Authorization: Basic dXNlcjpwYXNz fin"),
+            "Authorization: [REDACTADO] fin"
+        );
+        assert_eq!(
+            redact("authorization=Digest abc123"),
+            "authorization=[REDACTADO]"
+        );
+        assert_eq!(redact("Authorization: Basic"), "Authorization: [REDACTADO]");
+    }
+
+    #[test]
+    fn una_comilla_sin_cierre_oculta_hasta_el_final_de_la_linea() {
+        assert_eq!(redact(r#"token="abc def"#), r#"token="[REDACTADO]"#);
+    }
+
+    #[test]
+    fn un_valor_vacio_entre_comillas_no_se_toca() {
+        for line in [r#"token="""#, "password=''", r#"{"secret":""}"#] {
+            assert_eq!(redact(line), line);
+        }
     }
 
     #[test]

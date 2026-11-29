@@ -45,7 +45,10 @@ Precisiones tomadas al escribir el parche 6; no cambian la decisión.
 - **Redacción:** `redact` oculta con `[REDACTADO]` el valor de las claves cuyo nombre termina en `token`,
   `secret`, `password`, `passwd`, `cookie`, `verifier`, `api_key` o `api-key`, además de `authorization` y
   `code` (este solo si el valor tiene 8 o más caracteres, para no ocultar `code=404`), y la credencial que
-  sigue a `Bearer`. La carpeta personal pasa a `~`. Reconoce secretos por su clave: un valor suelto sin clave
+  sigue a `Bearer`; tras `authorization` también el esquema y la credencial de cualquier otro (`Basic`, por
+  ejemplo). Un valor entre comillas (`"`, `'` o la `\"` escapada de un JSON dentro de otro texto) se oculta
+  entero hasta la comilla que lo cierra, aunque lleve espacios, separadores o comillas escapadas, y si no
+  se cierra, hasta el final de la línea. La carpeta personal pasa a `~`. Reconoce secretos por su clave: un valor suelto sin clave
   no se detecta. Se escribió a mano para no añadir `regex` como dependencia directa.
 - **Pánico:** `pánico: el hilo '<hilo>' falló en <archivo:línea>: <mensaje>` y el backtrace si
   `RUST_BACKTRACE` lo habilita; después actúa el hook anterior.
