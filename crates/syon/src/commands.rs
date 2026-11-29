@@ -6,7 +6,7 @@ use std::{
     process::ExitCode,
 };
 use syon_domain::Platform;
-use syon_engine::{AppPaths, Engine, LoginOutcome, PlatformStartError};
+use syon_engine::{AppPaths, Engine, LoginOutcome, PlatformStartError, PlatformStartWarning};
 
 /// Versión que se muestra y que recibe el engine.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -34,6 +34,19 @@ fn platform_label(platform: Platform) -> &'static str {
     match platform {
         Platform::Kick => "Kick",
         Platform::Twitch => "Twitch",
+    }
+}
+
+/// Línea de aviso de una plataforma que arrancó con una limitación. El engine no sabe de variables
+/// de entorno: el detalle de cómo definir las credenciales lo añade el binario, si lo hay.
+fn warning_line(
+    name: &str,
+    warning: &PlatformStartWarning,
+    missing: Option<&credentials::Missing>,
+) -> String {
+    match missing {
+        Some(missing) => format!("{name}: aviso: {warning}. Detalle: {missing}."),
+        None => format!("{name}: aviso: {warning}."),
     }
 }
 
@@ -77,6 +90,10 @@ pub fn run() -> ExitCode {
             Ok(()) => {
                 running += 1;
                 println!("{name}: escuchando. Ctrl+C para salir.");
+                for warning in &start.warnings {
+                    let missing = credentials::for_platform(start.platform).err();
+                    eprintln!("{}", warning_line(name, warning, missing.as_ref()));
+                }
             }
             Err(PlatformStartError::MissingCredentials) => {
                 // El engine no sabe de variables de entorno: el detalle lo da el binario.
@@ -132,4 +149,36 @@ pub fn login(platform: Platform) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn el_aviso_nombra_la_plataforma_y_las_variables_que_faltan() {
+        let missing = credentials::Missing::Absent {
+            id_variable: "SYON_KICK_CLIENT_ID",
+            secret_variable: "SYON_KICK_CLIENT_SECRET",
+        };
+        let line = warning_line(
+            "Kick",
+            &PlatformStartWarning::AnonymousWithoutCredentials,
+            Some(&missing),
+        );
+        assert!(line.starts_with("Kick: aviso: "), "{line}");
+        assert!(line.contains("comandos no responderán"), "{line}");
+        assert!(line.contains("SYON_KICK_CLIENT_ID"), "{line}");
+    }
+
+    #[test]
+    fn sin_detalle_de_las_credenciales_el_aviso_sigue_diciendo_lo_esencial() {
+        let line = warning_line(
+            "Kick",
+            &PlatformStartWarning::AnonymousWithoutCredentials,
+            None,
+        );
+        assert!(line.contains("credenciales"), "{line}");
+        assert!(!line.contains("Detalle"), "{line}");
+    }
 }
