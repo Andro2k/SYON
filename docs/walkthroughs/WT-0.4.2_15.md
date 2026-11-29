@@ -42,9 +42,10 @@ aplicados, por una regla de la propia tabla.
   valor de otro tipo y sin tipo).
 - `./validar.sh` más `cargo deny` y `cargo machete` sobre un clon limpio de `origin/master` con los parches
   aplicados con `git am` sin `-3` y su propio `target`. Solo en Linux.
-- **Sin confirmar en vivo:** que `type` sea literalmente `followers` (el registro oculta los textos y solo dio su
-  longitud) y que con eso salga `kick seguidores: N` al seguir el canal. Si el tipo fuera otro, el evento seguirá sin
-  traducir y el registro de depuración mostrará el tipo («meta de otro tipo sin traducir»).
+- **Confirmado en vivo por el autor el 2026-11-29**, con el código aplicado y compilado: al dejar de seguir y volver a
+  seguir con la cuenta de prueba salió `kick seguidores: 237` y `kick seguidores: 238`, y el registro no mostró ninguna
+  línea «meta de otro tipo sin traducir», así que el tipo de la meta es `followers`. (La primera prueba, con el binario
+  anterior, seguía mostrando «evento desconocido».)
 
 ## Riesgos conocidos
 

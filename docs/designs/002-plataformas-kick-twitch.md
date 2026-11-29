@@ -135,8 +135,8 @@ En el contraste en vivo del 2026-11-29 Kick no mandó `FollowersUpdated` sino `G
 de una meta (`type`, `count_from_creation`, `current_value`, `target_value`, `status`), cuyo valor subió de 237 a
 238 al seguir el canal. El traductor lo da como `FollowersUpdated` solo si el tipo es `followers` y la meta cuenta
 desde la creación del canal, porque entonces `current_value` es el total; cualquier otra meta se deja sin traducir.
-Que el tipo sea literalmente `followers` se deduce de su longitud (9 caracteres) y del comportamiento, y falta
-confirmarlo en vivo.
+Que el tipo es `followers` se confirmó en vivo el 2026-11-29: con ese código salió `kick seguidores: 237` y `238`
+al dejar de seguir y volver a seguir el canal.
 
 ## 9. Presupuesto de suscripciones
 
