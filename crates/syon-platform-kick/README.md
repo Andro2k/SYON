@@ -34,7 +34,8 @@ sesión OAuth. Migra `events.rs`, `oauth.rs` y `realtime.rs` del prototipo (`pro
   WebSocket) en el runtime del engine y publica `Event { platform: Kick, .. }` en el `EventSink`.
   Implementa `PlatformConnector`: `status()` y `stop()`; soltarlo también lo detiene.
 - Se conecta como invitado con un token temporal de Kick y se suscribe a cuatro feeds del canal
-  (chat y moderación, regalos y recompensas, estado del directo y Kicks). No usa el OAuth.
+  (chat y moderación, regalos y recompensas, estado del directo y Kicks). No usa el OAuth. Si Kick rechaza
+  el feed del chat reconecta; si rechaza otro, solo avisa en el registro.
 - Reconecta sola con espera creciente (1 s a 30 s, `Backoff` de `syon-app`) ante un cierre, un error de
   red o si el servidor calla más de dos pings más 5 s. Un cierre terminal de Centrifugo espera al menos
   5 s. La espera solo vuelve a 1 s tras una conexión de al menos 30 s, y abrir el WebSocket tiene un

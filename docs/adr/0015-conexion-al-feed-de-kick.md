@@ -24,6 +24,9 @@ y qué dependencias añade.
    al menos 5 s. Si el servidor calla más de dos intervalos de ping más 5 s, la conexión se da por
    muerta. Los ids del canal se consultan una vez y se conservan; si se indican `id` y `chatroom_id` no
    se consulta (Kick a veces bloquea esa petición con un 403).
+   Si Kick rechaza la suscripción al feed del chat (el primero), se da la conexión por fallida y se
+   reconecta, porque sin él no llega nada y el estado quedaría en `Connected`; si rechaza uno de los otros
+   tres, solo se avisa en el registro y el chat sigue.
 4. **Estado:** `Connecting` al arrancar, `Connected` cuando el servidor acepta la conexión,
    `Reconnecting { attempt }` mientras espera y `Disconnected` tras `stop`.
 5. **Parar es abortar la tarea.** `stop` (y soltar el conector) marca el estado `Disconnected`, impide

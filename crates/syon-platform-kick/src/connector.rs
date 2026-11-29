@@ -348,6 +348,14 @@ async fn session(
                             log::debug!("kick: suscrito a {feed}");
                         }
                         Inbound::SubscribeFailed { feed, message } => {
+                            // Sin el feed del chat la conexión no sirve: se reconecta en lugar de
+                            // quedar en `Connected` sin recibir nada. Un feed del canal que falle
+                            // solo se avisa, porque el chat sigue funcionando.
+                            if feed == feeds[0] {
+                                return Err(format!(
+                                    "Kick rechazó la suscripción al chat ({feed}): {message}"
+                                ));
+                            }
                             log::warn!("kick: no se pudo suscribir a {feed}: {message}");
                         }
                         Inbound::Publication { data, .. } => publish(ctx, &data),
@@ -787,6 +795,105 @@ mod tests {
             .filter(|r| r.starts_with("GET "))
             .count();
         assert_eq!(gets, 1);
+    }
+
+    #[tokio::test]
+    async fn si_falla_la_suscripcion_al_chat_reconecta_en_lugar_de_quedar_conectado_sin_chat() {
+        let (listener, port) = listener().await;
+        let server = fake_server(negotiation(port, 2, true)).await;
+        // Con un silencio largo, solo el rechazo del feed puede provocar la reconexión.
+        let timing = Timing {
+            silence_limit: Some(Duration::from_secs(60)),
+            ..fast()
+        };
+        let (connector, sink) = start(KickChannel::new("ana"), &server, timing);
+
+        // Primera conexión: Kick acepta el `connect` pero rechaza el feed del chat.
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut first = accept_async(stream).await.unwrap();
+        next_json(&mut first).await;
+        let connected = json!({ "id": 1, "connect": { "ping": 25 } });
+        first
+            .send(Message::Text(connected.to_string().into()))
+            .await
+            .unwrap();
+        let subscribe = next_json(&mut first).await;
+        assert_eq!(subscribe["id"], FIRST_SUBSCRIBE_ID);
+        let rejected = json!({ "id": FIRST_SUBSCRIBE_ID, "error": { "code": 102, "message": "unknown channel" } });
+        first
+            .send(Message::Text(rejected.to_string().into()))
+            .await
+            .unwrap();
+
+        // Segunda conexión: ya con los cuatro feeds, y el chat llega.
+        let mut second = time::timeout(Duration::from_secs(5), handshake(&listener))
+            .await
+            .expect("tras rechazar el feed del chat debía reconectar enseguida");
+        let chat = json!({ "id": "m-2", "content": "hola", "sender": { "username": "ana" } });
+        second
+            .send(publication("App\\Events\\ChatMessageEvent", chat))
+            .await
+            .unwrap();
+        eventually("llega el chat de la segunda sesión", || {
+            sink.kinds().len() == 1
+        })
+        .await;
+        eventually("estado conectado", || {
+            connector.status() == ConnectionStatus::Connected
+        })
+        .await;
+        let tokens = server
+            .requests()
+            .iter()
+            .filter(|r| r.starts_with("POST /realtime/auth/connection"))
+            .count();
+        assert_eq!(tokens, 2);
+    }
+
+    #[tokio::test]
+    async fn si_falla_un_feed_del_canal_se_avisa_pero_no_se_reconecta() {
+        let (listener, port) = listener().await;
+        let server = fake_server(negotiation(port, 1, true)).await;
+        let (connector, sink) = start(KickChannel::new("ana"), &server, fast());
+
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut socket = accept_async(stream).await.unwrap();
+        next_json(&mut socket).await;
+        let connected = json!({ "id": 1, "connect": { "ping": 25 } });
+        socket
+            .send(Message::Text(connected.to_string().into()))
+            .await
+            .unwrap();
+        for index in 0..4u64 {
+            let subscribe = next_json(&mut socket).await;
+            assert_eq!(subscribe["id"], FIRST_SUBSCRIBE_ID + index);
+            // El tercero (`channel.<id>`) falla; los demás se aceptan.
+            let reply = if index == 2 {
+                json!({ "id": FIRST_SUBSCRIBE_ID + index, "error": { "code": 102, "message": "unknown channel" } })
+            } else {
+                json!({ "id": FIRST_SUBSCRIBE_ID + index, "subscribe": {} })
+            };
+            socket
+                .send(Message::Text(reply.to_string().into()))
+                .await
+                .unwrap();
+        }
+        let chat = json!({ "id": "m-3", "content": "hola", "sender": { "username": "ana" } });
+        socket
+            .send(publication("App\\Events\\ChatMessageEvent", chat))
+            .await
+            .unwrap();
+        eventually("el chat llega por la misma conexión", || {
+            sink.kinds().len() == 1
+        })
+        .await;
+        assert_eq!(connector.status(), ConnectionStatus::Connected);
+        let tokens = server
+            .requests()
+            .iter()
+            .filter(|r| r.starts_with("POST /realtime/auth/connection"))
+            .count();
+        assert_eq!(tokens, 1);
     }
 
     #[tokio::test]
