@@ -8,7 +8,7 @@ use crate::{
     },
     identity::OwnUserId,
 };
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{Sink, SinkExt, StreamExt};
 use reqwest::Client;
 use serde_json::{Value, json};
 use std::{
@@ -35,6 +35,8 @@ const SILENCE_SLACK: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Plazo para abrir el WebSocket (TCP, TLS y saludo HTTP); `connect_async` no trae uno propio.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+/// Plazo para escribir un mensaje en el WebSocket: un servidor que deja de leer no debe colgar la tarea.
+const SEND_TIMEOUT: Duration = Duration::from_secs(10);
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -357,10 +359,9 @@ async fn session(
                     }
                 }
             }
-            Message::Ping(bytes) => socket
-                .send(Message::Pong(bytes))
-                .await
-                .map_err(|error| format!("error del WebSocket: {error}"))?,
+            Message::Ping(bytes) => {
+                send_message(&mut socket, Message::Pong(bytes), SEND_TIMEOUT).await?;
+            }
             Message::Close(frame) => return Ok(frame.map(|f| u16::from(f.code))),
             _ => {}
         }
@@ -385,11 +386,26 @@ fn publish(ctx: &Context, data: &Value) {
     });
 }
 
+/// Envía un mensaje JSON de texto por el WebSocket, con el plazo [`SEND_TIMEOUT`].
 async fn send(socket: &mut Socket, value: Value) -> Result<(), String> {
-    socket
-        .send(Message::Text(value.to_string().into()))
-        .await
-        .map_err(|error| format!("error del WebSocket: {error}"))
+    send_message(
+        socket,
+        Message::Text(value.to_string().into()),
+        SEND_TIMEOUT,
+    )
+    .await
+}
+
+/// Escribe `message` en `sink` y falla si no termina en `limit`. Un error o un plazo agotado hacen que
+/// quien llama dé la conexión por perdida y reconecte.
+async fn send_message<S>(sink: &mut S, message: Message, limit: Duration) -> Result<(), String>
+where
+    S: Sink<Message, Error = tokio_tungstenite::tungstenite::Error> + Unpin,
+{
+    match time::timeout(limit, sink.send(message)).await {
+        Err(_) => Err("se agotó el tiempo al escribir en el WebSocket".to_owned()),
+        Ok(result) => result.map_err(|error| format!("error del WebSocket: {error}")),
+    }
 }
 
 async fn resolve_channel(ctx: &Context) -> Result<Channel, String> {
@@ -808,6 +824,24 @@ mod tests {
         // La primera espera es de 100 ms; la segunda, de 200 ms y no otra vez de 100 ms.
         assert!(gaps[0] >= Duration::from_millis(95), "{gaps:?}");
         assert!(gaps[1] >= Duration::from_millis(190), "{gaps:?}");
+    }
+
+    #[tokio::test]
+    async fn escribir_en_un_socket_que_no_avanza_agota_el_plazo() {
+        // Un destino que nunca termina de aceptar lo escrito, como un servidor que dejó de leer.
+        let mut sink = Box::pin(futures_util::sink::unfold((), |(), _message: Message| {
+            std::future::pending::<Result<(), tokio_tungstenite::tungstenite::Error>>()
+        }));
+
+        let error = send_message(
+            &mut sink,
+            Message::Text("x".into()),
+            Duration::from_millis(50),
+        )
+        .await
+        .unwrap_err();
+
+        assert!(error.contains("se agotó el tiempo"), "{error}");
     }
 
     #[tokio::test]

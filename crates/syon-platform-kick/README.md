@@ -37,7 +37,7 @@ sesión OAuth. Migra `events.rs`, `oauth.rs` y `realtime.rs` del prototipo (`pro
 - Reconecta sola con espera creciente (1 s a 30 s, `Backoff` de `syon-app`) ante un cierre, un error de
   red o si el servidor calla más de dos pings más 5 s. Un cierre terminal de Centrifugo espera al menos
   5 s. La espera solo vuelve a 1 s tras una conexión de al menos 30 s, y abrir el WebSocket tiene un
-  plazo de 15 s. El estado pasa por `Connecting`, `Connected`, `Reconnecting { attempt }` y `Disconnected`.
+  plazo de 15 s y escribir en él, uno de 10 s. El estado pasa por `Connecting`, `Connected`, `Reconnecting { attempt }` y `Disconnected`.
 - `KickChannel::new("slug")` consulta los ids del canal a Kick; con `id` y `chatroom_id` indicados no
   consulta (Kick a veces responde 403 a esa petición).
 

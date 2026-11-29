@@ -20,7 +20,7 @@ y qué dependencias añade.
    inicio de sesión sirve para la API pública (F3).
 3. **Reconexión:** espera creciente con `Backoff` (1 s, 2 s... hasta 30 s), que vuelve a 1 s solo
    si la conexión, suscrita al primer feed, duró al menos 30 s (`STABLE_AFTER`); una que cae enseguida
-   deja crecer la espera. Abrir el WebSocket tiene un plazo de 15 s. Un cierre terminal de Centrifugo (códigos 3500-3999 y 4500-4999) espera
+   deja crecer la espera. Abrir el WebSocket tiene un plazo de 15 s y escribir en él, uno de 10 s. Un cierre terminal de Centrifugo (códigos 3500-3999 y 4500-4999) espera
    al menos 5 s. Si el servidor calla más de dos intervalos de ping más 5 s, la conexión se da por
    muerta. Los ids del canal se consultan una vez y se conservan; si se indican `id` y `chatroom_id` no
    se consulta (Kick a veces bloquea esa petición con un 403).
