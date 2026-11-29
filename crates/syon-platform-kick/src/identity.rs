@@ -53,8 +53,10 @@ impl Eq for OwnUserId {}
 
 /// Resuelve en segundo plano el id de la cuenta de la sesión y lo guarda en `own`.
 ///
-/// Reintenta con espera creciente hasta 5 veces; si no lo consigue deja un aviso y la identidad
-/// desconocida, de modo que los chats de Kick no disparan automatización. No registra tokens.
+/// Reintenta con espera creciente hasta 5 veces los fallos pasajeros (red, 5xx, límite de ritmo); uno sin
+/// remedio (un 403, que suele ser que la sesión no tiene el permiso `user:read`, o un 401 tras renovar el
+/// token) corta al instante. Si no lo consigue deja un aviso y la identidad desconocida, de modo que los
+/// chats de Kick no disparan automatización. No registra tokens.
 pub fn resolve_own_user_id(
     handle: &Handle,
     tokens: Arc<TokenManager>,
@@ -74,13 +76,21 @@ async fn run(api: KickApi, tokens: Arc<TokenManager>, own: OwnUserId, delay_divi
                 log::info!("kick: cuenta de la sesión identificada");
                 return;
             }
-            Err(detail) if backoff.attempt() + 1 >= MAX_ATTEMPTS => {
+            Err(failure) if failure.permanent => {
+                log::warn!(
+                    "kick: no se pudo identificar la cuenta de la sesión ({}); inicia sesión de nuevo \
+                     concediendo el permiso user:read. Los comandos de Kick no responderán hasta entonces",
+                    failure.detail
+                );
+                return;
+            }
+            Err(Failure { detail, .. }) if backoff.attempt() + 1 >= MAX_ATTEMPTS => {
                 log::warn!(
                     "kick: no se pudo identificar la cuenta de la sesión ({detail}); los comandos de Kick no responderán hasta reiniciar"
                 );
                 return;
             }
-            Err(detail) => {
+            Err(Failure { detail, .. }) => {
                 log::debug!("kick: reintentando identificar la cuenta de la sesión: {detail}");
                 let delay: Duration = backoff.next_delay() / delay_divisor;
                 time::sleep(delay).await;
@@ -89,16 +99,44 @@ async fn run(api: KickApi, tokens: Arc<TokenManager>, own: OwnUserId, delay_divi
     }
 }
 
+/// Fallo de un intento de identificar la cuenta.
+struct Failure {
+    detail: String,
+    /// `true` si repetir la consulta no puede cambiar el resultado.
+    permanent: bool,
+}
+
+impl Failure {
+    fn from_api(error: &ApiError) -> Self {
+        Self {
+            detail: error.to_string(),
+            permanent: matches!(
+                error,
+                ApiError::Unauthorized | ApiError::Rejected { status: 403, .. }
+            ),
+        }
+    }
+
+    fn transient(error: impl ToString) -> Self {
+        Self {
+            detail: error.to_string(),
+            permanent: false,
+        }
+    }
+}
+
 /// Un intento: con un 401 renueva el token una vez y vuelve a preguntar.
-async fn try_once(api: &KickApi, tokens: &TokenManager) -> Result<u64, String> {
-    let token = tokens.access_token().await.map_err(|e| e.to_string())?;
+async fn try_once(api: &KickApi, tokens: &TokenManager) -> Result<u64, Failure> {
+    let token = tokens.access_token().await.map_err(Failure::transient)?;
     match api.current_user_id(&token).await {
         Ok(id) => Ok(id),
         Err(ApiError::Unauthorized) => {
-            let token = tokens.force_refresh().await.map_err(|e| e.to_string())?;
-            api.current_user_id(&token).await.map_err(|e| e.to_string())
+            let token = tokens.force_refresh().await.map_err(Failure::transient)?;
+            api.current_user_id(&token)
+                .await
+                .map_err(|error| Failure::from_api(&error))
         }
-        Err(error) => Err(error.to_string()),
+        Err(error) => Err(Failure::from_api(&error)),
     }
 }
 
@@ -152,6 +190,26 @@ mod tests {
         let (own, requests) = resolve(vec![(500, "{}"); 5]).await;
         assert_eq!(own.get(), None);
         assert_eq!(requests.len(), 5);
+    }
+
+    #[tokio::test]
+    async fn un_403_no_se_reintenta() {
+        let (own, requests) = resolve(vec![(403, "{}"), (200, USERS)]).await;
+        assert_eq!(own.get(), None);
+        assert_eq!(requests.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn un_401_tras_renovar_el_token_no_se_reintenta() {
+        let (own, requests) = resolve(vec![
+            (401, "{}"),
+            (200, REFRESHED),
+            (401, "{}"),
+            (200, USERS),
+        ])
+        .await;
+        assert_eq!(own.get(), None);
+        assert_eq!(requests.len(), 3);
     }
 
     #[tokio::test]
