@@ -16,8 +16,10 @@ const WARNING_INTERVAL: Duration = Duration::from_secs(1);
 pub(crate) enum Delivery {
     /// El evento quedó en la cola del consumidor.
     Delivered,
-    /// La cola estaba llena y el evento se descartó para este consumidor.
-    Dropped,
+    /// La cola estaba llena y el evento se descartó para este consumidor. `warn` lleva el total de
+    /// descartados si toca avisar en el log (como mucho una vez por segundo); quien llama lo escribe
+    /// cuando ya no tiene tomado ningún cerrojo.
+    Dropped { warn: Option<u64> },
     /// El consumidor ya no escucha.
     Closed,
 }
@@ -53,20 +55,22 @@ impl Subscriber {
         }
     }
 
-    /// Intenta entregar el evento sin esperar. Si la cola está llena lo descarta, lo
-    /// cuenta y avisa en el log como máximo una vez por segundo.
+    /// Nombre con el que se suscribió el consumidor.
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Intenta entregar el evento sin esperar. Si la cola está llena lo descarta y lo cuenta; no escribe
+    /// en el log, porque se llama con el cerrojo de la lista de consumidores tomado: devuelve en
+    /// [`Delivery::Dropped`] el aviso pendiente, como máximo uno por segundo.
     pub(crate) fn deliver(&self, event: &Arc<Event>) -> Delivery {
         match self.tx.try_send(Arc::clone(event)) {
             Ok(()) => Delivery::Delivered,
             Err(TrySendError::Full(_)) => {
                 let total = self.dropped.fetch_add(1, Ordering::Relaxed) + 1;
-                if self.should_warn(Instant::now()) {
-                    log::warn!(
-                        "bus: el consumidor «{}» está saturado; lleva {total} eventos descartados",
-                        self.name
-                    );
+                Delivery::Dropped {
+                    warn: self.should_warn(Instant::now()).then_some(total),
                 }
-                Delivery::Dropped
             }
             Err(TrySendError::Closed(_)) => Delivery::Closed,
         }
@@ -119,5 +123,24 @@ mod tests {
         assert!(!subscriber.should_warn(start + Duration::from_millis(999)));
         assert!(subscriber.should_warn(start + Duration::from_secs(1)));
         assert!(!subscriber.should_warn(start + Duration::from_millis(1_500)));
+    }
+
+    #[test]
+    fn una_cola_llena_descarta_y_pide_el_aviso_solo_la_primera_vez() {
+        let (tx, _rx) = mpsc::channel(1);
+        let subscriber = Subscriber::new("prueba".to_owned(), tx);
+        let event = Arc::new(Event {
+            platform: syon_domain::Platform::Kick,
+            received_at: syon_domain::Timestamp::from_unix_ms(0),
+            kind: syon_domain::EventKind::StreamEnded,
+        });
+
+        assert_eq!(subscriber.deliver(&event), Delivery::Delivered);
+        assert_eq!(
+            subscriber.deliver(&event),
+            Delivery::Dropped { warn: Some(1) }
+        );
+        assert_eq!(subscriber.deliver(&event), Delivery::Dropped { warn: None });
+        assert_eq!(subscriber.stats().dropped, 2);
     }
 }

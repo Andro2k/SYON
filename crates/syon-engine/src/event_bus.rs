@@ -55,13 +55,28 @@ impl EventSink for EventBus {
     fn publish(&self, event: Event) {
         let event = Arc::new(event);
         let mut any_closed = false;
+        // Los avisos de saturación se escriben después de soltar el cerrojo: el log puede tardar en
+        // escribir y, mientras tanto, bloquearía a quien se suscriba.
+        let mut saturated: Vec<(Arc<Subscriber>, u64)> = Vec::new();
         for subscriber in self
             .subscribers
             .read()
             .unwrap_or_else(PoisonError::into_inner)
             .iter()
         {
-            any_closed |= subscriber.deliver(&event) == Delivery::Closed;
+            match subscriber.deliver(&event) {
+                Delivery::Closed => any_closed = true,
+                Delivery::Dropped { warn: Some(total) } => {
+                    saturated.push((Arc::clone(subscriber), total));
+                }
+                Delivery::Delivered | Delivery::Dropped { warn: None } => {}
+            }
+        }
+        for (subscriber, total) in saturated {
+            log::warn!(
+                "bus: el consumidor «{}» está saturado; lleva {total} eventos descartados",
+                subscriber.name()
+            );
         }
         if any_closed {
             self.subscribers
