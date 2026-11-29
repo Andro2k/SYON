@@ -408,8 +408,24 @@ where
     }
 }
 
+/// Dirección del canal: el `slug` va como un solo segmento de la ruta, codificado, para que un `/`, un `?`
+/// o un `#` no cambien a qué dirección se pregunta. `.` y `..` se rechazan porque el cliente HTTP los
+/// resolvería como parte de la ruta.
+fn channel_url(base: &str, slug: &str) -> Result<String, String> {
+    if slug == "." || slug == ".." {
+        return Err(format!("el canal de Kick {slug:?} no es un nombre válido"));
+    }
+    let mut url = reqwest::Url::parse(base)
+        .map_err(|error| format!("la dirección de canales de Kick no es válida: {error}"))?;
+    url.path_segments_mut()
+        .map_err(|()| "la dirección de canales de Kick no admite rutas".to_owned())?
+        .pop_if_empty()
+        .push(slug);
+    Ok(url.into())
+}
+
 async fn resolve_channel(ctx: &Context) -> Result<Channel, String> {
-    let url = format!("{}/{}", ctx.endpoints.channel_api, ctx.channel.slug);
+    let url = channel_url(&ctx.endpoints.channel_api, &ctx.channel.slug)?;
     let body: Value = get_json(&ctx.http, &url, "Kick no pudo encontrar ese canal").await?;
     channel_from_json(&ctx.channel.slug, &body)
 }
@@ -842,6 +858,28 @@ mod tests {
         .unwrap_err();
 
         assert!(error.contains("se agotó el tiempo"), "{error}");
+    }
+
+    #[test]
+    fn el_slug_va_codificado_como_un_solo_segmento_de_la_ruta() {
+        let base = "https://kick.com/api/v2/channels";
+        for (slug, expected) in [
+            ("ana", "https://kick.com/api/v2/channels/ana"),
+            ("ana_99-x", "https://kick.com/api/v2/channels/ana_99-x"),
+            ("a/b", "https://kick.com/api/v2/channels/a%2Fb"),
+            ("a?x=1#f", "https://kick.com/api/v2/channels/a%3Fx=1%23f"),
+            ("mi canal", "https://kick.com/api/v2/channels/mi%20canal"),
+        ] {
+            assert_eq!(channel_url(base, slug).as_deref(), Ok(expected), "{slug}");
+        }
+        // Una base con barra final no duplica la barra.
+        assert_eq!(
+            channel_url("https://kick.com/api/v2/channels/", "ana").as_deref(),
+            Ok("https://kick.com/api/v2/channels/ana")
+        );
+        for slug in [".", ".."] {
+            assert!(channel_url(base, slug).is_err(), "{slug}");
+        }
     }
 
     #[tokio::test]
