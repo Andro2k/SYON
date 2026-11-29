@@ -10,6 +10,28 @@ pub struct PlatformStart {
     pub platform: Platform,
     /// `Ok` si el conector quedó registrado y en marcha; si no, por qué no arrancó.
     pub outcome: Result<(), PlatformStartError>,
+    /// Limitaciones de una plataforma que sí arrancó. Vacío si no arrancó o si arrancó completa.
+    pub warnings: Vec<PlatformStartWarning>,
+}
+
+/// Una limitación de una plataforma que arrancó. No impide escuchar, pero la persona debe saberla.
+#[derive(Debug, PartialEq, Eq)]
+pub enum PlatformStartWarning {
+    /// Esta compilación no tiene las credenciales de la aplicación y la plataforma puede leer sin
+    /// ellas (Kick): escucha de forma anónima, sin emisor de chat ni identidad propia.
+    AnonymousWithoutCredentials,
+}
+
+impl fmt::Display for PlatformStartWarning {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::AnonymousWithoutCredentials => write!(
+                f,
+                "faltan las credenciales de la aplicación: escucha de forma anónima, sin enviar \
+                 mensajes ni identificar tu cuenta, así que los comandos no responderán"
+            ),
+        }
+    }
 }
 
 /// Por qué no arrancó una plataforma activada.
@@ -108,6 +130,13 @@ mod tests {
                 .to_string()
                 .contains("iniciar sesión")
         );
+    }
+
+    #[test]
+    fn el_aviso_de_credenciales_esta_en_espanol_y_dice_que_los_comandos_no_responden() {
+        let text = PlatformStartWarning::AnonymousWithoutCredentials.to_string();
+        assert!(text.contains("credenciales"), "{text}");
+        assert!(text.contains("comandos"), "{text}");
     }
 
     #[test]

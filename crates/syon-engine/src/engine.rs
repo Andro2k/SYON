@@ -1,6 +1,6 @@
 use crate::{
     AppCredentials, AppPaths, ChatHandle, EventBus, LoggingConfig, LoggingError, LoginError,
-    LoginOutcome, PlatformCredentials, PlatformStart, PlatformStartError,
+    LoginOutcome, PlatformCredentials, PlatformStart, PlatformStartError, PlatformStartWarning,
     chat::SenderRegistry,
     commands::ChatAutomation,
     connectors::ConnectorRegistry,
@@ -149,7 +149,9 @@ impl Engine {
     /// desde fuera de un runtime asíncrono: dentro de uno, Kick arranca sin emisor ni identidad y Twitch
     /// no arranca, con el motivo en el resultado y en el registro.
     ///
-    /// Kick recibe eventos sin credenciales. Twitch necesita la sesión de la persona antes de
+    /// Kick recibe eventos sin credenciales; sin las de la aplicación arranca igual, pero el resultado
+    /// lleva el aviso `PlatformStartWarning::AnonymousWithoutCredentials` y se registra: no hay emisor ni
+    /// identidad propia y los comandos no responden. Twitch necesita la sesión de la persona antes de
     /// conectar: reutiliza la guardada o la renueva y, si no hay una válida, inicia sesión en el
     /// navegador. En ese caso `on_login_url` recibe el enlace y la llamada espera a que la persona
     /// autorice, así que debe hacerse desde fuera del runtime del engine. Sin las credenciales de la
@@ -162,11 +164,18 @@ impl Engine {
         let mut results = Vec::new();
         if self.settings.kick.enabled {
             let outcome = self.start_kick(credentials.kick.as_ref());
-            results.push(report(Platform::Kick, outcome));
+            // Kick lee sin credenciales, así que arranca igual; pero sin ellas no hay emisor ni
+            // identidad propia y los comandos no responden (P25): se avisa como hace Twitch.
+            let warnings = if outcome.is_ok() && credentials.kick.is_none() {
+                vec![PlatformStartWarning::AnonymousWithoutCredentials]
+            } else {
+                Vec::new()
+            };
+            results.push(report(Platform::Kick, outcome, warnings));
         }
         if self.settings.twitch.enabled {
             let outcome = self.start_twitch(credentials.twitch.as_ref(), &on_login_url);
-            results.push(report(Platform::Twitch, outcome));
+            results.push(report(Platform::Twitch, outcome, Vec::new()));
         }
         results
     }
@@ -381,12 +390,23 @@ impl Engine {
     }
 }
 
-/// Anota en el registro el fallo de una plataforma y lo empaqueta para quien llama.
-fn report(platform: Platform, outcome: Result<(), PlatformStartError>) -> PlatformStart {
+/// Anota en el registro el fallo o las limitaciones de una plataforma y lo empaqueta para quien llama.
+fn report(
+    platform: Platform,
+    outcome: Result<(), PlatformStartError>,
+    warnings: Vec<PlatformStartWarning>,
+) -> PlatformStart {
     if let Err(error) = &outcome {
         log::warn!("engine: {platform:?} no arrancó: {error}");
     }
-    PlatformStart { platform, outcome }
+    for warning in &warnings {
+        log::warn!("engine: {platform:?} arrancó con una limitación: {warning}");
+    }
+    PlatformStart {
+        platform,
+        outcome,
+        warnings,
+    }
 }
 
 impl Drop for Engine {

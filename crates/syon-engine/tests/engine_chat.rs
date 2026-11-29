@@ -27,6 +27,7 @@ fn kick_sin_sesion_devuelve_not_logged_in_y_no_abre_el_navegador() {
     });
     assert_eq!(started.len(), 1);
     assert!(started[0].outcome.is_ok());
+    assert!(started[0].warnings.is_empty(), "{:?}", started[0].warnings);
     assert!(engine.chat_platforms().is_empty());
 
     let handle = engine.chat_handle();

@@ -5,7 +5,9 @@
 use std::{env, fs};
 use syon_app::ConnectionStatus;
 use syon_domain::Platform;
-use syon_engine::{AppPaths, Engine, PlatformCredentials, PlatformStartError};
+use syon_engine::{
+    AppPaths, Engine, PlatformCredentials, PlatformStartError, PlatformStartWarning,
+};
 
 #[test]
 fn kick_activado_se_registra_y_se_detiene_sin_esperar_a_la_red() {
@@ -27,6 +29,11 @@ fn kick_activado_se_registra_y_se_detiene_sin_esperar_a_la_red() {
     assert_eq!(started.len(), 1);
     assert_eq!(started[0].platform, Platform::Kick);
     assert!(started[0].outcome.is_ok(), "{:?}", started[0].outcome);
+    // Sin las credenciales de la aplicación Kick sigue leyendo, pero lo avisa (P25).
+    assert_eq!(
+        started[0].warnings,
+        [PlatformStartWarning::AnonymousWithoutCredentials]
+    );
     let status = engine.connection_status();
     assert_eq!(status.len(), 1);
     assert_eq!(status[0].0, Platform::Kick);
@@ -36,6 +43,7 @@ fn kick_activado_se_registra_y_se_detiene_sin_esperar_a_la_red() {
         panic!("Kick no pide un inicio de sesión")
     });
     assert_eq!(again[0].outcome, Err(PlatformStartError::AlreadyRunning));
+    assert!(again[0].warnings.is_empty(), "{:?}", again[0].warnings);
     assert_eq!(engine.connection_status().len(), 1);
 
     engine.stop_platforms();

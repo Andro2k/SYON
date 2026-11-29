@@ -87,7 +87,9 @@ pub struct PlatformCredentials { pub kick: Option<AppCredentials>, pub twitch: O
 
 impl Engine {
     /// Construye y registra el conector de cada plataforma activada en los ajustes. Devuelve, por
-    /// plataforma, si arrancó o por qué no. Kick no necesita credenciales para recibir eventos. Para
+    /// plataforma, si arrancó o por qué no, más los avisos de lo que arrancó limitado: Kick no necesita
+    /// credenciales para recibir eventos y arranca sin ellas, pero con el aviso `AnonymousWithoutCredentials`
+    /// (sin emisor ni identidad propia, los comandos no responden; P25). Para
     /// Twitch deja lista la sesión antes de conectar: si no hay una válida guardada inicia sesión,
     /// `on_login_url` recibe el enlace y el arranque espera a que la persona autorice. Sin credenciales
     /// de la aplicación, Twitch no arranca y el resultado lo dice.

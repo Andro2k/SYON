@@ -27,5 +27,5 @@ pub use event_bus::EventBus;
 pub use logging::{LoggingConfig, LoggingError, init as init_logging};
 pub use login::{LoginError, LoginOutcome};
 pub use paths::{AppPaths, PathsError};
-pub use platforms::{PlatformStart, PlatformStartError};
+pub use platforms::{PlatformStart, PlatformStartError, PlatformStartWarning};
 pub use subscriber::SubscriberStats;
