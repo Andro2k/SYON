@@ -6,49 +6,41 @@ el trabajo sin depender de una conversación.
 
 ## Dónde estamos
 
-- Fase: **F1 (núcleo) cerrada** con el [walkthrough WT-0.2.0_01](walkthroughs/WT-0.2.0_01.md); el
-  [diseño 001](designs/001-nucleo-dominio-eventos.md) está implementado en sus ocho parches y la CI,
-  incluido el trabajo de Windows, pasa en verde (confirmado por el autor el 2026-11-26).
-- Hecho: F0 ([WT-0.1.0_02](walkthroughs/WT-0.1.0_02.md)) y F1: `syon-domain`, `syon-app`, el bus de
-  eventos, las rutas de datos y el registro en `syon-engine`, `syon-storage-toml`, `cargo xtask
-  arch-check` y su paso en la CI.
-- Parche de conexión: `Engine::start` lee los ajustes con `syon-storage-toml`, aparta un archivo inválido
-  como `settings.toml.invalid` sin guardar nada encima, inicia el registro con el nivel de los ajustes y
-  crea el bus ([ADR-0010](adr/0010-arranque-del-engine.md)).
-- Rutas: desde el 2026-11-27 todo cuelga de `~/.SYON/{config,data,cache}` en Linux y Windows, con la
-  carpeta personal de `std::env::home_dir` y sin `etcetera` ([ADR-0020](adr/0020-carpeta-personal-punto-syon.md),
-  que reemplaza al ADR-0009). No hay migración automática: quien tenga archivos en `%APPDATA%\SYON` o en
-  `~/.config/syon` y `~/.local/share/syon` los mueve a mano.
-- Siguiente: **F2 (plataformas)** en curso. El [diseño 002](designs/002-plataformas-kick-twitch.md) está
-  aceptado (2026-11-26) y se implementa con su plan de la sección 12, un parche por vez. Hecho: el diseño,
-  `EventKind::Followed`, los puertos de `syon-app` (`PlatformConnector`, `ConnectionStatus`, `Backoff` y
-  `CredentialStore`), el runtime de `tokio` y el registro de conectores en `syon-engine`
+- **F0 y F1 cerradas** ([WT-0.1.0_02](walkthroughs/WT-0.1.0_02.md) y
+  [WT-0.2.0_01](walkthroughs/WT-0.2.0_01.md)): `syon-domain`, `syon-app`, el bus de eventos, las rutas, el
+  registro en `syon-engine`, `syon-storage-toml` y `cargo xtask arch-check`. El
+  [diseño 001](designs/001-nucleo-dominio-eventos.md) está implementado y la CI pasa en verde en Linux y en
+  Windows. `Engine::start` lee los ajustes y aparta un archivo inválido como `settings.toml.invalid`
+  ([ADR-0010](adr/0010-arranque-del-engine.md)). Todo cuelga de `~/.SYON/{config,data,cache}` en Linux y
+  Windows ([ADR-0020](adr/0020-carpeta-personal-punto-syon.md), que reemplaza al ADR-0009); no hay migración
+  automática desde `%APPDATA%\SYON`, `~/.config/syon` ni `~/.local/share/syon`.
+- **F2 (plataformas) implementada** con los diseños [002](designs/002-plataformas-kick-twitch.md) y
+  [003](designs/003-arranque-de-plataformas-y-binario.md)
+  ([WT-0.3.0_01](walkthroughs/WT-0.3.0_01.md)): el runtime asíncrono
   ([ADR-0011](adr/0011-runtime-asincrono-del-engine.md)), `syon-storage-credentials`
-  ([ADR-0012](adr/0012-almacen-de-credenciales.md)), `syon-platform-kick` con la traducción de eventos
-  (`serde_json`, [ADR-0013](adr/0013-json-tolerante-en-adaptadores.md)), el OAuth 2.1 con PKCE
-  (`reqwest`, [ADR-0014](adr/0014-oauth-de-kick.md)) y el feed en tiempo real con reconexión y
-  `KickConnector` (`tokio-tungstenite`, [ADR-0015](adr/0015-conexion-al-feed-de-kick.md)), y
-  `syon-platform-twitch` (puntos 9 y 10): OAuth y cliente de Helix
-  ([ADR-0016](adr/0016-oauth-y-api-de-twitch.md)), traducción de eventos, tabla de las ocho suscripciones
-  y conexión a EventSub con `TwitchConnector` ([ADR-0017](adr/0017-conexion-a-eventsub-de-twitch.md)).
-  El punto 11 (el binario) y el cableado de los conectores se hicieron con el diseño 003.
-- Aceptado el 2026-11-27: el [diseño 003](designs/003-arranque-de-plataformas-y-binario.md), que
-  cubre el punto 11 y el hueco que el plan no recogía (ajustes de Kick, arranque de conectores en el
-  engine y el binario `syon`). El autor decidió el 2026-11-26 que las credenciales de la aplicación van
-  incrustadas en el binario y aceptó el [ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md) el 2026-11-27.
-  Los siete parches de código del plan del 003 están aplicados: `[kick]` en los ajustes (04f00bd),
-  `AppPaths::credentials_file()` (a5763d7), `AppCredentials`, `start_platforms` y `stop_platforms`
-  (b7882aa), `Engine::login` (ee79974), el binario `syon` con `run` y `login` (635d6f9), `[twitch]`
-  en los ajustes (fd1c04c) y el cableado de Twitch en el engine y el binario (288f3d1). El parche 9
-  cierra F2 por el lado de SYON con `docs/architecture/suscripciones.md`, la tabla de paridad y el
-  [walkthrough WT-0.3.0_01](walkthroughs/WT-0.3.0_01.md).
-
-- F3 empieza con el [diseño 004](designs/004-chat-unificado-y-envio.md), aceptado el 2026-11-27: chat
-  unificado y envío de mensajes a Kick y Twitch. Los comandos, filtros y antispam van en otro diseño.
-  Sus cinco parches de código están implementados (`syon-app`, `syon-platform-twitch`,
-  `syon-platform-kick`, `syon-engine` y `syon`). El autor confirmó en vivo el 2026-11-28 el envío a ambas
-  plataformas y los comandos del chat (en Kick hizo falta leer `sender.id`, ver
-  [WT-0.4.2_02](walkthroughs/WT-0.4.2_02.md)).
+  ([ADR-0012](adr/0012-almacen-de-credenciales.md)), `syon-platform-kick`
+  ([ADR-0013](adr/0013-json-tolerante-en-adaptadores.md), [ADR-0014](adr/0014-oauth-de-kick.md) y
+  [ADR-0015](adr/0015-conexion-al-feed-de-kick.md)), `syon-platform-twitch`
+  ([ADR-0016](adr/0016-oauth-y-api-de-twitch.md) y [ADR-0017](adr/0017-conexion-a-eventsub-de-twitch.md)) y
+  el binario `syon` con `run` y `login`, con las credenciales de la aplicación incrustadas
+  ([ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md)). Contrastada en vivo el 2026-11-28:
+  sesión, conexión, chat, envío y canjes de recompensas, con Twitch en 8 de 8 suscripciones y coste 0. No se
+  da por cerrada hasta ver los demás eventos que no son chat y un inicio de sesión desde cero (P7).
+- **F3 (chat, comandos y antispam) implementada y contrastada en vivo** el 2026-11-28 en Kick y Twitch: chat
+  unificado y envío ([diseño 004](designs/004-chat-unificado-y-envio.md)), comandos, filtros y antispam
+  ([diseño 005](designs/005-comandos-filtros-antispam.md), [WT-0.4.0_01](walkthroughs/WT-0.4.0_01.md) y
+  [WT-0.4.1_01](walkthroughs/WT-0.4.1_01.md)) e identidad propia de Kick con el id de la cuenta de la sesión
+  ([diseño 007](designs/007-identidad-propia-de-kick.md), [WT-0.4.2_04](walkthroughs/WT-0.4.2_04.md)). Las
+  correcciones que dejaron las revisiones están en [WT-0.4.2_01](walkthroughs/WT-0.4.2_01.md),
+  [WT-0.4.2_02](walkthroughs/WT-0.4.2_02.md), [WT-0.4.2_05](walkthroughs/WT-0.4.2_05.md) y
+  [WT-0.4.2_08](walkthroughs/WT-0.4.2_08.md).
+- **Revisión cruzada (P2) hecha** en dos partes ([WT-0.4.2_07](walkthroughs/WT-0.4.2_07.md) y
+  [WT-0.4.2_09](walkthroughs/WT-0.4.2_09.md)); lo que dejó abierto está en los pendientes P13 a P20.
+- **F4 (TTS) en curso:** solo Kokoro local ([ADR-0021](adr/0021-motores-de-tts-como-procesos-externos.md)),
+  reproducción con `rodio` ([ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md)) y
+  [diseño 006](designs/006-tts.md) aceptados. Están hechos los puertos, los ajustes `[tts]`,
+  `syon-tts-kokoro` y `syon-tts-rodio`; falta el trabajador del engine, la lectura del chat y el cableado en
+  el binario (P4).
 
 ## Frentes de trabajo
 
@@ -62,17 +54,17 @@ persona que tomó el frente, así que esta tabla también es el registro de qui�
 | Chat unificado y envío ([diseño 004](designs/004-chat-unificado-y-envio.md)) | Hecho: 5 parches de código y envío a Kick y Twitch confirmado en vivo el 2026-11-28 | `syon-app`, `syon-platform-twitch`, `syon-platform-kick`, `syon-engine`, `syon` | Gemini |
 | Comandos, filtros y antispam (F3, parte 2) | Implementado en 5 parches de código; límites corregidos para aplicarse por destino. Confirmado en vivo el 2026-11-28: `!p` responde en Kick y en Twitch una vez por mensaje; sin ver en vivo los roles por insignia | `syon-domain`, `syon-app`, `syon-platform-kick`, `syon-platform-twitch`, `syon-storage-toml`, `syon-engine` | Codex |
 | Contraste en vivo de Kick y Twitch (F2) | En parte, el 2026-11-28: sesión renovada en ambas, conexión de las dos (Twitch 8 de 8 suscripciones, coste 0, total de la aplicación 0 de 10), chat y envío en ambas. Después, también el 2026-11-28, se vieron canjes de recompensas en ambas. Falta ver los demás eventos que no son chat (seguidores, suscripciones y el resto) y un inicio de sesión desde cero con navegador y callback `8080` | Nada de código; con la aplicación real | Autor |
-| Job de Windows de la CI con `syon` y los crates de plataformas | Pendiente de confirmar | Nada | Autor |
+| Job de Windows de la CI con `syon` y los crates de plataformas | Hecho: el autor confirmó el 2026-11-28 que la CI de Windows (`windows-latest`, con el workspace entero) pasa en verde | Nada | Autor |
 | TTS (F4) | Solo Kokoro por decisión del autor (2026-11-27). ADR-0021 y [diseño 006](designs/006-tts.md) aceptados el 2026-11-28, que reutiliza los `blocked_phrases` del 005; en curso el plan de la sección 10: hechos el parche 1 (aceptación), el 2 (puertos `TtsEngine` y `AudioPlayer` y modelo de `[tts]` en `syon-app`), el 3 (`[tts]` en `syon-storage-toml`) y el 4 (`syon-tts-kokoro`, con un programa falso) y el 5 (`syon-tts-rodio` con `rodio =0.23.0`, [ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md); la CI de Ubuntu instala `libasound2-dev`); siguen el 6 (cola, trabajador y `TtsHandle` en `syon-engine`), el 7 (`syon tts`) y el 8 (cierre) | `syon-app`, `syon-storage-toml`, nuevos `syon-tts-kokoro` y el crate de reproducción, `syon-engine`, `syon`, `Cargo.toml`/`Cargo.lock`, `docs/deps.md`, `docs/requirements/paridad.md` y mi fila de este archivo | Claude |
 | Revisión de F3 (correcciones tras revisar los frentes de chat, comandos y antispam; comandos de Kick del 2026-11-28) | Hecho: aplicado por el autor (`e07776f`–`bf1de87` y `2f31770`–`26a5569`) y confirmado en vivo el 2026-11-28 ([WT-0.4.2_01](walkthroughs/WT-0.4.2_01.md) y [WT-0.4.2_02](walkthroughs/WT-0.4.2_02.md)) | `syon-platform-kick/src/events.rs`, `syon-engine/src/commands.rs` y mi fila de este archivo | Claude |
 | Traspaso entre IAs: tabla «Pendientes por tomar» y prompt de traspaso genérico | Hecho ([WT-0.4.2_03](walkthroughs/WT-0.4.2_03.md)); falta probarlo en otra IA | `docs/estado.md`, la regla 8 de `AGENTS.md` y `docs/walkthroughs/WT-0.4.2_03.md` | Claude |
 | Identidad propia de Kick ([diseño 007](designs/007-identidad-propia-de-kick.md), pendiente P1) | Hecho ([WT-0.4.2_04](walkthroughs/WT-0.4.2_04.md)): diseño 007 aceptado el 2026-11-28 y código en 4 parches, aplicado por el autor y confirmado en vivo el 2026-11-28 (P10) | `syon-platform-kick` (`api.rs`, `connector.rs`, `lib.rs` y `identity.rs` nuevo), `syon-engine/src/engine.rs`, `docs/designs/` (005 y 007), el README del crate de Kick y mi fila de este archivo | Claude |
 | Corrección del adaptador de voz de Kokoro tras su revisión (opciones colables por el texto leído) | Hecho: aplicado por el autor (`5b70ba4`, `9c71d45` y `2d9e755`) ([WT-0.4.2_05](walkthroughs/WT-0.4.2_05.md)) | `syon-tts-kokoro/src/engine.rs` (solo `spoken_text` y sus pruebas), `docs/walkthroughs/WT-0.4.2_05.md` y mi fila de este archivo | Claude |
-| Cierre de las pruebas en vivo del 2026-11-28 y aceptación del ADR-0022 | Hecho ([WT-0.4.2_06](walkthroughs/WT-0.4.2_06.md)); falta que el autor aplique los parches | `docs/estado.md`, `docs/adr/` (0022 y su índice), `docs/designs/` (006 y 007), `docs/walkthroughs/WT-0.4.2_04.md` y `WT-0.4.2_06.md` | Claude |
-| Redacción de secretos con comillas y separadores (P15) | Hecho ([WT-0.4.2_08](walkthroughs/WT-0.4.2_08.md)); falta que el autor aplique los parches | `syon-engine/src/redact.rs`, `docs/walkthroughs/WT-0.4.2_08.md` y mi fila de este archivo | Claude |
-| Revisión cruzada de los conectores de Kick y Twitch ([P2](#pendientes-por-tomar)): plazo al abrir el WebSocket de Kick y espera de reconexión que solo se reinicia tras una conexión estable | Hecho ([WT-0.4.2_07](walkthroughs/WT-0.4.2_07.md)); falta que el autor aplique los parches | `syon-app/src/backoff.rs`, `syon-platform-kick/src/connector.rs`, `syon-platform-twitch/src/connector.rs`, `docs/adr/` (0015 y 0017), los README de Kick y Twitch y mi fila de este archivo | Claude |
+| Cierre de las pruebas en vivo del 2026-11-28 y aceptación del ADR-0022 | Hecho: aplicado por el autor ([WT-0.4.2_06](walkthroughs/WT-0.4.2_06.md)) | `docs/estado.md`, `docs/adr/` (0022 y su índice), `docs/designs/` (006 y 007), `docs/walkthroughs/WT-0.4.2_04.md` y `WT-0.4.2_06.md` | Claude |
+| Redacción de secretos con comillas y separadores (P15) | Hecho: aplicado por el autor ([WT-0.4.2_08](walkthroughs/WT-0.4.2_08.md)) | `syon-engine/src/redact.rs`, `docs/walkthroughs/WT-0.4.2_08.md` y mi fila de este archivo | Claude |
+| Revisión cruzada de los conectores de Kick y Twitch ([P2](#pendientes-por-tomar)): plazo al abrir el WebSocket de Kick y espera de reconexión que solo se reinicia tras una conexión estable | Hecho: aplicado por el autor ([WT-0.4.2_07](walkthroughs/WT-0.4.2_07.md)) | `syon-app/src/backoff.rs`, `syon-platform-kick/src/connector.rs`, `syon-platform-twitch/src/connector.rs`, `docs/adr/` (0015 y 0017), los README de Kick y Twitch y mi fila de este archivo | Claude |
 | Revisión cruzada de P2, segunda parte ([P2](#pendientes-por-tomar)): traducción de eventos de Kick y Twitch, F1 (`syon-domain`, bus y ajustes) y revisión de los parches de P1 y P15 | Hecho ([WT-0.4.2_09](walkthroughs/WT-0.4.2_09.md)); falta que el autor aplique los parches y la suite completa del workspace | `syon-storage-toml/src/store.rs`, `syon-platform-kick/src/{events,connector}.rs` y su README, `syon-platform-twitch/src/events.rs`, `docs/adr/0015-*.md`, `docs/walkthroughs/WT-0.4.2_09.md` y mi fila de este archivo | Claude |
-| Puesta al día de la documentación (estado, README, roadmap, paridad y ADR-0022) | En curso | `docs/estado.md` (sin tocar las filas del TTS ni P4), `README.md`, `docs/roadmap.md`, `docs/requirements/paridad.md`, `docs/adr/` (0022 y su índice) y `docs/walkthroughs/WT-0.4.2_09.md` | Claude |
+| Puesta al día de la documentación (estado, README, roadmap, paridad y ADR-0022) | En curso | `docs/estado.md` (sin tocar las filas del TTS ni P4), `README.md`, `docs/roadmap.md`, `docs/requirements/paridad.md`, `docs/adr/` (0022 y su índice) y `docs/walkthroughs/WT-0.4.2_10.md` | Claude |
 
 **Archivos que varios frentes tocan** y donde hay que tener más cuidado: `Cargo.toml` y `Cargo.lock`
 (regenerar con `cargo check --workspace --offline`, nunca `cargo update`; si hay conflicto, descartar el
@@ -96,7 +88,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P3 | Automatización: anotar `last_send` al enviar y no al decidir, y decidir qué hacer con el consumidor que espera cada envío en serie | Libre; antes hay que decidir | | `syon-engine/src/commands.rs` y `engine.rs`; [diseño 005](designs/005-comandos-filtros-antispam.md) |
 | P4 | TTS (F4): ejecutar el «Plan de parches» del [diseño 006](designs/006-tts.md) | En curso: el autor aceptó el diseño 006 y el ADR-0021 el 2026-11-28; hechos los parches 1 a 5 (el 5 es `syon-tts-rodio`, con el [ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md) aceptado el 2026-11-28); el siguiente es el 6, en `syon-engine` | Claude | [ADR-0021](adr/0021-motores-de-tts-como-procesos-externos.md) |
 | P5 | Diseño de F5, recompensas, con paridad con MiniKick | Libre; diseño primero | | [roadmap](roadmap.md) y `docs/requirements/paridad.md` |
-| P6 | Job de Windows de la CI con `syon` y los crates de plataformas | Autor | Autor | Pestaña Actions del repositorio |
+| P6 | Job de Windows de la CI con `syon` y los crates de plataformas | Hecho el 2026-11-28: el autor confirmó que la CI de Windows pasa en verde | Autor | Pestaña Actions del repositorio |
 | P7 | Inicio de sesión desde cero con navegador (callback `8080`) y los eventos que no son chat ni canjes (seguidores, suscripciones y el resto) | Autor | Autor | Fila «Contraste en vivo» de arriba |
 | P8 | Permisos del archivo de credenciales en Windows y valor real de `channel_id` en los ajustes (el de la prueba parecía de ejemplo) | Autor | Autor | «Pendiente de decidir o verificar» |
 | P9 | Aceptar o corregir el [ADR-0019](adr/0019-guardado-con-esquema-mas-nuevo.md) | Autor | Autor | `docs/adr/` |
@@ -119,8 +111,6 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
   ([suscripciones](architecture/suscripciones.md)); más tarde, los canjes de recompensas en ambas. Falta ver
   los demás eventos distintos del chat (seguidores, suscripciones y el resto) y un inicio de sesión desde
   cero con navegador. F2 no se da por cerrada hasta verlo.
-- Confirmar el job de Windows de la CI con el crate `syon` y los crates de plataformas, que solo se han
-  ejecutado en Linux.
 - Antes de publicar (F10): verificar los términos de Kick y de Twitch sobre secretos de aplicación
   incrustados y, para Twitch, si un cliente público con flujo de dispositivo evita el secreto
   ([ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md)).
@@ -174,7 +164,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 Convenciones que ya se han corregido más de una vez:
 
 - Los walkthroughs se llaman `WT-<versión>_<NN>.md` con la versión de la fase: F0 `0.1.0`, F1 `0.2.0`,
-  F2 `0.3.0`.
+  F2 `0.3.0`, F3 `0.4.0` (con los parches posteriores de la fase como `0.4.1` y `0.4.2`).
 - Una prueba que instala estado global del proceso (`Engine::start` instala el registro) va en su propio
   binario de `crates/<crate>/tests/`, con una sola función de prueba.
 - Los datos de las plataformas se contrastan con su documentación oficial; lo que salga de otras fuentes se
