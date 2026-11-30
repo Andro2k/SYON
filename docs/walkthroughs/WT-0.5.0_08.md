@@ -20,6 +20,7 @@ corrigió; este cambio añade la comprobación que lo habría detectado.
 - 0001 `docs(estado)`: toma el frente y reserva este walkthrough (el `_07` lo usa el frente de recompensas).
 - 0002 `ci`: el cambio de `validar.sh`, la CI y las listas de comprobaciones.
 - 0003 `docs(walkthrough)`: este walkthrough y el cierre de P30.
+- 0004 `docs(walkthrough)`: registra la validación final del autor.
 
 ## Archivos afectados
 
@@ -39,9 +40,10 @@ corrigió; este cambio añade la comprobación que lo habría detectado.
 - `bash -n validar.sh` y lectura del YAML de la CI: correctos.
 - `cargo xtask docs-check`, `cargo machete .` y `cargo deny` (workspace y prototipo): correctos sobre `91b8e4c`
   con los parches 0001 y 0002.
-- **No ejecutadas por mí:** `./validar.sh` completo (fmt, clippy `-D warnings`, pruebas) sobre un clon limpio
-  de `origin/master` con los parches aplicados con `git am`, ni la CI de Windows; las ejecuta el autor y avisa
-  del resultado. Los parches se rebasaron después sobre `3bc794d` (sin conflictos) y no se recompiló.
+- Validación final, ejecutada por el autor en su máquina (Windows, MSYS2 UCRT64) con los parches 0001 a 0003
+  aplicados con `git am` sobre `3bc794d`: `./validar.sh` en verde en `check`, `clippy`, `test`, `docs-check`,
+  `arch-check`, `fmt`, `deny`, `deny-prototipo` y `machete`; 487 pruebas aprobadas, 0 fallidas, 81 s.
+- **No ejecutada:** la CI remota de GitHub (Ubuntu y Windows) sobre estos parches; se verá al subirlos.
 
 ## Riesgos conocidos
 
@@ -50,4 +52,4 @@ corrigió; este cambio añade la comprobación que lo habría detectado.
 
 ## Firma
 
-Firmado: Claude-C · 2026-11-30 · base 3bc794d · parches 0001 a 0003 · parcial: falta la validación final en clon limpio y la CI de Windows, a cargo del autor
+Firmado: Claude-C · 2026-11-30 · base 3bc794d · parches 0001 a 0004 · validado por el autor con `validar.sh` (487 pruebas); falta ver la CI remota
