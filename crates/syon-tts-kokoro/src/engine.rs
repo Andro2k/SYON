@@ -7,7 +7,11 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use syon_app::{AudioClip, SpeechText, SynthFuture, TtsEngine, TtsError, TtsKokoroSettings};
-use tokio::process::Command;
+use tokio::{
+    fs,
+    io::{AsyncRead, AsyncReadExt},
+    process::Command,
+};
 
 /// Nombre del programa que se busca en `PATH` cuando los ajustes no dan una ruta.
 const DEFAULT_PROGRAM: &str = "sherpa-onnx-offline-tts";
@@ -19,6 +23,12 @@ const TOKENS_FILE: &str = "tokens.txt";
 const DATA_DIR: &str = "espeak-ng-data";
 /// Máximo de caracteres de la última línea de `stderr` que se conserva en un error.
 const MAX_DETAIL_CHARS: usize = 200;
+/// Máximo de bytes de `stderr` que se guardan en memoria: los últimos. El resto se lee y se descarta,
+/// para que el programa no se bloquee con la tubería llena.
+const MAX_STDERR_BYTES: usize = 8 * 1024;
+/// Indicador de creación de procesos de Windows: el programa no abre una ventana de consola.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// Motor de voz de Kokoro. Cada frase lanza el programa una vez y escribe un WAV.
 ///
@@ -59,21 +69,26 @@ impl KokoroEngine {
     }
 
     /// Carpeta del modelo si trae los archivos que el programa necesita.
-    fn model_dir(&self) -> Result<&Path, TtsError> {
+    async fn model_dir(&self) -> Result<&Path, TtsError> {
         let dir = self.model_dir.as_deref().ok_or(TtsError::NotAvailable)?;
-        let complete = [MODEL_FILE, VOICES_FILE, TOKENS_FILE]
-            .iter()
-            .all(|file| dir.join(file).is_file());
-        if complete {
-            Ok(dir)
-        } else {
-            Err(TtsError::NotAvailable)
+        for file in [MODEL_FILE, VOICES_FILE, TOKENS_FILE] {
+            if !is_file(&dir.join(file)).await {
+                return Err(TtsError::NotAvailable);
+            }
         }
+        Ok(dir)
     }
 
     /// Argumentos del programa. El texto va al final y no puede empezar por `-`, así que nunca se
-    /// lee como una opción; no hay intérprete de órdenes de por medio.
-    fn args(&self, model_dir: &Path, text: &str, output: &Path) -> Vec<OsString> {
+    /// lee como una opción; no hay intérprete de órdenes de por medio. `data_dir` es la carpeta de
+    /// `espeak-ng` si existe: la comprueba quien llama, para que esta función no toque el disco.
+    fn args(
+        &self,
+        model_dir: &Path,
+        data_dir: Option<&Path>,
+        text: &str,
+        output: &Path,
+    ) -> Vec<OsString> {
         let option = |name: &str, value: &OsString| {
             let mut arg = OsString::from(format!("--{name}="));
             arg.push(value);
@@ -90,9 +105,8 @@ impl KokoroEngine {
                 &model_dir.join(TOKENS_FILE).into_os_string(),
             ),
         ];
-        let data_dir = model_dir.join(DATA_DIR);
-        if data_dir.is_dir() {
-            args.push(option("kokoro-data-dir", &data_dir.into_os_string()));
+        if let Some(data_dir) = data_dir {
+            args.push(option("kokoro-data-dir", &data_dir.as_os_str().to_owned()));
         }
         if !self.lexicon.is_empty() {
             args.push(option("kokoro-lexicon", &OsString::from(&self.lexicon)));
@@ -111,51 +125,68 @@ impl KokoroEngine {
     }
 
     async fn run(&self, text: &SpeechText, out_dir: &Path) -> Result<AudioClip, TtsError> {
-        let model_dir = self.model_dir()?;
+        let model_dir = self.model_dir().await?;
         let spoken = spoken_text(text.as_str())?;
-        std::fs::create_dir_all(out_dir)
+        fs::create_dir_all(out_dir)
+            .await
             .map_err(|_| TtsError::Failed("no se pudo crear la carpeta de audio".into()))?;
+        let data_dir = model_dir.join(DATA_DIR);
+        let data_dir = is_dir(&data_dir).await.then_some(data_dir);
         let output = out_dir.join(unique_name());
+        // Desde aquí el archivo se borra al salir, salvo que la síntesis termine bien.
+        let mut wav = PartialWav::new(output.clone());
         let mut command = Command::new(&self.program);
         command
-            .args(self.args(model_dir, &spoken, &output))
+            .args(self.args(model_dir, data_dir.as_deref(), &spoken, &output))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
-        let child = command.spawn().map_err(|error| match error.kind() {
+        #[cfg(windows)]
+        command.creation_flags(CREATE_NO_WINDOW);
+        let mut child = command.spawn().map_err(|error| match error.kind() {
             ErrorKind::NotFound | ErrorKind::PermissionDenied => {
                 log::debug!("tts: no se pudo lanzar el programa: {}", error.kind());
                 TtsError::NotAvailable
             }
             kind => TtsError::Failed(format!("no se pudo lanzar el programa: {kind}")),
         })?;
-        // Al vencer el plazo se suelta el futuro, y con él el proceso, que `kill_on_drop` mata.
-        let output_result = match tokio::time::timeout(self.timeout, child.wait_with_output()).await
-        {
-            Ok(result) => result,
+        let stderr = child.stderr.take();
+        let work = async {
+            let tail = async {
+                match stderr {
+                    Some(stderr) => read_tail(stderr).await,
+                    None => Vec::new(),
+                }
+            };
+            tokio::join!(child.wait(), tail)
+        };
+        let outcome = tokio::time::timeout(self.timeout, work).await;
+        let (status, tail) = match outcome {
+            Ok(done) => done,
             Err(_) => {
-                remove_quietly(&output);
+                // Se espera a que el proceso muera antes de borrar el WAV: en Windows no se puede
+                // borrar un archivo que sigue abierto.
+                let _ = child.kill().await;
                 return Err(TtsError::Timeout);
             }
         };
-        let finished =
-            output_result.map_err(|error| TtsError::Failed(format!("{}", error.kind())))?;
-        if !finished.status.success() {
-            remove_quietly(&output);
-            let code = match finished.status.code() {
+        let status = status.map_err(|error| TtsError::Failed(format!("{}", error.kind())))?;
+        if !status.success() {
+            let code = match status.code() {
                 Some(code) => format!("código {code}"),
                 None => "terminado por una señal".to_owned(),
             };
-            let detail = last_line(&finished.stderr, &spoken);
+            let detail = last_line(&tail, &spoken);
             return Err(TtsError::Failed(match detail {
                 Some(line) => format!("{code}: {line}"),
                 None => code,
             }));
         }
-        if !output.is_file() {
+        if !is_file(&output).await {
             return Err(TtsError::Failed("el programa no generó audio".into()));
         }
+        wav.keep();
         Ok(AudioClip { path: output })
     }
 }
@@ -198,8 +229,69 @@ fn last_line(stderr: &[u8], spoken: &str) -> Option<String> {
     Some(scrubbed.chars().take(MAX_DETAIL_CHARS).collect())
 }
 
-fn remove_quietly(path: &Path) {
-    let _ = std::fs::remove_file(path);
+async fn is_file(path: &Path) -> bool {
+    fs::metadata(path).await.is_ok_and(|meta| meta.is_file())
+}
+
+async fn is_dir(path: &Path) -> bool {
+    fs::metadata(path).await.is_ok_and(|meta| meta.is_dir())
+}
+
+/// Lee `reader` hasta el final y conserva solo las últimas líneas completas que caben en
+/// `MAX_STDERR_BYTES`; lo demás se descarta sobre la marcha, así que la memoria no depende de lo que
+/// escriba el programa. Si hubo que descartar, el primer fragmento puede estar cortado: se quita hasta
+/// el primer salto de línea y, si no hay ninguno (una sola línea enorme), no queda nada.
+async fn read_tail<R: AsyncRead + Unpin>(mut reader: R) -> Vec<u8> {
+    let mut tail: Vec<u8> = Vec::new();
+    let mut chunk = [0_u8; 4096];
+    let mut truncated = false;
+    loop {
+        match reader.read(&mut chunk).await {
+            Ok(0) | Err(_) => break,
+            Ok(read) => {
+                tail.extend_from_slice(&chunk[..read]);
+                if tail.len() > MAX_STDERR_BYTES {
+                    tail.drain(..tail.len() - MAX_STDERR_BYTES);
+                    truncated = true;
+                }
+            }
+        }
+    }
+    if truncated {
+        match tail.iter().position(|byte| *byte == b'\n') {
+            Some(newline) => {
+                tail.drain(..=newline);
+            }
+            None => tail.clear(),
+        }
+    }
+    tail
+}
+
+/// Borra el WAV al soltarse, salvo que se llame a `keep`. Cubre que el programa falle, que venza el
+/// plazo, que la espera dé error y que quien llama suelte el futuro antes de que termine. Es un solo
+/// `unlink` dentro de `Drop`, que no puede ser asíncrono.
+struct PartialWav {
+    path: PathBuf,
+    keep: bool,
+}
+
+impl PartialWav {
+    fn new(path: PathBuf) -> Self {
+        Self { path, keep: false }
+    }
+
+    fn keep(&mut self) {
+        self.keep = true;
+    }
+}
+
+impl Drop for PartialWav {
+    fn drop(&mut self) {
+        if !self.keep {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -276,10 +368,10 @@ mod tests {
         ] {
             let spoken = spoken_text(hostile).unwrap();
             assert!(!spoken.starts_with('-'));
-            let args = engine.args(&dir, &spoken, Path::new("salida.wav"));
+            let args = engine.args(&dir, None, &spoken, Path::new("salida.wav"));
             assert_eq!(args.last().unwrap(), &OsString::from(&spoken));
             // Sin el texto, los argumentos son siempre los mismos: el texto no añade opciones.
-            let fixed = engine.args(&dir, "x", Path::new("salida.wav"));
+            let fixed = engine.args(&dir, None, "x", Path::new("salida.wav"));
             assert_eq!(args.len(), fixed.len());
             assert_eq!(args[..args.len() - 1], fixed[..fixed.len() - 1]);
         }
@@ -309,14 +401,13 @@ mod tests {
     fn los_argumentos_incluyen_lo_que_los_ajustes_piden() {
         let root = TempDir::new("opciones");
         let dir = model_dir(&root);
-        fs::create_dir_all(dir.join(DATA_DIR)).unwrap();
         let mut config = settings(Path::new("programa"), &dir);
         config.lexicon = "a.txt,b.txt".into();
         config.dict_dir = "diccionarios".into();
         config.voice = 7;
         config.speed = 2.0;
         let args: Vec<String> = engine(&config)
-            .args(&dir, "hola", Path::new("s.wav"))
+            .args(&dir, Some(&dir.join(DATA_DIR)), "hola", Path::new("s.wav"))
             .iter()
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect();
@@ -337,7 +428,7 @@ mod tests {
         let root = TempDir::new("defecto");
         let dir = model_dir(&root);
         let args: Vec<String> = engine(&settings(Path::new("programa"), &dir))
-            .args(&dir, "hola", Path::new("s.wav"))
+            .args(&dir, None, "hola", Path::new("s.wav"))
             .iter()
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect();
@@ -382,6 +473,33 @@ mod tests {
         let engine = engine(&settings(&missing, &dir));
         let result = engine.synthesize(&speech("--"), root.path()).await;
         assert_eq!(result, Err(TtsError::Empty));
+    }
+
+    #[tokio::test]
+    async fn read_tail_conserva_todo_si_cabe() {
+        assert_eq!(read_tail(&b"uno\ndos\n"[..]).await, b"uno\ndos\n");
+        assert!(read_tail(&b""[..]).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn read_tail_conserva_solo_las_ultimas_lineas_completas() {
+        let input: String = (0..3000).map(|i| format!("línea {i:05}\n")).collect();
+        let tail = read_tail(input.as_bytes()).await;
+        assert!(tail.len() <= MAX_STDERR_BYTES);
+        let text = String::from_utf8(tail).unwrap();
+        assert!(text.ends_with("línea 02999\n"));
+        // Ninguna línea queda cortada por el principio.
+        assert!(
+            text.lines()
+                .all(|l| l.starts_with("línea 0") && l.chars().count() == 11)
+        );
+        assert!(text.lines().count() > 100);
+    }
+
+    #[tokio::test]
+    async fn read_tail_no_conserva_una_sola_linea_mas_larga_que_el_limite() {
+        let input = vec![b'x'; MAX_STDERR_BYTES * 3];
+        assert!(read_tail(&input[..]).await.is_empty());
     }
 
     /// Pruebas con un programa falso: un script de `sh`. En Windows no se ejecutan; allí el
@@ -550,6 +668,71 @@ printf '%s\n' "$@" > "$dir/args.txt"
                 }
                 assert!(!alive, "el proceso sigue vivo");
             }
+        }
+
+        #[tokio::test]
+        async fn un_stderr_enorme_no_impide_leer_la_ultima_linea() {
+            let _guard = SERIAL.lock().await;
+            let root = TempDir::new("stderr-enorme");
+            let dir = model_dir(&root);
+            let program = script(
+                &root,
+                "head -c 2000000 /dev/zero | tr '\\0' 'x' >&2\nprintf '\\nultima linea\\n' >&2\nexit 3\n",
+            );
+            let error = engine(&settings(&program, &dir))
+                .synthesize(&speech("hola"), &root.path().join("audio"))
+                .await
+                .unwrap_err();
+            assert_eq!(error, TtsError::Failed("código 3: ultima linea".into()));
+        }
+
+        #[tokio::test]
+        async fn una_linea_de_stderr_enorme_y_sin_salto_no_da_detalle() {
+            let _guard = SERIAL.lock().await;
+            let root = TempDir::new("linea-enorme");
+            let dir = model_dir(&root);
+            let program = script(
+                &root,
+                "head -c 2000000 /dev/zero | tr '\\0' 'x' >&2\nexit 4\n",
+            );
+            let error = engine(&settings(&program, &dir))
+                .synthesize(&speech("hola"), &root.path().join("audio"))
+                .await
+                .unwrap_err();
+            assert_eq!(error, TtsError::Failed("código 4".into()));
+        }
+
+        #[tokio::test]
+        async fn si_se_suelta_el_futuro_se_borra_el_wav_parcial() {
+            let _guard = SERIAL.lock().await;
+            let root = TempDir::new("suelto");
+            let dir = model_dir(&root);
+            let program = script(&root, "printf 'RIFF' > \"$out\"\nexec sleep 30\n");
+            let engine = KokoroEngine::new(&settings(&program, &dir), Duration::from_secs(30));
+            let out_dir = root.path().join("audio");
+            let abandoned = tokio::time::timeout(
+                Duration::from_millis(500),
+                engine.synthesize(&speech("hola"), &out_dir),
+            )
+            .await;
+            assert!(abandoned.is_err(), "el futuro debía seguir pendiente");
+            assert_eq!(fs::read_dir(&out_dir).unwrap().count(), 0);
+        }
+
+        #[tokio::test]
+        async fn la_carpeta_de_datos_de_espeak_se_pasa_si_existe() {
+            let _guard = SERIAL.lock().await;
+            let root = TempDir::new("espeak");
+            let dir = model_dir(&root);
+            fs::create_dir_all(dir.join(DATA_DIR)).unwrap();
+            let program = script(&root, "printf 'RIFF' > \"$out\"\n");
+            engine(&settings(&program, &dir))
+                .synthesize(&speech("hola"), &root.path().join("audio"))
+                .await
+                .unwrap();
+            let args = fs::read_to_string(root.path().join("args.txt")).unwrap();
+            let expected = format!("--kokoro-data-dir={}", dir.join(DATA_DIR).display());
+            assert!(args.lines().any(|l| l == expected), "{args}");
         }
 
         #[tokio::test]
