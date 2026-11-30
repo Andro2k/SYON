@@ -3,7 +3,7 @@
 - Estado: Propuesta; sin aceptar. No se escribe código hasta que el autor lo acepte (decisiones D1 a D7 de la sección 13)
 - Fase: F5
 - Fecha: 2026-11-29
-- Pendiente: P5 de `docs/estado.md`
+- Origen: P5 de `docs/estado.md` (hecho al proponer este diseño; su aceptación sigue pendiente en P27)
 
 ## 1. Objetivo y alcance
 

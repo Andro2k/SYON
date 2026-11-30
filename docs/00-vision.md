@@ -20,7 +20,8 @@ unificar el chat y reaccionar a sus eventos con comandos, recompensas, voz
 ## No objetivos (por ahora)
 
 - Cumplir paridad de golpe: se avanza por rebanadas verticales (ver [roadmap](roadmap.md)).
-- Elegir ya el motor de voz: se decidirá en la fase de TTS con su propio ADR.
+- Añadir otros motores de voz: por ahora se usa Kokoro local, elegido en F4
+  ([ADR-0021](adr/0021-motores-de-tts-como-procesos-externos.md)); otros motores quedan diferidos.
 
 ## Principios de arquitectura
 

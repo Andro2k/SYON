@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 2026-11-29. Se actualiza en el mismo parche que completa un paso del
+Última actualización: 2026-11-30. Se actualiza en el mismo parche que completa un paso del
 plan (regla 7 de [AGENTS.md](../AGENTS.md)), para que cualquier persona o IA pueda retomar
 el trabajo sin depender de una conversación.
 
@@ -58,6 +58,7 @@ instancia y no se reescriben. Un frente que se deja a medias pasa a «Pausado (e
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
 | Sincronización del estado de diseños y fases | Hecho ([WT-0.5.0_04](walkthroughs/WT-0.5.0_04.md)) | `AGENTS.md`, `docs/designs/README.md`, `docs/designs/002-plataformas-kick-twitch.md`, `docs/designs/003-arranque-de-plataformas-y-binario.md`, `docs/designs/004-chat-unificado-y-envio.md`, `docs/estado.md`, `docs/walkthroughs/WT-0.5.0_04.md` | Codex-V |
+| Correcciones de referencias y estado documental | Hecho ([WT-0.5.0_05](walkthroughs/WT-0.5.0_05.md)) | `docs/00-vision.md`, `docs/designs/008-recompensas.md`, `docs/requirements/paridad.md`, `docs/estado.md`, `docs/walkthroughs/WT-0.5.0_05.md` | Codex-V |
 | Instrucciones de desarrollo desde consola | Hecho ([WT-0.5.0_02](walkthroughs/WT-0.5.0_02.md); firma actualizada en [WT-0.5.0_03](walkthroughs/WT-0.5.0_03.md)) | `README.md`, `docs/estado.md`, `docs/walkthroughs/WT-0.5.0_02.md`, `docs/walkthroughs/WT-0.5.0_03.md` | Codex-V |
 | Chat unificado y envío ([diseño 004](designs/004-chat-unificado-y-envio.md)) | Hecho: 5 parches de código y envío a Kick y Twitch confirmado en vivo el 2026-11-28 | `syon-app`, `syon-platform-twitch`, `syon-platform-kick`, `syon-engine`, `syon` | Gemini |
 | Comandos, filtros y antispam (F3, parte 2) | Implementado en 5 parches de código; límites corregidos para aplicarse por destino. Confirmado en vivo el 2026-11-28: `!p` responde en Kick y en Twitch una vez por mensaje; sin ver en vivo los roles por insignia | `syon-domain`, `syon-app`, `syon-platform-kick`, `syon-platform-twitch`, `syon-storage-toml`, `syon-engine` | Codex |
@@ -135,6 +136,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P28 | Recompensas (F5): ejecutar el «Plan de parches» del diseño 008 | Bloqueado: espera la aceptación del diseño (P27) | | [Diseño 008](designs/008-recompensas.md), sección 10 |
 | P29 | TTS (F4): parches 7 y 8 del [diseño 006](designs/006-tts.md): `syon tts <texto>` y el arranque de la voz desde `run` (7), y el cierre de F4 con la paridad, `docs/deps.md`, el walkthrough de F4 y la fila del TTS (8). `syon tts` debe esperar el resultado de una frase y salir con código distinto de cero si falla, y `TtsHandle::speak` no lo da: hay que añadir una forma de esperar sin cambiar `speak` | Libre | | Parche 6 de P4: `syon-engine/src/tts.rs` y [WT-0.5.0_01](walkthroughs/WT-0.5.0_01.md) |
 | P30 | `validar.sh` y la CI: añadir `cargo check --workspace --locked` sin `--all-targets`. Con `--all-targets` las funciones de las dependencias de desarrollo se unen a las normales y ocultan una función que falta: pasó con `macros` de `tokio` en `syon-tts-kokoro`, que no compilaba con `cargo check --workspace` ni con un `cargo build` normal y ninguna comprobación lo vio | Libre | | Parche 4 de [WT-0.5.0_01](walkthroughs/WT-0.5.0_01.md), `validar.sh` y `.github/workflows/` |
+| P31 | Exportar como parches numerados de `git format-patch` las correcciones documentales de [WT-0.5.0_05](walkthroughs/WT-0.5.0_05.md) cuando se pueda escribir en `.git/index` | Libre | | Cambios del árbol de trabajo documentados en WT-0.5.0_05 |
 
 ## Pendiente de decidir o verificar
 
