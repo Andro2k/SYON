@@ -14,7 +14,7 @@ el trabajo sin depender de una conversación.
   ([ADR-0010](adr/0010-arranque-del-engine.md)). Todo cuelga de `~/.SYON/{config,data,cache}` en Linux y
   Windows ([ADR-0020](adr/0020-carpeta-personal-punto-syon.md), que reemplaza al ADR-0009); no hay migración
   automática desde `%APPDATA%\SYON`, `~/.config/syon` ni `~/.local/share/syon`.
-- **F2 (plataformas) implementada** con los diseños [002](designs/002-plataformas-kick-twitch.md) y
+- **F2 (plataformas) cerrada** con los diseños [002](designs/002-plataformas-kick-twitch.md) y
   [003](designs/003-arranque-de-plataformas-y-binario.md)
   ([WT-0.3.0_01](walkthroughs/WT-0.3.0_01.md)): el runtime asíncrono
   ([ADR-0011](adr/0011-runtime-asincrono-del-engine.md)), `syon-storage-credentials`
@@ -24,8 +24,9 @@ el trabajo sin depender de una conversación.
   ([ADR-0016](adr/0016-oauth-y-api-de-twitch.md) y [ADR-0017](adr/0017-conexion-a-eventsub-de-twitch.md)) y
   el binario `syon` con `run` y `login`, con las credenciales de la aplicación incrustadas
   ([ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md)). Contrastada en vivo el 2026-11-28:
-  sesión, conexión, chat, envío y canjes de recompensas, con Twitch en 8 de 8 suscripciones y coste 0. No se
-  da por cerrada hasta ver las suscripciones, regalos y raids (P7); los seguidores de Twitch y de Kick (el total) y el inicio de sesión desde cero en las dos plataformas ya se vieron el 2026-11-29.
+  sesión, conexión, chat, envío y canjes de recompensas, con Twitch en 8 de 8 suscripciones y coste 0. El autor la
+  dio por cerrada el 2026-11-29: los seguidores de Twitch y de Kick (el total) y el inicio de sesión desde cero en las dos
+  plataformas ya se vieron en vivo; las suscripciones, regalos y raids siguen sin verse y quedan como verificación en P7.
 - **F3 (chat, comandos y antispam) implementada y contrastada en vivo** el 2026-11-28 en Kick y Twitch: chat
   unificado y envío ([diseño 004](designs/004-chat-unificado-y-envio.md)), comandos, filtros y antispam
   ([diseño 005](designs/005-comandos-filtros-antispam.md), [WT-0.4.0_01](walkthroughs/WT-0.4.0_01.md) y
@@ -136,7 +137,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
   de sesión, la conexión, el chat, el envío y los comandos en ambas plataformas, y el coste de EventSub
   ([suscripciones](architecture/suscripciones.md)); más tarde, los canjes de recompensas en ambas. El
   2026-11-29 se vieron los seguidores de Twitch y de Kick y se hizo el inicio de sesión desde cero con
-  navegador en las dos. Falta ver suscripciones, regalos y raids. F2 no se da por cerrada hasta verlo.
+  navegador en las dos. Falta ver suscripciones, regalos y raids. El autor dio F2 por cerrada el 2026-11-29 sin haberlo visto; queda como verificación (P7).
 - Antes de publicar (F10): verificar los términos de Kick y de Twitch sobre secretos de aplicación
   incrustados y, para Twitch, si un cliente público con flujo de dispositivo evita el secreto
   ([ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md)).
