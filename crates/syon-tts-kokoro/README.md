@@ -62,7 +62,12 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
   sin audio devuelve `Failed` con el código y la última línea de `stderr` recortada a 200 caracteres.
 - Quita los guiones del inicio del texto, que va como último argumento, para que nunca parezca una
   opción. Un texto de solo guiones da `TtsError::Empty` sin lanzar nada.
-- Borra el WAV parcial si el programa falla o vence el plazo.
+- Lee `stderr` sin guardarlo entero: conserva solo las últimas líneas completas dentro de 8 KiB y
+  descarta el resto sobre la marcha. Si la última línea no cabe, el error lleva solo el código.
+- Borra el WAV parcial si el programa falla, vence el plazo o quien llama suelta el futuro antes de que
+  termine. Al vencer el plazo espera a que el proceso muera antes de borrarlo.
+- Las comprobaciones de disco usan `tokio::fs`, así que no bloquean un hilo del runtime. En Windows lanza
+  el programa con `CREATE_NO_WINDOW`, para que no abra una consola.
 
 ## Qué no hace
 
@@ -76,5 +81,6 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 ## Pruebas
 
 Usan un programa falso (un script de `sh`) y cubren éxito, rutas con espacios y acentos, texto hostil,
-salida distinta de cero, plazo vencido y ausencia de audio. Esas pruebas solo se ejecutan en Unix; en
-Windows corren las de disponibilidad y de argumentos. Oír la voz real queda a cargo del autor.
+salida distinta de cero, plazo vencido, ausencia de audio, `stderr` enorme y futuro soltado a mitad de la
+síntesis. Esas pruebas solo se ejecutan en Unix; en Windows corren las de disponibilidad, de argumentos
+y de lectura de `stderr`. Oír la voz real queda a cargo del autor.
