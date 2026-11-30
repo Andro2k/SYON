@@ -4,6 +4,10 @@
 //! El bus nunca espera al motor: quien tiene una frase solo llama a [`TtsHandle::speak`], que
 //! encola sin esperar, y la síntesis y el sonido ocurren en la tarea del trabajador.
 
+use crate::{
+    EventBus,
+    commands::{authorized, contains_any, is_ignored},
+};
 use std::{
     collections::VecDeque,
     future::{Future, poll_fn},
@@ -16,7 +20,11 @@ use std::{
     task::Poll,
     time::{Duration, Instant},
 };
-use syon_app::{AudioClip, AudioPlayer, PlayError, SpeechText, TtsEngine, TtsError, TtsSettings};
+use syon_app::{
+    AudioClip, AudioPlayer, ChatSettings, MAX_SPEECH_CHARS, PlayError, SpeechText, TtsEngine,
+    TtsError, TtsSettings,
+};
+use syon_domain::{Event, EventKind};
 use syon_tts_kokoro::KokoroEngine;
 use syon_tts_rodio::RodioPlayer;
 use tokio::{
@@ -217,6 +225,28 @@ impl TtsService {
         )
     }
 
+    /// Suscribe al bus un consumidor que lee el chat que pase el filtro (diseño 006, sección 6).
+    /// Solo llama a [`TtsHandle::speak`], que no espera: la voz es lenta y el bus nunca lo es.
+    pub(crate) fn read_chat(
+        &mut self,
+        runtime: &Handle,
+        bus: &EventBus,
+        tts: &TtsSettings,
+        chat: &ChatSettings,
+    ) {
+        let mut receiver = bus.subscribe("tts_chat", 256);
+        let handle = self.handle.clone();
+        let (tts, chat) = (tts.clone(), chat.clone());
+        self.tasks.push(runtime.spawn(async move {
+            while let Some(event) = receiver.recv().await {
+                if let Some(text) = chat_speech(&tts, &chat, &event) {
+                    // El texto ya pasó la limpieza: solo falla si no queda nada que leer.
+                    let _ = handle.speak(&text);
+                }
+            }
+        }));
+    }
+
     pub(crate) fn handle(&self) -> TtsHandle {
         self.handle.clone()
     }
@@ -329,11 +359,89 @@ fn report(failures: &mut Throttle, failure: &Failure) {
     }
 }
 
+/// Máximo de caracteres del nombre del autor que se lee.
+const MAX_AUTHOR_CHARS: usize = 40;
+
+/// Lo que hay que leer de un evento del bus, o `None` si no se lee. Un mensaje se lee solo si:
+///
+/// - es de otra persona (`is_self` es `Some(false)`: un mensaje propio o de procedencia desconocida
+///   nunca se lee);
+/// - su plataforma está en `[tts] platforms` (vacío admite todas), su autor alcanza `min_role` y no
+///   está en `ignored_users`;
+/// - no contiene ninguna de las `blocked_phrases` de `[chat]` (el criterio del diseño 005);
+/// - no empieza por el prefijo de comando de `[chat]`, que tiene su propio camino;
+/// - después de limpiarlo queda algo con letras o números.
+pub(crate) fn chat_speech(tts: &TtsSettings, chat: &ChatSettings, event: &Event) -> Option<String> {
+    let EventKind::Chat(message) = &event.kind else {
+        return None;
+    };
+    if message.is_self != Some(false) {
+        return None;
+    }
+    if !tts.platforms.is_empty() && !tts.platforms.contains(&event.platform) {
+        return None;
+    }
+    if !authorized(tts.min_role, message.roles) || is_ignored(&tts.ignored_users, message) {
+        return None;
+    }
+    if contains_any(&chat.blocked_phrases, &message.text.to_lowercase()) {
+        return None;
+    }
+    if !chat.prefix.is_empty() && message.text.trim_start().starts_with(&chat.prefix) {
+        return None;
+    }
+    let spoken = clean(&message.text, tts.max_chars.min(MAX_SPEECH_CHARS))?;
+    if !tts.read_author {
+        return Some(spoken);
+    }
+    let author = clean(&message.author.name, MAX_AUTHOR_CHARS);
+    let text = match author {
+        Some(author) => format!("{author} dice: {spoken}"),
+        None => spoken,
+    };
+    Some(text.chars().take(MAX_SPEECH_CHARS).collect())
+}
+
+/// Deja un texto listo para leerlo: una sola línea, con los enlaces como «enlace», sin guiones al
+/// inicio (que un programa podría tomar por una opción), recortado a `max_chars` caracteres y solo
+/// si queda algo con letras o números (lo que sean emojis o símbolos no se lee).
+fn clean(text: &str, max_chars: usize) -> Option<String> {
+    let mut words: Vec<&str> = Vec::new();
+    for token in text
+        .split(|c: char| c.is_whitespace() || c.is_control())
+        .filter(|token| !token.is_empty())
+    {
+        if is_link(token) {
+            // Varios enlaces seguidos suenan como uno.
+            if words.last() != Some(&"enlace") {
+                words.push("enlace");
+            }
+        } else {
+            words.push(token);
+        }
+    }
+    let joined = words.join(" ");
+    let body = joined.trim_start_matches(|c: char| c == '-' || c.is_whitespace());
+    if !body.chars().any(char::is_alphanumeric) {
+        return None;
+    }
+    let limited: String = body.chars().take(max_chars).collect();
+    let limited = limited.trim_end();
+    (!limited.is_empty()).then(|| limited.to_owned())
+}
+
+/// Si una palabra es un enlace: lleva `://` o empieza por `www.`, sin distinguir mayúsculas.
+fn is_link(token: &str) -> bool {
+    let lowered = token.to_lowercase();
+    lowered.contains("://") || lowered.starts_with("www.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::{fs, sync::atomic::AtomicBool};
-    use syon_app::{PlayFuture, SynthFuture};
+    use syon_app::{ChatUserFilter, EventSink, MinimumChatRole, PlayFuture, SynthFuture};
+    use syon_domain::{ChatMessage, ChatRoles, MessageId, Platform, Timestamp, User};
     use tokio::runtime::{Builder, Runtime};
 
     /// Marca que se soltó el futuro del motor, es decir, que se cortó la síntesis.
@@ -399,7 +507,7 @@ mod tests {
     }
 
     struct Fixture {
-        _runtime: Runtime,
+        runtime: Runtime,
         service: TtsService,
         engine: Arc<FakeEngine>,
         player: Arc<FakePlayer>,
@@ -424,7 +532,7 @@ mod tests {
             dir.clone(),
         );
         Fixture {
-            _runtime: runtime,
+            runtime,
             service,
             engine,
             player,
@@ -577,5 +685,204 @@ mod tests {
         assert_eq!(throttle.allow(start + Duration::from_secs(2)), None);
         assert_eq!(throttle.allow(start + Duration::from_secs(11)), Some(2));
         assert_eq!(throttle.allow(start + Duration::from_secs(12)), None);
+    }
+
+    fn chat_event(platform: Platform, name: &str, is_self: Option<bool>, text: &str) -> Event {
+        Event {
+            platform,
+            received_at: Timestamp::from_unix_ms(1),
+            kind: EventKind::Chat(ChatMessage {
+                id: MessageId::new("m-1"),
+                author: User::new(name),
+                author_id: Some("42".into()),
+                roles: ChatRoles::default(),
+                is_self,
+                text: text.into(),
+            }),
+        }
+    }
+
+    fn other(text: &str) -> Event {
+        chat_event(Platform::Twitch, "ana", Some(false), text)
+    }
+
+    fn tts_with(change: impl FnOnce(&mut TtsSettings)) -> TtsSettings {
+        let mut settings = TtsSettings::default();
+        change(&mut settings);
+        settings
+    }
+
+    fn chat_with(change: impl FnOnce(&mut ChatSettings)) -> ChatSettings {
+        let mut settings = ChatSettings::default();
+        change(&mut settings);
+        settings
+    }
+
+    fn speech(event: &Event) -> Option<String> {
+        chat_speech(&TtsSettings::default(), &ChatSettings::default(), event)
+    }
+
+    #[test]
+    fn solo_se_lee_el_chat_de_otras_personas() {
+        assert_eq!(speech(&other("hola")), Some("hola".to_owned()));
+        // Propio, o de procedencia desconocida: no se lee.
+        let own = chat_event(Platform::Twitch, "yo", Some(true), "hola");
+        assert_eq!(speech(&own), None);
+        let unknown = chat_event(Platform::Twitch, "alguien", None, "hola");
+        assert_eq!(speech(&unknown), None);
+        // Lo que no es chat tampoco.
+        let followed = Event {
+            platform: Platform::Twitch,
+            received_at: Timestamp::from_unix_ms(1),
+            kind: EventKind::Unknown {
+                name: "OtroEvento".into(),
+            },
+        };
+        assert_eq!(speech(&followed), None);
+    }
+
+    #[test]
+    fn plataformas_rol_minimo_y_usuarios_ignorados_se_aplican() {
+        let chat = ChatSettings::default();
+        let tts = tts_with(|t| t.platforms = vec![Platform::Kick]);
+        assert_eq!(chat_speech(&tts, &chat, &other("hola")), None);
+        let kick = chat_event(Platform::Kick, "ana", Some(false), "hola");
+        assert_eq!(chat_speech(&tts, &chat, &kick), Some("hola".to_owned()));
+
+        let tts = tts_with(|t| t.min_role = MinimumChatRole::Moderator);
+        assert_eq!(chat_speech(&tts, &chat, &other("hola")), None);
+        let mut moderator = other("hola");
+        if let EventKind::Chat(message) = &mut moderator.kind {
+            message.roles.moderator = true;
+        }
+        assert_eq!(
+            chat_speech(&tts, &chat, &moderator),
+            Some("hola".to_owned())
+        );
+
+        let mut tts = tts_with(|t| {
+            t.ignored_users = vec![ChatUserFilter {
+                author_id: None,
+                name: Some("ANA".into()),
+            }];
+        });
+        assert_eq!(chat_speech(&tts, &chat, &other("hola")), None);
+        tts.ignored_users = vec![ChatUserFilter {
+            author_id: Some("42".into()),
+            name: None,
+        }];
+        assert_eq!(chat_speech(&tts, &chat, &other("hola")), None);
+        let stranger = chat_event(Platform::Twitch, "luis", Some(false), "hola");
+        let mut stranger = stranger;
+        if let EventKind::Chat(message) = &mut stranger.kind {
+            message.author_id = Some("7".into());
+        }
+        assert_eq!(chat_speech(&tts, &chat, &stranger), Some("hola".to_owned()));
+    }
+
+    #[test]
+    fn las_frases_bloqueadas_y_los_comandos_no_se_leen() {
+        let tts = TtsSettings::default();
+        let mut chat = chat_with(|c| c.blocked_phrases = vec!["spoiler".into()]);
+        assert_eq!(
+            chat_speech(&tts, &chat, &other("Un SPOILER del final")),
+            None
+        );
+        assert_eq!(
+            chat_speech(&tts, &chat, &other("sin eso")),
+            Some("sin eso".to_owned())
+        );
+        // Un comando tiene su propio camino, también con espacios delante.
+        assert_eq!(chat_speech(&tts, &chat, &other("!hola mundo")), None);
+        assert_eq!(chat_speech(&tts, &chat, &other("  !hola")), None);
+        // Sin prefijo configurado no se descarta todo.
+        chat.prefix = String::new();
+        assert_eq!(
+            chat_speech(&tts, &chat, &other("!hola")),
+            Some("!hola".to_owned())
+        );
+    }
+
+    #[test]
+    fn la_limpieza_cambia_los_enlaces_quita_guiones_y_descarta_lo_que_no_se_lee() {
+        let read = |text: &str| speech(&other(text));
+        assert_eq!(
+            read("mira https://x.com/a y www.foo.com ya"),
+            Some("mira enlace y enlace ya".to_owned())
+        );
+        // Varios enlaces seguidos suenan como uno.
+        assert_eq!(
+            read("http://a.com https://b.com"),
+            Some("enlace".to_owned())
+        );
+        assert_eq!(read("--help me"), Some("help me".to_owned()));
+        assert_eq!(read("- - hola"), Some("hola".to_owned()));
+        assert_eq!(
+            read("una\nlinea\ty   dos"),
+            Some("una linea y dos".to_owned())
+        );
+        assert_eq!(read("🔥🔥 !!! ---"), None);
+        assert_eq!(read("   "), None);
+    }
+
+    #[test]
+    fn el_recorte_cuenta_caracteres_no_bytes() {
+        let mut tts = tts_with(|t| t.max_chars = 3);
+        let chat = ChatSettings::default();
+        assert_eq!(
+            chat_speech(&tts, &chat, &other("ñandú ñandú")),
+            Some("ñan".to_owned())
+        );
+        // El recorte no deja un espacio al final.
+        assert_eq!(
+            chat_speech(&tts, &chat, &other("ab cd")),
+            Some("ab".to_owned())
+        );
+        // El tope del puerto manda aunque el ajuste lo supere.
+        tts.max_chars = 10_000;
+        let long = "a".repeat(syon_app::MAX_SPEECH_CHARS + 50);
+        let spoken = chat_speech(&tts, &chat, &other(&long)).unwrap();
+        assert_eq!(spoken.chars().count(), syon_app::MAX_SPEECH_CHARS);
+        assert!(SpeechText::new(&spoken).is_ok());
+    }
+
+    #[test]
+    fn el_autor_se_antepone_solo_si_se_pide_y_se_limpia_como_el_texto() {
+        let tts = tts_with(|t| t.read_author = true);
+        let chat = ChatSettings::default();
+        assert_eq!(
+            chat_speech(&tts, &chat, &other("hola")),
+            Some("ana dice: hola".to_owned())
+        );
+        let hostile = chat_event(Platform::Twitch, "-x", Some(false), "hola");
+        assert_eq!(
+            chat_speech(&tts, &chat, &hostile),
+            Some("x dice: hola".to_owned())
+        );
+        // Un nombre sin letras ni números no se lee.
+        let symbols = chat_event(Platform::Twitch, "★★", Some(false), "hola");
+        assert_eq!(chat_speech(&tts, &chat, &symbols), Some("hola".to_owned()));
+        // Un nombre larguísimo se recorta.
+        let long = chat_event(Platform::Twitch, &"n".repeat(100), Some(false), "hola");
+        let spoken = chat_speech(&tts, &chat, &long).unwrap();
+        assert_eq!(
+            spoken,
+            format!("{} dice: hola", "n".repeat(MAX_AUTHOR_CHARS))
+        );
+    }
+
+    #[test]
+    fn el_consumidor_lee_solo_el_chat_que_pasa_el_filtro() {
+        let mut f = fixture("chat", 8);
+        let bus = EventBus::new();
+        let tts = TtsSettings::default();
+        let chat = ChatSettings::default();
+        f.service.read_chat(f.runtime.handle(), &bus, &tts, &chat);
+        bus.publish(chat_event(Platform::Twitch, "yo", Some(true), "propio"));
+        bus.publish(other("!comando"));
+        bus.publish(other("🔥🔥"));
+        bus.publish(other("hola"));
+        f.eventually("se lee el mensaje que pasa el filtro", |f| f.played() == 1);
+        assert_eq!(f.texts(), ["hola"]);
     }
 }

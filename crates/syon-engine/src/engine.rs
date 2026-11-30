@@ -108,7 +108,21 @@ impl Engine {
         };
         let tts = loaded.settings.tts.enabled.then(|| {
             log::info!("engine: voz activada");
-            TtsService::with_adapters(runtime.handle(), &loaded.settings.tts, paths.cache_dir())
+            let mut service = TtsService::with_adapters(
+                runtime.handle(),
+                &loaded.settings.tts,
+                paths.cache_dir(),
+            );
+            if loaded.settings.tts.read_chat {
+                service.read_chat(
+                    runtime.handle(),
+                    &bus,
+                    &loaded.settings.tts,
+                    &loaded.settings.chat,
+                );
+                log::info!("engine: la voz lee el chat que pase el filtro");
+            }
+            service
         });
         Ok(Self {
             paths,
