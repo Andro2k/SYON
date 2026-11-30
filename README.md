@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src=".github/images/Logo%20horizontal%20-%20Dark.png" alt="SYON" width="440">
+  <img src=".github/images/Logo horizontal - Light.png" alt="SYON" width="440">
 </h1>
 
 <p align="center">
