@@ -10,7 +10,7 @@ contra su código antes de cerrar F0. Estados: `Pendiente` · `En curso` · `Hec
 | Chat unificado con 1, 2 o todas las plataformas | Sí | F3 | En curso (envío implementado en puerto, adaptadores, engine y consola; contrastado en vivo el 2026-11-28; falta el filtro de la interfaz en F9) |
 | Comandos, roles (incluidos moderador), filtros de usuario/texto y antispam | Sí | F3 | Hecho (diseño 005 implementado y contrastado en vivo el 2026-11-28 en Kick y Twitch; los roles por insignia no se han visto en vivo) |
 | TTS con varios motores (edge-tts, Piper y uno local) | Sí | F4 | En curso (el autor decidió el 2026-11-27 empezar solo con Kokoro local, [ADR-0021](../adr/0021-motores-de-tts-como-procesos-externos.md) y diseño 006 aceptados el 2026-11-28; hechos los puertos, los ajustes `[tts]`, el adaptador de Kokoro y el reproductor `rodio` ([ADR-0022](../adr/0022-reproduccion-de-audio-con-rodio.md)); faltan el trabajador del engine y la lectura del chat; edge-tts y Piper quedan diferidos) |
-| Recompensas, con miniaturas | Sí | F5 | Pendiente |
+| Recompensas, con miniaturas | Sí | F5 | Pendiente ([diseño 008](../designs/008-recompensas.md) propuesto el 2026-11-29, a la espera de que el autor decida D1 a D7; la gestión remota de recompensas queda fuera de F5) |
 | Overlays de alertas, música y chat | Sí | F6 | Pendiente |
 | Widgets: temporizador y cronómetro, explosión de emotes por plataforma, todos ocultables | Sí | F6 | Pendiente |
 | Música: `!sr` con enlaces de YouTube, cola, historial, playlists, vista previa y caché local | Sí | F7 | Pendiente |
