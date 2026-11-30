@@ -1,6 +1,6 @@
 # ADR-0024: Biblioteca de SQLite para las recompensas
 
-- Estado: Propuesta (2026-11-30); a la espera de que el autor elija la biblioteca
+- Estado: Aceptada por el autor el 2026-11-30: `rusqlite` con `bundled` y sin funciones por defecto; con ellas haría falta permitir Zlib, y sin ellas no
 - Fecha: 2026-11-30
 
 ## Contexto
@@ -19,33 +19,38 @@ Se probó cada opción en una copia desechable del repositorio (2026-11-30, Rust
 | Publicada | 2026-11-11 (19 días) | 2026-09-23 (más de dos meses) |
 | Versión de SQLite que incluye | 3.54.1 | 3.54.1 |
 | Descargas recientes en crates.io | unos 71,7 millones | unos 357 mil |
-| Paquetes nuevos en `Cargo.lock` | 7 en una compilación nativa (`rusqlite`, `libsqlite3-sys`, `hashlink`, `foldhash`, `fallible-iterator`, `fallible-streaming-iterator`, `vcpkg`), más 2 solo para WebAssembly que figuran en el archivo (`sqlite-wasm-rs`, `rsqlite-vfs`) | 3 (`sqlite`, `sqlite3-sys`, `sqlite3-src`) |
-| `cargo deny check licenses` con el `deny.toml` actual | **Falla**: `foldhash` (licencia Zlib), que llega por `hashlink` y `hashbrown` | Pasa |
+| Paquetes nuevos en `Cargo.lock` | Con las funciones por defecto, 7 en una compilación nativa (`rusqlite`, `libsqlite3-sys`, `hashlink`, `foldhash`, `fallible-iterator`, `fallible-streaming-iterator`, `vcpkg`), más 2 solo para WebAssembly que figuran en el archivo (`sqlite-wasm-rs`, `rsqlite-vfs`); con `default-features = false`, 5 (sin `hashlink` ni `foldhash`) | 3 (`sqlite`, `sqlite3-sys`, `sqlite3-src`) |
+| `cargo deny check licenses` con el `deny.toml` actual | **Falla con las funciones por defecto**: `foldhash` (licencia Zlib), que llega por `hashlink` y `hashbrown`. **Pasa con `default-features = false`** | Pasa |
 | Transacciones | API propia (`Transaction`, `commit` y `rollback` al soltar) | Con sentencias `BEGIN`, `COMMIT` y `ROLLBACK` a mano |
 | Tipos y errores | Conversión de tipos y un error por código de SQLite | API más básica, sin trait de conversión |
+
+`hashlink` solo lo trae la función `cache` de `rusqlite` (una caché de sentencias preparadas), que está entre las
+funciones por defecto y que este adaptador no necesita. La prueba desechable usó las funciones por defecto; al
+implementar el parche 3 se repitió con `default-features = false` (2026-11-30, `cargo deny check` completo
+sobre el árbol real) y la fila de arriba recoge las dos medidas.
 
 Las dos compilan SQLite con un compilador de C (`bundled`), que ya usa el resto del árbol (`cc` ya está en el
 `Cargo.lock`). Sin `bundled` dependerían de una `libsqlite3` del sistema, que Windows no trae.
 
-## Decisión propuesta
+## Decisión
 
-Usar **`rusqlite` 0.42.0 con la función `bundled`**, fijada con `=0.42.0` hasta contrastarla, en un único
-crate, `syon-storage-sqlite`. La biblioteca solo la usa ese adaptador; `syon-app`, `syon-engine` y el
+Usar **`rusqlite` 0.42.0 con la función `bundled` y sin funciones por defecto**
+(`default-features = false`, como el resto de dependencias del workspace), fijada con `=0.42.0` hasta
+contrastarla, en un único crate, `syon-storage-sqlite`. La biblioteca solo la usa ese adaptador; `syon-app`, `syon-engine` y el
 binario no dependen de ella.
 
-Esto exige **añadir `Zlib` a la lista de licencias permitidas de `deny.toml`**. Zlib es permisiva y aprobada
-por la OSI, y solo entraría por `foldhash`. Es una decisión de política del autor, por eso este ADR queda en
-«Propuesta» hasta que la acepte.
+Así **no entra `foldhash` y `deny.toml` no cambia**: no hace falta permitir la licencia Zlib, ni en la lista
+general ni con una excepción. El autor había aceptado, si hiciera falta, permitirla solo para `foldhash` con
+una excepción (`licenses.exceptions`) y no en `licenses.allow`; al no hacer falta, no se añade ninguna.
 
 Se elige `rusqlite` por su uso (unas 200 veces más descargas recientes que `sqlite`, lo que suele traducirse en
 más revisión y arreglos) y por una API de transacciones que evita escribir `BEGIN` y `COMMIT` a mano. El coste
-es una licencia más en `deny.toml` y siete paquetes nuevos frente a tres.
+es compilar C y cinco paquetes nuevos frente a tres.
 
 ## Alternativas consideradas
 
-- **`sqlite` 0.37.3:** no toca `deny.toml` y añade 3 paquetes en vez de 7. Se descarta como primera opción
-  por su comunidad mucho menor y porque dejaría las transacciones y la conversión de tipos a mano; sigue
-  siendo una opción válida si el autor prefiere no añadir `Zlib`.
+- **`sqlite` 0.37.3:** no toca `deny.toml` y añade 3 paquetes en vez de 5. Se descarta por su comunidad mucho
+  menor y porque dejaría las transacciones y la conversión de tipos a mano.
 - **`sqlx`:** asíncrona y con comprobación de consultas en compilación, pero arrastra un gestor de
   conexiones y muchas dependencias para una tabla pequeña.
 - **SQLite como proceso externo (`sqlite3` en la línea de comandos):** evita compilar C, pero obliga a
@@ -54,11 +59,11 @@ es una licencia más en `deny.toml` y siete paquetes nuevos frente a tres.
 
 ## Consecuencias
 
-- Si el autor acepta `rusqlite`: `deny.toml` permite `Zlib`; `docs/deps.md` gana la fila de `rusqlite` en el
-  mismo parche que la añade; el parche 3 del [diseño 008](../designs/008-recompensas.md) crea
+- `deny.toml` no cambia; `docs/deps.md` gana la fila de `rusqlite` en el mismo parche que la añade; el parche 3 del [diseño 008](../designs/008-recompensas.md) crea
   `syon-storage-sqlite` con `rewards.sqlite3`, transacciones y las asociaciones inválidas descartadas una a
   una.
-- Si el autor prefiere `sqlite`: no cambia `deny.toml`, y este ADR se corrige antes de implementar.
+- Activar una función por defecto de `rusqlite` que traiga `hashlink` (la función `cache`) haría fallar
+  `cargo deny` por `foldhash` (Zlib): sería una decisión nueva, no una función que se active sin más.
 - Compilar el adaptador necesita un compilador de C en cada plataforma, y la compilación de SQLite suma
   tiempo a una compilación limpia.
 - La versión de SQLite queda fijada por la biblioteca, no por el sistema, y se actualiza con ella.
