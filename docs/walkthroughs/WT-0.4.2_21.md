@@ -71,8 +71,11 @@ Clon limpio de `origin/master` (`8c9801d`), `git am` de los parches sin `-3` y `
   añadir a `cargo xtask docs-check`: filas «En curso» sin etiqueta y walkthroughs nuevos sin sección «Firma».
 - Las etiquetas anteriores a este cambio no existen: lo hecho hasta ahora queda como «Claude», «Gemini» o
   «Codex».
-- Este mismo cambio está firmado `Claude-sin-etiqueta` porque el encargo no traía etiqueta (regla 8).
+- Este cambio salió firmado `Claude-sin-etiqueta` porque el encargo no traía etiqueta; el autor asignó después
+  la etiqueta `Claude-C` (regla 8).
 
 ## Firma
 
-Firmado: Claude-sin-etiqueta · 2026-11-29 · base 8c9801d · parches 0001 a 0004 · concluido
+Firmado: Claude-C · 2026-11-29 · base 8c9801d · parches 0001 a 0004 · concluido
+
+Los commits de esta tanda llevan el trailer `Agente: Claude-sin-etiqueta`, de antes de recibir la etiqueta.
