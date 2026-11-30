@@ -26,6 +26,111 @@ están en [docs/estado.md](docs/estado.md). El prototipo de consola de Kick
 vive en [prototypes/kick-console](prototypes/kick-console/README.md) y está
 descrito en [WT-0.1.0_01](docs/walkthroughs/WT-0.1.0_01.md).
 
+## Probar desde la consola
+
+### Requisitos
+
+- Rust y Cargo 1.91.1. `rustup` instala la versión indicada por `rust-toolchain.toml` con
+  `rustup toolchain install`.
+- En Linux, las bibliotecas de desarrollo de ALSA y `pkg-config`, que necesita el adaptador de audio:
+  `sudo apt-get install build-essential pkg-config libasound2-dev` (en Ubuntu, ejecuta antes
+  `sudo apt-get update` si no encuentra el paquete).
+- Windows no necesita paquetes nativos adicionales para compilar.
+
+Clona el repositorio y ejecuta el binario del workspace:
+
+```sh
+git clone https://github.com/Andro2k/syon.git
+cd syon
+cargo run -p syon -- --help
+```
+
+### Credenciales de desarrollo
+
+Para iniciar sesión y enviar mensajes necesitas las credenciales OAuth de una aplicación de Kick o
+Twitch. SYON no carga archivos `.env`: define las variables en la terminal desde la que ejecutarás
+Cargo. Puedes usar tus propias credenciales de desarrollo; no las escribas en `settings.toml`, en el
+código ni en un archivo versionado.
+
+PowerShell:
+
+```powershell
+$env:SYON_KICK_CLIENT_ID = "tu-client-id"
+$env:SYON_KICK_CLIENT_SECRET = "tu-client-secret"
+# Para Twitch, define en su lugar SYON_TWITCH_CLIENT_ID y SYON_TWITCH_CLIENT_SECRET.
+```
+
+Bash (Linux o Git Bash):
+
+```sh
+export SYON_KICK_CLIENT_ID="tu-client-id"
+export SYON_KICK_CLIENT_SECRET="tu-client-secret"
+# Para Twitch, exporta SYON_TWITCH_CLIENT_ID y SYON_TWITCH_CLIENT_SECRET.
+```
+
+Las cuatro variables son `SYON_KICK_CLIENT_ID`, `SYON_KICK_CLIENT_SECRET`,
+`SYON_TWITCH_CLIENT_ID` y `SYON_TWITCH_CLIENT_SECRET`. Pueden definirse antes de compilar o solo al
+ejecutar: las variables presentes en el entorno tienen prioridad sobre las credenciales incrustadas.
+Se necesita la pareja completa de la plataforma que se vaya a usar.
+
+### Activar una plataforma
+
+Crea `settings.toml` en la carpeta de configuración de SYON:
+
+- Windows: `%USERPROFILE%\.SYON\config\settings.toml`
+- Linux: `~/.SYON/config/settings.toml`
+
+Para probar Kick, usa el nombre del canal (slug de la URL):
+
+```toml
+schema_version = 1
+
+[kick]
+enabled = true
+channel = "tu_canal"
+```
+
+Para probar Twitch, habilítalo; SYON escuchará el canal de la cuenta que inicia sesión:
+
+```toml
+schema_version = 1
+
+[twitch]
+enabled = true
+```
+
+También puedes habilitar ambas secciones en el mismo archivo. Los ids `channel_id` y `chatroom_id`
+de Kick son opcionales; si los especificas, incluye los dos y consulta [Ajustes de Kick](#ajustes-de-kick).
+
+### Iniciar sesión y ejecutar
+
+Desde la raíz del repositorio, inicia sesión en la plataforma que activaste. Se abrirá el flujo OAuth
+en el navegador y los tokens quedarán en `~/.SYON/data/credentials.toml` (en Windows,
+`%USERPROFILE%\.SYON\data\credentials.toml`):
+
+```sh
+cargo run -p syon -- login kick
+# o
+cargo run -p syon -- login twitch
+```
+
+Arranca la app para ver los eventos del chat y del canal en la terminal; termina con Ctrl+C:
+
+```sh
+cargo run -p syon -- run
+```
+
+También puedes probar el envío escribiendo un mensaje y pulsando Enter. Sin prefijo se envía a todas
+las plataformas con envío disponible; `@kick` o `@twitch` al inicio limita el destino, por ejemplo:
+
+```text
+@kick Hola, estoy probando SYON
+```
+
+Kick puede recibir eventos de forma anónima si no hay credenciales, pero no podrá enviar mensajes ni
+responder a comandos. Twitch requiere credenciales y una sesión válida. Si el arranque indica que no
+hay plataformas activadas, revisa `settings.toml`; el registro está en `~/.SYON/data/syon.log`.
+
 ## Comprobaciones locales
 
 ```text
