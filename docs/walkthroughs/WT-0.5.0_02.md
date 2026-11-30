@@ -39,4 +39,4 @@ comando TTS, que sigue pendiente.
 
 ## Firma
 
-Firmado: Codex-sin-etiqueta · 2026-11-30 · base 17cadd2 · parches 0001 a 0002 · concluido
+Firmado: Codex-V · 2026-11-30 · base 17cadd2 · parches 0001 a 0002 · concluido
