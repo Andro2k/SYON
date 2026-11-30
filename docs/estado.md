@@ -46,8 +46,10 @@ el trabajo sin depender de una conversación.
 
 Quien empieza un frente lo anota aquí **en su primer parche** y solo edita su propia fila; así varias
 personas o IAs pueden trabajar a la vez sin pisarse. Al terminar, la fila pasa a «Hecho» con su walkthrough, sin anotar si el autor ya
-aplicó los parches: eso consta en el historial de git y la fila se queda desfasada. La columna «Responsable» lleva el nombre de la IA (por ejemplo Claude, Gemini o Codex) o de la
-persona que tomó el frente, así que esta tabla también es el registro de quién hizo qué.
+aplicó los parches: eso consta en el historial de git y la fila se queda desfasada. La columna «Responsable» lleva la etiqueta de la IA (`Claude-D`, regla 8 de [AGENTS.md](../AGENTS.md)) o el
+nombre de la persona que tomó el frente, así que esta tabla también es el registro de quién hizo qué. Las filas
+anteriores al 2026-11-29 llevan solo el nombre de la IA (Claude, Gemini o Codex): no se pueden atribuir a una
+instancia y no se reescriben. Un frente que se deja a medias pasa a «Pausado (etiqueta)» con lo hecho y lo que falta.
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
@@ -87,10 +89,10 @@ lock y regenerarlo), `docs/estado.md`, `docs/deps.md`, `docs/requirements/parida
 ## Pendientes por tomar
 
 Lista de trabajo que cualquier IA o persona puede tomar sin que le den instrucciones. Estados: **Libre**
-(nadie lo tomó), **En curso**, **Bloqueado** (espera una decisión), **Autor** (solo lo puede hacer el autor) y
-**Hecho**. Quien toma un pendiente cambia su estado a «En curso» y escribe su nombre en «IA o persona» **en su
+(nadie lo tomó), **En curso**, **Pausado** (alguien empezó y paró: la fila dice qué falta), **Bloqueado** (espera una decisión), **Autor** (solo lo puede hacer el autor) y
+**Hecho**. Quien toma un pendiente cambia su estado a «En curso» y escribe su etiqueta en «IA o persona» **en su
 primer parche**, además de anotar su frente en la tabla de arriba; al terminar lo pasa a «Hecho» con el
-walkthrough. Los pendientes nuevos que descubra se añaden aquí con su estado, sin borrar los de otros. Un
+walkthrough; si queda un resto, lo abre como pendiente nuevo en vez de dejar la fila a medias. Los pendientes nuevos que descubra se añaden aquí con su estado, sin borrar los de otros. Un
 diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota en la fila.
 
 | Id | Pendiente | Estado | IA o persona | Dónde mirar |
@@ -106,7 +108,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P9 | Aceptar o corregir el [ADR-0019](adr/0019-guardado-con-esquema-mas-nuevo.md) | Hecho el 2026-11-29: el autor lo aceptó tal como está | Autor | `docs/adr/` |
 | P10 | Contrastar en vivo la identidad propia de Kick | Hecho el 2026-11-28: con la aplicación real, un `!p` escrito a mano desde la cuenta de la sesión no respondió ni en Kick ni en Twitch, y uno de otra cuenta sí respondió en las dos; no se revisó el registro, así que la forma de `GET /users` se da por buena por el comportamiento | Autor | [WT-0.4.2_04](walkthroughs/WT-0.4.2_04.md) |
 | P11 | Volver a resolver la identidad de Kick si se inicia sesión con otra cuenta con la aplicación en marcha | Bloqueado: depende de la interfaz de F9 | | «Riesgos conocidos» de [WT-0.4.2_04](walkthroughs/WT-0.4.2_04.md) |
-| P12 | Pulir el adaptador de Kokoro y su uso: llamadas de disco bloqueantes dentro de código asíncrono, `stderr` sin límite de memoria, borrar el WAV parcial si falla la espera y `CREATE_NO_WINDOW` en Windows; y que el engine redacte `TtsError::Failed` antes de registrarlo | En curso: hecho en el adaptador ([WT-0.4.2_20](walkthroughs/WT-0.4.2_20.md)); falta que el engine redacte `TtsError::Failed`, que va con el parche 6 de P4 | Claude | «Riesgos conocidos» de [WT-0.4.2_05](walkthroughs/WT-0.4.2_05.md) |
+| P12 | Pulir el adaptador de Kokoro y su uso: llamadas de disco bloqueantes dentro de código asíncrono, `stderr` sin límite de memoria, borrar el WAV parcial si falla la espera y `CREATE_NO_WINDOW` en Windows; y que el engine redacte `TtsError::Failed` antes de registrarlo | Hecho ([WT-0.4.2_20](walkthroughs/WT-0.4.2_20.md)): cuatro de los cinco puntos, en el adaptador; el quinto, que el engine redacte `TtsError::Failed`, pasa a P26 | Claude | «Riesgos conocidos» de [WT-0.4.2_05](walkthroughs/WT-0.4.2_05.md) |
 | P13 | Kick: si falla la suscripción al feed del chat (`SubscribeFailed` del primer feed), el estado queda en `Connected` sin chat. Decidir si debe reconectar | Hecho ([WT-0.4.2_14](walkthroughs/WT-0.4.2_14.md)): reconecta si falla el feed del chat | Claude | `syon-platform-kick/src/connector.rs`; [WT-0.4.2_07](walkthroughs/WT-0.4.2_07.md) |
 | P14 | Twitch: crear las ocho suscripciones en serie puede tardar más que el plazo que EventSub da tras la bienvenida. Confirmar el plazo con su documentación y, si hace falta, crearlas en paralelo | Hecho ([WT-0.4.2_14](walkthroughs/WT-0.4.2_14.md)): EventSub exige una suscripción en 10 s, no todas; sin cambios de código | Claude | `syon-platform-twitch/src/connector.rs`; [WT-0.4.2_07](walkthroughs/WT-0.4.2_07.md) |
 | P15 | `redact.rs`: un valor con comilla escapada o con espacios se corta y filtra el resto. Escribir primero la prueba que lo demuestre | Hecho ([WT-0.4.2_08](walkthroughs/WT-0.4.2_08.md)) | Claude | `syon-engine/src/redact.rs`; [WT-0.4.2_07](walkthroughs/WT-0.4.2_07.md) |
@@ -120,6 +122,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P23 | Kick: el seguidor llegaba como `GoalProgressUpdateEvent` (progreso de una meta de seguidores) y no como `FollowersUpdated`; ahora se traduce al total de seguidores | Hecho y confirmado en vivo el 2026-11-29: `kick seguidores: 237` y `238` al dejar de seguir y volver a seguir, sin ninguna línea «meta de otro tipo», así que el tipo es `followers` | Claude | [WT-0.4.2_15](walkthroughs/WT-0.4.2_15.md) |
 | P24 | Kick: decidir qué hacer con los eventos que SYON no modela (encuestas, borrado del chat, metas): ignorarlos, mostrarlos o modelarlos. Hoy la consola los muestra como «evento desconocido»; el 2026-11-29 salieron `ChatroomClearEvent`, `PollUpdateEvent` (varias veces seguidas) y `PollDeleteEvent` | Libre; antes decide el autor | | [diseño 002](designs/002-plataformas-kick-twitch.md) |
 | P25 | Kick: arrancar sin las credenciales de la aplicación (sin `.env` en una compilación de desarrollo) no avisa. Twitch dice que no arrancó, pero Kick se conecta al chat de forma anónima, sin emisor ni identidad, y sus comandos no responden. Avisar como Twitch | Libre | | Registro del 2026-11-29 y `syon-engine/src/engine.rs` |
+| P26 | TTS: el engine debe pasar por su redactor el detalle de `TtsError::Failed` antes de registrarlo; el adaptador de Kokoro no puede hacerlo porque no depende del engine. Va con el parche 6 de P4 | Libre; lo hace quien haga el parche 6 de P4 | | Parche 6 del [diseño 006](designs/006-tts.md) y «Riesgos conocidos» de [WT-0.4.2_20](walkthroughs/WT-0.4.2_20.md) |
 
 ## Pendiente de decidir o verificar
 
@@ -199,9 +202,10 @@ que para ver el estado de la CI hay que abrir la pestaña Actions del repositori
 
 ## Prompt de traspaso
 
-Para pasar el trabajo a otra IA, pegar este texto tal cual. No hace falta completar nada: lo que cambia con el
-tiempo (pendientes, quién hace qué) vive en este archivo y no en el prompt. Solo si se quiere una tarea
-concreta, se añade una línea al final con ella:
+Para pasar el trabajo a otra IA, pegar este texto tal cual. Lo que cambia con el
+tiempo (pendientes, quién hace qué) vive en este archivo y no en el prompt. Solo se añade una línea al final
+con la etiqueta de esa IA, que da el autor para que dos no elijan la misma, y, si se quiere, una tarea concreta
+(por ejemplo `Eres Claude-D. Tarea: P12.`):
 
 ```text
 Continúa el proyecto SYON (https://github.com/Andro2k/syon), una aplicación de escritorio para streamers escrita en Rust. El repositorio tiene todo el contexto; si algo de este mensaje lo contradice, manda el repositorio.
@@ -209,8 +213,8 @@ Continúa el proyecto SYON (https://github.com/Andro2k/syon), una aplicación de
 1. Obtén el código con git clone (o git pull --ff-only si ya existe) y parte siempre de origin/master: el autor aplica los parches con otro hash.
 2. Lee en este orden: AGENTS.md, docs/estado.md completo y el «Plan de parches» del diseño que vayas a tocar en docs/designs/.
 3. Elige el trabajo. Si el final de este mensaje trae una tarea concreta, haz esa. Si no, toma de la tabla «Pendientes por tomar» de docs/estado.md el primero con estado «Libre» que puedas hacer sin el autor; los que dicen «Autor» o «Bloqueado» no son tuyos. Si no puedes ejecutar git ni compilar, dilo en tu primera línea y limítate a diseño, documentación o revisión, sin entregar parches sin validar.
-4. Antes de empezar, en tu primer parche, anota tu frente en «Frentes de trabajo» y cambia el pendiente que tomas a «En curso» con el nombre de tu IA en «IA o persona» (por ejemplo Claude, Gemini o Codex). Solo edita tus filas y no toques los archivos de otros frentes.
-5. Entrega parches atómicos de git format-patch numerados 0001-..., con la autoría y la coautoría de AGENTS.md, validados con ./validar.sh (más cargo deny y cargo machete) y repetidos con git am sobre un clon limpio de origin/master con su propio target.
-6. Al terminar cada paso actualiza docs/estado.md: tu pendiente pasa a «Hecho» con su walkthrough y añades a la tabla los pendientes nuevos que descubras, con su estado y sin borrar los de otras IAs.
-7. En tu mensaje final lista los parches y el hash base, las comprobaciones que pasaron con el número de pruebas, las que no pudiste ejecutar, las desviaciones del diseño y los cambios necesarios en otros crates. Si algo queda a medias, termina con un prompt de traspaso para la siguiente IA.
+4. Antes de empezar, comprueba que nadie más tiene tu tarea: si otra etiqueta la tiene «En curso» o «Pausado», o un frente ajeno toca los mismos archivos, no empieces y dilo en tu primera línea. Si está libre, en tu primer parche (solo docs/estado.md, y entrégalo el primero) anota tu frente en «Frentes de trabajo» con el walkthrough que reservas y cambia el pendiente que tomas a «En curso» con tu etiqueta en «IA o persona»: la que trae el final de este mensaje (por ejemplo Claude-D) y, si no trae ninguna, <IA>-sin-etiqueta, avisándolo en tu primera línea. Solo edita tus filas y no toques los archivos de otros frentes.
+5. Entrega parches atómicos de git format-patch numerados 0001-..., con la autoría, el trailer «Agente: <tu etiqueta>» y la coautoría de AGENTS.md, validados con ./validar.sh (más cargo deny y cargo machete) y repetidos con git am sobre un clon limpio de origin/master con su propio target.
+6. Al terminar cada paso actualiza docs/estado.md: tu pendiente pasa a «Hecho» con su walkthrough firmado (sección «Firma») y añades a la tabla los pendientes nuevos que descubras, con su estado y sin borrar los de otras IAs. Si queda un resto, ábrelo como pendiente nuevo en vez de dejar tu fila a medias.
+7. En tu mensaje final lista los parches y el hash base, las comprobaciones que pasaron con el número de pruebas, las que no pudiste ejecutar, las desviaciones del diseño y los cambios necesarios en otros crates. Si algo queda a medias, pon tu fila en «Pausado» con lo que falta y termina con un prompt de traspaso para la siguiente IA.
 ```
