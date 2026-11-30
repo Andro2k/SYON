@@ -1,12 +1,14 @@
 use crate::{
     AppCredentials, AppPaths, ChatHandle, EventBus, LoggingConfig, LoggingError, LoginError,
     LoginOutcome, PlatformCredentials, PlatformStart, PlatformStartError, PlatformStartWarning,
+    TtsHandle,
     chat::SenderRegistry,
     commands::ChatAutomation,
     connectors::ConnectorRegistry,
     init_logging,
     platforms::kick_channel,
     settings_loading::{read_settings, recover},
+    tts::TtsService,
 };
 use std::{error::Error, fmt, io, sync::Arc, time::Instant};
 use syon_app::{ChatSender, ConnectionStatus, PlatformConnector, Settings};
@@ -30,6 +32,7 @@ pub struct Engine {
     connectors: ConnectorRegistry,
     chat: SenderRegistry,
     chat_worker: Option<tokio::task::JoinHandle<()>>,
+    tts: Option<TtsService>,
     // Último campo: se destruye después de detener los conectores en `Drop`.
     runtime: Runtime,
 }
@@ -103,6 +106,10 @@ impl Engine {
                 }
             }))
         };
+        let tts = loaded.settings.tts.enabled.then(|| {
+            log::info!("engine: voz activada");
+            TtsService::with_adapters(runtime.handle(), &loaded.settings.tts, paths.cache_dir())
+        });
         Ok(Self {
             paths,
             settings: loaded.settings,
@@ -110,6 +117,7 @@ impl Engine {
             connectors: ConnectorRegistry::default(),
             chat,
             chat_worker,
+            tts,
             runtime,
         })
     }
@@ -133,6 +141,12 @@ impl Engine {
     /// Plataformas con envío de chat disponible en este momento.
     pub fn chat_platforms(&self) -> Vec<Platform> {
         self.chat.platforms()
+    }
+
+    /// Manejador de la voz, si `[tts] enabled` es verdadero. Encola sin esperar: la síntesis y el
+    /// sonido ocurren en otra tarea del runtime del engine.
+    pub fn tts(&self) -> Option<TtsHandle> {
+        self.tts.as_ref().map(TtsService::handle)
     }
 
     /// Manejador clonable para enviar mensajes de chat desde otro hilo.

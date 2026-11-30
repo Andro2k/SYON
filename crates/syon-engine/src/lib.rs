@@ -19,6 +19,7 @@ mod platforms;
 mod redact;
 mod settings_loading;
 mod subscriber;
+mod tts;
 
 pub use chat::{ChatHandle, SendResult};
 pub use credentials::{AppCredentials, PlatformCredentials};
@@ -29,3 +30,4 @@ pub use login::{LoginError, LoginOutcome};
 pub use paths::{AppPaths, PathsError};
 pub use platforms::{PlatformStart, PlatformStartError, PlatformStartWarning};
 pub use subscriber::SubscriberStats;
+pub use tts::TtsHandle;
