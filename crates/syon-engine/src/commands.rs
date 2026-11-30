@@ -2,7 +2,7 @@ use std::{
     collections::VecDeque,
     time::{Duration, Instant},
 };
-use syon_app::{ChatCommand, ChatSettings, MinimumChatRole};
+use syon_app::{ChatCommand, ChatSettings, ChatUserFilter, MinimumChatRole};
 use syon_domain::{ChatMessage, ChatRoles, Event, EventKind, MessageId, Platform};
 
 const MAX_TRACKED: usize = 4096;
@@ -318,7 +318,8 @@ fn parse_command<'a>(prefix: &str, text: &'a str) -> Option<(&'a str, &'a str)> 
     Some((name, body[split..].trim()))
 }
 
-fn authorized(minimum: MinimumChatRole, roles: ChatRoles) -> bool {
+/// Si `roles` alcanza el nivel `minimum`. La jerarquía es acumulativa: cada nivel incluye a los de arriba.
+pub(crate) fn authorized(minimum: MinimumChatRole, roles: ChatRoles) -> bool {
     match minimum {
         MinimumChatRole::Everyone => true,
         MinimumChatRole::Subscriber => {
@@ -330,8 +331,9 @@ fn authorized(minimum: MinimumChatRole, roles: ChatRoles) -> bool {
     }
 }
 
-fn filtered(settings: &ChatSettings, message: &ChatMessage) -> bool {
-    if settings.ignored_users.iter().any(|user| {
+/// Si el autor de `message` está en `users`, por id (sin distinguir mayúsculas) o por nombre visible.
+pub(crate) fn is_ignored(users: &[ChatUserFilter], message: &ChatMessage) -> bool {
+    users.iter().any(|user| {
         user.author_id.as_deref().is_some_and(|id| {
             message
                 .author_id
@@ -341,26 +343,25 @@ fn filtered(settings: &ChatSettings, message: &ChatMessage) -> bool {
             .name
             .as_deref()
             .is_some_and(|name| message.author.name.eq_ignore_ascii_case(name))
-    }) {
+    })
+}
+
+/// Si `lowered` (ya en minúsculas) contiene alguna de `phrases`, sin distinguir mayúsculas.
+pub(crate) fn contains_any(phrases: &[String], lowered: &str) -> bool {
+    phrases
+        .iter()
+        .any(|phrase| lowered.contains(&phrase.to_lowercase()))
+}
+
+fn filtered(settings: &ChatSettings, message: &ChatMessage) -> bool {
+    if is_ignored(&settings.ignored_users, message) {
         return true;
     }
     let text = message.text.to_lowercase();
-    if settings
-        .blocked_phrases
-        .iter()
-        .any(|phrase| text.contains(&phrase.to_lowercase()))
-    {
+    if contains_any(&settings.blocked_phrases, &text) {
         return true;
     }
-    if !settings.required_phrases.is_empty()
-        && !settings
-            .required_phrases
-            .iter()
-            .any(|phrase| text.contains(&phrase.to_lowercase()))
-    {
-        return true;
-    }
-    false
+    !settings.required_phrases.is_empty() && !contains_any(&settings.required_phrases, &text)
 }
 
 fn platform_index(platform: Platform) -> usize {
