@@ -127,10 +127,11 @@ Ubuntu y Windows.
 1. Antes de empezar, `git pull` en la rama activa.
 2. Los cambios se entregan como archivos `.patch` de `git format-patch`, numerados
    `0001-<slug>.patch`, `0002-<slug>.patch`, listos para `git am 00##.patch`.
-3. Autor de cada commit: `Andro2k <kirito100crack@gmail.com>`, con la coautoría en el
-   mensaje:
+3. Autor de cada commit: `Andro2k <kirito100crack@gmail.com>`. Los trailers van al final del mensaje:
+   primero la etiqueta de quien lo hizo (regla 8) y, el último, la coautoría:
 
    ```text
+   Agente: Claude-D
    Co-authored-by: Claude (https://github.com/claude) <noreply@anthropic.com>
    ```
 
@@ -142,15 +143,40 @@ Ubuntu y Windows.
    `app`, `engine`, `storage`) cuando existan.
 6. Al cerrar un cambio o un conjunto de parches se escribe
    `docs/walkthroughs/WT-<versión>_<NN>.md` con contexto, cambios por capa, parches,
-   archivos afectados, verificación ejecutada y riesgos conocidos.
+   archivos afectados, verificación ejecutada, riesgos conocidos y, al final, la firma (regla 11).
 7. Se actualizan en el mismo parche que los provoca la tabla de paridad, `docs/deps.md`,
    el índice de ADR o de diseños que corresponda y `docs/estado.md` cuando se completa un
    paso del plan.
-8. Si varias personas o IAs trabajan a la vez, cada una anota su frente en la tabla «Frentes de trabajo» de
-   `docs/estado.md` en su primer parche, solo edita su propia fila y no toca los archivos de otros
-   frentes. Si no te dieron una tarea concreta, toma el primer pendiente «Libre» de la tabla «Pendientes por
-   tomar» del mismo archivo y escribe tu nombre en «IA o persona». Las dudas sobre el contexto se resuelven en
-   ese archivo, no en la conversación.
+8. Si varias personas o IAs trabajan a la vez, cada IA lleva una **etiqueta** `<IA>-<letra>` (`Claude-D`,
+   `Gemini-A`, `Codex-B`) que le da el autor en el encargo («Eres Claude-D»). No la elijas tú: dos IAs con las
+   mismas instrucciones elegirían la misma. Si el encargo no trae etiqueta y no puedes preguntar, usa
+   `<IA>-sin-etiqueta` y dilo en la primera línea de tu mensaje. La etiqueta va en la columna de responsable
+   de las dos tablas de `docs/estado.md`, en el trailer `Agente:` de cada commit y en la firma del
+   walkthrough. Las personas firman con su nombre.
+9. Antes de empezar, con `origin/master` al día, busca tu tarea en `docs/estado.md`. Si otra etiqueta la
+   tiene «En curso» o «Pausado», o un frente ajeno toca los mismos archivos, no empieces y dilo en la primera
+   línea de tu mensaje: lo resuelve el autor. Si no te dieron una tarea concreta, toma el primer pendiente
+   «Libre» de «Pendientes por tomar». Tu primer parche toca solo `docs/estado.md`: tu fila en «Frentes de
+   trabajo», el pendiente en «En curso» con tu etiqueta si la tarea es un pendiente y, en la columna de
+   archivos, el walkthrough que reservas, `WT-<versión>_<NN>` con NN el siguiente al mayor que exista o esté
+   reservado. Entrégalo el primero para que el autor pueda aplicarlo cuanto antes.
+10. Solo editas tus filas y no tocas los archivos de otros frentes. Si tienes que parar sin terminar, pon la
+    fila en «Pausado (<etiqueta>)» y escribe en ella qué está hecho, qué falta y en qué parche te quedaste.
+    Una fila de otra etiqueta solo la libera o la reasigna el autor; quien la retoma escribe «<su etiqueta>
+    (retoma de <la anterior>)» como responsable. Las dudas sobre el contexto se resuelven en `docs/estado.md`,
+    no en la conversación.
+11. Una tarea está concluida cuando sus comprobaciones finales pasaron o constan como no ejecutadas, y su
+    fila dice «Hecho» con el walkthrough. Si queda un resto, la fila pasa a «Hecho» solo por lo hecho y el resto
+    se abre como pendiente nuevo con su Id: no se dejan filas a medias. El walkthrough termina con la firma:
+
+    ```text
+    ## Firma
+
+    Firmado: Claude-D · 2026-11-29 · base 46af5f9 · parches 0001 a 0004 · concluido
+    ```
+
+    El último campo es `concluido` o `parcial: <qué falta y dónde está anotado>`. Si el encargo dice que otra
+    persona integra el walkthrough, la firma va en el mensaje final.
 
 ## Referencias externas
 
