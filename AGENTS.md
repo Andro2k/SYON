@@ -146,7 +146,13 @@ Ubuntu y Windows.
    archivos afectados, verificación ejecutada, riesgos conocidos y, al final, la firma (regla 11).
 7. Se actualizan en el mismo parche que los provoca la tabla de paridad, `docs/deps.md`,
    el índice de ADR o de diseños que corresponda y `docs/estado.md` cuando se completa un
-   paso del plan.
+   paso del plan. Al cambiar el estado de un diseño, actualiza en ese mismo parche el campo
+   `Estado` de su archivo y la fila correspondiente de `docs/designs/README.md`; deben coincidir.
+   `Aceptado` significa que el diseño está aprobado, no que su implementación esté completa.
+   Usa `Implementado` cuando se completó su plan y criterios de salida; anota en `docs/estado.md`
+   las verificaciones externas que sigan pendientes, sin dejar el diseño como `Aceptado` por eso.
+   Antes de entregar, contrasta el índice, los encabezados de los diseños y el avance de fase en
+   `docs/estado.md` para encontrar estados desfasados.
 8. Si varias personas o IAs trabajan a la vez, cada IA lleva una **etiqueta** `<IA>-<letra>` (`Claude-D`,
    `Gemini-A`, `Codex-B`) que le da el autor en el encargo («Eres Claude-D»). No la elijas tú: dos IAs con las
    mismas instrucciones elegirían la misma. Si el encargo no trae etiqueta y no puedes preguntar, usa

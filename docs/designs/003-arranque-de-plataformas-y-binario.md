@@ -1,6 +1,6 @@
 # Diseño 003: arranque de plataformas y binario (cierre de F2)
 
-- Estado: Aceptado (2026-11-27); propuesto el 2026-11-26
+- Estado: Implementado (aceptado el 2026-11-27; cierre de F2 en [WT-0.3.0_01](../walkthroughs/WT-0.3.0_01.md)); propuesto el 2026-11-26
 - Fase: F2
 - Fecha: 2026-11-26
 

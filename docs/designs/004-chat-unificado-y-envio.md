@@ -1,6 +1,6 @@
 # Diseño 004: chat unificado y envío de mensajes (primera parte de F3)
 
-- Estado: Aceptado (2026-11-27); propuesto el 2026-11-27
+- Estado: Implementado (aceptado el 2026-11-27; implementado en [WT-0.4.0_01](../walkthroughs/WT-0.4.0_01.md)); propuesto el 2026-11-27
 - Fase: F3
 - Fecha: 2026-11-27
 

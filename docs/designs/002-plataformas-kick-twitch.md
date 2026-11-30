@@ -1,6 +1,6 @@
 # Diseño 002: plataformas de F2 (Kick y Twitch)
 
-- Estado: Aceptado (2026-11-26)
+- Estado: Implementado (aceptado el 2026-11-26; cierre de F2 en [WT-0.3.0_01](../walkthroughs/WT-0.3.0_01.md))
 - Fase: F2
 - Fecha: 2026-11-26
 - Revisión: 2026-11-26, el trabajo de Kick de la sección 12 se divide en tres parches (eventos, OAuth y feed)

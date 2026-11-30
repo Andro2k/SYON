@@ -7,6 +7,16 @@ ADR (ver [docs/adr](../adr/README.md)).
 
 Estados: `Propuesta` · `Aceptado` · `Implementado` · `Descartado`.
 
+- `Propuesta`: el autor aún no ha aprobado el diseño.
+- `Aceptado`: el diseño está aprobado y su implementación puede comenzar o seguir en curso.
+- `Implementado`: se completaron el plan y los criterios de salida del diseño. Una verificación
+  externa o en vivo que falte se anota en `docs/estado.md` y no cambia este estado.
+- `Descartado`: el autor decidió no implementar el diseño.
+
+El campo `Estado` de cada diseño y su fila en esta tabla se actualizan juntos y deben coincidir.
+Este estado describe el diseño y su implementación; el avance de cada fase y sus verificaciones
+pendientes se mantiene en `docs/estado.md`.
+
 ## Ciclo de vida
 
 Un diseño va antes del código y, si adopta una dependencia o fija una regla duradera, termina en un ADR.
@@ -40,9 +50,9 @@ flowchart LR
 | Diseño | Título | Fase | Estado |
 |--------|--------|------|--------|
 | [001](001-nucleo-dominio-eventos.md) | Núcleo: dominio, bus de eventos, configuración y logging | F1 | Implementado |
-| [002](002-plataformas-kick-twitch.md) | Plataformas: Kick y Twitch | F2 | Aceptado |
-| [003](003-arranque-de-plataformas-y-binario.md) | Arranque de plataformas y binario | F2 | Aceptado |
-| [004](004-chat-unificado-y-envio.md) | Chat unificado y envío de mensajes | F3 | Aceptado |
+| [002](002-plataformas-kick-twitch.md) | Plataformas: Kick y Twitch | F2 | Implementado |
+| [003](003-arranque-de-plataformas-y-binario.md) | Arranque de plataformas y binario | F2 | Implementado |
+| [004](004-chat-unificado-y-envio.md) | Chat unificado y envío de mensajes | F3 | Implementado |
 | [005](005-comandos-filtros-antispam.md) | Comandos, filtros y antispam | F3 | Implementado |
 | [006](006-tts.md) | TTS con Kokoro: voz local para el chat | F4 | Aceptado |
 | [007](007-identidad-propia-de-kick.md) | Identidad propia de Kick | F3 | Implementado |
