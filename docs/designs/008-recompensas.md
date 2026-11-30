@@ -1,6 +1,6 @@
 # Diseño 008: recompensas (F5)
 
-- Estado: Propuesta; sin aceptar. No se escribe código hasta que el autor lo acepte (decisiones D1 a D7 de la sección 13)
+- Estado: Aceptado el 2026-11-30 (D1 a D7); implementación pendiente en P28
 - Fase: F5
 - Fecha: 2026-11-29
 - Origen: P5 de `docs/estado.md` (hecho al proponer este diseño; su aceptación sigue pendiente en P27)
@@ -85,7 +85,7 @@ pub enum MediaKind { Image, Video, Audio }   // por extensión, como el overlay 
 /// Lo que recibe el overlay. Lleva la ruta resuelta y el tipo, y no el usuario ni el texto escrito.
 pub struct RewardAlert { pub title: String, pub media: PathBuf, pub kind: MediaKind, /* volumen, escala, posición, duración */ }
 
-pub trait RewardStore: Send + Sync {            // rewards.toml
+pub trait RewardStore: Send + Sync {            // SQLite, detrás del adaptador de almacenamiento
     fn load(&self) -> Result<Vec<RewardMapping>, RewardStoreError>;
     fn save(&self, mappings: &[RewardMapping]) -> Result<(), RewardStoreError>;
 }
@@ -120,10 +120,10 @@ F6 decide otra cosa, este diseño se corrige antes de F6.
 
 ## 6. Almacén y miniaturas
 
-- **`rewards.toml`** en la carpeta de datos (`~/.SYON/data`, [ADR-0020](../adr/0020-carpeta-personal-punto-syon.md)),
-  con `schema_version`, escritura atómica y el mismo adaptador que ya escribe `settings.toml`
-  (`syon-storage-toml`). Una asociación inválida se descarta una a una y se registra; no invalida el archivo
-  entero (a diferencia de `settings.toml`, ver P18). La decisión de TOML frente a SQLite es la D1.
+- **`rewards.sqlite3`** en la carpeta de datos (`~/.SYON/data`, [ADR-0020](../adr/0020-carpeta-personal-punto-syon.md)),
+  con el esquema y las escrituras protegidos por transacciones. El adaptador vive en `syon-storage-sqlite`,
+  separado de `syon-storage-toml`; la decisión de usar SQLite está en [ADR-0023](../adr/0023-almacen-sqlite-para-recompensas.md).
+  Una asociación inválida se descarta una a una y se registra; no impide cargar las demás.
 - **Miniaturas como archivos** en `~/.SYON/cache/rewards/<hash-de-la-ruta>.png`, de hasta 128 px, no como
   BLOB. Son datos derivados y se regeneran; borrar la caché es seguro.
 - **Quién las genera** (D4): imágenes con una librería de decodificación; vídeo con un fotograma, que sin
@@ -160,17 +160,18 @@ La edición completa vive en F9; estos comandos existen para contrastar F5 en vi
 
 ## 9. Dependencias
 
-Ninguna nueva en el núcleo (`serde` y `toml` ya están). Dependencias posibles, cada una con su ADR y su fila
-en `docs/deps.md` **antes** de usarse: una librería de imágenes para las miniaturas (D4) y `ffmpeg` como
-programa externo para los fotogramas de vídeo. Ninguna entra si el autor decide diferir las miniaturas a F9.
+SQLite es el almacén elegido ([ADR-0023](../adr/0023-almacen-sqlite-para-recompensas.md)); la biblioteca Rust que
+lo conecta sigue por decidir. Antes de añadirla se requiere un ADR propio, una fila en `docs/deps.md` y
+`cargo deny` en verde. También requieren ADR y fila en `docs/deps.md` una librería de imágenes para las
+miniaturas (D4) y `ffmpeg` como programa externo para los fotogramas de vídeo. Las miniaturas se difieren a F9.
 
-## 10. Plan de parches (cuando se acepte)
+## 10. Plan de parches
 
-1. `docs(design)`: aceptación del diseño 008 y los ADR que salgan de D1 y D4.
+1. `docs(design)`: aceptación del diseño 008 y [ADR-0023](../adr/0023-almacen-sqlite-para-recompensas.md); antes de usar una biblioteca SQLite se añade su ADR y fila de dependencia.
 2. `feat(app)`: `RewardKey`, `RewardMapping`, `MediaKind`, `RewardAlert`, los puertos `RewardStore`,
    `AlertOverlay` y `ThumbnailGenerator`, con las pruebas del modelo (acotado, extensiones, comparación de claves).
-3. `feat(storage)`: `rewards.toml` en `syon-storage-toml`, con una asociación inválida descartada sin
-   perder las demás.
+3. `feat(storage)`: crate adaptador `syon-storage-sqlite` y archivo `rewards.sqlite3`, con una asociación
+   inválida descartada sin perder las demás.
 4. `feat(engine)`: `RewardService` con un `AlertOverlay` falso en las pruebas (con asociación, sin ella,
    archivo ausente, fallo del overlay y título en blanco).
 5. `feat(syon)`: `syon rewards list|add|remove` y la línea de canje en la consola.
@@ -183,7 +184,7 @@ programa externo para los fotogramas de vídeo. Ninguna entra si el autor decide
   asociación; sin asociación o con título en blanco no llama; con el archivo ausente no llama y deja una
   advertencia con la ruta.
 - Un fallo del overlay no detiene el servicio ni a los demás consumidores del bus.
-- Una asociación inválida de `rewards.toml` no impide cargar las demás.
+- Una asociación inválida en SQLite no impide cargar las demás.
 - Contraste en vivo (autor): canjear una recompensa en Kick y en Twitch y ver la línea de la asociación
   correcta en la consola. El overlay completo se contrasta con F6.
 
@@ -194,21 +195,21 @@ programa externo para los fotogramas de vídeo. Ninguna entra si el autor decide
   dominio (F1) y los dos traductores, que ya están contrastados: queda como D7, no entra por defecto.
 - **Títulos repetidos** en una misma plataforma: las dos plataformas lo permiten o lo prohíben de forma
   distinta (por confirmar). Con claves repetidas gana la primera y se registra el aviso al cargar.
-- **Rutas absolutas** en `rewards.toml` se rompen si se mueve la carpeta de medios; se aceptan, como en
+- **Rutas absolutas** guardadas en SQLite se rompen si se mueve la carpeta de medios; se aceptan, como en
   MiniKick, y se avisa al listar.
 - **El overlay no existe hasta F6.** Hasta entonces `AlertOverlay` solo tiene la implementación de pruebas y
   una que registra la alerta en el log; no se puede oír ni ver un canje en un directo.
 - **Los medios son datos de terceros.** El overlay de F6 no debe servir cualquier ruta del disco, solo las
   de asociaciones registradas (MiniKick lo hace con un token de sesión y una lista de archivos).
 
-## 13. Decisiones que necesita el autor
+## 13. Decisiones acordadas con el autor
 
-| Id | Decisión | Propuesta |
-|----|----------|-----------|
-| D1 | Almacén de las asociaciones: TOML o SQLite como MiniKick | TOML (`rewards.toml`), por coherencia con [ADR-0008](../adr/0008-configuracion-toml.md) y por no añadir SQLite sin otra necesidad |
-| D2 | Quién reproduce el medio | Solo el overlay de F6 (paridad con MiniKick); el audio por `AudioPlayer` queda como alternativa si el overlay no se usa |
-| D3 | Gestión remota de recompensas | Fuera de F5; diseño 009 aparte, tras decidir los permisos nuevos y la limitación del `client_id` de Twitch |
-| D4 | Miniaturas: qué librería y cuándo | Contrato en F5; imágenes con una librería y vídeo con `ffmpeg` externo, ambos en F9 con su ADR |
-| D5 | Deduplicar canjes | No; confirmar en vivo si Kick entrega duplicados |
-| D6 | Comparación de títulos | Recortar espacios y no distinguir mayúsculas |
-| D7 | Añadir el id de la recompensa a `RewardRedeemed` | No en F5; se reabre si el renombrado resulta un problema real |
+| Id | Decisión | Acuerdo |
+|----|----------|---------|
+| D1 | Almacén de las asociaciones | SQLite, como MiniKick; decisión registrada en [ADR-0023](../adr/0023-almacen-sqlite-para-recompensas.md). La biblioteca Rust se decide con ADR antes de incorporarla. |
+| D2 | Quién reproduce el medio | Solo el overlay de F6; `AudioPlayer` queda como alternativa si el overlay no se usa. |
+| D3 | Gestión remota de recompensas | Fuera de F5; diseño 009 aparte, tras decidir los permisos nuevos y la limitación del `client_id` de Twitch. |
+| D4 | Miniaturas: qué librería y cuándo | Contrato en F5; imágenes con una librería y vídeo con `ffmpeg` externo, ambos en F9 con su ADR. |
+| D5 | Deduplicar canjes | No; confirmar en vivo si Kick entrega duplicados. |
+| D6 | Comparación de títulos | Recortar espacios y no distinguir mayúsculas. |
+| D7 | Añadir el id de la recompensa a `RewardRedeemed` | No en F5; se reabre si el renombrado resulta un problema real. |
