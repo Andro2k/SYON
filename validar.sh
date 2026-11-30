@@ -47,7 +47,10 @@ step() {
         fails=$((fails + 1)); return 1
     fi
 }
-{ step clippy cargo clippy --workspace --all-targets --locked -- -D warnings \
+#    `check` va primero y sin `--all-targets`: con esa opción las funciones de las dependencias de
+#    desarrollo se unen a las normales y ocultan una función que falta en el código de producción.
+{ step check cargo check --workspace --locked \
+    && step clippy cargo clippy --workspace --all-targets --locked -- -D warnings \
     && step test cargo test --workspace --locked; } || true
 step docs-check cargo xtask docs-check || true
 step arch-check cargo xtask arch-check || true

@@ -135,6 +135,7 @@ hay plataformas activadas, revisa `settings.toml`; el registro está en `~/.SYON
 
 ```text
 cargo fmt --all --check
+cargo check --workspace --locked
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 cargo xtask docs-check

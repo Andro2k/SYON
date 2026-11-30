@@ -31,6 +31,9 @@ jobs:
             .
             prototypes/kick-console
       - run: cargo fmt --all --check
+      # Sin --all-targets: así las funciones de las dependencias de desarrollo no ocultan una que falte
+      # en el código de producción.
+      - run: cargo check --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo xtask docs-check
