@@ -338,8 +338,8 @@ exactas compatibles en el parche de implementación. Tokio, `serde_json`, `rand`
 No se usará `tokio-tungstenite` directamente en producción para el servidor: Axum provee la capa WebSocket. La
 prueba de cliente puede usar dependencias de desarrollo existentes.
 
-- **ADR-0025:** servidor de overlays con Axum, WebSocket por tema, token, comprobación de `Host` y medios por id.
-- **ADR-0026:** adopción de Axum, Hyper, Hyper-util y Subtle como dependencias directas, con alternativas,
+- **ADR-0026:** servidor de overlays con Axum, WebSocket por tema, token, comprobación de `Host` y medios por id.
+- **ADR-0027:** adopción de Axum, Hyper, Hyper-util y Subtle como dependencias directas, con alternativas,
   versiones, uso de comparación en tiempo constante y límites HTTP.
 - Registrar las cuatro dependencias en `docs/deps.md`, añadir `syon-overlay-` a `ADAPTER_PREFIXES` y validar con
   `cargo deny`.
@@ -348,7 +348,7 @@ prueba de cliente puede usar dependencias de desarrollo existentes.
 
 ## 11. Plan de parches (tras la aceptación)
 
-1. `docs(design)`: ADR-0025 y ADR-0026; registro de Axum, Hyper y Hyper-util en `docs/deps.md`.
+1. `docs(design)`: ADR-0026 y ADR-0027; registro de Axum, Hyper y Hyper-util en `docs/deps.md`.
 2. `feat(xtask)`: `syon-overlay-` como prefijo de adaptador, con su prueba.
 3. `feat(domain)`, `feat(kick)` y `feat(twitch)`: emotes/color en `ChatMessage` y traducción de eventos de encuesta
    y mensaje fijado que estén disponibles en cada plataforma, con pruebas por forma de evento.
@@ -402,7 +402,7 @@ prueba de cliente puede usar dependencias de desarrollo existentes.
   `syon-storage-sqlite` de F5 P28. Las páginas y tipos puros pueden avanzar sin ellos; no se cierra F6 hasta probar
   la lectura y escritura de `widgets.sqlite3`.
 - **Servidor HTTP y autenticación.** Axum, Hyper, Hyper-util y Subtle son dependencias directas nuevas. Sus
-  versiones y funciones exactas se fijan en ADR-0026; `cargo deny` y la CI de Windows/Linux deben pasar antes de
+  versiones y funciones exactas se fijan en ADR-0027; `cargo deny` y la CI de Windows/Linux deben pasar antes de
   integrar. El límite de 8 KiB depende de configurar el búfer HTTP/1 de Hyper al mínimo permitido; una prueba de
   integración verifica el rechazo de una cabecera que exceda ese tamaño.
 - **Cualquier proceso local con el token** puede conectarse. No hay forma de evitarlo con una URL pegada en OBS;
