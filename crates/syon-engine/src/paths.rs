@@ -11,6 +11,7 @@ const APP_DIR: &str = ".SYON";
 const SETTINGS_FILE: &str = "settings.toml";
 const LOG_FILE: &str = "syon.log";
 const CREDENTIALS_FILE: &str = "credentials.toml";
+const REWARDS_FILE: &str = "rewards.sqlite3";
 
 /// Carpetas donde SYON guarda sus archivos: configuración, datos y caché.
 ///
@@ -91,6 +92,12 @@ impl AppPaths {
     pub fn credentials_file(&self) -> PathBuf {
         self.data_dir.join(CREDENTIALS_FILE)
     }
+
+    /// Base de datos de las asociaciones de recompensas (`rewards.sqlite3`, en la carpeta de datos). Son
+    /// datos del usuario y no preferencias, así que no viven en `settings.toml` (ADR-0023).
+    pub fn rewards_file(&self) -> PathBuf {
+        self.data_dir.join(REWARDS_FILE)
+    }
 }
 
 /// No se pudieron determinar las carpetas del sistema.
@@ -131,6 +138,10 @@ mod tests {
         assert_eq!(
             paths.credentials_file(),
             Path::new("/raiz/data/credentials.toml")
+        );
+        assert_eq!(
+            paths.rewards_file(),
+            Path::new("/raiz/data/rewards.sqlite3")
         );
     }
 
@@ -202,5 +213,7 @@ mod tests {
             "credentials.toml"
         );
         assert_eq!(paths.credentials_file().parent(), Some(paths.data_dir()));
+        assert_eq!(paths.rewards_file().file_name().unwrap(), "rewards.sqlite3");
+        assert_eq!(paths.rewards_file().parent(), Some(paths.data_dir()));
     }
 }

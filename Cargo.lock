@@ -1679,6 +1679,7 @@ dependencies = [
  "syon-platform-kick",
  "syon-platform-twitch",
  "syon-storage-credentials",
+ "syon-storage-sqlite",
  "syon-storage-toml",
  "syon-tts-kokoro",
  "syon-tts-rodio",

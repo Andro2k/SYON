@@ -13,6 +13,7 @@ syon-storage-toml.workspace = true
 syon-platform-kick.workspace = true
 syon-platform-twitch.workspace = true
 syon-storage-credentials.workspace = true
+syon-storage-sqlite.workspace = true
 syon-tts-kokoro.workspace = true
 syon-tts-rodio.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "time"] }

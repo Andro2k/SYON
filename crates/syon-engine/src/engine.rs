@@ -7,6 +7,7 @@ use crate::{
     connectors::ConnectorRegistry,
     init_logging,
     platforms::kick_channel,
+    rewards::{LogOverlay, RewardService, load_book},
     settings_loading::{read_settings, recover},
     tts::TtsService,
 };
@@ -16,6 +17,7 @@ use syon_domain::Platform;
 use syon_platform_kick as kick;
 use syon_platform_twitch as twitch;
 use syon_storage_credentials::TomlCredentialStore;
+use syon_storage_sqlite::SqliteRewardStore;
 use syon_storage_toml::TomlSettingsStore;
 use tokio::runtime::{Builder, Handle, Runtime};
 
@@ -33,6 +35,7 @@ pub struct Engine {
     chat: SenderRegistry,
     chat_worker: Option<tokio::task::JoinHandle<()>>,
     tts: Option<TtsService>,
+    rewards: RewardService,
     // Último campo: se destruye después de detener los conectores en `Drop`.
     runtime: Runtime,
 }
@@ -49,6 +52,10 @@ impl Engine {
     /// 3. Atiende el problema del paso 1: un archivo inválido se aparta como
     ///    `settings.toml.invalid` (nunca se guardan valores por defecto encima) y se avisa en el
     ///    registro. Es lo último que puede fallar, y después crea el [`EventBus`].
+    /// 4. Arranca el [`RewardService`] con las asociaciones de `rewards.sqlite3` (diseño 008) y un
+    ///    [`LogOverlay`], que solo registra la alerta hasta que exista el overlay de F6. Esto no puede
+    ///    hacer fallar `start`: sin archivo no se crea nada, y uno ilegible se avisa en el registro y se
+    ///    arranca sin asociaciones, sin tocarlo. Las asociaciones se leen una vez, al arrancar.
     ///
     /// Solo puede llamarse una vez por proceso, porque el registro es global.
     pub fn start(paths: AppPaths, app_version: &str) -> Result<Self, StartError> {
@@ -124,6 +131,12 @@ impl Engine {
             }
             service
         });
+        let rewards = RewardService::start(
+            runtime.handle(),
+            &bus,
+            load_book(&SqliteRewardStore::new(paths.rewards_file())),
+            Arc::new(LogOverlay),
+        );
         Ok(Self {
             paths,
             settings: loaded.settings,
@@ -132,6 +145,7 @@ impl Engine {
             chat,
             chat_worker,
             tts,
+            rewards,
             runtime,
         })
     }
@@ -188,6 +202,16 @@ impl Engine {
         let handle = service.handle();
         self.tts = Some(service);
         Some(handle)
+    }
+
+    /// Vuelve a leer las asociaciones de `rewards.sqlite3` y las aplica sin parar el servicio de
+    /// recompensas (diseño 008, sección 5): los canjes que ya se estaban atendiendo usan las anteriores.
+    /// Sirve cuando otro proceso o la interfaz de F9 cambió el archivo. Un archivo ilegible se avisa en el
+    /// registro y deja el servicio sin asociaciones, sin tocarlo.
+    pub fn reload_rewards(&self) {
+        self.rewards.reload(load_book(&SqliteRewardStore::new(
+            self.paths.rewards_file(),
+        )));
     }
 
     /// Manejador clonable para enviar mensajes de chat desde otro hilo.

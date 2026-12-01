@@ -7,7 +7,7 @@ dependencia.
 ## Workspace (raíz)
 
 `xtask` y `syon-domain` usan solo la biblioteca estándar y `syon-app` solo depende de
-`syon-domain`. `syon-engine` depende también de los adaptadores `syon-platform-kick` y `syon-platform-twitch` (arrancan su conector e inician sesión), `syon-storage-credentials` (guarda los tokens) y `syon-tts-kokoro` y `syon-tts-rodio` (la voz, solo si `[tts] enabled` es verdadero; compilar el engine en Linux exige `libasound2-dev` por `rodio`); son crates del workspace y no suman dependencias externas. Dependencias directas de `syon-engine` y de los adaptadores `syon-storage-toml`,
+`syon-domain`. `syon-engine` depende también de los adaptadores `syon-platform-kick` y `syon-platform-twitch` (arrancan su conector e inician sesión), `syon-storage-credentials` (guarda los tokens), `syon-storage-sqlite` (lee las asociaciones de recompensas) y `syon-tts-kokoro` y `syon-tts-rodio` (la voz, solo si `[tts] enabled` es verdadero; compilar el engine en Linux exige `libasound2-dev` por `rodio`); son crates del workspace y no suman dependencias externas. Dependencias directas de `syon-engine` y de los adaptadores `syon-storage-toml`,
 `syon-storage-credentials` y `syon-platform-kick` (este último reutiliza `toml` y `serde`, [ADR-0012](adr/0012-almacen-de-credenciales.md)). `syon-tts-kokoro` solo usa `log` y `tokio` (con `fs`, `io-util`, `process`, `rt` y `time`), sin dependencias nuevas ([ADR-0021](adr/0021-motores-de-tts-como-procesos-externos.md)). `syon-tts-rodio` suma `rodio` ([ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md)) y usa `tokio` solo con `sync`:
 
 | Dependencia | Para qué | Alternativa | Riesgo |

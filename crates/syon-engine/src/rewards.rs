@@ -9,7 +9,7 @@ use std::{
     path::PathBuf,
     sync::{Arc, PoisonError, RwLock},
 };
-use syon_app::{AlertOverlay, OverlayError, RewardAlert, RewardBook, RewardKey};
+use syon_app::{AlertOverlay, OverlayError, RewardAlert, RewardBook, RewardKey, RewardStore};
 use syon_domain::{Event, EventKind};
 use tokio::{runtime::Handle, task::JoinHandle};
 
@@ -74,6 +74,36 @@ async fn process(
         Ok(()) => RewardOutcome::Shown,
         Err(error) => RewardOutcome::OverlayFailed(error),
     }
+}
+
+/// Lee las asociaciones del almacén para arrancar el servicio y deja en el registro lo que descartó. Nunca
+/// falla hacia fuera: si el almacén no se puede leer arranca sin asociaciones y lo avisa, sin escribir nada
+/// en él, de modo que un archivo ilegible no se pierde. Con una clave repetida gana la primera.
+pub(crate) fn load_book(store: &dyn RewardStore) -> RewardBook {
+    let load = match store.load() {
+        Ok(load) => load,
+        Err(error) => {
+            log::warn!("recompensas: no se pudieron cargar, se arranca sin asociaciones: {error}");
+            return RewardBook::default();
+        }
+    };
+    for warning in &load.warnings {
+        log::warn!("recompensas: se descartó una asociación: {warning}");
+    }
+    let (book, repeated) = RewardBook::from_mappings(load.mappings);
+    for key in &repeated {
+        log::warn!(
+            "recompensas: {:?} de {:?} está repetida; gana la primera",
+            key.title(),
+            key.platform()
+        );
+    }
+    log::info!(
+        "recompensas: {} asociaciones cargadas, {} descartadas",
+        book.len(),
+        load.warnings.len() + repeated.len()
+    );
+    book
 }
 
 /// El servicio de recompensas en marcha. Al soltarlo, detiene su tarea.
@@ -395,5 +425,76 @@ mod tests {
         )
         .unwrap();
         assert_eq!(LogOverlay.show(&alert), Ok(()));
+    }
+
+    use std::sync::atomic::AtomicUsize;
+    use syon_app::{RewardStoreError, RewardsLoad};
+
+    /// Almacén falso: devuelve lo que se le diga y cuenta las escrituras.
+    struct FakeStore {
+        load: Mutex<Option<Result<RewardsLoad, RewardStoreError>>>,
+        saves: AtomicUsize,
+    }
+
+    impl FakeStore {
+        fn new(load: Result<RewardsLoad, RewardStoreError>) -> Self {
+            Self {
+                load: Mutex::new(Some(load)),
+                saves: AtomicUsize::new(0),
+            }
+        }
+    }
+
+    impl RewardStore for FakeStore {
+        fn load(&self) -> Result<RewardsLoad, RewardStoreError> {
+            self.load.lock().unwrap().take().unwrap()
+        }
+
+        fn save(&self, _mappings: &[RewardMapping]) -> Result<(), RewardStoreError> {
+            self.saves.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    fn mapping(title: &str, media: &str) -> RewardMapping {
+        let key = RewardKey::new(Platform::Kick, title).unwrap();
+        RewardMapping::new(key, PathBuf::from(media), RewardDisplay::default()).unwrap()
+    }
+
+    #[test]
+    fn load_book_se_queda_con_las_validas_aunque_el_almacen_descartara_otras() {
+        let store = FakeStore::new(Ok(RewardsLoad {
+            mappings: vec![mapping("Una", "/m/a.png"), mapping("Dos", "/m/b.mp3")],
+            warnings: vec!["recompensa 3: la plataforma es desconocida".to_owned()],
+        }));
+        let book = load_book(&store);
+        assert_eq!(book.len(), 2);
+        let key = RewardKey::new(Platform::Kick, "dos").unwrap();
+        assert!(book.find(&key).is_some());
+    }
+
+    #[test]
+    fn load_book_con_una_clave_repetida_gana_la_primera() {
+        let store = FakeStore::new(Ok(RewardsLoad {
+            mappings: vec![
+                mapping("Igual", "/m/uno.png"),
+                mapping("IGUAL", "/m/dos.png"),
+            ],
+            warnings: Vec::new(),
+        }));
+        let book = load_book(&store);
+        assert_eq!(book.len(), 1);
+        assert_eq!(book.mappings()[0].media(), Path::new("/m/uno.png"));
+    }
+
+    #[test]
+    fn load_book_con_un_almacen_ilegible_arranca_vacio_y_no_escribe() {
+        let store = FakeStore::new(Err(RewardStoreError::Invalid {
+            path: PathBuf::from("/datos/rewards.sqlite3"),
+            detail: "el archivo no es una base de datos SQLite".to_owned(),
+        }));
+        let book = load_book(&store);
+        assert!(book.is_empty());
+        assert_eq!(store.saves.load(Ordering::SeqCst), 0);
     }
 }

@@ -58,8 +58,15 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
   id de envío y texto pendiente, sin registrar contenido de chat.
 - `ChatHandle::send_async` permite enviar desde tareas del runtime; `send` conserva el uso síncrono
   desde fuera de él.
-- `AppPaths`: carpetas de configuración, datos y caché y las rutas de `settings.toml` y `syon.log`
-  ([ADR-0009](../../docs/adr/0009-rutas-de-datos.md)). Es el único lugar que consulta el sistema operativo.
+- `AppPaths`: carpetas de configuración, datos y caché y las rutas de `settings.toml`, `syon.log` y
+  `rewards.sqlite3` ([ADR-0009](../../docs/adr/0009-rutas-de-datos.md)). Es el único lugar que consulta el
+  sistema operativo.
+- Recompensas ([diseño 008](../../docs/designs/008-recompensas.md)): `Engine::start` lee `rewards.sqlite3` con
+  [`syon-storage-sqlite`](../syon-storage-sqlite/README.md) y arranca el `RewardService`, un consumidor del
+  bus que, al canjearse una recompensa con medio asociado, manda la alerta al overlay. Mientras no exista el
+  overlay de F6, el overlay es `LogOverlay`, que solo registra la alerta. Un archivo ausente no se crea y uno
+  ilegible se avisa en el registro y se arranca sin asociaciones, sin tocarlo. `Engine::reload_rewards` vuelve
+  a leer el archivo sin parar el servicio.
 
 - Registro de diagnóstico ([ADR-0006](../../docs/adr/0006-registro-de-diagnostico.md)): la consola
   muestra `warn` y `syon.log` (16 MB, pasa a `syon.log.1`) el nivel de `[logging].level`, que `SYON_LOG`
@@ -99,5 +106,6 @@ Todavía no hay binario que llame a `Engine::start`; el crate `syon` se crea con
 | `Engine::paths()`, `settings()`, `bus()` | Accesos a lo que el engine arrancó |
 | `init_logging(&AppPaths, &LoggingConfig)` | Instala el registro y el hook de pánico; una sola vez por proceso (`LoggingError::AlreadyInitialized`) |
 | `LoggingConfig::from_env(&LoggingSettings, versión)` | Nivel de los ajustes y filtro de `SYON_LOG`; sus campos son públicos para quien no use el entorno |
-| `config_dir`, `data_dir`, `cache_dir`, `settings_file`, `log_file` | Accesos a las rutas resueltas |
+| `config_dir`, `data_dir`, `cache_dir`, `settings_file`, `log_file`, `credentials_file`, `rewards_file` | Accesos a las rutas resueltas |
+| `Engine::reload_rewards()` | Vuelve a leer las asociaciones de recompensas y las aplica sin reiniciar |
 | `home_dir()` | Carpeta personal (`Some` solo con `from_system`); la usa el registro para ocultarla |

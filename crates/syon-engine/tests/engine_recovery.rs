@@ -22,7 +22,10 @@ fn un_archivo_de_ajustes_invalido_se_aparta_y_el_engine_arranca_con_los_valores_
     assert_eq!(engine.settings(), &Settings::default());
     assert_eq!(engine.paths(), &paths);
     let _consumer = engine.bus().subscribe("prueba", 4);
-    assert_eq!(engine.bus().stats().len(), 1);
+    // Con el consumidor de prueba, solo el servicio de recompensas: el engine no suscribe nada más.
+    let mut names: Vec<String> = engine.bus().stats().into_iter().map(|s| s.name).collect();
+    names.sort();
+    assert_eq!(names, ["prueba", "rewards"]);
 
     // El archivo roto se apartó y no se guardó nada encima.
     assert!(!paths.settings_file().exists());
