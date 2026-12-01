@@ -11,8 +11,8 @@ contra su código antes de cerrar F0. Estados: `Pendiente` · `En curso` · `Hec
 | Comandos, roles (incluidos moderador), filtros de usuario/texto y antispam | Sí | F3 | Hecho (diseño 005 implementado y contrastado en vivo el 2026-11-28 en Kick y Twitch; los roles por insignia no se han visto en vivo) |
 | TTS con varios motores (edge-tts, Piper y uno local) | Sí | F4 | Implementado (el autor decidió el 2026-11-27 empezar solo con Kokoro local, [ADR-0021](../adr/0021-motores-de-tts-como-procesos-externos.md) y diseño 006 aceptados el 2026-11-28; hechos los puertos, los ajustes `[tts]`, el adaptador de Kokoro, el reproductor `rodio` ([ADR-0022](../adr/0022-reproduccion-de-audio-con-rodio.md)), el trabajador del engine con su cola y la lectura del chat, `syon tts <texto>` y el arranque desde `run`; falta solo el contraste real de voz y español; edge-tts y Piper quedan diferidos) |
 | Recompensas, con miniaturas | Sí | F5 | Pendiente ([diseño 008](../designs/008-recompensas.md) aceptado el 2026-11-30; SQLite por [ADR-0023](../adr/0023-almacen-sqlite-para-recompensas.md); la gestión remota de recompensas queda fuera de F5) |
-| Overlays de alertas, música y chat | Sí | F6 | Pendiente |
-| Widgets: temporizador y cronómetro, explosión de emotes por plataforma, todos ocultables | Sí | F6 | Pendiente |
+| Overlays de recompensas, música y chat; sin alertas de seguidores, suscripciones, regalos ni raids, por decisión del autor del 2026-11-30 | Sí | F6 | Pendiente ([diseño 009](../designs/009-servidor-de-overlays.md) propuesto el 2026-11-30; la música la alimenta F7) |
+| Widgets: temporizador y cronómetro, explosión de emotes por plataforma, todos ocultables | Sí | F6 | Pendiente (diseño 009; los otros ocho widgets de MiniKick quedan fuera salvo que el autor decida lo contrario en D2) |
 | Música: `!sr` con enlaces de YouTube, cola, historial, playlists, vista previa y caché local | Sí | F7 | Pendiente |
 | PO token para YouTube | Sí | F7 | Pendiente |
 | Webhooks salientes | En diseño (v1.6.9) | F8 | Pendiente |
