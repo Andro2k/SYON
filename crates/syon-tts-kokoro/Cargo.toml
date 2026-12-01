@@ -9,7 +9,7 @@ description = "Adaptador de voz de SYON: Kokoro mediante sherpa-onnx-offline-tts
 [dependencies]
 syon-app.workspace = true
 log.workspace = true
-tokio = { workspace = true, features = ["fs", "io-util", "macros", "process", "rt", "time"] }
+tokio = { workspace = true, features = ["rt", "sync"] }
 sherpa-onnx.workspace = true
 
 [dev-dependencies]

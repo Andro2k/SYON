@@ -22,7 +22,7 @@ use std::{
 };
 use syon_app::{
     AudioClip, AudioPlayer, ChatSettings, MAX_SPEECH_CHARS, PlayError, SpeechText, TtsEngine,
-    TtsError, TtsSettings,
+    TtsError, TtsSettings, SynthFuture,
 };
 use syon_domain::{Event, EventKind};
 use syon_tts_kokoro::KokoroEngine;
@@ -38,6 +38,15 @@ const DROP_WARNING_INTERVAL: Duration = Duration::from_secs(1);
 /// Intervalo mínimo entre dos avisos de fallo del motor o del reproductor. Es más largo porque un
 /// motor sin instalar fallaría con cada mensaje del chat.
 const FAILURE_WARNING_INTERVAL: Duration = Duration::from_secs(10);
+
+/// Motor vacío usado mientras el modelo integrado no está disponible.
+struct UnavailableTts;
+
+impl TtsEngine for UnavailableTts {
+    fn synthesize<'a>(&'a self, _text: &'a SpeechText, _out_dir: &'a Path) -> SynthFuture<'a> {
+        Box::pin(async { Err(TtsError::NotAvailable) })
+    }
+}
 
 /// Limita un aviso repetido: deja pasar el primero y después uno por intervalo, contando los que
 /// calló entre medias.
@@ -271,10 +280,14 @@ impl TtsService {
         settings: &TtsSettings,
         cache_dir: &Path,
     ) -> Self {
-        let engine = Arc::new(KokoroEngine::new(
-            &settings.kokoro,
-            Duration::from_secs(settings.timeout_seconds),
-        ));
+        let model_dir = cache_dir.join("models").join("kokoro-multi-lang-v1_0");
+        let engine: Arc<dyn TtsEngine> = match KokoroEngine::new(&settings.kokoro, &model_dir) {
+            Ok(engine) => Arc::new(engine),
+            Err(_) => {
+                log::warn!("tts: el modelo Kokoro integrado no está instalado");
+                Arc::new(UnavailableTts)
+            }
+        };
         let player = Arc::new(RodioPlayer::new(&settings.audio));
         Self::start(
             runtime,
