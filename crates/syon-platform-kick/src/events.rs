@@ -1,6 +1,6 @@
 use serde_json::Value;
 use std::sync::atomic::{AtomicU64, Ordering};
-use syon_domain::{ChatMessage, ChatRoles, EventKind, MessageId, Timestamp, User};
+use syon_domain::{ChatEmote, ChatMessage, ChatRoles, EventKind, MessageId, Timestamp, User};
 
 /// Contador de los ids fabricados para mensajes que el feed manda sin id. Sin él, dos mensajes del
 /// mismo autor en el mismo milisegundo tendrían el mismo id y el engine descartaría el segundo como
@@ -172,16 +172,60 @@ fn chat(d: &Value, received_at: Timestamp, self_user_id: Option<u64>) -> Option<
     let is_self = numeric_author_id
         .zip(self_user_id)
         .map(|(author_id, self_id)| author_id == self_id);
+    let content = text(d, &["content"])?;
     Some(EventKind::Chat(ChatMessage {
         id: MessageId::new(id),
         author: User::new(author),
         author_id,
         roles,
         is_self,
-        text: text(d, &["content"])?,
-        emotes: Vec::new(),
-        color: None,
+        emotes: emotes(&content),
+        color: color(d),
+        text: content,
     }))
+}
+
+/// Prefijo de las marcas de emote que Kick escribe dentro del texto: `[emote:<id>:<nombre>]`.
+const EMOTE_MARK: &str = "[emote:";
+
+/// Emotes del texto, con la posición en bytes de cada marca completa.
+///
+/// Una marca mal formada (id no numérico, sin nombre o sin cierre) se salta sin afectar a las demás.
+/// El texto del mensaje no se modifica: quien lo muestre decide cómo sustituir cada marca.
+fn emotes(content: &str) -> Vec<ChatEmote> {
+    let mut emotes = Vec::new();
+    let mut from = 0;
+    while let Some(found) = content[from..].find(EMOTE_MARK) {
+        let start = from + found;
+        let body = start + EMOTE_MARK.len();
+        // Se continúa justo después de `[emote:`, para que una marca rota no oculte la siguiente.
+        from = body;
+        let Some(close) = content[body..].find(']') else {
+            break;
+        };
+        let end = body + close + 1;
+        let Some((id, name)) = content[body..end - 1].split_once(':') else {
+            continue;
+        };
+        if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) || name.is_empty() {
+            continue;
+        }
+        emotes.push(ChatEmote {
+            id: id.to_owned(),
+            text: name.to_owned(),
+            start,
+            end,
+        });
+        from = end;
+    }
+    emotes
+}
+
+/// Color del nombre del autor si es de la forma `#rrggbb`; cualquier otra cosa se ignora.
+fn color(d: &Value) -> Option<String> {
+    let color = d["sender"]["identity"]["color"].as_str()?;
+    let digits = color.strip_prefix('#')?;
+    (digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit())).then(|| color.to_owned())
 }
 
 fn message_deleted(d: &Value) -> Option<EventKind> {
@@ -290,6 +334,78 @@ mod tests {
             Some(expected.clone())
         );
         assert_eq!(event_from_publication(&como_cadena, AT), Some(expected));
+    }
+
+    /// Traduce un mensaje de chat de Kick con el texto y el color dados.
+    fn chat_with(content: &str, color: Value) -> ChatMessage {
+        let body = json!({
+            "id": "m-1",
+            "content": content,
+            "sender": { "username": "ana", "identity": { "color": color, "badges": [] } }
+        });
+        match event_from_publication(&publication("App\\Events\\ChatMessageEvent", body), AT) {
+            Some(EventKind::Chat(message)) => message,
+            other => panic!("se esperaba un mensaje de chat, llegó {other:?}"),
+        }
+    }
+
+    #[test]
+    fn las_marcas_de_emote_se_traducen_con_desplazamientos_en_bytes_y_el_texto_no_cambia() {
+        let content = "héllo [emote:37226:KEKW] y [emote:1:Pog]!";
+        let message = chat_with(content, json!("#DEB2FF"));
+
+        assert_eq!(message.text, content);
+        assert_eq!(message.color.as_deref(), Some("#DEB2FF"));
+        let spans: Vec<(&str, &str, &str)> = message
+            .emotes
+            .iter()
+            .map(|e| {
+                (
+                    e.id.as_str(),
+                    e.text.as_str(),
+                    &message.text[e.start..e.end],
+                )
+            })
+            .collect();
+        assert_eq!(
+            spans,
+            [
+                ("37226", "KEKW", "[emote:37226:KEKW]"),
+                ("1", "Pog", "[emote:1:Pog]")
+            ]
+        );
+        // «é» ocupa dos bytes: la primera marca empieza en el byte 7, no en el carácter 6.
+        assert_eq!(message.emotes[0].start, 7);
+    }
+
+    #[test]
+    fn las_marcas_mal_formadas_y_los_colores_raros_se_ignoran() {
+        for content in [
+            "[emote:abc:KEKW]", // el id no es numérico
+            "[emote::KEKW]",    // sin id
+            "[emote:12:]",      // sin nombre
+            "[emote:12:KEKW",   // sin cierre
+            "[emote:12 KEKW]",  // sin segundo dos puntos
+            "emote:12:KEKW]",   // sin apertura
+        ] {
+            assert!(
+                chat_with(content, json!(null)).emotes.is_empty(),
+                "{content}"
+            );
+        }
+        for color in [
+            json!(""),
+            json!("blue"),
+            json!("#12345"),
+            json!("#12345z"),
+            json!(7),
+        ] {
+            assert_eq!(chat_with("hola", color).color, None);
+        }
+        // Una marca rota no impide ver la siguiente, que sí está bien formada.
+        let message = chat_with("[emote:x:a] [emote:9:ok]", json!(null));
+        assert_eq!(message.emotes.len(), 1);
+        assert_eq!(message.emotes[0].id, "9");
     }
 
     #[test]
