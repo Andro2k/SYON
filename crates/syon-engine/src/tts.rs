@@ -29,7 +29,7 @@ use syon_tts_kokoro::KokoroEngine;
 use syon_tts_rodio::RodioPlayer;
 use tokio::{
     runtime::Handle,
-    sync::{Notify, watch},
+    sync::{Notify, oneshot, watch},
     task::JoinHandle,
 };
 
@@ -74,7 +74,7 @@ impl Throttle {
 
 /// Estado que comparten el manejador y el trabajador.
 struct Shared {
-    queue: Mutex<VecDeque<SpeechText>>,
+    queue: Mutex<VecDeque<QueuedSpeech>>,
     capacity: usize,
     /// Despierta al trabajador cuando llega una frase; guarda un aviso si no estaba esperando.
     wake: Notify,
@@ -86,12 +86,18 @@ struct Shared {
 }
 
 impl Shared {
-    fn pop(&self) -> Option<SpeechText> {
+    fn pop(&self) -> Option<QueuedSpeech> {
         self.queue
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .pop_front()
     }
+}
+
+/// Frase encolada y, opcionalmente, canal que espera su resultado.
+struct QueuedSpeech {
+    text: SpeechText,
+    completion: Option<oneshot::Sender<Result<(), TtsError>>>,
 }
 
 /// Manejador de la voz. Es barato de clonar: las copias comparten la misma cola y el mismo
@@ -116,10 +122,18 @@ impl TtsHandle {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             let displaced = queue.len() >= self.shared.capacity;
-            if displaced {
-                queue.pop_front();
+            if displaced
+                && let Some(oldest) = queue.pop_front()
+                && let Some(completion) = oldest.completion
+            {
+                let _ = completion.send(Err(TtsError::Failed(
+                    "la frase anterior fue descartada".to_owned(),
+                )));
             }
-            queue.push_back(text);
+            queue.push_back(QueuedSpeech {
+                text,
+                completion: None,
+            });
             displaced
         };
         self.shared.wake.notify_one();
@@ -129,14 +143,60 @@ impl TtsHandle {
         Ok(())
     }
 
+    /// Encola una frase y espera hasta que termine de sintetizarse y reproducirse.
+    ///
+    /// Conserva `speak` como API no bloqueante para chat y el bus. Los errores de síntesis,
+    /// reproducción o corte se devuelven a quien pidió la espera.
+    pub async fn speak_and_wait(&self, text: &str) -> Result<(), TtsError> {
+        let text = SpeechText::new(text)?;
+        let (completion, result) = oneshot::channel();
+        let displaced = {
+            let mut queue = self
+                .shared
+                .queue
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let displaced = queue.len() >= self.shared.capacity;
+            if displaced
+                && let Some(oldest) = queue.pop_front()
+                && let Some(old_completion) = oldest.completion
+            {
+                let _ = old_completion.send(Err(TtsError::Failed(
+                    "la frase anterior fue descartada".to_owned(),
+                )));
+            }
+            queue.push_back(QueuedSpeech {
+                text,
+                completion: Some(completion),
+            });
+            displaced
+        };
+        self.shared.wake.notify_one();
+        if displaced {
+            self.count_dropped();
+        }
+        result.await.map_err(|_| {
+            TtsError::Failed("la voz se detuvo antes de terminar la frase".to_owned())
+        })?
+    }
+
     /// Vacía la cola y corta la frase en curso: el proceso del motor se mata y el sonido se
     /// detiene. Lo que se diga después suena con normalidad.
     pub fn stop(&self) {
-        self.shared
-            .queue
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clear();
+        let queued = std::mem::take(
+            &mut *self
+                .shared
+                .queue
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner),
+        );
+        for phrase in queued {
+            if let Some(completion) = phrase.completion {
+                let _ = completion.send(Err(TtsError::Failed(
+                    "la voz se detuvo antes de terminar la frase".to_owned(),
+                )));
+            }
+        }
         self.shared.stop.send_modify(|count| *count += 1);
     }
 
@@ -304,11 +364,26 @@ async fn run_worker(
             shared.wake.notified().await;
             continue;
         };
-        let work = speak_one(engine.as_ref(), player.as_ref(), &phrase, &out_dir);
+        let work = speak_one(engine.as_ref(), player.as_ref(), &phrase.text, &out_dir);
         match until_stopped(work, stop.changed()).await {
-            Some(Ok(())) => {}
-            Some(Err(failure)) => report(&mut failures, &failure),
-            None => log::debug!("tts: frase cortada"),
+            Some(Ok(())) => {
+                if let Some(completion) = phrase.completion {
+                    let _ = completion.send(Ok(()));
+                }
+            }
+            Some(Err(failure)) => {
+                if let Some(completion) = phrase.completion {
+                    let _ = completion.send(Err(failure_as_tts_error(&failure)));
+                }
+                report(&mut failures, &failure);
+            }
+            None => {
+                if let Some(completion) = phrase.completion {
+                    let _ =
+                        completion.send(Err(TtsError::Failed("la frase fue cortada".to_owned())));
+                }
+                log::debug!("tts: frase cortada");
+            }
         }
     }
 }
@@ -355,6 +430,15 @@ fn report(failures: &mut Throttle, failure: &Failure) {
                 "tts: {} ({silenced} avisos más callados)",
                 failure.message()
             );
+        }
+    }
+}
+
+fn failure_as_tts_error(failure: &Failure) -> TtsError {
+    match failure {
+        Failure::Synthesis(error) => error.clone(),
+        Failure::Playback(error) => {
+            TtsError::Failed(format!("no se pudo reproducir la voz: {error}"))
         }
     }
 }
@@ -596,6 +680,15 @@ mod tests {
         handle.speak("  hola  ").unwrap();
         f.eventually("suena la frase", |f| f.played() == 1);
         assert_eq!(f.texts(), vec!["hola".to_owned()]);
+    }
+
+    #[test]
+    fn speak_and_wait_devuelve_error_si_falla_la_frase() {
+        let f = fixture("espera-error", 4);
+        f.engine.fail_first.store(true, Ordering::SeqCst);
+        let handle = f.service.handle();
+        let result = f.runtime.block_on(handle.speak_and_wait("hola"));
+        assert!(matches!(result, Err(TtsError::Failed(_))));
     }
 
     #[test]

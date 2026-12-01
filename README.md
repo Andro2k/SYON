@@ -21,7 +21,8 @@ de streaming y reacciona a su chat y eventos con comandos, recompensas, voz,
 música y overlays. Es la reconstrucción de MiniKick.
 
 Estado: F0, F1 y F2 (Kick y Twitch) cerradas; F3 (chat, comandos y antispam)
-implementada y probada en vivo; F4 (TTS) en curso. El detalle y los pendientes
+implementada y probada en vivo; F4 (TTS) implementada, pendiente solo de su contraste
+de voz real en Windows y Linux. El detalle y los pendientes
 están en [docs/estado.md](docs/estado.md). El prototipo de consola de Kick
 vive en [prototypes/kick-console](prototypes/kick-console/README.md) y está
 descrito en [WT-0.1.0_01](docs/walkthroughs/WT-0.1.0_01.md).

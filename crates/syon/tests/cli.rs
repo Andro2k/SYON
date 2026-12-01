@@ -29,6 +29,29 @@ fn la_ayuda_describe_los_comandos() {
     assert_eq!(output.status.code(), Some(0));
     let out = text(&output.stdout);
     assert!(out.contains("syon login"), "{out}");
+    assert!(out.contains("syon tts"), "{out}");
+}
+
+#[cfg(unix)]
+#[test]
+fn tts_sin_executable_sale_con_1() {
+    let root = std::env::temp_dir().join(format!("syon-bin-tts-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join(".SYON/config")).unwrap();
+    std::fs::write(
+        root.join(".SYON/config/settings.toml"),
+        "[tts]\nenabled = false\n[tts.kokoro]\nexecutable = \"/definitely/missing/sherpa-onnx-offline-tts\"\n",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_syon"))
+        .args(["tts", "hola", "mundo"])
+        .env("HOME", &root)
+        .output()
+        .unwrap();
+    let err = text(&output.stderr);
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(output.status.code(), Some(1), "{err}");
+    assert!(err.contains("No se pudo reproducir la frase"), "{err}");
 }
 
 #[test]

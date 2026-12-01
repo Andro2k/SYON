@@ -163,6 +163,33 @@ impl Engine {
         self.tts.as_ref().map(TtsService::handle)
     }
 
+    /// Arranca la voz aunque `[tts] enabled` esté apagado.
+    ///
+    /// Sirve al comando de prueba `syon tts`: usa los adaptadores configurados sin arrancar
+    /// plataformas ni cambiar los ajustes guardados.
+    pub fn start_tts(&mut self) -> Option<TtsHandle> {
+        if let Some(handle) = self.tts() {
+            return Some(handle);
+        }
+        log::info!("engine: voz iniciada para la prueba");
+        let mut service = TtsService::with_adapters(
+            self.runtime.handle(),
+            &self.settings.tts,
+            self.paths.cache_dir(),
+        );
+        if self.settings.tts.read_chat {
+            service.read_chat(
+                self.runtime.handle(),
+                &self.bus,
+                &self.settings.tts,
+                &self.settings.chat,
+            );
+        }
+        let handle = service.handle();
+        self.tts = Some(service);
+        Some(handle)
+    }
+
     /// Manejador clonable para enviar mensajes de chat desde otro hilo.
     pub fn chat_handle(&self) -> ChatHandle {
         ChatHandle::new(self.chat.clone(), self.runtime.handle().clone())

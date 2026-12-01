@@ -20,6 +20,7 @@ fn main() -> ExitCode {
     match command {
         Command::Run => commands::run(),
         Command::Login(platform) => commands::login(platform),
+        Command::Tts(text) => commands::tts(&text),
         Command::Version => {
             println!("syon {}", commands::VERSION);
             ExitCode::SUCCESS

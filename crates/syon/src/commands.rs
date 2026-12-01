@@ -151,6 +151,28 @@ pub fn login(platform: Platform) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// `syon tts <texto>`: sintetiza y reproduce una frase de prueba.
+pub fn tts(text: &str) -> ExitCode {
+    let mut engine = match start_engine() {
+        Ok(engine) => engine,
+        Err(code) => return code,
+    };
+    let Some(handle) = engine.start_tts() else {
+        eprintln!("No se pudo iniciar la voz.");
+        return failure();
+    };
+    match engine
+        .runtime_handle()
+        .block_on(handle.speak_and_wait(text))
+    {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("No se pudo reproducir la frase: {error}");
+            failure()
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

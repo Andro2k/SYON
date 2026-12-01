@@ -1,12 +1,14 @@
 use syon_domain::Platform;
 
 /// Lo que la persona pidió en la línea de comandos.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     /// Arrancar las plataformas activadas y mostrar los eventos.
     Run,
     /// Dejar lista la sesión de una plataforma.
     Login(Platform),
+    /// Sintetizar y reproducir una frase de prueba.
+    Tts(String),
     /// Imprimir la versión.
     Version,
     /// Imprimir el uso.
@@ -18,6 +20,7 @@ pub const USAGE: &str = "\
 Uso:
   syon [run]              arranca las plataformas activadas y muestra los eventos
   syon login <kick|twitch>  deja lista la sesión de la plataforma
+  syon tts <texto>        sintetiza y reproduce una frase de prueba
   syon --version          muestra la versión
   syon --help             muestra este texto";
 
@@ -35,6 +38,8 @@ where
         ["--help" | "-h" | "help"] => Ok(Command::Help),
         ["login", platform] => parse_platform(platform).map(Command::Login),
         ["login"] => Err("falta la plataforma: syon login <kick|twitch>".to_owned()),
+        ["tts"] => Err("falta el texto: syon tts <texto>".to_owned()),
+        ["tts", rest @ ..] => Ok(Command::Tts(rest.join(" "))),
         [other, ..] => Err(format!("argumento no reconocido: {}", show(other))),
     }
 }
@@ -82,6 +87,15 @@ mod tests {
         );
         assert!(parse(["login"]).unwrap_err().contains("falta"));
         assert!(parse(["login", "youtube"]).unwrap_err().contains("youtube"));
+    }
+
+    #[test]
+    fn tts_acepta_un_texto_completo() {
+        assert_eq!(
+            parse(["tts", "hola mundo"]),
+            Ok(Command::Tts("hola mundo".to_owned()))
+        );
+        assert!(parse(["tts"]).unwrap_err().contains("falta el texto"));
     }
 
     #[test]
