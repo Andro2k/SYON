@@ -48,6 +48,10 @@ el trabajo sin depender de una conversación.
   ([ADR-0023](adr/0023-almacen-sqlite-para-recompensas.md)); implementación pendiente en P28. El diseño
   inicial se propuso el 2026-11-29 ([WT-0.4.2_23](walkthroughs/WT-0.4.2_23.md)).
   Kick avisa al arrancar sin las credenciales de la aplicación (P25, [WT-0.4.2_22](walkthroughs/WT-0.4.2_22.md)).
+- **F6 (overlays): [diseño 009](designs/009-servidor-de-overlays.md) propuesto** el 2026-11-30
+  ([WT-0.6.0_01](walkthroughs/WT-0.6.0_01.md)): servidor local con las páginas de recompensas, chat, música y los
+  widgets de temporizador, cronómetro y explosión de emotes. **Sin alertas de seguidores, suscripciones, regalos ni
+  raids**, por decisión del autor. Espera su aceptación (P36); el código va en P37.
 
 ## Frentes de trabajo
 
@@ -96,7 +100,7 @@ instancia y no se reescriben. Un frente que se deja a medias pasa a «Pausado (e
 | `cargo check` sin `--all-targets` en `validar.sh` y la CI (P30) | Hecho ([WT-0.5.0_08](walkthroughs/WT-0.5.0_08.md)) | `validar.sh`, `.github/workflows/ci.yml`, `README.md` y `AGENTS.md` (solo la lista de comprobaciones), `docs/estado.md` (mis filas) y `docs/walkthroughs/WT-0.5.0_08.md` (reservado) | Claude-C |
 | TTS: comando `syon tts` y cierre de F4 (P29) | Hecho ([WT-0.5.0_09](walkthroughs/WT-0.5.0_09.md)) | `syon-engine/src/tts.rs`, `syon/src/{cli,main,commands}.rs`, `docs/designs/006-tts.md`, `docs/estado.md`, `docs/requirements/paridad.md`, `docs/deps.md`, `README.md` y el walkthrough | Copilot-V |
 | Corrección del aviso de identidad de Kick sin credenciales (P34) | Hecho ([WT-0.5.0_10](walkthroughs/WT-0.5.0_10.md)) | `crates/syon-engine/src/commands.rs`, sus pruebas, `docs/estado.md` y el walkthrough | Copilot-V |
-| Servidor de overlays (F6): diseño 009 y su plan de parches | En curso (Claude-B): escribiendo el diseño 009 en «Propuesta» | `docs/designs/009-servidor-de-overlays.md` (nuevo), `docs/designs/README.md` (solo su fila), `docs/requirements/paridad.md` (solo las filas de overlays y widgets), `docs/estado.md` (solo mis filas) y `docs/walkthroughs/WT-0.6.0_01.md` (reservado) | Claude-B |
+| Servidor de overlays (F6): diseño 009 y su plan de parches | Hecho ([WT-0.6.0_01](walkthroughs/WT-0.6.0_01.md)): diseño 009 propuesto; su aceptación es P36 y el código, P37 | `docs/designs/009-servidor-de-overlays.md` (nuevo), `docs/designs/README.md` (solo su fila), `docs/requirements/paridad.md` (solo las filas de overlays y widgets), `docs/estado.md` (solo mis filas) y `docs/walkthroughs/WT-0.6.0_01.md` (reservado) | Claude-B |
 
 **Archivos que varios frentes tocan** y donde hay que tener más cuidado: `Cargo.toml` y `Cargo.lock`
 (regenerar con `cargo check --workspace --offline`, nunca `cargo update`; si hay conflicto, descartar el
@@ -150,6 +154,8 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P33 | Elegir la biblioteca de SQLite de las recompensas: aceptar, cambiar o descartar el [ADR-0024](adr/0024-biblioteca-sqlite-para-recompensas.md), que propone `rusqlite` 0.42.0 con `bundled` y exige permitir la licencia Zlib en `deny.toml` (la alternativa, `sqlite` 0.37.3, pasa `cargo deny` sin tocarlo) | Autor | Autor | ADR-0024; desbloquea el resto de P28 |
 | P34 | El aviso de `syon-engine/src/commands.rs` sobre un chat de Kick excluido de la automatización dice «revisa los campos del feed» aunque la causa sea arrancar sin las credenciales de la aplicación (sin identidad propia no se verifica el autor). Distinguir ese caso en el texto | Hecho ([WT-0.5.0_10](walkthroughs/WT-0.5.0_10.md)) | Copilot-V | Visto en el registro del autor del 2026-11-30, tras P25 |
 | P35 | Ver en vivo el aviso de ids de Kick que no coinciden (P22): en la máquina del autor la consulta del canal devuelve 403 y la comprobación no llega a ejecutarse (`kick: no se pudieron comprobar los ids … 403 Forbidden`). Probar desde otra red o dejarlo cubierto por las pruebas | Autor | Autor | Registro del autor del 2026-11-30 |
+| P36 | Aceptar, corregir o descartar el [diseño 009](designs/009-servidor-de-overlays.md) y decidir D1 a D9 (alcance de las alertas, widgets, transporte, servidor HTTP, emotes en `ChatMessage`, apariencia e insignias, token, música y control de los widgets) | Autor | Autor | Sección 14 del diseño 009 |
+| P37 | Overlays (F6): ejecutar el «Plan de parches» del diseño 009 | Bloqueado: espera P36 | | [Diseño 009](designs/009-servidor-de-overlays.md), sección 11; si D5 se acepta, los parches 3 tocan el dominio y los dos traductores de plataforma |
 
 ## Pendiente de decidir o verificar
 
