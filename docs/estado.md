@@ -96,6 +96,7 @@ instancia y no se reescriben. Un frente que se deja a medias pasa a «Pausado (e
 | `cargo check` sin `--all-targets` en `validar.sh` y la CI (P30) | Hecho ([WT-0.5.0_08](walkthroughs/WT-0.5.0_08.md)) | `validar.sh`, `.github/workflows/ci.yml`, `README.md` y `AGENTS.md` (solo la lista de comprobaciones), `docs/estado.md` (mis filas) y `docs/walkthroughs/WT-0.5.0_08.md` (reservado) | Claude-C |
 | TTS: comando `syon tts` y cierre de F4 (P29) | Hecho ([WT-0.5.0_09](walkthroughs/WT-0.5.0_09.md)) | `syon-engine/src/tts.rs`, `syon/src/{cli,main,commands}.rs`, `docs/designs/006-tts.md`, `docs/estado.md`, `docs/requirements/paridad.md`, `docs/deps.md`, `README.md` y el walkthrough | Copilot-V |
 | Corrección del aviso de identidad de Kick sin credenciales (P34) | Hecho ([WT-0.5.0_10](walkthroughs/WT-0.5.0_10.md)) | `crates/syon-engine/src/commands.rs`, sus pruebas, `docs/estado.md` y el walkthrough | Copilot-V |
+| Servidor de overlays (F6): diseño 009 y su plan de parches | En curso (Claude-B): escribiendo el diseño 009 en «Propuesta» | `docs/designs/009-servidor-de-overlays.md` (nuevo), `docs/designs/README.md` (solo su fila), `docs/requirements/paridad.md` (solo las filas de overlays y widgets), `docs/estado.md` (solo mis filas) y `docs/walkthroughs/WT-0.6.0_01.md` (reservado) | Claude-B |
 
 **Archivos que varios frentes tocan** y donde hay que tener más cuidado: `Cargo.toml` y `Cargo.lock`
 (regenerar con `cargo check --workspace --offline`, nunca `cargo update`; si hay conflicto, descartar el
