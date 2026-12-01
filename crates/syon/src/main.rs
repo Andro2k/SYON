@@ -5,6 +5,7 @@ mod cli;
 mod commands;
 mod credentials;
 mod events;
+mod rewards;
 
 use cli::Command;
 use std::process::ExitCode;
@@ -21,6 +22,7 @@ fn main() -> ExitCode {
         Command::Run => commands::run(),
         Command::Login(platform) => commands::login(platform),
         Command::Tts(text) => commands::tts(&text),
+        Command::Rewards(command) => commands::rewards(command),
         Command::Version => {
             println!("syon {}", commands::VERSION);
             ExitCode::SUCCESS

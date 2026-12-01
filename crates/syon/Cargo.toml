@@ -7,8 +7,10 @@ publish.workspace = true
 description = "Binario de SYON: arranca el engine, conecta las plataformas y muestra los eventos"
 
 [dependencies]
+syon-app.workspace = true
 syon-domain.workspace = true
 syon-engine.workspace = true
+syon-storage-sqlite.workspace = true
 tokio = { workspace = true, features = ["rt", "signal"] }
 
 [lints]

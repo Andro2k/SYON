@@ -1652,8 +1652,10 @@ dependencies = [
 name = "syon"
 version = "0.1.0"
 dependencies = [
+ "syon-app",
  "syon-domain",
  "syon-engine",
+ "syon-storage-sqlite",
  "tokio",
 ]
 

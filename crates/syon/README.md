@@ -40,7 +40,7 @@ flowchart TB
     classDef todo fill:#f7fafc,stroke:#718096,color:#1a202c,stroke-dasharray:5 5
 ```
 
-`syon` solo depende de `syon-domain` y `syon-engine`: nunca nombra un adaptador directamente.
+`syon` depende de `syon-domain`, `syon-app`, `syon-engine` y, solo para `syon rewards`, de `syon-storage-sqlite`: es el único adaptador que nombra, porque esos comandos editan `rewards.sqlite3` sin arrancar el engine.
 
 Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores · naranja, engine · gris, binario · rojo, sistemas externos. Línea discontinua: relación que aún no existe o que solo implementa un puerto.
 
@@ -51,10 +51,15 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 |---------|----------|
 | `syon` o `syon run` | Conecta las plataformas activadas (`[kick]` y `[twitch]` en `settings.toml`) y muestra los eventos; sale con Ctrl+C. Twitch deja antes lista la sesión: si no hay una válida imprime el enlace y espera a que autorices |
 | `syon login <kick\|twitch>` | Deja lista la sesión: imprime el enlace de autorización si hace falta y guarda los tokens |
+| `syon rewards list` | Muestra las asociaciones recompensa → medio, con el aviso de las que apuntan a un archivo que no existe ([diseño 008](../../docs/designs/008-recompensas.md), sección 8) |
+| `syon rewards add <kick\|twitch> "<título>" <archivo> [--volume N] [--scale N] [--pos X,Y\|--random]` | Añade la asociación o sustituye la de la misma recompensa (el título no distingue mayúsculas ni espacios de los extremos). Guarda la ruta absoluta y avisa si el archivo no existe todavía |
+| `syon rewards remove <kick\|twitch> "<título>"` | Quita la asociación; falla si no existe |
 | `syon --version`, `syon --help` | Versión y uso |
 
 Códigos de salida: 0 correcto, 1 fallo de arranque o sin plataformas activadas, 2 uso incorrecto.
 Los fallos de arranque salen por `stderr`, porque puede no haber registro todavía.
+
+`syon rewards` no arranca el engine ni las plataformas, y `syon run` lee las asociaciones solo al arrancar: un cambio hecho con `rewards` lo aplica la siguiente ejecución de `run`. `add` y `remove` no modifican nada si `rewards.sqlite3` es ilegible o contiene asociaciones inválidas o repetidas, porque guardar reemplaza todo el contenido y las perdería; `list` las muestra como avisos y sigue.
 
 ## Credenciales de la aplicación
 

@@ -1,0 +1,528 @@
+//! `syon rewards list|add|remove` (diseño 008, sección 8): gestiona las asociaciones recompensa → medio
+//! mientras no hay interfaz. Habla con el puerto `RewardStore`, así que se prueba sin SQLite ni consola;
+//! `commands::rewards` lo conecta con `rewards.sqlite3` y con `stdout` y `stderr`.
+
+use crate::{
+    cli::{RewardAdd, RewardsCommand},
+    events::sanitize,
+};
+use std::{io::Write, path::Path};
+use syon_app::{
+    MediaKind, RewardBook, RewardDisplay, RewardKey, RewardMapping, RewardPosition, RewardStore,
+};
+use syon_domain::Platform;
+
+/// Ejecuta el comando. Devuelve `false` si no pudo hacer lo pedido; el motivo ya salió por `err`.
+pub fn execute(
+    store: &dyn RewardStore,
+    command: RewardsCommand,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> bool {
+    match command {
+        RewardsCommand::List => list(store, out, err),
+        RewardsCommand::Add(add) => add_mapping(store, add, out, err),
+        RewardsCommand::Remove { platform, title } => remove(store, platform, &title, out, err),
+    }
+}
+
+fn platform_name(platform: Platform) -> &'static str {
+    match platform {
+        Platform::Kick => "kick",
+        Platform::Twitch => "twitch",
+    }
+}
+
+fn kind_name(kind: MediaKind) -> &'static str {
+    match kind {
+        MediaKind::Image => "imagen",
+        MediaKind::Video => "vídeo",
+        MediaKind::Audio => "audio",
+    }
+}
+
+/// Una línea por asociación, sin caracteres de control: el título y la ruta los escribe cualquiera.
+fn describe(mapping: &RewardMapping) -> String {
+    let display = mapping.display();
+    let position = match display.position {
+        RewardPosition::At { x, y } => format!("{x},{y}"),
+        RewardPosition::Random => "aleatoria".to_owned(),
+    };
+    let mut line = format!(
+        "{} «{}» → {} {} (volumen {}, escala {}, posición {position}",
+        platform_name(mapping.key().platform()),
+        mapping.key().title(),
+        kind_name(mapping.kind()),
+        mapping.media().display(),
+        display.volume,
+        display.scale,
+    );
+    if let Some(duration) = display.duration {
+        line.push_str(&format!(", duración {} s", duration.as_secs_f32()));
+    }
+    line.push(')');
+    sanitize(&line)
+}
+
+fn list(store: &dyn RewardStore, out: &mut dyn Write, err: &mut dyn Write) -> bool {
+    let load = match store.load() {
+        Ok(load) => load,
+        Err(error) => {
+            let _ = writeln!(err, "No se pudieron leer las recompensas: {error}");
+            return false;
+        }
+    };
+    for warning in &load.warnings {
+        let _ = writeln!(
+            err,
+            "aviso: se descartó una asociación: {}",
+            sanitize(warning)
+        );
+    }
+    if load.mappings.is_empty() {
+        let _ = writeln!(
+            out,
+            "No hay asociaciones de recompensas. Añade una con: \
+             syon rewards add <kick|twitch> \"<título>\" <archivo>"
+        );
+        return true;
+    }
+    for mapping in &load.mappings {
+        let missing = if mapping.media().is_file() {
+            ""
+        } else {
+            " — aviso: el archivo no existe"
+        };
+        let _ = writeln!(out, "{}{missing}", describe(mapping));
+    }
+    true
+}
+
+/// Carga las asociaciones para modificarlas. No devuelve nada, y por tanto no se guarda, si el archivo no
+/// se puede leer o si guardar haría perder asociaciones inválidas o repetidas que `load` descartó: guardar
+/// reemplaza todo el contenido.
+fn load_editable(store: &dyn RewardStore, err: &mut dyn Write) -> Option<RewardBook> {
+    let load = match store.load() {
+        Ok(load) => load,
+        Err(error) => {
+            let _ = writeln!(err, "No se pudieron leer las recompensas: {error}");
+            return None;
+        }
+    };
+    let mut lost = load.warnings.len();
+    for warning in &load.warnings {
+        let _ = writeln!(err, "aviso: asociación inválida: {}", sanitize(warning));
+    }
+    let (book, repeated) = RewardBook::from_mappings(load.mappings);
+    lost += repeated.len();
+    for key in &repeated {
+        let _ = writeln!(
+            err,
+            "aviso: asociación repetida: {} «{}»",
+            platform_name(key.platform()),
+            sanitize(key.title())
+        );
+    }
+    if lost > 0 {
+        let _ = writeln!(
+            err,
+            "No se modificó nada: guardar perdería {lost} asociaciones inválidas o repetidas. \
+             Corrígelas o bórralas en rewards.sqlite3 y vuelve a intentarlo."
+        );
+        return None;
+    }
+    Some(book)
+}
+
+fn add_mapping(
+    store: &dyn RewardStore,
+    add: RewardAdd,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> bool {
+    let key = match RewardKey::new(add.platform, &add.title) {
+        Ok(key) => key,
+        Err(error) => {
+            let _ = writeln!(
+                err,
+                "No se pudo crear la asociación: {}",
+                sanitize(&error.to_string())
+            );
+            return false;
+        }
+    };
+    // Una ruta relativa dependería de la carpeta desde la que se lance `syon run`.
+    let media = match std::path::absolute(&add.media) {
+        Ok(media) => media,
+        Err(error) => {
+            let _ = writeln!(err, "No se pudo resolver la ruta del archivo: {error}");
+            return false;
+        }
+    };
+    let mut display = RewardDisplay::default();
+    if let Some(volume) = add.volume {
+        display.volume = volume;
+    }
+    if let Some(scale) = add.scale {
+        display.scale = scale;
+    }
+    if let Some(position) = add.position {
+        display.position = position;
+    }
+    let mapping = match RewardMapping::new(key, media, display) {
+        Ok(mapping) => mapping,
+        Err(error) => {
+            let _ = writeln!(
+                err,
+                "No se pudo crear la asociación: {}",
+                sanitize(&error.to_string())
+            );
+            return false;
+        }
+    };
+    let Some(mut book) = load_editable(store, err) else {
+        return false;
+    };
+    if !Path::new(mapping.media()).is_file() {
+        let _ = writeln!(
+            err,
+            "aviso: el archivo no existe ahora mismo; el canje no mostrará nada hasta que exista"
+        );
+    }
+    let line = describe(&mapping);
+    let replaced = book.upsert(mapping);
+    if let Err(error) = store.save(book.mappings()) {
+        let _ = writeln!(err, "No se pudieron guardar las recompensas: {error}");
+        return false;
+    }
+    let verb = if replaced { "actualizada" } else { "añadida" };
+    let _ = writeln!(out, "Asociación {verb}: {line}");
+    let _ = writeln!(out, "`syon run` aplica los cambios al arrancar.");
+    true
+}
+
+fn remove(
+    store: &dyn RewardStore,
+    platform: Platform,
+    title: &str,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> bool {
+    let key = match RewardKey::new(platform, title) {
+        Ok(key) => key,
+        Err(error) => {
+            let _ = writeln!(
+                err,
+                "No se pudo quitar la asociación: {}",
+                sanitize(&error.to_string())
+            );
+            return false;
+        }
+    };
+    let Some(mut book) = load_editable(store, err) else {
+        return false;
+    };
+    let Some(existing) = book.find(&key).map(describe) else {
+        let _ = writeln!(
+            err,
+            "No hay ninguna asociación para {} «{}».",
+            platform_name(platform),
+            sanitize(key.title())
+        );
+        return false;
+    };
+    book.remove(&key);
+    if let Err(error) = store.save(book.mappings()) {
+        let _ = writeln!(err, "No se pudieron guardar las recompensas: {error}");
+        return false;
+    }
+    let _ = writeln!(out, "Asociación quitada: {existing}");
+    let _ = writeln!(out, "`syon run` aplica los cambios al arrancar.");
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        fs,
+        path::PathBuf,
+        sync::{
+            Mutex,
+            atomic::{AtomicUsize, Ordering},
+        },
+    };
+    use syon_app::{RewardStoreError, RewardsLoad};
+
+    /// Almacén en memoria que cuenta las escrituras.
+    #[derive(Default)]
+    struct MemoryStore {
+        mappings: Mutex<Vec<RewardMapping>>,
+        warnings: Vec<String>,
+        unreadable: bool,
+        saves: AtomicUsize,
+    }
+
+    impl RewardStore for MemoryStore {
+        fn load(&self) -> Result<RewardsLoad, RewardStoreError> {
+            if self.unreadable {
+                return Err(RewardStoreError::Invalid {
+                    path: PathBuf::from("/datos/rewards.sqlite3"),
+                    detail: "ilegible".to_owned(),
+                });
+            }
+            Ok(RewardsLoad {
+                mappings: self.mappings.lock().unwrap().clone(),
+                warnings: self.warnings.clone(),
+            })
+        }
+
+        fn save(&self, mappings: &[RewardMapping]) -> Result<(), RewardStoreError> {
+            self.saves.fetch_add(1, Ordering::SeqCst);
+            *self.mappings.lock().unwrap() = mappings.to_vec();
+            Ok(())
+        }
+    }
+
+    fn run(store: &MemoryStore, command: RewardsCommand) -> (bool, String, String) {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let ok = execute(store, command, &mut out, &mut err);
+        (
+            ok,
+            String::from_utf8(out).unwrap(),
+            String::from_utf8(err).unwrap(),
+        )
+    }
+
+    fn add(platform: Platform, title: &str, media: &Path) -> RewardsCommand {
+        RewardsCommand::Add(RewardAdd {
+            platform,
+            title: title.to_owned(),
+            media: media.to_path_buf(),
+            volume: None,
+            scale: None,
+            position: None,
+        })
+    }
+
+    fn media_file(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("syon-bin-rewards-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(name);
+        fs::write(&file, b"x").unwrap();
+        file
+    }
+
+    #[test]
+    fn list_sin_asociaciones_dice_como_anadir() {
+        let (ok, out, err) = run(&MemoryStore::default(), RewardsCommand::List);
+        assert!(ok && err.is_empty(), "{err}");
+        assert!(
+            out.contains("No hay asociaciones") && out.contains("syon rewards add"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn add_y_list_muestran_la_asociacion_con_sus_valores() {
+        let store = MemoryStore::default();
+        let file = media_file("baile.mp4");
+        let command = RewardsCommand::Add(RewardAdd {
+            platform: Platform::Twitch,
+            title: "  Baile  ".to_owned(),
+            media: file.clone(),
+            volume: Some(0.5),
+            scale: Some(2.0),
+            position: Some(RewardPosition::At { x: 10, y: -5 }),
+        });
+        let (ok, out, err) = run(&store, command);
+        assert!(ok && err.is_empty(), "{err}");
+        assert!(out.contains("añadida") && out.contains("syon run"), "{out}");
+        let (ok, out, err) = run(&store, RewardsCommand::List);
+        assert!(ok && err.is_empty(), "{err}");
+        let expected = format!(
+            "twitch «Baile» → vídeo {} (volumen 0.5, escala 2, posición 10,-5)\n",
+            file.display()
+        );
+        assert_eq!(out, expected);
+    }
+
+    #[test]
+    fn add_de_la_misma_recompensa_actualiza_y_no_duplica() {
+        let store = MemoryStore::default();
+        let (one, two) = (media_file("uno.png"), media_file("dos.png"));
+        assert!(run(&store, add(Platform::Kick, "Premio", &one)).0);
+        let (ok, out, _) = run(&store, add(Platform::Kick, "  premio ", &two));
+        assert!(ok && out.contains("actualizada"), "{out}");
+        let mappings = store.mappings.lock().unwrap();
+        assert_eq!(mappings.len(), 1);
+        assert_eq!(mappings[0].media(), two);
+        drop(mappings);
+        // En otra plataforma es otra recompensa.
+        assert!(run(&store, add(Platform::Twitch, "Premio", &one)).0);
+        assert_eq!(store.mappings.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn add_resuelve_una_ruta_relativa_a_absoluta() {
+        let store = MemoryStore::default();
+        let (ok, _, err) = run(
+            &store,
+            add(Platform::Kick, "Rel", Path::new("rel/premio.png")),
+        );
+        assert!(ok, "{err}");
+        assert!(store.mappings.lock().unwrap()[0].media().is_absolute());
+    }
+
+    #[test]
+    fn add_con_un_archivo_que_no_existe_avisa_pero_lo_guarda_y_list_lo_marca() {
+        let store = MemoryStore::default();
+        let missing = std::env::temp_dir().join("syon-bin-no-existe-jamas.png");
+        let (ok, _, err) = run(&store, add(Platform::Kick, "Falta", &missing));
+        assert!(ok && err.contains("el archivo no existe"), "{err}");
+        let (_, out, _) = run(&store, RewardsCommand::List);
+        assert!(out.contains("aviso: el archivo no existe"), "{out}");
+    }
+
+    #[test]
+    fn add_con_datos_invalidos_no_guarda_nada() {
+        let store = MemoryStore::default();
+        let file = media_file("valido.png");
+        let bad_volume = RewardsCommand::Add(RewardAdd {
+            platform: Platform::Kick,
+            title: "A".to_owned(),
+            media: file.clone(),
+            volume: Some(2.0),
+            scale: None,
+            position: None,
+        });
+        for command in [
+            bad_volume,
+            add(Platform::Kick, "   ", &file),
+            add(Platform::Kick, "B", Path::new("/m/virus.exe")),
+        ] {
+            let (ok, out, err) = run(&store, command);
+            assert!(
+                !ok && out.is_empty() && err.contains("No se pudo crear"),
+                "{err}"
+            );
+        }
+        assert_eq!(store.saves.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn remove_quita_la_asociacion_y_dice_cual() {
+        let store = MemoryStore::default();
+        let file = media_file("quitar.png");
+        run(&store, add(Platform::Kick, "Quitar", &file));
+        run(&store, add(Platform::Kick, "Dejar", &file));
+        let command = RewardsCommand::Remove {
+            platform: Platform::Kick,
+            title: " QUITAR ".to_owned(),
+        };
+        let (ok, out, err) = run(&store, command);
+        assert!(ok && err.is_empty(), "{err}");
+        assert!(
+            out.contains("Asociación quitada") && out.contains("«Quitar»"),
+            "{out}"
+        );
+        let mappings = store.mappings.lock().unwrap();
+        assert_eq!(mappings.len(), 1);
+        assert_eq!(mappings[0].key().title(), "Dejar");
+    }
+
+    #[test]
+    fn remove_de_una_inexistente_falla_y_no_escribe() {
+        let store = MemoryStore::default();
+        let command = RewardsCommand::Remove {
+            platform: Platform::Twitch,
+            title: "Nada".to_owned(),
+        };
+        let (ok, _, err) = run(&store, command);
+        assert!(
+            !ok && err.contains("No hay ninguna asociación para twitch «Nada»"),
+            "{err}"
+        );
+        assert_eq!(store.saves.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn modificar_con_asociaciones_invalidas_en_el_archivo_no_guarda_para_no_perderlas() {
+        let file = media_file("inv.png");
+        let store = MemoryStore {
+            warnings: vec!["recompensa 3: la plataforma es desconocida".to_owned()],
+            ..MemoryStore::default()
+        };
+        let (ok, out, err) = run(&store, add(Platform::Kick, "Nueva", &file));
+        assert!(!ok && out.is_empty(), "{out}");
+        assert!(
+            err.contains("recompensa 3") && err.contains("No se modificó nada"),
+            "{err}"
+        );
+        let remove = RewardsCommand::Remove {
+            platform: Platform::Kick,
+            title: "Nueva".to_owned(),
+        };
+        assert!(!run(&store, remove).0);
+        assert_eq!(store.saves.load(Ordering::SeqCst), 0);
+        // Listar sí se puede: enseña el aviso.
+        let (ok, _, err) = run(&store, RewardsCommand::List);
+        assert!(ok && err.contains("recompensa 3"), "{err}");
+    }
+
+    #[test]
+    fn modificar_con_claves_repetidas_en_el_archivo_no_guarda() {
+        let file = media_file("rep.png");
+        let key = RewardKey::new(Platform::Kick, "Igual").unwrap();
+        let mapping = RewardMapping::new(key, file.clone(), RewardDisplay::default()).unwrap();
+        let store = MemoryStore {
+            mappings: Mutex::new(vec![mapping.clone(), mapping]),
+            ..MemoryStore::default()
+        };
+        let (ok, _, err) = run(&store, add(Platform::Kick, "Otra", &file));
+        assert!(!ok && err.contains("asociación repetida"), "{err}");
+        assert_eq!(store.saves.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn un_archivo_ilegible_falla_en_los_tres_comandos_sin_escribir() {
+        let store = MemoryStore {
+            unreadable: true,
+            ..MemoryStore::default()
+        };
+        let file = media_file("ilegible.png");
+        let remove = RewardsCommand::Remove {
+            platform: Platform::Kick,
+            title: "X".to_owned(),
+        };
+        for command in [
+            RewardsCommand::List,
+            add(Platform::Kick, "X", &file),
+            remove,
+        ] {
+            let (ok, out, err) = run(&store, command);
+            assert!(!ok && out.is_empty(), "{out}");
+            assert!(err.contains("No se pudieron leer las recompensas"), "{err}");
+        }
+        assert_eq!(store.saves.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn lo_que_escribe_la_persona_no_saca_caracteres_de_control_a_la_consola() {
+        let store = MemoryStore {
+            warnings: vec!["recompensa 1: \u{1b}[31mmal".to_owned()],
+            ..MemoryStore::default()
+        };
+        let file = media_file("ctrl.png");
+        let key = RewardKey::new(Platform::Kick, "\u{1b}[31mRojo\u{202e}").unwrap();
+        let mapping = RewardMapping::new(key, file, RewardDisplay::default()).unwrap();
+        store.mappings.lock().unwrap().push(mapping);
+        let (_, out, err) = run(&store, RewardsCommand::List);
+        for text in [&out, &err] {
+            assert!(
+                text.chars().all(|c| !c.is_control() || c == '\n') && !text.contains('\u{202e}'),
+                "{text:?}"
+            );
+        }
+    }
+}

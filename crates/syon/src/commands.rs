@@ -1,12 +1,13 @@
-//! Los comandos `run` y `login`. Devuelven el código de salida del proceso.
+//! Los comandos `run`, `login`, `tts` y `rewards`. Devuelven el código de salida del proceso.
 
-use crate::{chat_input, credentials, events};
+use crate::{chat_input, cli::RewardsCommand, credentials, events};
 use std::{
     io::{self, Write},
     process::ExitCode,
 };
 use syon_domain::Platform;
 use syon_engine::{AppPaths, Engine, LoginOutcome, PlatformStartError, PlatformStartWarning};
+use syon_storage_sqlite::SqliteRewardStore;
 
 /// Versión que se muestra y que recibe el engine.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -171,6 +172,25 @@ pub fn tts(text: &str) -> ExitCode {
             failure()
         }
     }
+}
+
+/// `syon rewards list|add|remove`: gestiona `rewards.sqlite3` sin arrancar el engine ni las plataformas.
+pub fn rewards(command: RewardsCommand) -> ExitCode {
+    let paths = match AppPaths::from_system() {
+        Ok(paths) => paths,
+        Err(error) => {
+            eprintln!("No se pudieron resolver las carpetas de SYON: {error}");
+            return failure();
+        }
+    };
+    let store = SqliteRewardStore::new(paths.rewards_file());
+    let ok = crate::rewards::execute(
+        &store,
+        command,
+        &mut io::stdout().lock(),
+        &mut io::stderr().lock(),
+    );
+    if ok { ExitCode::SUCCESS } else { failure() }
 }
 
 #[cfg(test)]

@@ -1,7 +1,9 @@
+use std::path::PathBuf;
+use syon_app::RewardPosition;
 use syon_domain::Platform;
 
 /// Lo que la persona pidió en la línea de comandos.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Command {
     /// Arrancar las plataformas activadas y mostrar los eventos.
     Run,
@@ -9,10 +11,45 @@ pub enum Command {
     Login(Platform),
     /// Sintetizar y reproducir una frase de prueba.
     Tts(String),
+    /// Gestionar las asociaciones de recompensas.
+    Rewards(RewardsCommand),
     /// Imprimir la versión.
     Version,
     /// Imprimir el uso.
     Help,
+}
+
+/// Acción de `syon rewards`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RewardsCommand {
+    /// Mostrar las asociaciones.
+    List,
+    /// Añadir una asociación o sustituir la de la misma recompensa.
+    Add(RewardAdd),
+    /// Quitar la asociación de una recompensa.
+    Remove {
+        /// Plataforma de la recompensa.
+        platform: Platform,
+        /// Título tal como lo escribió la persona.
+        title: String,
+    },
+}
+
+/// Datos de `syon rewards add`. Lo que no se indica toma el valor por defecto de `RewardDisplay`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RewardAdd {
+    /// Plataforma de la recompensa.
+    pub platform: Platform,
+    /// Título tal como lo escribió la persona.
+    pub title: String,
+    /// Archivo de imagen, vídeo o audio.
+    pub media: PathBuf,
+    /// `--volume`, de 0 a 1.
+    pub volume: Option<f32>,
+    /// `--scale`, mayor que cero.
+    pub scale: Option<f32>,
+    /// `--pos X,Y` o `--random`.
+    pub position: Option<RewardPosition>,
 }
 
 /// Texto de uso, también el de `--help`.
@@ -21,6 +58,11 @@ Uso:
   syon [run]              arranca las plataformas activadas y muestra los eventos
   syon login <kick|twitch>  deja lista la sesión de la plataforma
   syon tts <texto>        sintetiza y reproduce una frase de prueba
+  syon rewards list       muestra las asociaciones de recompensas
+  syon rewards add <kick|twitch> \"<título>\" <archivo> [--volume N] [--scale N] [--pos X,Y|--random]
+                          añade o actualiza la asociación de una recompensa
+  syon rewards remove <kick|twitch> \"<título>\"
+                          quita la asociación de una recompensa
   syon --version          muestra la versión
   syon --help             muestra este texto";
 
@@ -40,8 +82,97 @@ where
         ["login"] => Err("falta la plataforma: syon login <kick|twitch>".to_owned()),
         ["tts"] => Err("falta el texto: syon tts <texto>".to_owned()),
         ["tts", rest @ ..] => Ok(Command::Tts(rest.join(" "))),
+        ["rewards", rest @ ..] => parse_rewards(rest).map(Command::Rewards),
         [other, ..] => Err(format!("argumento no reconocido: {}", show(other))),
     }
+}
+
+const ADD_USAGE: &str = "uso: syon rewards add <kick|twitch> \"<título>\" <archivo> \
+[--volume N] [--scale N] [--pos X,Y|--random]";
+const REMOVE_USAGE: &str = "uso: syon rewards remove <kick|twitch> \"<título>\"";
+
+fn parse_rewards(args: &[&str]) -> Result<RewardsCommand, String> {
+    match args {
+        [] => Err("falta la acción: syon rewards <list|add|remove>".to_owned()),
+        ["list"] => Ok(RewardsCommand::List),
+        ["list", extra, ..] => Err(format!("argumento no reconocido: {}", show(extra))),
+        ["add", rest @ ..] => parse_add(rest).map(RewardsCommand::Add),
+        ["remove", platform, title] => Ok(RewardsCommand::Remove {
+            platform: parse_platform(platform)?,
+            title: (*title).to_owned(),
+        }),
+        ["remove", ..] => Err(REMOVE_USAGE.to_owned()),
+        [other, ..] => Err(format!(
+            "acción desconocida: {} (usa list, add o remove)",
+            show(other)
+        )),
+    }
+}
+
+fn parse_add(args: &[&str]) -> Result<RewardAdd, String> {
+    let mut positional = Vec::new();
+    let mut volume = None;
+    let mut scale = None;
+    let mut position = None;
+    let mut rest = args.iter().copied();
+    while let Some(arg) = rest.next() {
+        match arg {
+            "--volume" => set_once(&mut volume, arg, number(arg, rest.next())?)?,
+            "--scale" => set_once(&mut scale, arg, number(arg, rest.next())?)?,
+            "--random" => set_position(&mut position, RewardPosition::Random)?,
+            "--pos" => set_position(&mut position, coordinates(rest.next())?)?,
+            option if option.starts_with("--") => {
+                return Err(format!("opción desconocida: {}", show(option)));
+            }
+            value => positional.push(value),
+        }
+    }
+    let [platform, title, media] = positional.as_slice() else {
+        return Err(ADD_USAGE.to_owned());
+    };
+    Ok(RewardAdd {
+        platform: parse_platform(platform)?,
+        title: (*title).to_owned(),
+        media: PathBuf::from(media),
+        volume,
+        scale,
+        position,
+    })
+}
+
+fn set_once(slot: &mut Option<f32>, option: &str, value: f32) -> Result<(), String> {
+    if slot.replace(value).is_some() {
+        return Err(format!("{option} está repetida"));
+    }
+    Ok(())
+}
+
+fn set_position(slot: &mut Option<RewardPosition>, value: RewardPosition) -> Result<(), String> {
+    if slot.replace(value).is_some() {
+        return Err("--pos y --random no se pueden repetir ni usar juntos".to_owned());
+    }
+    Ok(())
+}
+
+fn number(option: &str, value: Option<&str>) -> Result<f32, String> {
+    let value = value.ok_or_else(|| format!("falta el valor de {option}"))?;
+    match value.parse::<f32>() {
+        Ok(number) if number.is_finite() => Ok(number),
+        _ => Err(format!(
+            "el valor de {option} no es un número: {}",
+            show(value)
+        )),
+    }
+}
+
+fn coordinates(value: Option<&str>) -> Result<RewardPosition, String> {
+    let value = value.ok_or_else(|| "falta el valor de --pos (X,Y)".to_owned())?;
+    let invalid = || format!("--pos espera dos enteros, X,Y: {}", show(value));
+    let (x, y) = value.split_once(',').ok_or_else(invalid)?;
+    Ok(RewardPosition::At {
+        x: x.trim().parse().map_err(|_| invalid())?,
+        y: y.trim().parse().map_err(|_| invalid())?,
+    })
 }
 
 fn parse_platform(text: &str) -> Result<Platform, String> {
@@ -96,6 +227,104 @@ mod tests {
             Ok(Command::Tts("hola mundo".to_owned()))
         );
         assert!(parse(["tts"]).unwrap_err().contains("falta el texto"));
+    }
+
+    fn add(args: &[&str]) -> Result<RewardAdd, String> {
+        let mut all = vec!["rewards", "add"];
+        all.extend_from_slice(args);
+        match parse(all)? {
+            Command::Rewards(RewardsCommand::Add(add)) => Ok(add),
+            other => panic!("no es add: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rewards_list_y_remove() {
+        assert_eq!(
+            parse(["rewards", "list"]),
+            Ok(Command::Rewards(RewardsCommand::List))
+        );
+        assert_eq!(
+            parse(["rewards", "remove", "Twitch", "Baile de la risa"]),
+            Ok(Command::Rewards(RewardsCommand::Remove {
+                platform: Platform::Twitch,
+                title: "Baile de la risa".to_owned()
+            }))
+        );
+        assert!(parse(["rewards"]).unwrap_err().contains("falta la acción"));
+        assert!(parse(["rewards", "borrar"]).unwrap_err().contains("borrar"));
+        assert!(parse(["rewards", "list", "x"]).is_err());
+        assert!(
+            parse(["rewards", "remove", "kick"])
+                .unwrap_err()
+                .contains("uso:")
+        );
+        assert!(parse(["rewards", "remove", "kick", "a", "b"]).is_err());
+        assert!(
+            parse(["rewards", "remove", "youtube", "a"])
+                .unwrap_err()
+                .contains("youtube")
+        );
+    }
+
+    #[test]
+    fn rewards_add_con_lo_minimo_y_con_todas_las_opciones() {
+        let minimal = add(&["kick", "Baile", "/m/baile.mp4"]).unwrap();
+        assert_eq!(
+            minimal,
+            RewardAdd {
+                platform: Platform::Kick,
+                title: "Baile".to_owned(),
+                media: PathBuf::from("/m/baile.mp4"),
+                volume: None,
+                scale: None,
+                position: None,
+            }
+        );
+        let full = add(&[
+            "--scale", "1.5", "twitch", "Hola", "--volume", "0.25", "a.png", "--pos", "-10, 20",
+        ])
+        .unwrap();
+        assert_eq!(full.platform, Platform::Twitch);
+        assert_eq!(full.media, PathBuf::from("a.png"));
+        assert_eq!(full.volume, Some(0.25));
+        assert_eq!(full.scale, Some(1.5));
+        assert_eq!(full.position, Some(RewardPosition::At { x: -10, y: 20 }));
+        let random = add(&["kick", "A", "a.png", "--random"]).unwrap();
+        assert_eq!(random.position, Some(RewardPosition::Random));
+    }
+
+    #[test]
+    fn rewards_add_rechaza_lo_mal_formado() {
+        for args in [
+            &["kick", "A"][..],
+            &["kick", "A", "a.png", "sobra"],
+            &["kick", "A", "a.png", "--volume"],
+            &["kick", "A", "a.png", "--volume", "alto"],
+            &["kick", "A", "a.png", "--volume", "NaN"],
+            &["kick", "A", "a.png", "--volume", "inf"],
+            &["kick", "A", "a.png", "--volume", "1", "--volume", "2"],
+            &["kick", "A", "a.png", "--pos"],
+            &["kick", "A", "a.png", "--pos", "10"],
+            &["kick", "A", "a.png", "--pos", "1,x"],
+            &["kick", "A", "a.png", "--pos", "1,2", "--random"],
+            &["kick", "A", "a.png", "--random", "--random"],
+            &["kick", "A", "a.png", "--duracion", "3"],
+            &["youtube", "A", "a.png"],
+        ] {
+            assert!(add(args).is_err(), "debía fallar: {args:?}");
+        }
+        assert!(
+            add(&["kick", "A", "a.png", "--volume"])
+                .unwrap_err()
+                .contains("falta el valor")
+        );
+        assert!(
+            add(&["kick", "A", "a.png", "--x\x1b[31m"])
+                .unwrap_err()
+                .chars()
+                .all(|c| !c.is_control())
+        );
     }
 
     #[test]

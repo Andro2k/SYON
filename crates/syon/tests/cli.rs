@@ -30,6 +30,7 @@ fn la_ayuda_describe_los_comandos() {
     let out = text(&output.stdout);
     assert!(out.contains("syon login"), "{out}");
     assert!(out.contains("syon tts"), "{out}");
+    assert!(out.contains("syon rewards add"), "{out}");
 }
 
 #[cfg(unix)]
@@ -135,4 +136,97 @@ fn run_con_twitch_sin_credenciales_nombra_las_variables_y_sale_con_1() {
     assert_eq!(output.status.code(), Some(1), "{err}");
     assert!(err.contains("SYON_TWITCH_CLIENT_ID"), "{err}");
     assert!(err.contains("SYON_TWITCH_CLIENT_SECRET"), "{err}");
+}
+
+/// `syon rewards` con una carpeta personal falsa: añade, lista y quita contra un `rewards.sqlite3` real.
+#[cfg(unix)]
+fn rewards(home: &std::path::Path, args: &[&str]) -> Output {
+    let mut all = vec!["rewards"];
+    all.extend_from_slice(args);
+    Command::new(env!("CARGO_BIN_EXE_syon"))
+        .args(all)
+        .env("HOME", home)
+        .output()
+        .unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn rewards_add_list_remove_con_un_archivo_sqlite_real() {
+    let home = std::env::temp_dir().join(format!("syon-bin-rewards-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let media = home.join("baile.mp4");
+    std::fs::write(&media, b"x").unwrap();
+    let media_text = media.to_str().unwrap();
+
+    // Sin archivo: lista vacía y no se crea nada.
+    let output = rewards(&home, &["list"]);
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    assert!(text(&output.stdout).contains("No hay asociaciones"));
+    assert!(!home.join(".SYON/data/rewards.sqlite3").exists());
+
+    let output = rewards(
+        &home,
+        &[
+            "add", "kick", "Baile", media_text, "--volume", "0.5", "--random",
+        ],
+    );
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    assert!(home.join(".SYON/data/rewards.sqlite3").is_file());
+
+    let output = rewards(&home, &["list"]);
+    let out = text(&output.stdout);
+    assert_eq!(output.status.code(), Some(0));
+    assert!(out.contains("kick «Baile» → vídeo"), "{out}");
+    assert!(
+        out.contains("volumen 0.5") && out.contains("posición aleatoria"),
+        "{out}"
+    );
+
+    let output = rewards(&home, &["remove", "kick", "baile"]);
+    assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
+    let output = rewards(&home, &["remove", "kick", "baile"]);
+    assert_eq!(output.status.code(), Some(1));
+    assert!(text(&output.stderr).contains("No hay ninguna asociación"));
+    assert!(text(&rewards(&home, &["list"]).stdout).contains("No hay asociaciones"));
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[cfg(unix)]
+#[test]
+fn rewards_con_el_archivo_ilegible_sale_con_1_y_no_lo_toca() {
+    let home = std::env::temp_dir().join(format!("syon-bin-rewards-bad-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let data = home.join(".SYON/data");
+    std::fs::create_dir_all(&data).unwrap();
+    let content = b"no es SQLite, es texto que no se debe perder".to_vec();
+    std::fs::write(data.join("rewards.sqlite3"), &content).unwrap();
+    for args in [
+        &["list"][..],
+        &["add", "kick", "A", "/tmp/a.png"],
+        &["remove", "kick", "A"],
+    ] {
+        let output = rewards(&home, args);
+        assert_eq!(output.status.code(), Some(1), "{args:?}");
+        assert!(text(&output.stderr).contains("No se pudieron leer las recompensas"));
+    }
+    assert_eq!(
+        std::fs::read(data.join("rewards.sqlite3")).unwrap(),
+        content
+    );
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn rewards_mal_usado_sale_con_2_y_el_uso() {
+    for args in [
+        &["rewards"][..],
+        &["rewards", "add", "kick"],
+        &["rewards", "borrar"],
+    ] {
+        let output = syon(args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}");
+        assert!(text(&output.stderr).contains("Uso:"));
+    }
 }
