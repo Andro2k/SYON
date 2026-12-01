@@ -35,6 +35,7 @@ crates/
   syon-app/             puertos (traits) y casos de uso
   syon-storage-toml/    adaptador de ajustes sobre TOML (settings.toml, escritura atómica)
   syon-storage-credentials/  adaptador de tokens OAuth sobre TOML (credentials.toml, permisos 0600)
+  syon-storage-sqlite/  adaptador de las asociaciones de recompensas sobre SQLite (rewards.sqlite3, transacciones)
   syon-platform-kick/   adaptador de Kick: feed en tiempo real con reconexión, traducción de eventos y OAuth
   syon-platform-twitch/ adaptador de Twitch: OAuth, API de Helix y conexión a EventSub
   syon-tts-kokoro/      adaptador de voz: Kokoro con sherpa-onnx-offline-tts como proceso externo
