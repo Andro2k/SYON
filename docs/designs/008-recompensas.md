@@ -1,6 +1,6 @@
 # Diseño 008: recompensas (F5)
 
-- Estado: Aceptado el 2026-11-30 (D1 a D7); implementación pendiente en P28
+- Estado: Aceptado el 2026-11-30 (D1 a D7); implementados los parches 2 a 5 y 7 del plan (P28, [WT-0.5.0_11](../walkthroughs/WT-0.5.0_11.md)); las miniaturas (parche 6) son de F9 (P38)
 - Fase: F5
 - Fecha: 2026-11-29
 - Origen: P5 de `docs/estado.md` (hecho al proponer este diseño; su aceptación sigue pendiente en P27)
@@ -160,9 +160,10 @@ La edición completa vive en F9; estos comandos existen para contrastar F5 en vi
 
 ## 9. Dependencias
 
-SQLite es el almacén elegido ([ADR-0023](../adr/0023-almacen-sqlite-para-recompensas.md)); la biblioteca Rust que
-lo conecta sigue por decidir. Antes de añadirla se requiere un ADR propio, una fila en `docs/deps.md` y
-`cargo deny` en verde. También requieren ADR y fila en `docs/deps.md` una librería de imágenes para las
+SQLite es el almacén elegido ([ADR-0023](../adr/0023-almacen-sqlite-para-recompensas.md)) y la biblioteca Rust
+que lo conecta es `rusqlite` 0.42.0, con `bundled` y sin funciones por defecto
+([ADR-0024](../adr/0024-biblioteca-sqlite-para-recompensas.md), con su fila en `docs/deps.md` y `cargo deny` en
+verde sin tocar `deny.toml`). También requieren ADR y fila en `docs/deps.md` una librería de imágenes para las
 miniaturas (D4) y `ffmpeg` como programa externo para los fotogramas de vídeo. Las miniaturas se difieren a F9.
 
 ## 10. Plan de parches
@@ -177,6 +178,10 @@ miniaturas (D4) y `ffmpeg` como programa externo para los fotogramas de vídeo. 
 5. `feat(syon)`: `syon rewards list|add|remove` y la línea de canje en la consola.
 6. `feat`: miniaturas, según D4.
 7. `docs`: walkthrough de cierre, paridad y estado.
+
+Estado del plan: hechos el 2 ([WT-0.5.0_07](../walkthroughs/WT-0.5.0_07.md)), el 3, el 4 (con `LogOverlay`, hasta F6) y
+el 5 y el 7 ([WT-0.5.0_11](../walkthroughs/WT-0.5.0_11.md)). Del 5 queda fuera la línea de canje con su
+asociación en la consola de `run` (P39). El 6, las miniaturas, se difiere a F9 (P38).
 
 ## 11. Criterio de salida
 
