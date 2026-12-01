@@ -58,3 +58,4 @@ flowchart LR
 | [007](007-identidad-propia-de-kick.md) | Identidad propia de Kick | F3 | Implementado |
 | [008](008-recompensas.md) | Recompensas: medios asociados a los canjes, overlay y miniaturas | F5 | Aceptado |
 | [009](009-servidor-de-overlays.md) | Servidor de overlays: recompensas, chat, música y widgets | F6 | Aceptado |
+| [010](010-tts-sherpa-onnx-integrado.md) | TTS integrado: Sherpa-ONNX y Kokoro empaquetados | F4 | Aceptado |
