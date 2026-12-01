@@ -57,4 +57,4 @@ flowchart LR
 | [006](006-tts.md) | TTS con Kokoro: voz local para el chat | F4 | Implementado |
 | [007](007-identidad-propia-de-kick.md) | Identidad propia de Kick | F3 | Implementado |
 | [008](008-recompensas.md) | Recompensas: medios asociados a los canjes, overlay y miniaturas | F5 | Aceptado |
-| [009](009-servidor-de-overlays.md) | Servidor de overlays: recompensas, chat, música y widgets | F6 | Propuesta |
+| [009](009-servidor-de-overlays.md) | Servidor de overlays: recompensas, chat, música y widgets | F6 | Aceptado |

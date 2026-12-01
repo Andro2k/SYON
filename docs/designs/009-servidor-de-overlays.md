@@ -1,34 +1,37 @@
 # Diseño 009: servidor de overlays (F6)
 
-- Estado: Propuesta
+- Estado: Aceptado
 - Fase: F6
 - Fecha: 2026-11-30
 - Origen: fase F6 del [roadmap](../roadmap.md); el autor pidió el 2026-11-30 que SYON **no** tenga alertas de
-  seguimiento ni las demás alertas de eventos, y que los otros overlays sí
+  seguimiento ni las demás alertas de eventos, que mantenga los canjes de recompensas y que los once widgets tengan
+  paridad funcional con MiniKick. Las decisiones D1–D10 están recogidas en la sección 14; el autor aprobó el
+  documento el 2026-11-30.
 
 ## 1. Objetivo y alcance
 
-Paridad con las filas «Overlays de alertas, música y chat» y «Widgets: temporizador y cronómetro, explosión de
-emotes por plataforma, todos ocultables» de la [paridad](../requirements/paridad.md), **sin las alertas de
-eventos**. Un servidor local que OBS abre como fuente de navegador y que muestra, en vivo, lo que ocurre en el
-engine.
+Paridad con las filas «Overlays de recompensas, música y chat» y «Widgets» de la
+[paridad](../requirements/paridad.md), **sin alertas de eventos**. Un servidor local que OBS abre como fuente de
+navegador y que muestra, en vivo, lo que ocurre en el engine. Los once widgets tienen el comportamiento de
+MiniKick, sin copiar su código.
 
 **Dentro:**
 
-- El servidor local (HTTP y un WebSocket por tema), su autenticación y la entrega de medios.
+- El servidor local con Axum (HTTP y un WebSocket por tema), su autenticación y la entrega de medios.
 - El overlay de **recompensas**: es el destino del puerto `AlertOverlay` del [diseño 008](008-recompensas.md).
 - El overlay de **chat** unificado, con filtro por plataforma.
 - El overlay de **música**: la página y su contrato. Quien lo alimenta es F7.
-- Tres widgets: **temporizador**, **cronómetro** y **explosión de emotes**, los tres ocultables.
+- Los once widgets, todos ocultables: shoutout, combo de emotes, encuestas, contador de muertes, marcador, mensaje
+  fijado, top de chatters, reloj, temporizador, cronómetro y explosión de emotes.
 - Los ajustes `[overlay]`, el engine que publica y los comandos `syon overlay` para obtener las URL.
+- El estado persistente de contadores y chatters diarios, mediante el adaptador SQLite compartido con F5 y una base
+  propia `widgets.sqlite3` (D10). Su implementación depende de que P33 elija la biblioteca y P28 cree el adaptador.
 
 **Fuera:**
 
 - Alertas de seguidores, suscripciones, regalos y raids, y su editor: no entran en SYON. Con ellas se van
   `alerts.html`, el ejemplo de alerta personalizada y el servicio de alertas de MiniKick. Los canjes de
   recompensas **no** se cuentan aquí: son medios asociados a una recompensa (diseño 008) y se quedan (D1).
-- Los otros ocho widgets de MiniKick: shoutout, combo de emotes, encuestas, contador de muertes, marcador, mensaje
-  fijado, top de chatters y reloj. La paridad solo pide los tres de arriba (D2).
 - La interfaz de configuración (F9) y la fuente de la música (F7).
 
 ## 2. Qué hace MiniKick
@@ -41,7 +44,8 @@ Leído en su código (`e4d7502`, 2026-11-25), para saber qué se pide de paridad
 | Estado al conectar | `overlay_manager.py` | Guarda lo último de música, widgets, reloj y configuración del chat, y lo reenvía al conectarse una página nueva; corrige el tiempo transcurrido del temporizador y del cronómetro |
 | Medios | `overlay_routes.py` | `/media?path=<ruta del disco>&token=…`, solo para archivos que el servidor registró antes; admite `Range` para el vídeo |
 | Páginas | `assets/overlays/` | `rewards.html` (390 líneas), `chat.html` con `chat.js`, `badges.js` y tres temas CSS, `music.html` (631), once widgets (`timer.html` 341, `stopwatch.html` 283, `emote_explosion.html` 282…) y `alerts.html` (977) |
-| Widgets | `backend/controllers/widgets_controller.py` | Explosión: mínimo de emotes (1), partículas (15), activable por plataforma y no más de una cada 0,2 s. Temporizador `timer <duración>\|pause\|resume\|stop` y cronómetro `stopwatch start\|pause\|reset`. Cada widget se oculta con `widget_toggle` |
+| Widgets | `backend/controllers/widgets_controller.py`, `backend/workers/kick_chat_worker.py` | Shoutout de canal con avatar y enlace; combo por repeticiones del mismo emote; encuesta en vivo con opciones, votos, porcentajes y resultados; contador de muertes con sumar/restar/establecer/reiniciar/consultar; marcador de victorias y derrotas; mensaje fijado; top diario de chatters con exclusiones y reinicio; reloj local; temporizador; cronómetro; explosión de emotes. Los comandos pueden responder en chat; temporizador y cronómetro admiten control. Cada widget puede ocultarse |
+| Encuestas y mensajes fijados | `backend/workers/kick_chat_worker.py`, `backend/connections/kick_connection.py` | La encuesta activa se sincroniza al conectar y durante su vida; se actualizan votos y tiempo restante, y se oculta al terminar. Los eventos de mensajes fijados se muestran y se retiran al recibir el evento de borrado. MiniKick obtiene ambos de Kick; SYON debe traducir los eventos disponibles sin asumir equivalencia en Twitch |
 | Pruebas | `resources/tests/test_overlay_*` | Tamaño de trama del WebSocket, tema desconocido, medios, reconexión, reenvío del estado y que los datos del chat no se interpolen dentro de `innerHTML` |
 
 Lo que **no** se copia tal cual:
@@ -68,10 +72,8 @@ Lo que **no** se copia tal cual:
 - Los comandos de F3 (`ChatCommand`) responden con texto y **no actúan sobre el engine**; además ignoran los
   mensajes propios (`is_self == Some(true)`) para no responderse a sí mismos. El temporizador y el cronómetro
   necesitan una acción, y el propio streamer es quien más los usa (sección 7).
-- No hay servidor HTTP en producción. Sí hay dos receptores mínimos de callback de OAuth escritos a mano sobre
-  `tokio::net::TcpListener` (`callback.rs` de Kick y de Twitch), y `tokio-tungstenite` ya está en el árbol
-  ([ADR-0015](../adr/0015-conexion-al-feed-de-kick.md)). `tungstenite` expone `derive_accept_key` y
-  `tokio-tungstenite` `WebSocketStream::from_raw_socket`, que bastan para hacer el handshake a mano.
+- No hay servidor HTTP en producción. Los callbacks OAuth escritos a mano no justifican mantener otro parser HTTP;
+  Axum servirá páginas, medios y WebSocket con el runtime que ya posee el engine (D4).
 - El engine es dueño del runtime y los adaptadores reciben un `Handle` ([ADR-0011](../adr/0011-runtime-asincrono-del-engine.md)).
   `cargo xtask arch-check` rechaza un crate cuyo prefijo no conoce (`ADAPTER_PREFIXES`): hace falta `syon-overlay-`.
 
@@ -81,7 +83,7 @@ Lo que **no** se copia tal cual:
 flowchart LR
     plat["Plataformas (bus de eventos)"]:::ext --> feed["Consumidores del engine: chat, widgets y recompensas"]:::eng
     feed -->|"OverlayEvent"| puerto["Puerto OverlayPublisher (syon-app)"]:::app
-    puerto --> srv["syon-overlay-http: HTTP y WebSocket en 127.0.0.1"]:::adp
+    puerto --> srv["syon-overlay-http: Axum sobre Hyper en 127.0.0.1"]:::adp
     srv -->|"una conexión por página"| obs["Fuentes de navegador de OBS"]:::ext
     music["F7: música"]:::todo -.-> puerto
 
@@ -101,10 +103,21 @@ pub enum OverlayEvent {
     Chat(OverlayChatLine),                  // plataforma, autor, roles, texto y emotes ya resueltos
     Reward(RewardAlert),                    // el tipo del diseño 008
     Music(Option<NowPlaying>),              // contrato de F6; lo emite F7
-    Timer(ClockState),                      // estado completo, no un delta
+    Widget(WidgetEvent),                    // estados completos para los once widgets
+}
+
+pub enum WidgetEvent {
+    Shoutout(Shoutout),
+    EmoteCombo(EmoteCombo),
+    Poll(Option<PollState>),
+    DeathCounter(DeathCounter),
+    Score(Score),
+    Pinned(Option<PinnedMessage>),
+    Chatters(TopChatters),
+    Timer(ClockState),
     Stopwatch(ClockState),
-    EmoteBurst { emotes: Vec<ChatEmote>, particles: u32 },
-    WidgetVisible { widget: Widget, visible: bool },
+    EmoteBurst(EmoteBurst),
+    Visibility { widget: Widget, visible: bool },
 }
 
 pub trait OverlayPublisher: Send + Sync {
@@ -115,19 +128,23 @@ pub trait OverlayPublisher: Send + Sync {
 
 `AlertOverlay` (F5) no cambia: el engine lo implementa como una envoltura sobre `OverlayPublisher` que manda un
 `OverlayEvent::Reward` y, si nadie lo recibió, deja un `log::warn!` (hoy `LogOverlay` diría «enviada» aunque OBS
-esté cerrado). `Countdown` y `Stopwatch`, las máquinas de estado del temporizador y el cronómetro, también son
-tipos puros con un reloj inyectado, para probarlos sin esperar. `ClockState` lleva el estado y los instantes
-**absolutos** de inicio o fin en milisegundos desde la época Unix, de modo que la página calcula el tiempo con su
-reloj y el servidor no tiene que corregir nada al reenviar (MiniKick sí corrige). Se da por hecho que OBS corre
-en la misma máquina que SYON.
+esté cerrado). Los contadores, la encuesta activa, el mensaje fijado y el top diario se representan con tipos
+propios; sus cambios se persisten mediante un puerto `WidgetStateStore` en `syon-app`. `Countdown` y `Stopwatch`,
+las máquinas de estado del temporizador y el cronómetro, también son tipos puros con un reloj inyectado, para
+probarlos sin esperar. `ClockState` lleva el estado y los instantes **absolutos** de inicio o fin en milisegundos
+desde la época Unix, de modo que la página calcula el tiempo con su reloj y el servidor no tiene que corregir nada
+al reenviar (MiniKick sí corrige). Se da por hecho que OBS corre en la misma máquina que SYON.
 
-**`syon-overlay-http` (adaptador nuevo).** Implementa `OverlayPublisher`. Un `Handle` de `tokio` y un puerto,
-sin conocer al engine ni a otros adaptadores.
+**`syon-overlay-http` (adaptador nuevo).** Implementa `OverlayPublisher` con un `Router` de Axum servido por
+Hyper/Hyper-util. El adaptador configura el parser HTTP/1 para limitar la cabecera total a 8 KiB y el plazo de
+lectura a 5 s; `axum::serve` no expone esos controles. Usa el servicio de conexión con soporte de upgrades para
+WebSocket, convierte la E/S de Tokio para Hyper y limita a 32 las conexiones aceptadas. Recibe un `Handle` de
+`tokio` y un puerto, sin conocer al engine ni a otros adaptadores. El runtime sigue perteneciendo al engine.
 
-**`syon-engine`.** Tres consumidores del bus, cada uno con su cola acotada como los de F3 y F5: `overlay-chat`
-(`Chat` → `OverlayEvent::Chat`), `widgets` (comandos del temporizador y del cronómetro, y la explosión) y
-`rewards` (ya existe). Un overlay lento solo pierde sus propios eventos, queda contado y registrado, y no frena
-a las plataformas ni a los demás consumidores (regla «El bus nunca bloquea»).
+**`syon-engine`.** Consumidores del bus con colas acotadas como los de F3 y F5: `overlay-chat`
+(`Chat` → `OverlayEvent::Chat`), `widgets` (once widgets y comandos), y `rewards` (ya existe). Un overlay lento
+solo pierde sus propios eventos, queda contado y registrado, y no frena a las plataformas ni a los demás
+consumidores (regla «El bus nunca bloquea»).
 
 ## 5. El servidor
 
@@ -137,7 +154,8 @@ credenciales de la aplicación (P25).
 
 | Ruta | Qué entrega |
 |------|-------------|
-| `GET /rewards`, `/chat`, `/music`, `/widgets/timer`, `/widgets/stopwatch`, `/widgets/emote-explosion` | La página, incrustada en el binario |
+| `GET /rewards`, `/chat`, `/music` | Cada página, incrustada en el binario |
+| `GET /widgets/<slug>` | Una página por widget: `shoutout`, `emote-combo`, `poll`, `deaths`, `score`, `pinned`, `chatters`, `clock`, `timer`, `stopwatch` o `emote-explosion` |
 | `GET /ws?topic=<tema>` | Actualización a WebSocket. Temas: `rewards`, `chat`, `music` y `widgets` |
 | `GET /media/<id>` | Un medio de una recompensa, con `Range` para vídeo y audio |
 
@@ -147,8 +165,9 @@ token cambia de todos modos, así que las fuentes de OBS se vuelven a pegar una 
 **Defensas, todas con prueba:**
 
 - Token de 128 bits aleatorios (32 caracteres hexadecimales), comparado en tiempo constante. Falta o falla →
-  `403`. Se guarda en un archivo propio (D7) y **nunca** se escribe en el registro: las líneas del servidor
-  muestran la ruta sin el parámetro `token`, y `redact.rs` lo cubre también como red de seguridad.
+  `403`, usando `subtle` para la comparación. Se guarda en un archivo propio (D7) y **nunca** se escribe en el
+  registro: las líneas del servidor muestran la ruta sin el parámetro `token`, y `redact.rs` lo cubre también como
+  red de seguridad.
 - Cabecera `Host` limitada a `127.0.0.1:<puerto>` y `localhost:<puerto>`; otra → `421`.
 - Sin cabeceras CORS. Las páginas llevan `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` y una
   `Content-Security-Policy` cerrada: `connect-src` y `media-src` solo `'self'`, `img-src` solo `'self'` y los
@@ -165,53 +184,74 @@ token cambia de todos modos, así que las fuentes de OBS se vuelven a pegar una 
   texto con `textContent` y nunca con `innerHTML` (hay una prueba que lo exige sobre todo el código de las
   páginas, como la de MiniKick).
 
-**HTTP mínimo, escrito a mano.** Un analizador de la línea de petición y las cabeceras, respuestas con
-`Connection: close` y `Range` para los medios. Es un `GET` de seis rutas; el precedente son los receptores de
-callback de OAuth y no suma dependencias. Su coste es una superficie de ataque propia, que se acota con los
-límites de arriba y con pruebas contra un cliente TCP real (D4).
+**Axum sobre Hyper/Hyper-util.** Axum registra rutas tipadas para páginas, medios y WebSocket y aplica
+autenticación, comprobación de `Host` y cabeceras de seguridad. Hyper/Hyper-util sirve ese `Router` para poder
+configurar límites del parser HTTP que `axum::serve` no expone: búfer máximo de 8 KiB y plazo de lectura de
+cabeceras de 5 s. Se descarta el parser manual porque introduce superficie de ataque propia. Las tres dependencias
+Directas quedan registradas en ADR y `docs/deps.md` (D4).
 
-**Un WebSocket por página.** El handshake se hace con `derive_accept_key` y la conexión pasa a
-`WebSocketStream::from_raw_socket`, sin escribir tramas a mano. Al conectar, el servidor envía el último estado de
-cada tema que se reenvía (música, temporizador, cronómetro y visibilidad de cada widget) y después los eventos
-nuevos. Cada conexión tiene una cola acotada de 256 mensajes: si se llena, se descarta lo más antiguo y se cuenta.
-Un `ping` cada 15 s mantiene viva la conexión y descarta las rotas.
+**Un WebSocket por página.** Axum hace el handshake y las tramas; las páginas solo escuchan. Al conectar, el
+servidor envía el último estado de cada tema que se reenvía (música, encuesta, mensaje fijado, contadores,
+chatters, temporizador, cronómetro y visibilidad de cada widget) y después los eventos nuevos. Cada conexión
+tiene una cola acotada de 256 mensajes: si se llena, se descarta lo más antiguo y se cuenta. Un `ping` cada 15 s
+mantiene viva la conexión y descarta las rotas.
 
 ## 6. Las páginas
 
 Cada una es un HTML con su JavaScript y su CSS en el mismo archivo, sin herramientas de compilación ni
-dependencias de JavaScript, adaptada de la de MiniKick (mismo autor) con el cliente WebSocket nuevo.
+dependencias de JavaScript, inspirada en los comportamientos de MiniKick pero escrita sin copiar su código.
 
 | Página | Tema | Recibe | Detalle |
 |--------|------|--------|---------|
 | `rewards` | `rewards` | `Reward` | Cola de 50 alertas, una a la vez; imagen con duración (5 s por defecto), vídeo y audio hasta que terminan, y un vigilante que corta lo atascado. Posición en píxeles o aleatoria. Es de la página, no del servidor (diseño 008, sección 5) |
 | `chat` | `chat` | `Chat` | Líneas con la marca de la plataforma, el nombre, el texto y los emotes como imagen. Se conservan las últimas 100. Filtro `platforms=kick,twitch`, oculta los comandos por defecto |
 | `music` | `music` | `Music` | Título, artista, miniatura y barra de progreso calculada con el reloj de la página. F6 entrega la página y el contrato; F7 la alimenta (D8) |
-| `widgets/timer` y `widgets/stopwatch` | `widgets` | `Timer`, `Stopwatch` | Muestran el estado y calculan la cuenta con el reloj de la página |
-| `widgets/emote-explosion` | `widgets` | `EmoteBurst` | Partículas con los emotes; el número y el filtro por plataforma los decide el engine |
+| `widgets/shoutout` | `widgets` | `Shoutout` | Muestra nombre, avatar y enlace del canal mencionado; el comando también envía al chat la respuesta configurada |
+| `widgets/emote-combo` | `widgets` | `EmoteCombo` | Muestra una repetición del mismo emote al superar el mínimo dentro del intervalo configurado; admite activación manual |
+| `widgets/poll` | `widgets` | `Poll` | Pregunta, opciones, votos, porcentajes, tiempo restante y fase de resultados/ganador; se oculta al terminar o borrar la encuesta |
+| `widgets/deaths` | `widgets` | `DeathCounter` | Contador persistente con suma, resta, valor explícito, reinicio y consulta por comando |
+| `widgets/score` | `widgets` | `Score` | Marcador persistente de victorias y derrotas, modificable, reiniciable y consultable por comando |
+| `widgets/pinned` | `widgets` | `Pinned` | Muestra el texto y autor del mensaje fijado; se oculta al recibir el evento de retirada |
+| `widgets/chatters` | `widgets` | `TopChatters` | Clasificación del día por mensajes, total agregado y color/insignias disponibles; excluye bots y comandos según ajustes; comando para consultar y reiniciar |
+| `widgets/clock` | `widgets` | `Visibility` | Hora local, calculada por la página; parámetros de URL para 12/24 horas y segundos |
+| `widgets/timer` | `widgets` | `Timer` | Cuenta atrás cuyo estado se calcula con el reloj de la página |
+| `widgets/stopwatch` | `widgets` | `Stopwatch` | Cronómetro cuyo estado se calcula con el reloj de la página |
+| `widgets/emote-explosion` | `widgets` | `EmoteBurst` | Partículas con los emotes; mínimo, cantidad, plataforma y límite de frecuencia los decide el engine |
 
 **Apariencia.** Por parámetros de la URL (`?theme=dark|light|minimal&size=…`) y por `[overlay]`; no hay empuje de
 configuración en vivo hasta que exista la interfaz (F9), que lo añadiría con un `OverlayEvent` más (D6).
 **Insignias:** solo los roles de `ChatRoles` (emisor, moderador, VIP, suscriptor) como etiquetas de texto; las
 imágenes de insignias de cada plataforma quedan fuera de F6.
 
+Los eventos de encuesta y mensaje fijado se implementan para las fuentes de plataforma que SYON pueda traducir;
+la referencia MiniKick los obtiene de Kick. El alcance no inventa eventos equivalentes de Twitch que no existan
+en su API/EventSub. Las páginas consumen snapshots al conectar, además de las actualizaciones en vivo.
+
 ## 7. Engine: los widgets
 
-`WidgetService` es un consumidor del bus (`widgets`), en `syon-engine/src/widgets.rs`:
+`WidgetService` es un consumidor del bus (`widgets`), en `syon-engine/src/widgets.rs`. Los comandos se configuran
+por widget; por defecto requieren moderador o streamer. Aceptan mensajes propios (`is_self == Some(true)`), pues
+son precisamente una vía de control del streamer (D9). Respetan usuarios ignorados y frases bloqueadas de
+`[chat]`, y no consumen el enfriamiento de comandos de F3.
 
-1. **Temporizador y cronómetro.** `!timer 5m`, `!timer pause|resume|stop`, `!cronometro start|pause|reset`; los
-   nombres se configuran y las duraciones admiten `90`, `5m`, `1h30m`. Cada cambio publica el estado completo
-   (`ClockState`).
-2. **Quién puede.** Por defecto, moderadores y el propio streamer (`MinimumChatRole::Moderator`, D9). A diferencia
-   de los comandos de F3, **acepta los mensajes propios** (`is_self == Some(true)` cuenta como emisor): estos
-   comandos no responden en el chat, así que no hay bucle que evitar, y lo normal es que el streamer los escriba.
-   Respeta los usuarios ignorados y las frases bloqueadas de `[chat]`, y no gasta el enfriamiento de los comandos
-   de F3.
-3. **Explosión de emotes.** Con cada mensaje que traiga emotes de imagen: al menos `min_emotes` (1), de una
-   plataforma activada, y no más de una cada 200 ms. Publica un `EmoteBurst` con `particles` (15).
-4. **Ocultar.** `[overlay.widgets]` activa o desactiva cada uno y se publica como `WidgetVisible`. Ocultar no
-   detiene el reloj: el estado sigue corriendo y reaparece correcto.
-
-Si D5 se rechaza, el chat sale solo con texto plano y la explosión se aplaza.
+1. **Comandos.** `!shoutout <canal>` muestra avatar/enlace y responde en el chat; el contador de muertes suma,
+   resta, fija, reinicia o consulta; el marcador actualiza victorias/derrotas, reinicia o consulta; el top de
+   chatters se consulta o reinicia; `!combo [emote]` permite probar el combo. `!timer <duración|pause|resume|stop>`
+   y `!cronometro <start|pause|reset>` controlan los relojes. Los nombres, permisos y enfriamientos se configuran.
+2. **Encuesta y mensaje fijado.** Los eventos de Kick actualizan snapshots tipados de pregunta/opciones/votos y
+   del mensaje fijado; al borrar o terminar se publica el estado vacío. No hay comando que fabrique esos eventos.
+3. **Chatters diarios.** Cuenta mensajes válidos, con configuración para incluir comandos y exclusión de bots.
+   Persiste por fecha, conserva siete días y publica el top configurable y el total; un comando reinicia el día.
+4. **Combo y explosión de emotes.** El combo cuenta repeticiones del mismo emote dentro de un límite de tiempo y
+   publica al llegar al mínimo. La explosión exige al menos `min_emotes` (1), usa `particles` (15), respeta las
+   plataformas habilitadas y no se dispara más de una vez cada 200 ms.
+5. **Relojes.** El reloj de pared presenta la hora local y no requiere estado persistente. Temporizador y
+   cronómetro publican snapshots completos; ocultarlos no detiene la cuenta y al reconectar se recupera el estado.
+6. **Estado duradero.** `WidgetStateStore` guarda marcador, muertes y chatters por día en `widgets.sqlite3`,
+   mediante `syon-storage-sqlite`; no escribe esos datos en `settings.toml`. La decisión de biblioteca P33 y el
+   adaptador de F5 P28 son prerrequisitos de la persistencia.
+7. **Ocultar.** `[overlay.widgets]` activa/desactiva cada una de las once páginas y publica `Visibility`. Ocultar
+   conserva el estado y al reactivar se presenta el snapshot vigente.
 
 ## 8. Ajustes y token
 
@@ -227,20 +267,43 @@ platforms = ["kick", "twitch"]
 hide_commands = true
 
 [overlay.widgets]
-timer = true
-stopwatch = true
-emote_explosion = true
+shoutout_enabled = true
+emote_combo_enabled = true
+poll_enabled = true
+death_enabled = true
+score_enabled = true
+pinned_enabled = true
+chatters_enabled = true
+clock_enabled = true
+timer_enabled = true
+stopwatch_enabled = true
+emote_explosion_enabled = true
+shoutout_command = "shoutout"
+combo_command = "combo"
+death_command = "death"
+score_command = "score"
+chatters_command = "topchatters"
 timer_command = "timer"
 stopwatch_command = "cronometro"
 minimum_role = "moderator"
+
+[overlay.widgets.emote_combo]
+min_combo = 3
+timeout_seconds = 5
 
 [overlay.emote_explosion]
 min_emotes = 1
 particles = 15
 platforms = ["kick", "twitch"]
+
+[overlay.widgets.chatters]
+top_count = 5
+include_commands = false
+keep_days = 7
 ```
 
-Los nombres y valores definitivos se fijan en el parche de ajustes. El **token** vive en `~/.SYON/data/overlay-token`
+El bloque es ilustrativo; los tipos y límites definitivos se fijan en el parche de ajustes. El **token** vive en
+`~/.SYON/data/overlay-token`
 ([ADR-0020](../adr/0020-carpeta-personal-punto-syon.md)), con permiso `0600` en Unix. En Windows queda la misma
 limitación que el almacén de credenciales (P21). Se crea al primer arranque y se regenera con
 `syon overlay token --regenerate`, lo que invalida las URL pegadas en OBS (D7).
@@ -255,47 +318,70 @@ limitación que el almacén de credenciales (P21). Se crea al primer arranque y 
 No hay forma de controlar el temporizador desde otra consola: un segundo proceso no llega al engine hasta que
 exista la interfaz (F9). En F6 se controla desde el chat.
 
-## 10. Dependencias
+## 10. Enfoques y dependencias
 
-Ninguna nueva en el árbol. El crate nuevo declara solo las funciones que usa de `tokio` (`net`, `io-util`, `time`,
-`sync`, `rt`), `tokio-tungstenite`, `futures-util`, `serde_json` y `rand` (para el token), todas ya
-registradas en `docs/deps.md` (ADR-0011, regla 4). Lo que sí exige papeles:
+Se consideraron tres formas de servir HTTP y WebSocket:
 
-- **ADR-0025** (servidor de overlays: HTTP mínimo propio, WebSocket por tema, token, `Host` y medios por
-  identificador), que se escribe en el parche de aceptación, como el ADR-0023 del diseño 008.
-- Una fila de este crate en `docs/deps.md` (con la nota de que no añade crates externos) y `syon-overlay-` en
-  `ADAPTER_PREFIXES` de `xtask`.
-- Si el autor prefiere `hyper` o `axum` (D4), esa dependencia lleva su propio ADR y su fila.
+| Enfoque | Ventaja | Coste |
+|---------|---------|-------|
+| Parser HTTP propio sobre Tokio | Sin dependencia directa nueva y control total de las rutas | Mantener parsing, límites, errores y superficie de seguridad propios |
+| Hyper directo | Control HTTP de bajo nivel y uso de la pila habitual de Rust | Más integración manual de rutas y WebSocket, sin una ventaja necesaria para estas páginas |
+| Axum con `axum::serve` | Rutas y WebSocket tipados, middleware para token/`Host` y uso del runtime Tokio existente | No permite configurar el límite de cabeceras de 8 KiB ni el plazo de 5 s |
+| Axum Router servido con Hyper/Hyper-util | Rutas y WebSocket tipados, runtime Tokio existente y control del parser HTTP | Cuatro dependencias directas y más integración de bajo nivel que `axum::serve` |
+
+**Decisión del autor (D4): Axum Router sobre Hyper/Hyper-util.** Conserva las rutas y WebSocket tipados y permite
+cumplir los límites HTTP aprobados. No se usará un parser manual ni se expondrá el servidor fuera de loopback.
+
+Axum, Hyper, Hyper-util y Subtle son dependencias directas nuevas de `syon-overlay-http`; se fijarán a versiones
+exactas compatibles en el parche de implementación. Tokio, `serde_json`, `rand` y `futures-util` ya existen en el
+árbol.
+No se usará `tokio-tungstenite` directamente en producción para el servidor: Axum provee la capa WebSocket. La
+prueba de cliente puede usar dependencias de desarrollo existentes.
+
+- **ADR-0025:** servidor de overlays con Axum, WebSocket por tema, token, comprobación de `Host` y medios por id.
+- **ADR-0026:** adopción de Axum, Hyper, Hyper-util y Subtle como dependencias directas, con alternativas,
+  versiones, uso de comparación en tiempo constante y límites HTTP.
+- Registrar las cuatro dependencias en `docs/deps.md`, añadir `syon-overlay-` a `ADAPTER_PREFIXES` y validar con
+  `cargo deny`.
+- El estado de widgets reutiliza `syon-storage-sqlite` de F5 a través de un puerto propio; la biblioteca no se
+  duplica. Esta integración queda condicionada a P33 y al adaptador de P28 (D10).
 
 ## 11. Plan de parches (tras la aceptación)
 
-1. `docs(design)`: aceptación del diseño 009 y ADR-0025.
+1. `docs(design)`: ADR-0025 y ADR-0026; registro de Axum, Hyper y Hyper-util en `docs/deps.md`.
 2. `feat(xtask)`: `syon-overlay-` como prefijo de adaptador, con su prueba.
-3. `feat(domain)`, `feat(kick)` y `feat(twitch)`: emotes y color en `ChatMessage` (tres parches, solo si D5 se acepta).
-4. `feat(app)`: `OverlayEvent`, `OverlayPublisher`, `Countdown` y `Stopwatch`, con sus pruebas.
-5. `feat(overlay)`: crate `syon-overlay-http`: analizador HTTP con sus límites, token y `Host`, medios por
-   identificador con `Range`, WebSocket por tema con reenvío del estado y colas acotadas, probados con un cliente TCP real.
-6. `feat(overlay)`: las páginas `rewards` y `chat`, con la prueba de que ningún dato de un evento llega a `innerHTML`.
-7. `feat(overlay)`: las páginas de música y de los tres widgets.
-8. `feat(app)` y `feat(storage)`: ajustes `[overlay]`; `feat(engine)`: `overlay-chat`, `WidgetService`, la envoltura de
-   `AlertOverlay`, y el arranque y apagado del servidor en `Engine::start`.
-9. `feat(syon)`: `syon overlay urls` y `token`, y la línea de arranque de `run`.
-10. `docs`: walkthrough de cierre, `docs/deps.md`, paridad y estado.
+3. `feat(domain)`, `feat(kick)` y `feat(twitch)`: emotes/color en `ChatMessage` y traducción de eventos de encuesta
+   y mensaje fijado que estén disponibles en cada plataforma, con pruebas por forma de evento.
+4. `feat(app)`: eventos tipados para las páginas y los once widgets, `OverlayPublisher`, `WidgetStateStore`,
+   `Countdown` y `Stopwatch`, con sus pruebas.
+5. `feat(overlay)`: crate `syon-overlay-http` con Axum Router sobre Hyper/Hyper-util: límites de cabecera y
+   conexiones, token y `Host`, páginas embebidas, medios por id con `Range`, WebSocket por tema, snapshots y colas
+   acotadas; pruebas con cliente HTTP/WebSocket real.
+6. `feat(overlay)`: páginas de recompensas, chat y música, con pruebas de contrato y seguridad del DOM.
+7. `feat(overlay)`: las once páginas de widgets, eventos, apariencia por URL y ocultación/restauración.
+8. `feat(storage)` (tras P33/P28): persistencia en `widgets.sqlite3` con el adaptador SQLite compartido.
+9. `feat(app)` y `feat(storage)`: ajustes `[overlay]`; `feat(engine)`: `overlay-chat`, `WidgetService`, la envoltura
+   de `AlertOverlay`, almacenamiento de widgets y arranque/apagado del servidor en `Engine::start`.
+10. `feat(syon)`: `syon overlay urls` y `token`, y la línea de arranque de `run`.
+11. `docs`: walkthrough de cierre, `docs/deps.md`, paridad y estado.
 
 ## 12. Criterio de salida
 
-- Pruebas del servidor con un cliente TCP real: token ausente o malo (`403`), `Host` ajeno (`421`), método distinto
-  de `GET` (`405`), cabecera demasiado larga (`431`), tema desconocido, `Range` válido y no válido, un medio solo si
-  está registrado (un archivo existente sin registrar → `404`), reenvío del estado al conectar, y un cliente lento
-  que pierde sus eventos sin frenar la publicación ni a los demás clientes.
-- Pruebas de las máquinas de estado con un reloj falso (inicio, pausa, reanudación, fin) y del `WidgetService`
-  (rol, mensaje propio, usuarios ignorados, mínimo de emotes, plataforma y límite de 200 ms).
+- Pruebas del servidor Axum con cliente HTTP/WebSocket real: token ausente o malo (`403`), `Host` ajeno (`421`),
+  método distinto de `GET` (`405`), cabecera demasiado larga (`431`), tema/ruta desconocidos, `Range` válido e
+  inválido, un medio solo si está registrado (archivo no registrado → `404`), snapshot al conectar y un cliente
+  lento que pierde eventos sin frenar la publicación ni a otros clientes.
+- Pruebas de widgets: comandos y permisos para moderador/streamer (incluido `is_self`), filtros de ignorados,
+  contador y marcador persistidos, chatters diarios con exclusiones y caducidad, actualización/fin de encuesta,
+  mensaje fijado/borrado, shoutout, combo, mínimo de emotes, plataforma y límite de 200 ms, y cada visibilidad.
+- Pruebas de `Countdown` y `Stopwatch` con reloj falso (inicio, pausa, reanudación y fin), y de lectura/escritura
+  de `WidgetStateStore` con el adaptador elegido en P33.
 - Un canje con asociación genera un `OverlayEvent::Reward` con la URL `/media/<id>`; con cero pantallas conectadas
   deja una advertencia.
-- Contraste en vivo (autor, con OBS): cada página como fuente de navegador; una recompensa de imagen, de vídeo y de
-  audio, con su volumen; el chat de Kick y de Twitch con emotes; `!timer 5m` y `!cronometro start`; la explosión;
-  ocultar un widget y refrescar la fuente, que debe reaparecer con el estado correcto; y las seis fuentes abiertas a
-  la vez mientras suena un vídeo de recompensa, sin bloqueos.
+- Contraste en vivo (autor, con OBS): las catorce páginas como fuentes de navegador; recompensa de imagen, vídeo y
+  audio con volumen; chat Kick/Twitch con emotes; comando de shoutout, combo, encuesta y mensaje fijado de Kick,
+  contador, marcador, top de chatters, reloj, temporizador, cronómetro y explosión; ocultar/restaurar cada widget y
+  refrescar su fuente con estado correcto; todas las páginas abiertas mientras suena vídeo, sin bloqueos.
 
 ## 13. Riesgos y pendientes
 
@@ -308,6 +394,17 @@ registradas en `docs/deps.md` (ADR-0011, regla 4). Lo que sí exige papeles:
   (`static-cdn.jtvnw.net/emoticons/v2/<id>/default/dark/…`) salen del código de MiniKick, **no de la documentación
   oficial**; se confirman antes del parche 3. Que el texto de Kick conserve las marcas `[emote:…]` tal cual también
   falta verlo.
+- **Eventos de Kick.** Las encuestas y mensajes fijados de MiniKick vienen de eventos/feed de Kick y una consulta
+  de reconciliación para la encuesta. SYON aún no modela `PollUpdateEvent` ni `PollDeleteEvent`; hay que confirmar
+  los payloads con fixtures/documentación y el contraste en vivo. La paridad con Twitch no se presupone donde no
+  exista una fuente equivalente.
+- **Persistencia de widgets.** El estado duradero depende de la decisión de biblioteca SQLite P33 y del adaptador
+  `syon-storage-sqlite` de F5 P28. Las páginas y tipos puros pueden avanzar sin ellos; no se cierra F6 hasta probar
+  la lectura y escritura de `widgets.sqlite3`.
+- **Servidor HTTP y autenticación.** Axum, Hyper, Hyper-util y Subtle son dependencias directas nuevas. Sus
+  versiones y funciones exactas se fijan en ADR-0026; `cargo deny` y la CI de Windows/Linux deben pasar antes de
+  integrar. El límite de 8 KiB depende de configurar el búfer HTTP/1 de Hyper al mínimo permitido; una prueba de
+  integración verifica el rechazo de una cabecera que exceda ese tamaño.
 - **Cualquier proceso local con el token** puede conectarse. No hay forma de evitarlo con una URL pegada en OBS;
   el token no se registra y se regenera con un comando.
 - **Sin entrega si no hay pantalla.** Un canje con OBS cerrado se pierde, como en MiniKick; solo queda la advertencia.
@@ -317,16 +414,21 @@ registradas en `docs/deps.md` (ADR-0011, regla 4). Lo que sí exige papeles:
   diseño toma ese número por ser el siguiente libre; la gestión remota tomará el siguiente. El 008 no se tocó (su
   frente es de otro).
 
-## 14. Decisiones para el autor
+## 14. Decisiones del autor
 
-| Id | Decisión | Propuesta |
+Las decisiones D1–D10 siguientes se confirmaron en conversación el 2026-11-30. El autor aprobó el diseño
+actualizado el 2026-11-30; después confirmó Hyper/Hyper-util debajo del Router de Axum para conservar los límites
+HTTP descritos en la sección 5.
+
+| Id | Decisión | Acuerdo |
 |----|----------|-----------|
-| D1 | Alcance de las alertas | Fuera las de seguidores, suscripciones, regalos y raids; **se mantiene** el overlay de recompensas (canjes con medio, diseño 008). Hay que confirmar que «demás alertas» no lo incluía |
-| D2 | Widgets | Solo temporizador, cronómetro y explosión (paridad). Los otros ocho quedan fuera; combo de emotes y reloj serían baratos de añadir, y las encuestas dependen de P24 |
-| D3 | Transporte | WebSocket por tema, por el límite de conexiones de Chromium. La alternativa, SSE, es más simple pero arriesga ese límite |
-| D4 | Servidor HTTP | Mínimo y propio, sin dependencias. Alternativas: `hyper` (ya en el árbol por `reqwest`, pero como dependencia directa) o `axum`, cada una con ADR |
-| D5 | Emotes y color en `ChatMessage` | Sí: campos nuevos en el dominio y lectura en los dos traductores. Si no, el chat sale en texto plano y la explosión se aplaza |
-| D6 | Apariencia e insignias | Parámetros de URL y `[overlay]`; insignias solo de texto con `ChatRoles`; sin empuje en vivo hasta F9 |
-| D7 | Token | Archivo `overlay-token` en `~/.SYON/data`, `0600`, regenerable. Alternativa: dentro de `settings.toml` |
-| D8 | Música | F6 entrega la página y el contrato; F7 la alimenta |
-| D9 | Control del temporizador y del cronómetro | Moderadores y el propio streamer, por comandos de chat configurables |
+| D1 | Alcance de las alertas | Confirmado: excluir alertas de seguidores, suscripciones, regalos y raids; conservar el overlay de recompensas/canjes de F5 |
+| D2 | Widgets | Confirmado: incluir los once widgets con paridad funcional con MiniKick, sin copiar su código |
+| D3 | Transporte | Confirmado: WebSocket por tema, para no depender de SSE y sus conexiones HTTP/1.1 |
+| D4 | Servidor HTTP | Confirmado: Axum Router sobre Hyper/Hyper-util, con 8 KiB de búfer máximo y 5 s de plazo de lectura de cabeceras. Alternativas: `axum::serve` (no expone esos controles) y parser manual (más superficie propia) |
+| D5 | Emotes y color en `ChatMessage` | Confirmado: añadir los datos de emotes y color al modelo del dominio y traducirlos en Kick y Twitch; las páginas dibujan texto de forma segura |
+| D6 | Apariencia e insignias | Confirmado: apariencia por URL y ajustes; insignias como etiquetas de texto; sin configuración en vivo hasta F9 |
+| D7 | Token | Confirmado: archivo separado `~/.SYON/data/overlay-token`, regenerable y con permisos restringidos en Unix |
+| D8 | Música | Confirmado: F6 entrega la página y el contrato; F7 la alimenta |
+| D9 | Control por chat | Confirmado: los comandos de widgets se controlan por moderadores y streamer; se aceptan mensajes propios del streamer |
+| D10 | Persistencia de widgets | Confirmado: reutilizar el adaptador SQLite compartido con F5 y una base `widgets.sqlite3`; depende de resolver P33 y completar P28 |
