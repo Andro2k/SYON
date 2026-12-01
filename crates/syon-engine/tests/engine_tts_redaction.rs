@@ -37,11 +37,7 @@ fn el_fallo_del_motor_se_registra_sin_el_secreto_de_stderr_ni_el_texto_leido() {
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
     fs::write(
         paths.settings_file(),
-        format!(
-            "[tts]\nenabled = true\n\n[tts.kokoro]\nexecutable = '{}'\nmodel_dir = '{}'\n",
-            program.display(),
-            model.display()
-        ),
+        "[tts]\nenabled = true\n\n[tts.kokoro]\n".to_owned(),
     )
     .unwrap();
 

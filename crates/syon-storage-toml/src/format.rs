@@ -314,10 +314,14 @@ struct TtsSection {
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 struct KokoroSection {
-    executable: String,
-    model_dir: String,
-    lexicon: String,
-    dict_dir: String,
+    #[serde(default)]
+    executable: Option<String>,
+    #[serde(default)]
+    model_dir: Option<String>,
+    #[serde(default)]
+    lexicon: Option<String>,
+    #[serde(default)]
+    dict_dir: Option<String>,
     voice: u32,
     speed: f64,
 }
@@ -375,10 +379,10 @@ impl From<&TtsSettings> for TtsSection {
 impl From<&TtsKokoroSettings> for KokoroSection {
     fn from(settings: &TtsKokoroSettings) -> Self {
         Self {
-            executable: settings.executable.clone(),
-            model_dir: settings.model_dir.clone(),
-            lexicon: settings.lexicon.clone(),
-            dict_dir: settings.dict_dir.clone(),
+            executable: None,
+            model_dir: None,
+            lexicon: None,
+            dict_dir: None,
             voice: settings.voice,
             speed: f32_to_f64(settings.speed),
         }
@@ -453,10 +457,6 @@ impl TryFrom<TtsSection> for TtsSettings {
             queue_size: section.queue_size,
             timeout_seconds: section.timeout_seconds,
             kokoro: TtsKokoroSettings {
-                executable: section.kokoro.executable,
-                model_dir: section.kokoro.model_dir,
-                lexicon: section.kokoro.lexicon,
-                dict_dir: section.kokoro.dict_dir,
                 voice: section.kokoro.voice,
                 speed,
             },

@@ -149,31 +149,19 @@ impl Default for TtsSettings {
     }
 }
 
-/// Ajustes del motor Kokoro, que corre como proceso externo (ADR-0021).
+/// Ajustes del motor Kokoro integrado (ADR-0025).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TtsKokoroSettings {
-    /// Ruta de `sherpa-onnx-offline-tts`; vacía busca el programa en `PATH`.
-    pub executable: String,
-    /// Carpeta del modelo que descargó el usuario; vacía deja el motor no disponible.
-    pub model_dir: String,
-    /// Léxicos del paquete multilingüe, separados por comas; vacío si el paquete no los pide.
-    pub lexicon: String,
-    /// Carpeta de diccionarios del paquete multilingüe; vacía si el paquete no la pide.
-    pub dict_dir: String,
-    /// Número de hablante. El valor por defecto es provisional hasta contrastar el modelo real.
+    /// Número de hablante español.
     pub voice: u32,
-    /// Velocidad de habla, 1.0 es la normal. Provisional hasta contrastar el modelo real.
+    /// Velocidad de habla, 1.0 es la normal.
     pub speed: f32,
 }
 
 impl Default for TtsKokoroSettings {
     fn default() -> Self {
         Self {
-            executable: String::new(),
-            model_dir: String::new(),
-            lexicon: String::new(),
-            dict_dir: String::new(),
-            voice: 0,
+            voice: 53,
             speed: 1.0,
         }
     }
@@ -301,10 +289,8 @@ mod tests {
         assert_eq!(tts.max_chars, 200);
         assert_eq!(tts.queue_size, 8);
         assert_eq!(tts.timeout_seconds, 20);
-        assert!(tts.kokoro.executable.is_empty());
-        assert!(tts.kokoro.model_dir.is_empty());
-        assert!(tts.kokoro.lexicon.is_empty());
-        assert!(tts.kokoro.dict_dir.is_empty());
+        assert_eq!(tts.kokoro.voice, 53);
+        assert_eq!(tts.kokoro.speed, 1.0);
         assert_eq!(tts.audio.volume, 1.0);
         assert_eq!(Settings::default().tts, tts);
     }

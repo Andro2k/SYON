@@ -547,10 +547,6 @@ mod tests {
         settings.tts.max_chars = 120;
         settings.tts.queue_size = 4;
         settings.tts.timeout_seconds = 30;
-        settings.tts.kokoro.executable = "C:\\Herramientas con espacios\\tts.exe".into();
-        settings.tts.kokoro.model_dir = "modelos/kokoro ñ".into();
-        settings.tts.kokoro.lexicon = "a.txt,b.txt".into();
-        settings.tts.kokoro.dict_dir = "dict".into();
         settings.tts.kokoro.voice = 12;
         settings.tts.kokoro.speed = 1.1;
         settings.tts.audio.volume = 0.7;
