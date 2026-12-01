@@ -45,6 +45,8 @@ fn el_consumidor_automatico_responde_tras_publicar_sin_bloquear_al_productor() {
             roles: ChatRoles::default(),
             is_self: Some(false),
             text: "!hola mundo".into(),
+            emotes: Vec::new(),
+            color: None,
         }),
     });
     assert_eq!(

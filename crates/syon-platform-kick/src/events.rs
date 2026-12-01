@@ -179,6 +179,8 @@ fn chat(d: &Value, received_at: Timestamp, self_user_id: Option<u64>) -> Option<
         roles,
         is_self,
         text: text(d, &["content"])?,
+        emotes: Vec::new(),
+        color: None,
     }))
 }
 
@@ -276,6 +278,8 @@ mod tests {
             roles: ChatRoles::default(),
             is_self: None,
             text: "hola".to_owned(),
+            emotes: Vec::new(),
+            color: None,
         });
 
         let como_objeto = publication("App\\Events\\ChatMessageEvent", body.clone());
@@ -316,6 +320,8 @@ mod tests {
             },
             is_self: Some(true),
             text: "!hola".to_owned(),
+            emotes: Vec::new(),
+            color: None,
         });
 
         assert_eq!(

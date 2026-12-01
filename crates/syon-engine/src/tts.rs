@@ -791,6 +791,8 @@ mod tests {
                 roles: ChatRoles::default(),
                 is_self,
                 text: text.into(),
+                emotes: Vec::new(),
+                color: None,
             }),
         }
     }

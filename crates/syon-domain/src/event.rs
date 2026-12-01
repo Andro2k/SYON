@@ -30,6 +30,20 @@ pub struct ChatRoles {
     pub subscriber: bool,
 }
 
+/// Un emote dentro del texto de un mensaje. Los desplazamientos son **bytes UTF-8** del texto original
+/// del mensaje (no caracteres), de modo que `&text[start..end]` es el trozo que ocupa el emote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatEmote {
+    /// Identificador del emote en la plataforma; con él se arma la URL de su imagen.
+    pub id: String,
+    /// Nombre que se muestra, por ejemplo `Kappa`.
+    pub text: String,
+    /// Primer byte del emote en el texto del mensaje.
+    pub start: usize,
+    /// Byte siguiente al último del emote (exclusivo).
+    pub end: usize,
+}
+
 /// Mensaje escrito en el chat de una plataforma.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatMessage {
@@ -43,6 +57,41 @@ pub struct ChatMessage {
     pub roles: ChatRoles,
     /// `Some(true)` si es la cuenta propia, `Some(false)` si es otra y `None` si se desconoce.
     pub is_self: Option<bool>,
+    /// Texto del mensaje.
+    pub text: String,
+    /// Emotes que la plataforma indicó dentro del texto, ordenados por posición.
+    pub emotes: Vec<ChatEmote>,
+    /// Color del nombre del autor (`#rrggbb`), si la plataforma lo indica.
+    pub color: Option<String>,
+}
+
+/// Una opción de una encuesta con los votos que lleva.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PollOption {
+    /// Texto de la opción.
+    pub label: String,
+    /// Votos recibidos hasta ahora.
+    pub votes: u64,
+}
+
+/// Estado de una encuesta del canal en un momento dado.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PollSnapshot {
+    /// Pregunta de la encuesta.
+    pub title: String,
+    /// Opciones con sus votos, en el orden de la plataforma.
+    pub options: Vec<PollOption>,
+    /// Duración total en segundos, si la plataforma la indica.
+    pub duration_seconds: Option<u32>,
+    /// Segundos que le quedan, si la plataforma lo indica.
+    pub remaining_seconds: Option<u32>,
+}
+
+/// Mensaje que el canal tiene fijado.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PinnedMessage {
+    /// Quien escribió el mensaje fijado.
+    pub author: User,
     /// Texto del mensaje.
     pub text: String,
 }
@@ -112,6 +161,14 @@ pub enum EventKind {
         /// Total de seguidores.
         count: u64,
     },
+    /// Una encuesta del canal empezó o cambió (votos, tiempo restante).
+    PollUpdated(PollSnapshot),
+    /// La encuesta del canal terminó o se borró.
+    PollDeleted,
+    /// El canal fijó un mensaje o cambió el que tenía fijado.
+    PinnedMessageUpdated(PinnedMessage),
+    /// El canal retiró su mensaje fijado.
+    PinnedMessageCleared,
     /// El directo comenzó.
     StreamStarted {
         /// Título del directo, si la plataforma lo indica.
@@ -138,6 +195,8 @@ mod tests {
             roles: ChatRoles::default(),
             is_self: None,
             text: "hola".to_owned(),
+            emotes: Vec::new(),
+            color: None,
         }
     }
 
@@ -155,6 +214,8 @@ mod tests {
             },
             is_self: Some(false),
             text: "!hola".to_owned(),
+            emotes: Vec::new(),
+            color: None,
         };
 
         assert_eq!(message.author_id.as_deref(), Some("42"));
@@ -217,6 +278,75 @@ mod tests {
             }
         );
         assert_ne!(followed, EventKind::FollowersUpdated { count: 1 });
+    }
+
+    #[test]
+    fn chat_message_keeps_emotes_and_color_and_offsets_are_utf8_bytes() {
+        // «é» ocupa dos bytes, así que el emote empieza en el byte 7 y no en el carácter 6.
+        let text = "héllo Kappa!";
+        let start = text.find("Kappa").unwrap();
+        let message = ChatMessage {
+            emotes: vec![ChatEmote {
+                id: "25".to_owned(),
+                text: "Kappa".to_owned(),
+                start,
+                end: start + "Kappa".len(),
+            }],
+            color: Some("#ff4500".to_owned()),
+            text: text.to_owned(),
+            ..chat("m1")
+        };
+
+        let emote = &message.emotes[0];
+        assert_eq!(start, 7);
+        assert_eq!(&message.text[emote.start..emote.end], "Kappa");
+        assert_eq!(emote.id, "25");
+        assert_eq!(message.color.as_deref(), Some("#ff4500"));
+    }
+
+    #[test]
+    fn poll_lifecycle_events_are_distinct() {
+        let snapshot = PollSnapshot {
+            title: "¿Jugamos?".to_owned(),
+            options: vec![
+                PollOption {
+                    label: "Sí".to_owned(),
+                    votes: 3,
+                },
+                PollOption {
+                    label: "No".to_owned(),
+                    votes: 1,
+                },
+            ],
+            duration_seconds: Some(30),
+            remaining_seconds: None,
+        };
+        let updated = EventKind::PollUpdated(snapshot.clone());
+
+        assert_eq!(updated, EventKind::PollUpdated(snapshot.clone()));
+        assert_ne!(updated, EventKind::PollDeleted);
+        let more_votes = PollSnapshot {
+            options: vec![PollOption {
+                votes: 4,
+                ..snapshot.options[0].clone()
+            }],
+            ..snapshot
+        };
+        assert_ne!(updated, EventKind::PollUpdated(more_votes));
+    }
+
+    #[test]
+    fn pinned_message_can_be_cleared() {
+        let pinned = EventKind::PinnedMessageUpdated(PinnedMessage {
+            author: User::new("ana"),
+            text: "Reglas del canal".to_owned(),
+        });
+
+        assert_ne!(pinned, EventKind::PinnedMessageCleared);
+        assert_eq!(
+            EventKind::PinnedMessageCleared,
+            EventKind::PinnedMessageCleared
+        );
     }
 
     #[test]

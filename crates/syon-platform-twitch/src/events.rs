@@ -111,6 +111,8 @@ fn chat(e: &Value, self_user_id: Option<&str>) -> Option<EventKind> {
         roles,
         is_self,
         text: text(e, &["message", "text"])?,
+        emotes: Vec::new(),
+        color: None,
     }))
 }
 
@@ -280,6 +282,8 @@ mod tests {
                 roles: ChatRoles::default(),
                 is_self: None,
                 text: "Hi chat".to_owned(),
+                emotes: Vec::new(),
+                color: None,
             }))
         );
     }
@@ -317,6 +321,8 @@ mod tests {
                 },
                 is_self: Some(true),
                 text: "!hola".to_owned(),
+                emotes: Vec::new(),
+                color: None,
             }))
         );
     }
