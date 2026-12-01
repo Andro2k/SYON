@@ -25,15 +25,14 @@ pub fn verify_bundle(root: &Path, manifest_path: &Path) -> Result<(), String> {
     for file in manifest.files {
         let relative = PathBuf::from(file.path);
         if relative.is_absolute()
-            || relative.components().any(|component| {
-                matches!(component, std::path::Component::ParentDir)
-            })
+            || relative
+                .components()
+                .any(|component| matches!(component, std::path::Component::ParentDir))
         {
             return Err("el manifiesto contiene una ruta no relativa".to_owned());
         }
         let path = root.join(relative);
-        let bytes = fs::read(&path)
-            .map_err(|_| "falta un archivo del paquete TTS".to_owned())?;
+        let bytes = fs::read(&path).map_err(|_| "falta un archivo del paquete TTS".to_owned())?;
         if bytes.len() as u64 != file.size {
             return Err("el tamaño de un archivo TTS no coincide".to_owned());
         }
@@ -49,7 +48,11 @@ pub fn verify_bundle(root: &Path, manifest_path: &Path) -> Result<(), String> {
 mod tests {
     use super::verify_bundle;
     use sha2::Digest;
-    use std::{fs, path::PathBuf, sync::atomic::{AtomicU64, Ordering}};
+    use std::{
+        fs,
+        path::PathBuf,
+        sync::atomic::{AtomicU64, Ordering},
+    };
 
     struct TempDir(PathBuf);
 
@@ -95,9 +98,7 @@ mod tests {
         let manifest = root.0.join("manifest.json");
         fs::write(
             &manifest,
-            format!(
-                r#"{{"files":[{{"path":"model.onnx","sha256":"{sha256}","size":6}}]}}"#
-            ),
+            format!(r#"{{"files":[{{"path":"model.onnx","sha256":"{sha256}","size":6}}]}}"#),
         )
         .unwrap();
         assert!(verify_bundle(&root.0, &manifest).is_ok());

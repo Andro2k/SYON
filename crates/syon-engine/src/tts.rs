@@ -21,8 +21,8 @@ use std::{
     time::{Duration, Instant},
 };
 use syon_app::{
-    AudioClip, AudioPlayer, ChatSettings, MAX_SPEECH_CHARS, PlayError, SpeechText, TtsEngine,
-    TtsError, TtsSettings, SynthFuture,
+    AudioClip, AudioPlayer, ChatSettings, MAX_SPEECH_CHARS, PlayError, SpeechText, SynthFuture,
+    TtsEngine, TtsError, TtsSettings,
 };
 use syon_domain::{Event, EventKind};
 use syon_tts_kokoro::KokoroEngine;
@@ -43,7 +43,10 @@ fn installed_model_dir(cache_dir: &Path) -> PathBuf {
     if let Ok(executable) = std::env::current_exe()
         && let Some(parent) = executable.parent()
     {
-        let beside_executable = parent.join("resources").join("tts").join("kokoro-multi-lang-v1_0");
+        let beside_executable = parent
+            .join("resources")
+            .join("tts")
+            .join("kokoro-multi-lang-v1_0");
         if beside_executable.join("model.onnx").is_file()
             && beside_executable.join("voices.bin").is_file()
             && beside_executable.join("tokens.txt").is_file()
@@ -555,7 +558,8 @@ mod tests {
 
     #[test]
     fn el_modelo_cae_a_la_carpeta_cache_sin_modelo_instalado() {
-        let cache = std::env::temp_dir().join(format!("syon-model-fallback-{}", std::process::id()));
+        let cache =
+            std::env::temp_dir().join(format!("syon-model-fallback-{}", std::process::id()));
         assert_eq!(
             installed_model_dir(&cache),
             cache.join("models").join("kokoro-multi-lang-v1_0")

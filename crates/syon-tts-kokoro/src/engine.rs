@@ -32,10 +32,7 @@ pub struct KokoroEngine {
 
 impl KokoroEngine {
     /// Crea el motor en la carpeta de modelo administrada por SYON.
-    pub fn new(
-        settings: &TtsKokoroSettings,
-        model_dir: &Path,
-    ) -> Result<Self, TtsError> {
+    pub fn new(settings: &TtsKokoroSettings, model_dir: &Path) -> Result<Self, TtsError> {
         for file in [MODEL_FILE, VOICES_FILE, TOKENS_FILE] {
             if !model_dir.join(file).is_file() {
                 return Err(TtsError::NotAvailable);
@@ -58,9 +55,27 @@ impl KokoroEngine {
         let config = OfflineTtsConfig {
             model: OfflineTtsModelConfig {
                 kokoro: OfflineTtsKokoroModelConfig {
-                    model: Some(model_dir.join(MODEL_FILE).to_string_lossy().into_owned().into()),
-                    voices: Some(model_dir.join(VOICES_FILE).to_string_lossy().into_owned().into()),
-                    tokens: Some(model_dir.join(TOKENS_FILE).to_string_lossy().into_owned().into()),
+                    model: Some(
+                        model_dir
+                            .join(MODEL_FILE)
+                            .to_string_lossy()
+                            .into_owned()
+                            .into(),
+                    ),
+                    voices: Some(
+                        model_dir
+                            .join(VOICES_FILE)
+                            .to_string_lossy()
+                            .into_owned()
+                            .into(),
+                    ),
+                    tokens: Some(
+                        model_dir
+                            .join(TOKENS_FILE)
+                            .to_string_lossy()
+                            .into_owned()
+                            .into(),
+                    ),
                     lexicon,
                     lang: Some("es".to_owned()),
                     length_scale: NORMAL_SPEED,
@@ -84,7 +99,6 @@ impl KokoroEngine {
             },
         })
     }
-
 }
 
 impl TtsEngine for KokoroEngine {
@@ -106,19 +120,15 @@ impl TtsEngine for KokoroEngine {
                     ..Default::default()
                 };
                 let audio = tts
-                    .generate_with_config(
-                        &text,
-                        &config,
-                        None::<fn(&[f32], f32) -> bool>,
-                    )
+                    .generate_with_config(&text, &config, None::<fn(&[f32], f32) -> bool>)
                     .ok_or_else(|| TtsError::Failed("la síntesis no produjo audio".into()))?;
                 if !audio.save(output.to_string_lossy().as_ref()) {
                     return Err(TtsError::Failed("no se pudo guardar el audio".into()));
                 }
                 Ok::<AudioClip, TtsError>(AudioClip { path: output })
             })
-                .await
-                .map_err(|_| TtsError::Failed("la tarea de síntesis terminó sin respuesta".into()))?
+            .await
+            .map_err(|_| TtsError::Failed("la tarea de síntesis terminó sin respuesta".into()))?
         })
     }
 }
@@ -171,10 +181,7 @@ mod tests {
     #[test]
     fn constructor_rechaza_un_modelo_no_instalado() {
         let root = TempDir::new("modelo-no-instalado");
-        let result = KokoroEngine::new(
-            &TtsKokoroSettings::default(),
-            &root.path.join("ausente"),
-        );
+        let result = KokoroEngine::new(&TtsKokoroSettings::default(), &root.path.join("ausente"));
         assert!(matches!(result, Err(TtsError::NotAvailable)));
     }
 
@@ -194,7 +201,10 @@ mod tests {
         let root = TempDir::new("nombre");
         let name = unique_name();
         assert!(name.starts_with("tts-"));
-        assert_eq!(Path::new(&name).extension().and_then(|v| v.to_str()), Some("wav"));
+        assert_eq!(
+            Path::new(&name).extension().and_then(|v| v.to_str()),
+            Some("wav")
+        );
         assert!(root.path.is_dir());
     }
 }
