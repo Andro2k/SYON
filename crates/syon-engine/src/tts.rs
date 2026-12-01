@@ -39,6 +39,21 @@ const DROP_WARNING_INTERVAL: Duration = Duration::from_secs(1);
 /// motor sin instalar fallaría con cada mensaje del chat.
 const FAILURE_WARNING_INTERVAL: Duration = Duration::from_secs(10);
 
+fn installed_model_dir(cache_dir: &Path) -> PathBuf {
+    if let Ok(executable) = std::env::current_exe()
+        && let Some(parent) = executable.parent()
+    {
+        let beside_executable = parent.join("resources").join("tts").join("kokoro-multi-lang-v1_0");
+        if beside_executable.join("model.onnx").is_file()
+            && beside_executable.join("voices.bin").is_file()
+            && beside_executable.join("tokens.txt").is_file()
+        {
+            return beside_executable;
+        }
+    }
+    cache_dir.join("models").join("kokoro-multi-lang-v1_0")
+}
+
 /// Motor vacío usado mientras el modelo integrado no está disponible.
 struct UnavailableTts;
 
@@ -280,7 +295,7 @@ impl TtsService {
         settings: &TtsSettings,
         cache_dir: &Path,
     ) -> Self {
-        let model_dir = cache_dir.join("models").join("kokoro-multi-lang-v1_0");
+        let model_dir = installed_model_dir(cache_dir);
         let engine: Arc<dyn TtsEngine> = match KokoroEngine::new(&settings.kokoro, &model_dir) {
             Ok(engine) => Arc::new(engine),
             Err(_) => {
@@ -537,6 +552,15 @@ fn is_link(token: &str) -> bool {
 mod tests {
     use super::*;
     use std::{fs, sync::atomic::AtomicBool};
+
+    #[test]
+    fn el_modelo_cae_a_la_carpeta_cache_sin_modelo_instalado() {
+        let cache = std::env::temp_dir().join(format!("syon-model-fallback-{}", std::process::id()));
+        assert_eq!(
+            installed_model_dir(&cache),
+            cache.join("models").join("kokoro-multi-lang-v1_0")
+        );
+    }
     use syon_app::{ChatUserFilter, EventSink, MinimumChatRole, PlayFuture, SynthFuture};
     use syon_domain::{ChatMessage, ChatRoles, MessageId, Platform, Timestamp, User};
     use tokio::runtime::{Builder, Runtime};

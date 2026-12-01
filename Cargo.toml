@@ -48,7 +48,7 @@ rodio = { version = "=0.23.0", default-features = false, features = ["playback",
 # hace pocas semanas; `bundled` compila SQLite con un compilador de C, porque Windows no trae libsqlite3.
 # Solo la conoce syon-storage-sqlite.
 rusqlite = { version = "=0.42.0", default-features = false, features = ["bundled"] }
-sherpa-onnx = { version = "=2.0.3", default-features = true }
+sherpa-onnx = { version = "=2.0.3", default-features = false, features = ["shared"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

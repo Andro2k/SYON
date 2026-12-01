@@ -42,10 +42,18 @@ impl KokoroEngine {
             }
         }
 
-        let lexicon = if settings.lexicon.trim().is_empty() {
+        let lexicon = [
+            model_dir.join("lexicon-us-en.txt"),
+            model_dir.join("lexicon-gb-en.txt"),
+        ]
+        .into_iter()
+        .filter(|path| path.is_file())
+        .map(|path| path.to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+        let lexicon = if lexicon.is_empty() {
             None
         } else {
-            Some(settings.lexicon.trim().to_owned())
+            Some(lexicon.join(","))
         };
         let config = OfflineTtsConfig {
             model: OfflineTtsModelConfig {
