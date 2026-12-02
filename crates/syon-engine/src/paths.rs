@@ -12,6 +12,7 @@ const SETTINGS_FILE: &str = "settings.toml";
 const LOG_FILE: &str = "syon.log";
 const CREDENTIALS_FILE: &str = "credentials.toml";
 const REWARDS_FILE: &str = "rewards.sqlite3";
+const OVERLAY_TOKEN_FILE: &str = "overlay-token";
 
 /// Carpetas donde SYON guarda sus archivos: configuración, datos y caché.
 ///
@@ -98,6 +99,12 @@ impl AppPaths {
     pub fn rewards_file(&self) -> PathBuf {
         self.data_dir.join(REWARDS_FILE)
     }
+
+    /// Archivo con el token de los overlays (`overlay-token`, en la carpeta de datos). Es un secreto de
+    /// sesión, no una preferencia, así que no vive en `settings.toml`.
+    pub fn overlay_token_file(&self) -> PathBuf {
+        self.data_dir.join(OVERLAY_TOKEN_FILE)
+    }
 }
 
 /// No se pudieron determinar las carpetas del sistema.
@@ -142,6 +149,10 @@ mod tests {
         assert_eq!(
             paths.rewards_file(),
             Path::new("/raiz/data/rewards.sqlite3")
+        );
+        assert_eq!(
+            paths.overlay_token_file(),
+            Path::new("/raiz/data/overlay-token")
         );
     }
 

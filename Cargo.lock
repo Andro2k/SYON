@@ -2018,6 +2018,7 @@ version = "0.1.0"
 dependencies = [
  "env_logger",
  "log",
+ "rand 0.9.5",
  "syon-app",
  "syon-domain",
  "syon-platform-kick",

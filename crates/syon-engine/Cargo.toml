@@ -19,6 +19,7 @@ syon-tts-rodio.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 log.workspace = true
 env_logger.workspace = true
+rand.workspace = true
 
 [lints]
 workspace = true

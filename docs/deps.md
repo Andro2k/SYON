@@ -21,7 +21,7 @@ dependencia.
 | reqwest 0.12 (`json`, `rustls-tls`) | Cliente HTTP del OAuth de Kick y, después, de las APIs de las plataformas, en `syon-platform-*` ([ADR-0014](adr/0014-oauth-de-kick.md)) | ureq, hyper | Pre-1.0: actualizar con parche propio; trae `hyper`, `rustls` y `ring` |
 | sha2 0.10 | Desafío PKCE S256 en `syon-platform-kick` ([ADR-0014](adr/0014-oauth-de-kick.md)) | — | Pre-1.0 |
 | base64 0.22 | Codificación URL-safe sin relleno del PKCE y del `state` | — | Pre-1.0 |
-| rand 0.9 | Bytes aleatorios del `verifier` y del `state` | — | Pre-1.0 |
+| rand 0.9 | Bytes aleatorios del `verifier` y del `state`, y los 16 bytes del token de los overlays en `syon-engine` ([ADR-0026](adr/0026-servidor-de-overlays.md)) | — | Pre-1.0 |
 | tokio-tungstenite 0.26 (`rustls-tls-webpki-roots`) | WebSocket del feed de Kick y, después, de EventSub de Twitch ([ADR-0015](adr/0015-conexion-al-feed-de-kick.md)) | async-tungstenite, fastwebsockets | Pre-1.0; comparte `rustls` con `reqwest` (solo `ring`) |
 | futures-util 0.3 (`std`, `sink`) | `StreamExt` y `SinkExt` sobre el WebSocket | — | Pre-1.0 |
 | rodio `=0.23.0` (`playback`, `hound`; sin funciones por defecto) | Reproducir el WAV de la voz en el dispositivo por defecto, solo en `syon-tts-rodio` ([ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md)) | `cpal` directo con `hound`; reproductor del sistema como proceso externo | 0.x, por eso va exacta; en Linux compilar exige `libasound2-dev` y `pkg-config` (ALSA), y el `Cargo.lock` suma unos 58 paquetes porque lista las plataformas que no se compilan aquí (macOS, Android y otras) |
