@@ -26,6 +26,7 @@ const ADAPTER_PREFIXES: &[&str] = &[
     "syon-tts-",
     "syon-music-",
     "syon-webhook-",
+    "syon-overlay-",
 ];
 
 /// Papel de un crate según su nombre; `None` si la tabla no lo conoce.
@@ -401,6 +402,12 @@ mod tests {
         }
         assert_eq!(role_of("syon-storage"), None);
         assert_eq!(role_of("otra-cosa"), None);
+    }
+
+    /// El servidor de overlays (F6, diseño 009) es un adaptador: `syon-overlay-http`.
+    #[test]
+    fn role_of_recognizes_overlay_adapter() {
+        assert_eq!(role_of("syon-overlay-http"), Some(Role::Adapter));
     }
 
     #[test]

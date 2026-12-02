@@ -72,6 +72,19 @@ fn summary(kind: &EventKind) -> String {
             None => "directo iniciado".to_owned(),
         },
         EventKind::StreamEnded => "directo terminado".to_owned(),
+        EventKind::PollUpdated(poll) => {
+            let votes: u64 = poll.options.iter().map(|option| option.votes).sum();
+            format!(
+                "encuesta «{}»: {} opciones, {votes} votos",
+                poll.title,
+                poll.options.len()
+            )
+        }
+        EventKind::PollDeleted => "encuesta terminada".to_owned(),
+        EventKind::PinnedMessageUpdated(pinned) => {
+            format!("mensaje fijado de {}: {}", pinned.author.name, pinned.text)
+        }
+        EventKind::PinnedMessageCleared => "mensaje fijado retirado".to_owned(),
         EventKind::Unknown { name } => format!("evento desconocido ({name})"),
     }
 }
@@ -90,7 +103,9 @@ pub fn format_event(event: &Event) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use syon_domain::{ChatMessage, ChatRoles, MessageId, User};
+    use syon_domain::{
+        ChatMessage, ChatRoles, MessageId, PinnedMessage, PollOption, PollSnapshot, User,
+    };
 
     fn event(kind: EventKind) -> Event {
         Event {
@@ -109,6 +124,8 @@ mod tests {
             roles: ChatRoles::default(),
             is_self: None,
             text: text.to_owned(),
+            emotes: Vec::new(),
+            color: None,
         })
     }
 
@@ -186,6 +203,8 @@ mod tests {
             EventKind::FollowersUpdated { count: 9 },
             EventKind::StreamStarted { title: None },
             EventKind::StreamEnded,
+            EventKind::PollDeleted,
+            EventKind::PinnedMessageCleared,
             EventKind::Unknown {
                 name: "n".to_owned(),
             },
@@ -193,6 +212,37 @@ mod tests {
         for kind in kinds {
             assert!(format_event(&event(kind)).len() > "03:04:05 kick ".len());
         }
+    }
+
+    #[test]
+    fn la_encuesta_y_el_mensaje_fijado_se_resumen_sin_caracteres_de_control() {
+        let poll = EventKind::PollUpdated(PollSnapshot {
+            title: "¿Jugamos?".to_owned(),
+            options: vec![
+                PollOption {
+                    label: "Sí".to_owned(),
+                    votes: 3,
+                },
+                PollOption {
+                    label: "No".to_owned(),
+                    votes: 1,
+                },
+            ],
+            duration_seconds: None,
+            remaining_seconds: None,
+        });
+        assert_eq!(
+            format_event(&event(poll)),
+            "03:04:05 kick encuesta «¿Jugamos?»: 2 opciones, 4 votos"
+        );
+
+        let pinned = EventKind::PinnedMessageUpdated(PinnedMessage {
+            author: User::new("ana"),
+            text: "reglas\u{1b}[31m".to_owned(),
+        });
+        let line = format_event(&event(pinned));
+        assert!(line.starts_with("03:04:05 kick mensaje fijado de ana: reglas"));
+        assert!(!line.contains('\u{1b}'));
     }
 
     #[test]

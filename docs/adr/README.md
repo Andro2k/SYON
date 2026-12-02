@@ -50,6 +50,8 @@ stateDiagram-v2
 | [0023](0023-almacen-sqlite-para-recompensas.md) | SQLite para las asociaciones de recompensas | Aceptada |
 | [0024](0024-biblioteca-sqlite-para-recompensas.md) | Biblioteca de SQLite para las recompensas: `rusqlite` con `bundled` | Aceptada |
 | [0025](0025-sherpa-onnx-integrado.md) | Integrar Sherpa-ONNX y empaquetar Kokoro | Aceptada |
+| [0026](0026-servidor-de-overlays.md) | Servidor de overlays: Axum, un WebSocket por tema, token y medios por identificador | Aceptada |
+| [0027](0027-dependencias-del-servidor-de-overlays.md) | Dependencias del servidor de overlays: Axum, Hyper, Hyper-util y Subtle | Aceptada |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el
 siguiente número libre y añadir la fila a esta tabla en el mismo commit.

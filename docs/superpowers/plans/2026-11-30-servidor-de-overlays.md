@@ -36,8 +36,8 @@
 ### Task 1: Record dependencies and recognize the overlay adapter
 
 **Files:**
-- Create: `docs/adr/0025-servidor-de-overlays.md`
-- Create: `docs/adr/0026-dependencias-del-servidor-de-overlays.md`
+- Create: `docs/adr/0026-servidor-de-overlays.md`
+- Create: `docs/adr/0027-dependencias-del-servidor-de-overlays.md`
 - Modify: `docs/adr/README.md`
 - Modify: `docs/deps.md`
 - Modify: `Cargo.toml`
@@ -50,7 +50,7 @@
 
 - [ ] **Step 1: Write the failing architecture test** `role_of_recognizes_overlay_adapter` asserting `role_of("syon-overlay-http") == Some(Role::Adapter)`.
 - [ ] **Step 2: Run the targeted test** with `cargo test -p xtask arch_check::tests::role_of_recognizes_overlay_adapter`; expect the new test to fail because the prefix is unknown.
-- [ ] **Step 3: Add the adapter prefix and the two ADRs.** ADR-0025 records server behavior and security boundaries; ADR-0026 records exact versions, feature sets, licenses, the `subtle` constant-time comparison, and the choice of an Axum Router served by Hyper because `axum::serve` does not expose the HTTP/1 header controls.
+- [ ] **Step 3: Add the adapter prefix and the two ADRs.** ADR-0026 records server behavior and security boundaries; ADR-0027 records exact versions, feature sets, licenses, the `subtle` constant-time comparison, and the choice of an Axum Router served by Hyper because `axum::serve` does not expose the HTTP/1 header controls.
 - [ ] **Step 4: Add exact workspace dependency entries for Axum, Hyper, Hyper-util, and Subtle and dependency-register entries; run the targeted test and `cargo xtask arch-check`.** Expect the new adapter role to pass without relaxing any direction rule.
 - [ ] **Step 5: Run `cargo deny --manifest-path Cargo.toml check` and `cargo check --workspace --locked`; expect both to pass with the exact pins and updated lockfile.
 

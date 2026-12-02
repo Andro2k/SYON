@@ -1,5 +1,5 @@
 use serde_json::Value;
-use syon_domain::{ChatMessage, ChatRoles, EventKind, MessageId, User};
+use syon_domain::{ChatEmote, ChatMessage, ChatRoles, EventKind, MessageId, User};
 
 /// Nombre con el que se publica a quien regala suscripciones de forma anónima.
 const ANONYMOUS: &str = "Anónimo";
@@ -104,14 +104,59 @@ fn chat(e: &Value, self_user_id: Option<&str>) -> Option<EventKind> {
         .as_deref()
         .zip(self_user_id)
         .map(|(author_id, self_id)| author_id == self_id);
+    let message_text = text(e, &["message", "text"])?;
+    let emotes = emotes(e, &message_text);
     Some(EventKind::Chat(ChatMessage {
         id: MessageId::new(text(e, &["message_id"])?),
         author: person(e, "chatter_user")?,
         author_id,
         roles,
         is_self,
-        text: text(e, &["message", "text"])?,
+        color: color(e),
+        emotes,
+        text: message_text,
     }))
+}
+
+/// Emotes del mensaje a partir de `message.fragments`, con desplazamientos en bytes del texto.
+///
+/// Los fragmentos se recorren en orden y cada uno debe coincidir con el texto en la posición que
+/// toca; si alguno no coincide, el mensaje se queda sin emotes en vez de inventar posiciones. Un
+/// emote sin identificador tampoco se incluye, porque no se podría mostrar.
+fn emotes(e: &Value, message_text: &str) -> Vec<ChatEmote> {
+    let Some(fragments) = e["message"]["fragments"].as_array() else {
+        return Vec::new();
+    };
+    let mut emotes = Vec::new();
+    let mut position = 0;
+    for fragment in fragments {
+        let Some(fragment_text) = fragment["text"].as_str() else {
+            return Vec::new();
+        };
+        if !message_text[position..].starts_with(fragment_text) {
+            return Vec::new();
+        }
+        let end = position + fragment_text.len();
+        if fragment["type"] == "emote"
+            && let Some(id) = text(fragment, &["emote", "id"])
+        {
+            emotes.push(ChatEmote {
+                id,
+                text: fragment_text.to_owned(),
+                start: position,
+                end,
+            });
+        }
+        position = end;
+    }
+    emotes
+}
+
+/// Color del nombre del autor si es de la forma `#rrggbb`; cualquier otra cosa se ignora.
+fn color(e: &Value) -> Option<String> {
+    let color = e["color"].as_str()?;
+    let digits = color.strip_prefix('#')?;
+    (digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit())).then(|| color.to_owned())
 }
 
 fn message_deleted(e: &Value) -> Option<EventKind> {
@@ -280,8 +325,83 @@ mod tests {
                 roles: ChatRoles::default(),
                 is_self: None,
                 text: "Hi chat".to_owned(),
+                emotes: Vec::new(),
+                color: None,
             }))
         );
+    }
+
+    /// Mensaje del esquema oficial de `channel.chat.message` con un emote entre dos textos.
+    fn chat_with_fragments(text: &str, fragments: Value, color: Value) -> Option<ChatMessage> {
+        let event = json!({
+            "broadcaster_user_id": "1",
+            "chatter_user_id": "5",
+            "chatter_user_name": "Ana",
+            "message_id": "m-1",
+            "color": color,
+            "message": { "text": text, "fragments": fragments },
+        });
+        match translate_event("channel.chat.message", event) {
+            Some(EventKind::Chat(message)) => Some(message),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn los_emotes_y_el_color_del_chat_se_traducen_con_desplazamientos_en_bytes() {
+        let message = chat_with_fragments(
+            "héllo Kappa y Kappa",
+            json!([
+                { "type": "text", "text": "héllo ", "cheermote": null, "emote": null },
+                { "type": "emote", "text": "Kappa", "cheermote": null,
+                  "emote": { "id": "25", "emote_set_id": "0", "owner_id": "0", "format": ["static"] } },
+                { "type": "text", "text": " y ", "cheermote": null, "emote": null },
+                { "type": "emote", "text": "Kappa", "cheermote": null,
+                  "emote": { "id": "25", "emote_set_id": "0", "owner_id": "0", "format": ["static"] } },
+            ]),
+            json!("#00FF7F"),
+        )
+        .unwrap();
+
+        assert_eq!(message.color.as_deref(), Some("#00FF7F"));
+        let spans: Vec<(&str, &str, usize, usize)> = message
+            .emotes
+            .iter()
+            .map(|e| (e.id.as_str(), e.text.as_str(), e.start, e.end))
+            .collect();
+        assert_eq!(spans, [("25", "Kappa", 7, 12), ("25", "Kappa", 15, 20)]);
+        for emote in &message.emotes {
+            assert_eq!(&message.text[emote.start..emote.end], emote.text);
+        }
+    }
+
+    #[test]
+    fn un_color_vacio_o_raro_y_fragmentos_que_no_cuadran_con_el_texto_se_ignoran() {
+        let emote = json!([
+            { "type": "emote", "text": "Kappa", "emote": { "id": "25" } }
+        ]);
+        // Color vacío, sin `#` o con caracteres que no son hexadecimales.
+        for color in [
+            json!(""),
+            json!("red"),
+            json!("#12345"),
+            json!("#12345g"),
+            json!(null),
+        ] {
+            let message = chat_with_fragments("Kappa", emote.clone(), color).unwrap();
+            assert_eq!(message.color, None);
+        }
+        // El fragmento dice «Kappa» pero el texto del mensaje es otro: no se inventan posiciones.
+        let message = chat_with_fragments("otra cosa", emote, json!(null)).unwrap();
+        assert!(message.emotes.is_empty());
+        // Un emote sin id no se puede mostrar.
+        let message = chat_with_fragments(
+            "Kappa",
+            json!([{ "type": "emote", "text": "Kappa", "emote": {} }]),
+            json!(null),
+        )
+        .unwrap();
+        assert!(message.emotes.is_empty());
     }
 
     #[test]
@@ -317,6 +437,8 @@ mod tests {
                 },
                 is_self: Some(true),
                 text: "!hola".to_owned(),
+                emotes: Vec::new(),
+                color: None,
             }))
         );
     }

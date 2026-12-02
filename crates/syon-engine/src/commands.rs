@@ -401,6 +401,8 @@ mod tests {
                 roles,
                 is_self: Some(false),
                 text: text.into(),
+                emotes: Vec::new(),
+                color: None,
             }),
         }
     }

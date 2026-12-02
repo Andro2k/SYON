@@ -605,6 +605,8 @@ mod tests {
             roles: syon_domain::ChatRoles::default(),
             is_self: None,
             text: text.to_owned(),
+            emotes: Vec::new(),
+            color: None,
         })
     }
 
