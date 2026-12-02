@@ -4,6 +4,8 @@ on:
   push:
     branches: [master]
   pull_request:
+  # Para relanzar la CI a mano desde la pestaña Actions sin tener que hacer un commit vacío.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -20,6 +22,7 @@ env:
 
 jobs:
   check:
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -33,6 +36,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       # La salida de audio de rodio usa ALSA en Linux (ADR-0022); Windows no necesita nada.
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
@@ -100,9 +105,12 @@ jobs:
       - run: cargo test --manifest-path prototypes/kick-console/Cargo.toml --locked
 
   audit:
+    timeout-minutes: 20
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           manifest-path: Cargo.toml
