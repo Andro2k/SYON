@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYON · recompensas</title>
+<style>
+/*BASE_CSS*/
+#stage{position:fixed;inset:0;overflow:hidden}
+.alert{position:absolute;max-width:100%;max-height:100%}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>/*COMMON_JS*/</script>
+<script>
+(function () {
+  'use strict';
+  var O = window.Overlay;
+  var MAX_QUEUE = 50;
+  var DEFAULT_IMAGE_MS = 5000;
+  var START_TIMEOUT_MS = 10000;
+  var MAX_PLAY_MS = 10 * 60 * 1000;
+  var stage = document.getElementById('stage');
+  var queue = [];
+  var busy = false;
+
+  function clamp(value, low, high, fallback) {
+    return typeof value === 'number' && isFinite(value) ? Math.min(high, Math.max(low, value)) : fallback;
+  }
+
+  function place(node, alert, width, height) {
+    var scale = clamp(alert.scale, 0.1, 10, 1);
+    node.style.width = (width * scale) + 'px';
+    node.style.height = (height * scale) + 'px';
+    var left, top;
+    if (alert.position && typeof alert.position === 'object') {
+      left = clamp(alert.position.x, -100000, 100000, 0);
+      top = clamp(alert.position.y, -100000, 100000, 0);
+    } else {
+      left = Math.random() * Math.max(0, window.innerWidth - width * scale);
+      top = Math.random() * Math.max(0, window.innerHeight - height * scale);
+    }
+    node.style.left = left + 'px';
+    node.style.top = top + 'px';
+  }
+
+  // Una alerta a la vez: `done` se llama una sola vez, por el camino que llegue primero.
+  function play(alert, done) {
+    var url = O.mediaUrl(alert.media);
+    var finished = false;
+    var timers = [];
+    var node = null;
+    function finish() {
+      if (finished) return;
+      finished = true;
+      timers.forEach(clearTimeout);
+      if (node) {
+        if (node.pause) node.pause();
+        if (node.parentNode) node.parentNode.removeChild(node);
+      }
+      done();
+    }
+    function after(ms) { timers.push(setTimeout(finish, ms)); }
+
+    if (!url || ['image', 'video', 'audio'].indexOf(alert.kind) < 0) { finish(); return; }
+    var volume = clamp(alert.volume, 0, 1, 1);
+
+    if (alert.kind === 'image') {
+      node = O.el('img', 'alert');
+      node.onerror = finish;
+      // Vigilante: una imagen que no termina de cargar no bloquea la cola.
+      var loadWatch = setTimeout(finish, START_TIMEOUT_MS);
+      timers.push(loadWatch);
+      node.onload = function () {
+        clearTimeout(loadWatch);
+        place(node, alert, node.naturalWidth, node.naturalHeight);
+        after(clamp(alert.duration_ms, 100, MAX_PLAY_MS, DEFAULT_IMAGE_MS));
+      };
+      node.src = url;
+      stage.appendChild(node);
+      return;
+    }
+
+    node = O.el(alert.kind === 'video' ? 'video' : 'audio', 'alert');
+    node.volume = volume;
+    node.onended = finish;
+    node.onerror = finish;
+    var startWatch = setTimeout(finish, START_TIMEOUT_MS);
+    timers.push(startWatch);
+    node.onplaying = function () {
+      clearTimeout(startWatch);
+      // Vigilante: un medio que empieza y nunca termina se corta al cabo de diez minutos.
+      after(MAX_PLAY_MS);
+    };
+    if (alert.kind === 'video') {
+      node.onloadedmetadata = function () { place(node, alert, node.videoWidth, node.videoHeight); };
+    }
+    node.src = url;
+    stage.appendChild(node);
+    var started = node.play();
+    if (started && started.catch) started.catch(finish);
+  }
+
+  function next() {
+    if (busy || queue.length === 0) return;
+    busy = true;
+    play(queue.shift(), function () { busy = false; next(); });
+  }
+
+  function enqueue(alert) {
+    queue.push(alert);
+    while (queue.length > MAX_QUEUE) queue.shift();
+    next();
+  }
+
+  O.connect('rewards', function (message) {
+    if (message.type === 'reward') enqueue(message);
+  });
+})();
+</script>
+</body>
+</html>

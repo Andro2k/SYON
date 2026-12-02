@@ -43,6 +43,14 @@ Colores: azul, puertos de `syon-app` · verde, adaptador · naranja, engine · r
   publicar una alerta, el servidor registra la **ruta canónica** del medio y pone `/media/<id>` en el mensaje: la
   ruta del disco nunca viaja a la página. Un `id` desconocido, un archivo que ya no está o una ruta que ahora
   resuelve a otro sitio dan `404`. Solo se sirven las extensiones de `MediaKind` y se recuerdan 1024 registros.
+- Sirve las páginas `/rewards`, `/chat` y `/music`, incrustadas en el binario: un HTML por página con su JavaScript
+  y su CSS, sin dependencias ni herramientas de compilación (`src/pages/`; el CSS y las utilidades comunes se
+  insertan al armar la tabla). Reciben el token en la URL y lo reenvían a su WebSocket y a los medios. Parámetros de
+  la URL: `theme=dark|light|minimal` y `size=25..200` (todas); `platforms=kick,twitch` y `commands=show` (chat). El
+  texto de los espectadores se escribe siempre con `textContent`, el color solo se aplica si es `#rrggbb` y las
+  imágenes de emotes solo se cargan de los CDN fijos de Twitch y de Kick. Las recompensas se reproducen de una en
+  una con una cola de 50, vigilantes de arranque (10 s) y de duración (10 min) y 5 s por defecto en las imágenes;
+  el chat conserva las últimas 100 líneas; la música avanza su barra con el reloj de la página.
 - Traduce cada `OverlayEvent` a JSON (`type`, y el resto de campos según el caso). Las URL de los emotes se arman con el
   CDN fijo de su plataforma y solo a partir de un identificador de letras, cifras, guion y guion bajo.
 - `publish` no espera: devuelve a cuántas pantallas llegó el evento. Cero (OBS cerrado) no es un error; un servidor
@@ -52,8 +60,8 @@ Colores: azul, puertos de `syon-app` · verde, adaptador · naranja, engine · r
 
 ## Qué no hace
 
-- **Aún no sirve ninguna página.** Las catorce páginas llegan con las tareas 7 y 8 del plan; hasta entonces las
-  rutas `/rewards`, `/chat`, `/music` y `/widgets/<slug>` responden `404` (con token válido).
+- **Aún no sirve las páginas de los widgets.** Las once llegan con la tarea 8 del plan; hasta entonces
+  `/widgets/<slug>` responde `404` (con token válido).
 - No crea ni lee el token: lo recibe ya validado (`OverlayToken`); su archivo lo gestiona `syon-engine`.
 - No decide el puerto, si el overlay está encendido ni qué widgets están activos: eso es de los ajustes y del engine.
 - No escucha en ninguna otra interfaz que `127.0.0.1` y no usa HTTPS.

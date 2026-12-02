@@ -224,9 +224,41 @@ async fn token_is_required() {
             "{target}: {response:.120}"
         );
     }
-    // Con el token correcto la ruta se resuelve (aquí aún sin página: 404, no 403).
+    // Con el token correcto la página se entrega.
     let ok = authorized_get(&server, "/rewards").await;
-    assert!(status_line(&ok).contains("404"), "{ok:.120}");
+    assert!(status_line(&ok).contains("200"), "{ok:.120}");
+}
+
+#[tokio::test]
+async fn pages_are_served_as_html_with_the_security_headers() {
+    let server = start();
+    for route in ["/rewards", "/chat", "/music"] {
+        let response = authorized_get(&server, route).await;
+        let lower = response.to_ascii_lowercase();
+        assert!(
+            status_line(&response).contains("200"),
+            "{route}: {response:.120}"
+        );
+        assert!(
+            lower.contains("content-type: text/html; charset=utf-8"),
+            "{route}"
+        );
+        assert!(
+            lower.contains("content-security-policy: default-src 'none'"),
+            "{route}"
+        );
+        assert!(lower.contains("cache-control: no-store"), "{route}");
+        assert!(response.contains("<!doctype html>"), "{route}");
+        // El token llega a la página por la URL, que la propia página lee; el servidor no lo escribe.
+        assert!(!response.contains(TOKEN), "{route}");
+    }
+    let head = raw(
+        server.local_addr(),
+        &request("HEAD", &format!("/chat?token={TOKEN}"), &host(&server)),
+    )
+    .await;
+    assert!(status_line(&head).contains("200"));
+    assert!(!head.contains("<!doctype html>"), "HEAD no lleva cuerpo");
 }
 
 #[tokio::test]

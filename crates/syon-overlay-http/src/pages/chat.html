@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYON · chat</title>
+<style>
+/*BASE_CSS*/
+body{display:flex;flex-direction:column;justify-content:flex-end}
+.line{padding:.2rem .5rem;margin:.1rem 0;font-size:1.1rem;line-height:1.35;overflow-wrap:anywhere}
+.author{font-weight:700;margin-right:.35rem}
+</style>
+</head>
+<body>
+<div id="chat"></div>
+<script>/*COMMON_JS*/</script>
+<script>
+(function () {
+  'use strict';
+  var O = window.Overlay;
+  var MAX_LINES = 100;
+  var platforms = (O.params.get('platforms') || 'kick,twitch').split(',')
+    .map(function (name) { return name.trim().toLowerCase(); })
+    .filter(Boolean);
+  var showCommands = O.params.get('commands') === 'show';
+  var box = document.getElementById('chat');
+
+  function addLine(message) {
+    var line = O.el('div', 'line');
+    line.appendChild(O.el('span', 'badge', message.platform));
+    (Array.isArray(message.roles) ? message.roles : []).forEach(function (role) {
+      line.appendChild(O.el('span', 'badge', role));
+    });
+    var author = O.el('span', 'author', message.author);
+    var color = O.safeColor(message.color);
+    if (color) author.style.color = color;
+    line.appendChild(author);
+    line.appendChild(O.renderMessage(message.text, message.emotes));
+    box.appendChild(line);
+    while (box.childNodes.length > MAX_LINES) box.removeChild(box.firstChild);
+  }
+
+  O.connect('chat', function (message) {
+    if (message.type !== 'chat') return;
+    if (platforms.indexOf(message.platform) < 0) return;
+    if (message.is_command && !showCommands) return;
+    addLine(message);
+  });
+})();
+</script>
+</body>
+</html>
