@@ -22,7 +22,7 @@ Añadir cuatro dependencias directas, fijadas con `=x.y.z` y sin funciones por d
 
 | Crate | Versión | Funciones | Para qué |
 |-------|---------|-----------|----------|
-| `axum` | `=0.8.9` | `http1`, `query`, `json`, `tokio`, `ws` | `Router` con rutas de páginas, medios y WebSocket; extracción de `?topic=` y `?token=` |
+| `axum` | `=0.8.9` | `http1`, `query`, `tokio`, `ws` | `Router` con rutas de páginas, medios y WebSocket; extracción de `?topic=` y `?token=` |
 | `hyper` | `=1.9.0` | `http1`, `server` | Conexión HTTP/1 con el búfer máximo de 8 KiB |
 | `hyper-util` | `=0.1.21` | `http1`, `server`, `service`, `tokio` | Adaptar la E/S de Tokio, el servicio de Axum (`TowerToHyperService`) y el temporizador de lectura de cabeceras |
 | `subtle` | `=2.6.1` | `std` | `ConstantTimeEq` para comparar el token |
