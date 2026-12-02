@@ -22,6 +22,9 @@ pub(crate) struct ChatAutomation {
     cooldowns: VecDeque<(Platform, String, String, Instant)>,
     response_cooldowns: VecDeque<(Platform, String, Instant)>,
     last_send: [Option<Instant>; 2],
+    /// Valor que tenía `last_send` antes de la última decisión de cada plataforma, para devolverlo
+    /// si el envío falla (véase [`ChatAutomation::release_send_slot`]).
+    prior_send: [Option<Instant>; 2],
     echoes: VecDeque<(Platform, String, Option<String>, Instant)>,
     unknown_identity_skips: u64,
 }
@@ -139,12 +142,27 @@ impl ChatAutomation {
         for platform in &platforms {
             self.response_cooldowns
                 .push_back((*platform, response_key.clone(), now));
-            self.last_send[platform_index(*platform)] = Some(now);
+            let index = platform_index(*platform);
+            self.prior_send[index] = self.last_send[index];
+            self.last_send[index] = Some(now);
         }
         while self.response_cooldowns.len() > MAX_TRACKED {
             self.response_cooldowns.pop_front();
         }
         Some(ChatResponse { platforms, text })
+    }
+
+    /// Devuelve el hueco entre envíos de `platform` cuando el envío decidido en `decided_at` falló.
+    ///
+    /// El hueco se ocupa al decidir, antes de enviar, para que dos decisiones seguidas no pasen a la
+    /// vez el límite de `platform_interval_seconds`. Si el envío no llegó a salir, no hay nada que
+    /// espaciar y el siguiente puede ir enseguida. Solo se revierte si esa decisión sigue siendo la
+    /// última de la plataforma; si otra posterior ya ocupó el hueco, se deja como está.
+    pub(crate) fn release_send_slot(&mut self, platform: Platform, decided_at: Instant) {
+        let index = platform_index(platform);
+        if self.last_send[index] == Some(decided_at) {
+            self.last_send[index] = self.prior_send[index];
+        }
     }
 
     /// Registra el texto exacto antes de iniciar el envío para absorber ecos tempranos.
@@ -564,6 +582,74 @@ mod tests {
             chat.is_self = Some(false);
         }
         assert!(automation.process(&settings, &command_event, now).is_some());
+    }
+
+    #[test]
+    fn un_envio_fallido_libera_el_hueco_entre_envios_y_uno_correcto_lo_conserva() {
+        let now = Instant::now();
+        let mut settings = ChatSettings {
+            platform_interval_seconds: 5,
+            response_cooldown_seconds: 0,
+            ..ChatSettings::default()
+        };
+        settings.commands.push(command(MinimumChatRole::Everyone));
+        let mut automation = ChatAutomation::default();
+        let other_user = |text: &str, id: &str, author: &str| {
+            let mut message = event(text, id, ChatRoles::default());
+            if let EventKind::Chat(chat) = &mut message.kind {
+                chat.author = User::new(author);
+                chat.author_id = Some(author.into());
+            }
+            message
+        };
+
+        let first = other_user("!saluda", "first", "ana");
+        assert!(automation.process(&settings, &first, now).is_some());
+        let at = now + Duration::from_secs(1);
+        let second = other_user("!saluda", "second", "luis");
+        assert!(automation.process(&settings, &second, at).is_none());
+
+        automation.release_send_slot(Platform::Twitch, now);
+        let third = other_user("!saluda", "third", "eva");
+        assert!(automation.process(&settings, &third, at).is_some());
+
+        // Con el envío anterior correcto el hueco sigue ocupado.
+        let fourth = other_user("!saluda", "fourth", "sol");
+        assert!(
+            automation
+                .process(&settings, &fourth, at + Duration::from_secs(1))
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn liberar_el_hueco_de_una_decision_antigua_no_toca_a_una_posterior() {
+        let now = Instant::now();
+        let mut settings = ChatSettings {
+            platform_interval_seconds: 1,
+            response_cooldown_seconds: 0,
+            ..ChatSettings::default()
+        };
+        settings.commands.push(command(MinimumChatRole::Everyone));
+        let mut automation = ChatAutomation::default();
+        let first = event("!saluda", "first", ChatRoles::default());
+        assert!(automation.process(&settings, &first, now).is_some());
+        let later = now + Duration::from_secs(2);
+        let mut second = event("!saluda", "second", ChatRoles::default());
+        if let EventKind::Chat(chat) = &mut second.kind {
+            chat.author = User::new("luis");
+            chat.author_id = Some("43".into());
+        }
+        assert!(automation.process(&settings, &second, later).is_some());
+
+        // El fallo de la primera llega tarde: no debe liberar el hueco de la segunda.
+        automation.release_send_slot(Platform::Twitch, now);
+        let mut third = event("!saluda", "third", ChatRoles::default());
+        if let EventKind::Chat(chat) = &mut third.kind {
+            chat.author = User::new("eva");
+            chat.author_id = Some("44".into());
+        }
+        assert!(automation.process(&settings, &third, later).is_none());
     }
 
     #[test]

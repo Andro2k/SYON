@@ -104,6 +104,7 @@ impl Engine {
                             result.outcome.is_ok(),
                         );
                         if result.outcome.is_err() {
+                            automation.release_send_slot(result.platform, now);
                             log::warn!(
                                 "engine: no se pudo enviar una respuesta automatizada a {:?}",
                                 result.platform
