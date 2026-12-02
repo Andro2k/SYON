@@ -14,7 +14,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  SHERPA_ONNX_ARCHIVE_DIR: ${{ runner.temp }}/sherpa-onnx-archive
 
 jobs:
   check:
@@ -44,7 +43,9 @@ jobs:
       - name: Limpiar caché incompleta de sherpa-onnx-prebuilt
         shell: bash
         run: |
-          mkdir -p "$SHERPA_ONNX_ARCHIVE_DIR"
+          archive_dir="${{ runner.temp }}/sherpa-onnx-archive"
+          mkdir -p "$archive_dir"
+          echo "SHERPA_ONNX_ARCHIVE_DIR=$archive_dir" >> "$GITHUB_ENV"
           if [ -d target/sherpa-onnx-prebuilt ] && [ -z "$(find target/sherpa-onnx-prebuilt -type f \( -name '*.so*' -o -name '*.lib' -o -name '*.dll' \) 2>/dev/null)" ]; then
             rm -rf target/sherpa-onnx-prebuilt
           fi
