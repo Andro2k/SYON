@@ -35,7 +35,7 @@ pub use settings::{
     OverlayWidgetsSettings, SCHEMA_VERSION, Settings, TtsAudioSettings, TtsKokoroSettings,
     TtsSettings, TwitchSettings,
 };
-pub use settings_store::{SettingsError, SettingsStore};
+pub use settings_store::{SettingsError, SettingsLoad, SettingsStore};
 pub use tts::{
     AudioClip, AudioPlayer, MAX_SPEECH_CHARS, PlayError, PlayFuture, SpeechText, SynthFuture,
     TtsEngine, TtsError,

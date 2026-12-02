@@ -11,24 +11,30 @@ pub(crate) struct LoadedSettings {
     /// Problema de la lectura. Se atiende con [`recover`] cuando el registro ya está instalado:
     /// el nivel del registro sale de los ajustes, así que todavía no hay dónde avisar.
     pub(crate) problem: Option<SettingsError>,
+    /// Secciones inválidas que se descartaron al leer (P18): usan sus valores por defecto y el
+    /// resto de los ajustes sigue siendo válido. Se atienden con [`recover_sections`].
+    pub(crate) warnings: Vec<String>,
 }
 
 /// Lee los ajustes sin tocar el disco ni fallar (ADR-0010). Si no se pueden leer, devuelve los
 /// valores por defecto y el problema, para que lo atienda [`recover`] más tarde.
 pub(crate) fn read_settings(store: &dyn SettingsStore) -> LoadedSettings {
     match store.load() {
-        Ok(settings) => LoadedSettings {
-            settings,
+        Ok(load) => LoadedSettings {
+            settings: load.settings,
             problem: None,
+            warnings: load.warnings,
         },
         Err(error) => LoadedSettings {
             settings: Settings::default(),
             problem: Some(error),
+            warnings: Vec::new(),
         },
     }
 }
 
-/// Atiende el problema de una lectura y devuelve el aviso para el registro (ADR-0010):
+/// Atiende el problema de una lectura que falló entera y devuelve el aviso para el registro
+/// (ADR-0010):
 ///
 /// - Si el contenido es inválido, el archivo se aparta como `<nombre>.invalid` (sustituyendo a un
 ///   apartado anterior). No se guarda nada: el siguiente `save` crea un archivo nuevo, y lo que
@@ -57,6 +63,27 @@ pub(crate) fn recover(error: &SettingsError, file: &Path) -> String {
             format!("{error}; se usan los valores por defecto y no se escribe nada")
         }
     }
+}
+
+/// Atiende las secciones descartadas al leer y devuelve el aviso para el registro (P18).
+///
+/// El archivo se deja donde está, con el resto de los ajustes válidos, y se copia como
+/// `<nombre>.invalid` (sustituyendo a una copia anterior) para que lo que escribió la persona en la
+/// sección inválida no se pierda cuando un guardado posterior la reemplace por sus valores por
+/// defecto. Si la copia falla, no se escribe nada más y se avisa. Se llama solo cuando el registro
+/// ya se instaló, igual que [`recover`].
+pub(crate) fn recover_sections(warnings: &[String], file: &Path) -> String {
+    let backup = backup_path(file);
+    let outcome = match fs::copy(file, &backup) {
+        Ok(_) => format!("el archivo original quedó copiado en {}", backup.display()),
+        Err(copy_error) => {
+            format!("no se pudo copiar el archivo original ({copy_error}); no se escribe nada")
+        }
+    };
+    format!(
+        "{}; el resto de los ajustes se conserva y {outcome}",
+        warnings.join("; ")
+    )
 }
 
 /// `settings.toml` → `settings.toml.invalid`.
@@ -113,9 +140,14 @@ mod tests {
 
     fn load_with(store: &TomlSettingsStore, file: &Path) -> Outcome {
         let loaded = read_settings(store);
+        let warning = match &loaded.problem {
+            Some(error) => Some(recover(error, file)),
+            None if !loaded.warnings.is_empty() => Some(recover_sections(&loaded.warnings, file)),
+            None => None,
+        };
         Outcome {
             settings: loaded.settings,
-            warning: loaded.problem.map(|error| recover(&error, file)),
+            warning,
         }
     }
 
@@ -141,12 +173,12 @@ mod tests {
     #[test]
     fn un_archivo_invalido_se_aparta_y_se_usan_los_valores_por_defecto() {
         let dir = TempDir::new();
-        let broken = "[logging]\nlevel = 5\n";
+        let broken = "schema_version = \"uno\"\n";
         fs::write(dir.file(), broken).unwrap();
         let loaded = load(&dir);
         assert_eq!(loaded.settings, Settings::default());
         let warning = loaded.warning.expect("debe avisar");
-        assert!(warning.contains("logging.level"), "{warning}");
+        assert!(warning.contains("schema_version"), "{warning}");
         assert!(warning.contains("settings.toml.invalid"), "{warning}");
         assert!(
             !dir.file().exists(),
@@ -162,7 +194,7 @@ mod tests {
     #[test]
     fn leer_no_toca_el_disco_aunque_el_archivo_sea_invalido() {
         let dir = TempDir::new();
-        let broken = "[logging]\nlevel = 5\n";
+        let broken = "schema_version = \"uno\"\n";
         fs::write(dir.file(), broken).unwrap();
         let loaded = read_settings(&TomlSettingsStore::new(dir.file()));
         assert_eq!(loaded.settings, Settings::default());
@@ -198,7 +230,7 @@ mod tests {
         let mut settings = loaded.settings;
         settings.logging.level = LogLevel::Warn;
         syon_app::SettingsStore::save(&store, &settings).unwrap();
-        assert_eq!(store.load().unwrap(), settings);
+        assert_eq!(store.load().unwrap().settings, settings);
         assert_eq!(
             fs::read_to_string(backup_path(&dir.file())).unwrap(),
             "roto = ["
@@ -219,6 +251,55 @@ mod tests {
             "{warning}"
         );
         assert_eq!(fs::read_to_string(dir.file()).unwrap(), "roto = [");
+    }
+
+    #[test]
+    fn un_error_en_tts_descarta_solo_esa_seccion_y_conserva_el_resto() {
+        let dir = TempDir::new();
+        let original = "[logging]\nlevel = \"debug\"\n\n[kick]\nchannel = \"ana\"\n\n[tts]\nqueue_size = 500\n";
+        fs::write(dir.file(), original).unwrap();
+        let loaded = load(&dir);
+        assert_eq!(loaded.settings.logging.level, LogLevel::Debug);
+        assert_eq!(loaded.settings.kick.channel, "ana");
+        assert_eq!(loaded.settings.tts, Settings::default().tts);
+        let warning = loaded.warning.expect("debe avisar");
+        assert!(warning.contains("[tts]"), "{warning}");
+        assert!(warning.contains("tts.queue_size"), "{warning}");
+        assert!(warning.contains("settings.toml.invalid"), "{warning}");
+        // El archivo sigue en su sitio con su contenido y hay una copia idéntica.
+        assert_eq!(fs::read_to_string(dir.file()).unwrap(), original);
+        assert_eq!(
+            fs::read_to_string(backup_path(&dir.file())).unwrap(),
+            original
+        );
+        assert_eq!(dir.entries(), 2);
+    }
+
+    #[test]
+    fn leer_no_toca_el_disco_aunque_una_seccion_sea_invalida() {
+        let dir = TempDir::new();
+        fs::write(dir.file(), "[tts]\nqueue_size = 500\n").unwrap();
+        let loaded = read_settings(&TomlSettingsStore::new(dir.file()));
+        assert!(loaded.problem.is_none());
+        assert_eq!(loaded.warnings.len(), 1);
+        assert_eq!(dir.entries(), 1);
+    }
+
+    #[test]
+    fn si_no_se_puede_copiar_el_archivo_con_una_seccion_invalida_queda_intacto_y_se_avisa() {
+        let dir = TempDir::new();
+        let original = "[kick]\nchannel = \"ana\"\n\n[tts]\nqueue_size = 500\n";
+        fs::write(dir.file(), original).unwrap();
+        // Una carpeta con el nombre de la copia hace fallar el copiado.
+        fs::create_dir_all(backup_path(&dir.file()).join("dentro")).unwrap();
+        let loaded = load(&dir);
+        assert_eq!(loaded.settings.kick.channel, "ana");
+        let warning = loaded.warning.expect("debe avisar");
+        assert!(
+            warning.contains("no se pudo copiar el archivo"),
+            "{warning}"
+        );
+        assert_eq!(fs::read_to_string(dir.file()).unwrap(), original);
     }
 
     #[test]

@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Mutex, PoisonError},
 };
-use syon_app::{SCHEMA_VERSION, Settings, SettingsError, SettingsStore};
+use syon_app::{SCHEMA_VERSION, Settings, SettingsError, SettingsLoad, SettingsStore};
 
 /// Serializa los guardados de todo el proceso. Dos `save` a la vez usarían el mismo temporal
 /// (`settings.toml.<pid>.tmp`) y uno encontraría que el otro ya lo renombró. Además, dos
@@ -80,11 +80,11 @@ impl TomlSettingsStore {
 }
 
 impl SettingsStore for TomlSettingsStore {
-    fn load(&self) -> Result<Settings, SettingsError> {
+    fn load(&self) -> Result<SettingsLoad, SettingsError> {
         let bytes = match fs::read(&self.path) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return Ok(Settings::default());
+                return Ok(SettingsLoad::default());
             }
             Err(error) => return Err(self.io_error(error)),
         };
@@ -115,7 +115,9 @@ impl SettingsStore for TomlSettingsStore {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
-    use syon_app::{ChatCommand, ChatUserFilter, LogLevel, MinimumChatRole};
+    use syon_app::{
+        ChatCommand, ChatUserFilter, KickSettings, LogLevel, MinimumChatRole, TwitchSettings,
+    };
     use syon_domain::Platform;
 
     /// Carpeta temporal única que se borra al soltarla (sin dependencias de prueba).
@@ -151,7 +153,7 @@ mod tests {
     fn sin_archivo_se_cargan_los_valores_por_defecto_y_no_se_escribe_nada() {
         let dir = TempDir::new();
         let store = TomlSettingsStore::new(dir.file());
-        assert_eq!(store.load().unwrap(), Settings::default());
+        assert_eq!(store.load().unwrap().settings, Settings::default());
         assert!(!dir.file().exists());
         assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 0);
     }
@@ -171,7 +173,7 @@ mod tests {
             let mut settings = Settings::default();
             settings.logging.level = level;
             store.save(&settings).unwrap();
-            assert_eq!(store.load().unwrap(), settings);
+            assert_eq!(store.load().unwrap().settings, settings);
         }
     }
 
@@ -205,7 +207,7 @@ mod tests {
             "schema_version = 1\nfutura = true\n[logging]\nlevel = \"warn\"\ncolor = 3\n[otra]\nx = 1\n",
         )
         .unwrap();
-        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap();
+        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap().settings;
         assert_eq!(loaded.logging.level, LogLevel::Warn);
         assert_eq!(loaded.schema_version, 1);
     }
@@ -227,7 +229,7 @@ mod tests {
         let text = fs::read_to_string(dir.file()).unwrap();
         assert!(text.contains("[kick]"));
         assert!(text.contains("channel = \"mi_canal\""));
-        assert_eq!(store.load().unwrap(), kick_settings());
+        assert_eq!(store.load().unwrap().settings, kick_settings());
     }
 
     #[test]
@@ -239,17 +241,17 @@ mod tests {
         store.save(&settings).unwrap();
         let text = fs::read_to_string(dir.file()).unwrap();
         assert!(text.contains("[twitch]"), "{text}");
-        assert_eq!(store.load().unwrap(), settings);
+        assert_eq!(store.load().unwrap().settings, settings);
     }
 
     #[test]
     fn un_archivo_sin_twitch_o_con_claves_desconocidas_sigue_cargando() {
         let dir = TempDir::new();
         fs::write(dir.file(), "[kick]\nenabled = true\n").unwrap();
-        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap();
+        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap().settings;
         assert!(!loaded.twitch.enabled);
         fs::write(dir.file(), "[twitch]\nenabled = true\ncanal = \"x\"\n").unwrap();
-        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap();
+        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap().settings;
         assert!(loaded.twitch.enabled);
     }
 
@@ -257,8 +259,13 @@ mod tests {
     fn un_tipo_incorrecto_en_twitch_nombra_la_clave() {
         let dir = TempDir::new();
         fs::write(dir.file(), "[twitch]\nenabled = 3\n").unwrap();
-        let error = TomlSettingsStore::new(dir.file()).load().unwrap_err();
-        assert!(error.to_string().contains("twitch.enabled"), "{error}");
+        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert_eq!(loaded.settings.twitch, TwitchSettings::default());
+        assert!(
+            loaded.warnings[0].contains("twitch.enabled"),
+            "{:?}",
+            loaded.warnings
+        );
     }
 
     #[test]
@@ -272,7 +279,7 @@ mod tests {
         let text = fs::read_to_string(dir.file()).unwrap();
         assert!(!text.contains("channel_id"));
         assert!(!text.contains("chatroom_id"));
-        assert_eq!(store.load().unwrap(), settings);
+        assert_eq!(store.load().unwrap().settings, settings);
     }
 
     #[test]
@@ -283,7 +290,7 @@ mod tests {
             "schema_version = 1\n[logging]\nlevel = \"warn\"\n",
         )
         .unwrap();
-        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap();
+        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap().settings;
         assert_eq!(loaded.logging.level, LogLevel::Warn);
         assert_eq!(loaded.kick, Default::default());
     }
@@ -296,7 +303,7 @@ mod tests {
             "[kick]\nenabled = true\nchannel = \"x\"\nchatroom_id = 7\nfutura = 1\n",
         )
         .unwrap();
-        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap();
+        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap().settings;
         assert!(loaded.kick.enabled);
         assert_eq!(loaded.kick.channel, "x");
         assert_eq!(loaded.kick.channel_id, None);
@@ -307,8 +314,13 @@ mod tests {
     fn un_tipo_incorrecto_en_kick_nombra_la_clave() {
         let dir = TempDir::new();
         fs::write(dir.file(), "[kick]\nenabled = \"si\"\n").unwrap();
-        let error = TomlSettingsStore::new(dir.file()).load().unwrap_err();
-        assert!(error.to_string().contains("kick.enabled"), "{error}");
+        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert_eq!(loaded.settings.kick, KickSettings::default());
+        assert!(
+            loaded.warnings[0].contains("kick.enabled"),
+            "{:?}",
+            loaded.warnings
+        );
     }
 
     #[test]
@@ -316,7 +328,28 @@ mod tests {
         let dir = TempDir::new();
         fs::write(dir.file(), "").unwrap();
         let store = TomlSettingsStore::new(dir.file());
-        assert_eq!(store.load().unwrap(), Settings::default());
+        assert_eq!(store.load().unwrap().settings, Settings::default());
+    }
+
+    /// Una sección inválida no impide cargar: se descarta con un aviso que nombra la sección y la
+    /// clave, esa sección queda con sus valores por defecto y el archivo no se toca (P18).
+    fn assert_section_discarded(content: &str, section: &str, expected: &str) -> Settings {
+        let dir = TempDir::new();
+        fs::write(dir.file(), content).unwrap();
+        let load = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert_eq!(load.warnings.len(), 1, "{:?}", load.warnings);
+        let warning = &load.warnings[0];
+        assert!(warning.contains(&format!("[{section}]")), "{warning}");
+        assert!(
+            warning.contains(expected),
+            "falta {expected:?} en: {warning}"
+        );
+        assert_eq!(
+            fs::read_to_string(dir.file()).unwrap(),
+            content,
+            "el archivo no debe tocarse"
+        );
+        load.settings
     }
 
     fn assert_invalid_and_untouched(content: &[u8], expected_in_detail: &[&str]) {
@@ -342,22 +375,19 @@ mod tests {
     }
 
     #[test]
-    fn un_tipo_incorrecto_es_invalid_con_la_clave_y_no_se_sobrescribe() {
-        assert_invalid_and_untouched(b"[logging]\nlevel = 5\n", &["logging.level"]);
+    fn un_tipo_incorrecto_descarta_su_seccion_y_un_schema_version_ilegible_invalida_el_archivo() {
+        assert_section_discarded("[logging]\nlevel = 5\n", "logging", "logging.level");
         assert_invalid_and_untouched(b"schema_version = \"uno\"\n", &["schema_version:"]);
     }
 
     #[test]
-    fn un_nivel_desconocido_es_invalid_y_no_se_sobrescribe() {
-        assert_invalid_and_untouched(
-            b"[logging]\nlevel = \"ruidoso\"\n",
-            &["logging.level", "ruidoso"],
-        );
+    fn un_nivel_desconocido_descarta_la_seccion_y_no_toca_el_archivo() {
+        assert_section_discarded("[logging]\nlevel = \"ruidoso\"\n", "logging", "ruidoso");
     }
 
     #[test]
-    fn una_seccion_con_otro_tipo_nombra_la_clave_de_la_seccion() {
-        assert_invalid_and_untouched(b"logging = 3\n", &["logging:"]);
+    fn una_seccion_con_otro_tipo_se_descarta_y_nombra_la_clave_de_la_seccion() {
+        assert_section_discarded("logging = 3\n", "logging", "logging:");
     }
 
     #[test]
@@ -388,7 +418,7 @@ mod tests {
         let error = store.save(&debug_settings()).unwrap_err();
         assert!(matches!(error, SettingsError::Io { .. }));
         assert_eq!(fs::read(dir.file()).unwrap(), before);
-        assert_eq!(store.load().unwrap(), Settings::default());
+        assert_eq!(store.load().unwrap().settings, Settings::default());
     }
 
     #[test]
@@ -409,7 +439,7 @@ mod tests {
         let store = TomlSettingsStore::new(dir.file());
         store.save(&Settings::default()).unwrap();
         store.save(&debug_settings()).unwrap();
-        assert_eq!(store.load().unwrap(), debug_settings());
+        assert_eq!(store.load().unwrap().settings, debug_settings());
     }
 
     #[test]
@@ -436,7 +466,7 @@ mod tests {
             });
             assert!(results.iter().all(Result::is_ok), "{results:?}");
         }
-        let level = stores[0].load().unwrap().logging.level;
+        let level = stores[0].load().unwrap().settings.logging.level;
         assert!(matches!(level, LogLevel::Warn | LogLevel::Debug));
         assert_eq!(fs::read_dir(&dir.0).unwrap().count(), 1);
     }
@@ -446,7 +476,7 @@ mod tests {
         let dir = TempDir::new();
         let store: Box<dyn SettingsStore> = Box::new(TomlSettingsStore::new(dir.file()));
         store.save(&debug_settings()).unwrap();
-        assert_eq!(store.load().unwrap(), debug_settings());
+        assert_eq!(store.load().unwrap().settings, debug_settings());
     }
 
     #[test]
@@ -487,7 +517,7 @@ mod tests {
         fs::write(dir.file(), format!("schema_version = {SCHEMA_VERSION}\n")).unwrap();
         let store = TomlSettingsStore::new(dir.file());
         store.save(&debug_settings()).unwrap();
-        assert_eq!(store.load().unwrap(), debug_settings());
+        assert_eq!(store.load().unwrap().settings, debug_settings());
         fs::write(dir.file(), "schema_version = 0\n").unwrap();
         store.save(&debug_settings()).unwrap();
     }
@@ -518,14 +548,14 @@ mod tests {
         settings.chat.platform_interval_seconds = 2;
         settings.chat.duplicate_window_seconds = 12;
         store.save(&settings).unwrap();
-        assert_eq!(store.load().unwrap(), settings);
+        assert_eq!(store.load().unwrap().settings, settings);
     }
 
     #[test]
     fn seccion_chat_ausente_conserva_compatibilidad_y_usa_defaults() {
         let dir = TempDir::new();
         fs::write(dir.file(), "[logging]\nlevel = \"warn\"\n").unwrap();
-        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap();
+        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap().settings;
         assert_eq!(loaded.chat, Default::default());
         assert_eq!(loaded.logging.level, LogLevel::Warn);
     }
@@ -554,14 +584,14 @@ mod tests {
         let text = fs::read_to_string(dir.file()).unwrap();
         assert!(text.contains("speed = 1.1\n"), "{text}");
         assert!(text.contains("volume = 0.7\n"), "{text}");
-        assert_eq!(store.load().unwrap(), settings);
+        assert_eq!(store.load().unwrap().settings, settings);
     }
 
     #[test]
     fn seccion_tts_ausente_deja_la_voz_apagada() {
         let dir = TempDir::new();
         fs::write(dir.file(), "[logging]\nlevel = \"warn\"\n").unwrap();
-        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap();
+        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap().settings;
         assert_eq!(loaded.tts, Default::default());
         assert!(!loaded.tts.enabled && !loaded.tts.read_chat);
     }
@@ -574,7 +604,11 @@ mod tests {
             "[tts]\nenabled = true\n[tts.kokoro]\nspeed = 2\n[tts.audio]\nvolume = 0\n",
         )
         .unwrap();
-        let tts = TomlSettingsStore::new(dir.file()).load().unwrap().tts;
+        let tts = TomlSettingsStore::new(dir.file())
+            .load()
+            .unwrap()
+            .settings
+            .tts;
         assert!(tts.enabled);
         assert_eq!(tts.kokoro.speed, 2.0);
         assert_eq!(tts.audio.volume, 0.0);
@@ -600,11 +634,8 @@ mod tests {
             ("[[tts.ignored_users]]\n", "tts.ignored_users"),
             ("[tts]\nmax_chars = \"mucho\"\n", "tts"),
         ] {
-            let dir = TempDir::new();
-            fs::write(dir.file(), content).unwrap();
-            let error = TomlSettingsStore::new(dir.file()).load().unwrap_err();
-            assert!(error.to_string().contains(expected), "{error}");
-            assert_eq!(fs::read_to_string(dir.file()).unwrap(), content);
+            let settings = assert_section_discarded(content, "tts", expected);
+            assert_eq!(settings.tts, Default::default(), "{content}");
         }
     }
 
@@ -646,11 +677,8 @@ mod tests {
                 "espacios",
             ),
         ] {
-            let dir = TempDir::new();
-            fs::write(dir.file(), content).unwrap();
-            let error = TomlSettingsStore::new(dir.file()).load().unwrap_err();
-            assert!(error.to_string().contains(expected), "{error}");
-            assert_eq!(fs::read_to_string(dir.file()).unwrap(), content);
+            let settings = assert_section_discarded(content, "chat", expected);
+            assert_eq!(settings.chat, Default::default(), "{content}");
         }
     }
 
@@ -696,14 +724,14 @@ mod tests {
         let text = fs::read_to_string(dir.file()).unwrap();
         assert!(text.contains("clock_enabled = false"), "{text}");
         assert!(text.contains("shoutout_enabled = true"), "{text}");
-        assert_eq!(store.load().unwrap(), settings);
+        assert_eq!(store.load().unwrap().settings, settings);
     }
 
     #[test]
     fn missing_overlay_section_uses_defaults() {
         let dir = TempDir::new();
         fs::write(dir.file(), "[logging]\nlevel = \"warn\"\n").unwrap();
-        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap();
+        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap().settings;
         assert_eq!(loaded.overlay, Default::default());
         assert!(loaded.overlay.enabled);
         assert_eq!(loaded.overlay.port, 8090);
@@ -714,7 +742,7 @@ mod tests {
             "[overlay]\nport = 9000\n[overlay.widgets]\nclock_enabled = false\n",
         )
         .unwrap();
-        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap();
+        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap().settings;
         assert_eq!(loaded.overlay.port, 9000);
         assert!(loaded.overlay.enabled);
         assert!(!loaded.overlay.widgets.is_enabled(syon_app::Widget::Clock));
@@ -723,7 +751,7 @@ mod tests {
     }
 
     #[test]
-    fn invalid_overlay_limits_are_rejected() {
+    fn invalid_overlay_limits_discard_the_section() {
         for (content, expected) in [
             ("[overlay]\nport = 0\n", "overlay.port"),
             ("[overlay]\nport = 65536\n", "overlay.port"),
@@ -822,7 +850,8 @@ mod tests {
                 "overlay.emote_explosion.platforms",
             ),
         ] {
-            assert_invalid_and_untouched(content.as_bytes(), &[expected]);
+            let settings = assert_section_discarded(content, "overlay", expected);
+            assert_eq!(settings.overlay, Default::default(), "{content}");
         }
     }
 
@@ -834,11 +863,42 @@ mod tests {
             "[overlay]\nport = 65535\n[overlay.appearance]\nsize = 25\n[overlay.widgets.emote_combo]\nmin_combo = 100\ntimeout_seconds = 60\n[overlay.widgets.chatters]\ntop_count = 20\nretained_days = 1\n[overlay.emote_explosion]\nmin_emotes = 20\nparticles = 100\n",
         )
         .unwrap();
-        let overlay = TomlSettingsStore::new(dir.file()).load().unwrap().overlay;
+        let overlay = TomlSettingsStore::new(dir.file())
+            .load()
+            .unwrap()
+            .settings
+            .overlay;
         assert_eq!(overlay.port, 65535);
         assert_eq!(overlay.appearance.size, 25);
         assert_eq!(overlay.widgets.combo.min_combo, 100);
         assert_eq!(overlay.widgets.chatters.retained_days, 1);
         assert_eq!(overlay.emote_explosion.particles, 100);
+    }
+
+    #[test]
+    fn una_seccion_invalida_no_afecta_a_las_demas_ni_se_aplica_a_medias() {
+        let content = "[logging]\nlevel = \"debug\"\n\n[kick]\nenabled = true\nchannel = \"ana\"\nchannel_id = \"x\"\n\n[twitch]\nenabled = false\n\n[tts]\nqueue_size = 500\n";
+        let dir = TempDir::new();
+        fs::write(dir.file(), content).unwrap();
+        let load = TomlSettingsStore::new(dir.file()).load().unwrap();
+        // Kick y tts se descartan enteras: `enabled` y `channel`, válidos, tampoco se aplican.
+        assert_eq!(load.settings.kick, KickSettings::default());
+        assert_eq!(load.settings.tts, Default::default());
+        assert_eq!(load.settings.logging.level, LogLevel::Debug);
+        assert!(!load.settings.twitch.enabled);
+        assert_eq!(load.warnings.len(), 2, "{:?}", load.warnings);
+        assert!(
+            load.warnings[0].contains("[kick]") && load.warnings[0].contains("kick.channel_id")
+        );
+        assert!(load.warnings[1].contains("[tts]") && load.warnings[1].contains("tts.queue_size"));
+    }
+
+    #[test]
+    fn un_archivo_valido_no_produce_avisos() {
+        let dir = TempDir::new();
+        fs::write(dir.file(), "[tts]\nqueue_size = 5\n").unwrap();
+        let load = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert!(load.warnings.is_empty());
+        assert_eq!(load.settings.tts.queue_size, 5);
     }
 }

@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use syon_app::{
-    ChatCommand, ChatSettings, ChatUserFilter, LogLevel, MAX_SPEECH_CHARS, MinimumChatRole,
-    OverlaySettings, Settings, TtsAudioSettings, TtsKokoroSettings, TtsSettings,
+    ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel, LoggingSettings,
+    MAX_SPEECH_CHARS, MinimumChatRole, OverlaySettings, Settings, SettingsLoad, TtsAudioSettings,
+    TtsKokoroSettings, TtsSettings, TwitchSettings,
 };
 use syon_domain::Platform;
 use toml::{Table, Value};
@@ -564,35 +565,97 @@ pub(crate) fn render(settings: &Settings) -> Result<String, toml::ser::Error> {
 /// desconocidas se ignoran. Se lee clave a clave, en lugar de derivar `Deserialize` sobre
 /// todo el archivo, porque así un tipo incorrecto nombra la clave (`logging.level: …`),
 /// algo que los errores de `toml` no hacen por sí solos.
-pub(crate) fn parse(text: &str) -> Result<Settings, String> {
+///
+/// Un valor inválido descarta solo su sección (P18): esa sección usa sus valores por defecto, el
+/// resto se conserva y el motivo va en `warnings`. Una sección se lee entera o no se lee: nunca
+/// queda a medias. Siguen siendo un error del archivo entero el TOML mal formado y un
+/// `schema_version` ilegible, porque sin la versión no se sabe si guardar es seguro (ADR-0019).
+pub(crate) fn parse(text: &str) -> Result<SettingsLoad, String> {
     let table: Table = text
         .parse()
         .map_err(|error: toml::de::Error| error.to_string())?;
     let mut settings = Settings::default();
+    let mut warnings = Vec::new();
     if let Some(version) = read::<u32>(&table, &["schema_version"])? {
         settings.schema_version = version;
     }
-    if let Some(level) = read::<LevelName>(&table, &["logging", "level"])? {
-        settings.logging.level = level.into();
+    if let Some(logging) = keep(&mut warnings, "logging", logging_section(&table)) {
+        settings.logging = logging;
     }
-    if let Some(enabled) = read::<bool>(&table, &["kick", "enabled"])? {
-        settings.kick.enabled = enabled;
+    if let Some(kick) = keep(&mut warnings, "kick", kick_section(&table)) {
+        settings.kick = kick;
     }
-    if let Some(channel) = read::<String>(&table, &["kick", "channel"])? {
-        settings.kick.channel = channel;
+    if let Some(twitch) = keep(&mut warnings, "twitch", twitch_section(&table)) {
+        settings.twitch = twitch;
     }
-    settings.kick.channel_id = read::<u64>(&table, &["kick", "channel_id"])?;
-    settings.kick.chatroom_id = read::<u64>(&table, &["kick", "chatroom_id"])?;
-    if let Some(enabled) = read::<bool>(&table, &["twitch", "enabled"])? {
-        settings.twitch.enabled = enabled;
+    if let Some(chat) = keep(&mut warnings, "chat", chat_section(&table)) {
+        settings.chat = chat;
     }
-    let chat: ChatSection = read::<ChatSection>(&table, &["chat"])?.unwrap_or_default();
-    settings.chat = chat.try_into()?;
-    let tts: TtsSection = read::<TtsSection>(&table, &["tts"])?.unwrap_or_default();
-    settings.tts = tts.try_into()?;
-    let overlay: OverlaySection = read::<OverlaySection>(&table, &["overlay"])?.unwrap_or_default();
-    settings.overlay = OverlaySettings::try_from(overlay)?;
-    Ok(settings)
+    if let Some(tts) = keep(&mut warnings, "tts", tts_section(&table)) {
+        settings.tts = tts;
+    }
+    if let Some(overlay) = keep(&mut warnings, "overlay", overlay_section(&table)) {
+        settings.overlay = overlay;
+    }
+    Ok(SettingsLoad { settings, warnings })
+}
+
+/// Devuelve el valor de una sección leída, o `None` y un aviso si era inválida.
+fn keep<T>(warnings: &mut Vec<String>, section: &str, result: Result<T, String>) -> Option<T> {
+    match result {
+        Ok(value) => Some(value),
+        Err(detail) => {
+            warnings.push(format!(
+                "sección [{section}] descartada, se usan sus valores por defecto: {detail}"
+            ));
+            None
+        }
+    }
+}
+
+fn logging_section(table: &Table) -> Result<LoggingSettings, String> {
+    let mut logging = LoggingSettings::default();
+    if let Some(level) = read::<LevelName>(table, &["logging", "level"])? {
+        logging.level = level.into();
+    }
+    Ok(logging)
+}
+
+fn kick_section(table: &Table) -> Result<KickSettings, String> {
+    let mut kick = KickSettings::default();
+    if let Some(enabled) = read::<bool>(table, &["kick", "enabled"])? {
+        kick.enabled = enabled;
+    }
+    if let Some(channel) = read::<String>(table, &["kick", "channel"])? {
+        kick.channel = channel;
+    }
+    kick.channel_id = read::<u64>(table, &["kick", "channel_id"])?;
+    kick.chatroom_id = read::<u64>(table, &["kick", "chatroom_id"])?;
+    Ok(kick)
+}
+
+fn twitch_section(table: &Table) -> Result<TwitchSettings, String> {
+    let mut twitch = TwitchSettings::default();
+    if let Some(enabled) = read::<bool>(table, &["twitch", "enabled"])? {
+        twitch.enabled = enabled;
+    }
+    Ok(twitch)
+}
+
+fn chat_section(table: &Table) -> Result<ChatSettings, String> {
+    read::<ChatSection>(table, &["chat"])?
+        .unwrap_or_default()
+        .try_into()
+}
+
+fn tts_section(table: &Table) -> Result<TtsSettings, String> {
+    read::<TtsSection>(table, &["tts"])?
+        .unwrap_or_default()
+        .try_into()
+}
+
+fn overlay_section(table: &Table) -> Result<OverlaySettings, String> {
+    OverlaySettings::try_from(read::<OverlaySection>(table, &["overlay"])?.unwrap_or_default())
 }
 
 /// Lee solo el `schema_version` de un texto TOML, sin validar el resto. Devuelve `None` si el

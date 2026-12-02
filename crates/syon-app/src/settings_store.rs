@@ -1,11 +1,23 @@
 use crate::Settings;
 use std::{error::Error, fmt, io, path::PathBuf};
 
+/// Resultado de leer los ajustes: los valores y un aviso por cada sección descartada.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SettingsLoad {
+    /// Ajustes cargados. Una sección descartada aparece con sus valores por defecto.
+    pub settings: Settings,
+    /// Qué secciones se descartaron y por qué, en español. Si no está vacío, quien guarde después
+    /// sustituiría esas secciones por sus valores por defecto: el archivo original debe conservarse
+    /// antes (véase `recover_sections` en `syon-engine`).
+    pub warnings: Vec<String>,
+}
+
 /// Puerto de lectura y escritura de los ajustes del usuario.
 pub trait SettingsStore: Send + Sync {
-    /// Lee los ajustes. Si todavía no existen devuelve los valores por defecto sin
-    /// escribir nada. Un contenido ilegible es un error y nunca se sobrescribe.
-    fn load(&self) -> Result<Settings, SettingsError>;
+    /// Lee los ajustes. Si todavía no existen devuelve los valores por defecto sin escribir nada.
+    /// Una sección inválida se descarta con un aviso y usa sus valores por defecto, sin impedir
+    /// cargar las demás (P18); un contenido ilegible en conjunto es un error y nunca se sobrescribe.
+    fn load(&self) -> Result<SettingsLoad, SettingsError>;
 
     /// Guarda los ajustes. Si falla, el contenido anterior queda intacto.
     fn save(&self, settings: &Settings) -> Result<(), SettingsError>;
@@ -66,8 +78,11 @@ mod tests {
     struct MemoryStore(Mutex<Option<Settings>>);
 
     impl SettingsStore for MemoryStore {
-        fn load(&self) -> Result<Settings, SettingsError> {
-            Ok(self.0.lock().unwrap().clone().unwrap_or_default())
+        fn load(&self) -> Result<SettingsLoad, SettingsError> {
+            Ok(SettingsLoad {
+                settings: self.0.lock().unwrap().clone().unwrap_or_default(),
+                warnings: Vec::new(),
+            })
         }
 
         fn save(&self, settings: &Settings) -> Result<(), SettingsError> {
@@ -79,7 +94,7 @@ mod tests {
     #[test]
     fn sin_ajustes_guardados_se_cargan_los_valores_por_defecto() {
         let store: Box<dyn SettingsStore> = Box::new(MemoryStore::default());
-        assert_eq!(store.load().unwrap(), Settings::default());
+        assert_eq!(store.load().unwrap().settings, Settings::default());
     }
 
     #[test]
@@ -88,7 +103,7 @@ mod tests {
         let mut settings = Settings::default();
         settings.logging.level = crate::LogLevel::Debug;
         store.save(&settings).unwrap();
-        assert_eq!(store.load().unwrap(), settings);
+        assert_eq!(store.load().unwrap().settings, settings);
     }
 
     #[test]

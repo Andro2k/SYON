@@ -8,7 +8,7 @@ use crate::{
     init_logging,
     platforms::kick_channel,
     rewards::{LogOverlay, RewardService, load_book},
-    settings_loading::{read_settings, recover},
+    settings_loading::{read_settings, recover, recover_sections},
     tts::TtsService,
 };
 use std::{error::Error, fmt, io, sync::Arc, time::Instant};
@@ -44,14 +44,17 @@ impl Engine {
     /// Arranca el engine, en este orden:
     ///
     /// 1. Lee `settings.toml` con [`TomlSettingsStore`], sin tocar el disco. Un problema con los
-    ///    ajustes no impide arrancar: se usan los valores por defecto.
+    ///    ajustes no impide arrancar: un valor inválido descarta solo su sección, que usa sus
+    ///    valores por defecto, y un archivo ilegible entero se sustituye por los valores por defecto.
     /// 2. Instala el registro con el nivel de los ajustes y la variable `SYON_LOG`
     ///    ([`init_logging`]), con `app_version` en la marca de arranque, y crea el runtime
     ///    asíncrono (ADR-0011). Si falla alguno, `start` termina sin haber cambiado nada en el
     ///    disco por culpa de los ajustes.
-    /// 3. Atiende el problema del paso 1: un archivo inválido se aparta como
-    ///    `settings.toml.invalid` (nunca se guardan valores por defecto encima) y se avisa en el
-    ///    registro. Es lo último que puede fallar, y después crea el [`EventBus`].
+    /// 3. Atiende el problema del paso 1: un archivo ilegible entero se aparta como
+    ///    `settings.toml.invalid` (nunca se guardan valores por defecto encima); si solo hubo
+    ///    secciones inválidas, el archivo se queda donde está y se copia como `settings.toml.invalid`.
+    ///    En los dos casos se avisa en el registro. Es lo último que puede fallar, y después crea el
+    ///    [`EventBus`].
     /// 4. Arranca el [`RewardService`] con las asociaciones de `rewards.sqlite3` (diseño 008) y un
     ///    [`LogOverlay`], que solo registra la alerta hasta que exista el overlay de F6. Esto no puede
     ///    hacer fallar `start`: sin archivo no se crea nada, y uno ilegible se avisa en el registro y se
@@ -71,6 +74,12 @@ impl Engine {
             .map_err(StartError::Runtime)?;
         if let Some(problem) = &loaded.problem {
             log::warn!("engine: {}", recover(problem, &settings_file));
+        }
+        if !loaded.warnings.is_empty() {
+            log::warn!(
+                "engine: {}",
+                recover_sections(&loaded.warnings, &settings_file)
+            );
         }
         log::info!("engine: listo; ajustes en {}", settings_file.display());
         let bus = EventBus::new();

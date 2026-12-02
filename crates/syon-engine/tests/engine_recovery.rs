@@ -1,4 +1,5 @@
-//! Arranque del engine con un `settings.toml` inválido. `Engine::start` instala el registro y el
+//! Arranque del engine con un `settings.toml` ilegible entero (una sección inválida lo cubre
+//! `engine_recovery_sections.rs`). `Engine::start` instala el registro y el
 //! hook de pánico del proceso, así que este archivo tiene una sola prueba y su propio binario;
 //! `engine_settings.rs` cubre el camino con ajustes válidos.
 
@@ -11,7 +12,7 @@ fn un_archivo_de_ajustes_invalido_se_aparta_y_el_engine_arranca_con_los_valores_
     let root = env::temp_dir().join(format!("syon-engine-recovery-{}", std::process::id()));
     let paths = AppPaths::under(&root);
     fs::create_dir_all(paths.config_dir()).unwrap();
-    let broken = "[logging]\nlevel = 5\n";
+    let broken = "schema_version = \"uno\"\n";
     fs::write(paths.settings_file(), broken).unwrap();
 
     let engine = match Engine::start(paths.clone(), "9.9.9") {
@@ -37,13 +38,13 @@ fn un_archivo_de_ajustes_invalido_se_aparta_y_el_engine_arranca_con_los_valores_
     assert!(log.contains("logging: syon 9.9.9 iniciado"), "{log}");
     assert!(log.contains("WARN"), "{log}");
     assert!(log.contains("engine: ajustes inválidos en"), "{log}");
-    assert!(log.contains("logging.level"), "{log}");
+    assert!(log.contains("schema_version"), "{log}");
     assert!(log.contains("se movió el archivo a"), "{log}");
     assert!(log.contains("engine: listo"), "{log}");
 
     // El registro es global: un segundo arranque en el mismo proceso falla. Aunque aparezca otro
     // archivo inválido, falla sin tocar el disco: ni lo aparta ni pisa el apartado anterior.
-    let second_broken = "[logging]\nlevel = 7\n";
+    let second_broken = "schema_version = \"dos\"\n";
     fs::write(paths.settings_file(), second_broken).unwrap();
     assert!(matches!(
         Engine::start(paths.clone(), "9.9.9").err(),

@@ -27,7 +27,9 @@ fija que un archivo inválido nunca se sobrescribe y deja a quien arranca la dec
    fallar el arranque (punto 4). `Engine` ofrece `paths()`, `settings()` y
    `bus()`; no guarda el almacén, porque nada lo usa todavía.
 2. **Un problema con los ajustes nunca impide arrancar.**
-   - Contenido inválido (`SettingsError::Invalid`): el archivo se aparta renombrándolo a
+   - Contenido ilegible entero (`SettingsError::Invalid`: TOML mal formado o `schema_version`
+     ilegible; un valor inválido en una sección solo descarta esa sección, véase el
+     [ADR-0028](0028-un-valor-invalido-descarta-solo-su-seccion.md)): el archivo se aparta renombrándolo a
      `settings.toml.invalid` y se usan los valores por defecto. El apartado sustituye a uno anterior:
      importa el último archivo roto, que es el que la persona acaba de editar. Si el renombrado falla,
      el archivo queda donde estaba.

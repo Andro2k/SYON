@@ -52,6 +52,7 @@ stateDiagram-v2
 | [0025](0025-sherpa-onnx-integrado.md) | Integrar Sherpa-ONNX y empaquetar Kokoro | Aceptada |
 | [0026](0026-servidor-de-overlays.md) | Servidor de overlays: Axum, un WebSocket por tema, token y medios por identificador | Aceptada |
 | [0027](0027-dependencias-del-servidor-de-overlays.md) | Dependencias del servidor de overlays: Axum, Hyper, Hyper-util y Subtle | Aceptada |
+| [0028](0028-un-valor-invalido-descarta-solo-su-seccion.md) | Un valor inválido de `settings.toml` descarta solo su sección | Aceptada |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el
 siguiente número libre y añadir la fila a esta tabla en el mismo commit.
