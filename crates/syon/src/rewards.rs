@@ -10,7 +10,8 @@ use std::{io::Write, path::Path};
 use syon_app::{
     MediaKind, RewardBook, RewardDisplay, RewardKey, RewardMapping, RewardPosition, RewardStore,
 };
-use syon_domain::Platform;
+use syon_domain::{Event, EventKind, Platform};
+use syon_engine::RewardOutcome;
 
 /// Ejecuta el comando. Devuelve `false` si no pudo hacer lo pedido; el motivo ya salió por `err`.
 pub fn execute(
@@ -24,6 +25,36 @@ pub fn execute(
         RewardsCommand::Add(add) => add_mapping(store, add, out, err),
         RewardsCommand::Remove { platform, title } => remove(store, platform, &title, out, err),
     }
+}
+
+/// Línea de consola con lo que hizo SYON con un canje: si la recompensa tenía asociación y adónde llegó.
+/// `None` para lo que no es un canje. El título lo escribe quien administra la recompensa en la
+/// plataforma, así que se limpia como el resto del texto de los eventos.
+pub fn outcome_line(event: &Event, outcome: &RewardOutcome) -> Option<String> {
+    let EventKind::RewardRedeemed { title, .. } = &event.kind else {
+        return None;
+    };
+    let title = sanitize(title);
+    let platform = platform_name(event.platform);
+    Some(match outcome {
+        RewardOutcome::Ignored => return None,
+        RewardOutcome::BlankTitle => {
+            format!("  ↳ canje de {platform} sin título: no se puede asociar")
+        }
+        RewardOutcome::NoMapping => format!(
+            "  ↳ «{title}» no tiene asociación en {platform} (syon rewards add {platform} \"{title}\" <archivo>)"
+        ),
+        RewardOutcome::MissingFile(path) => format!(
+            "  ↳ «{title}» tiene asociación, pero el archivo no existe: {}",
+            sanitize(&path.display().to_string())
+        ),
+        RewardOutcome::Shown => {
+            format!("  ↳ «{title}» tiene asociación: alerta enviada al overlay")
+        }
+        RewardOutcome::OverlayFailed(error) => {
+            format!("  ↳ «{title}» tiene asociación, pero el overlay falló: {error}")
+        }
+    })
 }
 
 fn platform_name(platform: Platform) -> &'static str {
@@ -524,5 +555,49 @@ mod tests {
                 "{text:?}"
             );
         }
+    }
+
+    fn canje(platform: Platform, title: &str) -> Event {
+        Event {
+            platform,
+            received_at: syon_domain::Timestamp::from_unix_ms(1),
+            kind: EventKind::RewardRedeemed {
+                user: syon_domain::User::new("persona"),
+                title: title.to_owned(),
+                input: Some("texto de un tercero".to_owned()),
+            },
+        }
+    }
+
+    #[test]
+    fn la_linea_del_canje_dice_si_tenia_asociacion() {
+        let event = canje(Platform::Twitch, "Baile");
+        let sin = outcome_line(&event, &RewardOutcome::NoMapping).unwrap();
+        assert!(sin.contains("no tiene asociación") && sin.contains("syon rewards add twitch"));
+        let con = outcome_line(&event, &RewardOutcome::Shown).unwrap();
+        assert!(
+            con.contains("tiene asociación") && !con.contains("no tiene"),
+            "{con}"
+        );
+        let falta = outcome_line(&event, &RewardOutcome::MissingFile("/a/b.mp4".into())).unwrap();
+        assert!(falta.contains("/a/b.mp4"), "{falta}");
+        assert!(!con.contains("tercero") && !con.contains("persona"));
+    }
+
+    #[test]
+    fn lo_que_no_es_un_canje_no_imprime_nada_y_el_titulo_sale_limpio() {
+        let chat = Event {
+            platform: Platform::Kick,
+            received_at: syon_domain::Timestamp::from_unix_ms(1),
+            kind: EventKind::StreamEnded,
+        };
+        assert_eq!(outcome_line(&chat, &RewardOutcome::Ignored), None);
+        assert_eq!(outcome_line(&chat, &RewardOutcome::NoMapping), None);
+        let event = canje(Platform::Kick, "\u{1b}[31mRojo\u{202e}");
+        let line = outcome_line(&event, &RewardOutcome::NoMapping).unwrap();
+        assert!(
+            line.chars().all(|c| !c.is_control()) && !line.contains('\u{202e}'),
+            "{line:?}"
+        );
     }
 }

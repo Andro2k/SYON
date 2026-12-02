@@ -57,6 +57,12 @@ pub fn run() -> ExitCode {
         Ok(engine) => engine,
         Err(code) => return code,
     };
+    engine.observe_rewards(std::sync::Arc::new(|event, outcome| {
+        if let Some(line) = crate::rewards::outcome_line(event, outcome) {
+            // Si la salida se cierra no hay a quién avisar: se ignora el error.
+            let _ = writeln!(io::stdout(), "{line}");
+        }
+    }));
     // Se suscribe antes de arrancar los conectores para no perder los primeros eventos.
     let mut events_rx = engine.bus().subscribe("consola", CONSOLE_QUEUE);
     let handle = engine.runtime_handle();
