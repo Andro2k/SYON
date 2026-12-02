@@ -7,9 +7,17 @@ use syon_domain::{ChatEmote, ChatMessage, ChatRoles, EventKind, MessageId, Times
 /// duplicado.
 static FABRICATED_IDS: AtomicU64 = AtomicU64::new(0);
 
+/// Eventos del feed de Kick que existen pero SYON aún no modela (P24): el borrado completo del chat y
+/// las encuestas. Se omiten en lugar de llegar como [`EventKind::Unknown`], que la consola muestra
+/// como «evento desconocido» y, con las actualizaciones de una encuesta, llenaba la pantalla. Las
+/// encuestas se modelarán con el widget `poll` de F6 (diseño 009) y saldrán de esta lista; un
+/// evento realmente nuevo sigue llegando como `Unknown`.
+const NOT_MODELED_EVENTS: [&str; 3] = ["ChatroomClearEvent", "PollUpdateEvent", "PollDeleteEvent"];
+
 /// Interpreta una publicación del feed (`push.pub`) y la traduce a un [`EventKind`].
 ///
-/// Devuelve `None` si la publicación no trae el nombre de un evento. Un evento que no se conoce o
+/// Devuelve `None` si la publicación no trae el nombre de un evento o si es uno de los que SYON
+/// omite a propósito (véase `NOT_MODELED_EVENTS`). Un evento que no se conoce o
 /// al que le faltan campos obligatorios llega como [`EventKind::Unknown`]. `received_at` solo se
 /// usa para fabricar el id de un mensaje de chat que no lo trae.
 pub fn event_from_publication(publication: &Value, received_at: Timestamp) -> Option<EventKind> {
@@ -24,6 +32,13 @@ pub(crate) fn event_from_publication_with_user_id(
     self_user_id: Option<u64>,
 ) -> Option<EventKind> {
     let name = publication["data"]["event"].as_str()?;
+    if NOT_MODELED_EVENTS.contains(&short_name(name)) {
+        log::debug!(
+            "kick: evento omitido porque SYON no lo modela: {}",
+            short_name(name)
+        );
+        return None;
+    }
     let data = decode_payload(&publication["data"]["data"]);
     Some(translate_with_user_id(
         name,
@@ -644,9 +659,9 @@ mod tests {
     #[test]
     fn evento_desconocido_o_incompleto_llega_como_unknown_con_su_nombre() {
         assert_eq!(
-            translate("App\\Events\\PollUpdateEvent", &json!({}), AT),
+            translate("App\\Events\\AlgoNuevoEvent", &json!({}), AT),
             EventKind::Unknown {
-                name: "PollUpdateEvent".to_owned()
+                name: "AlgoNuevoEvent".to_owned()
             }
         );
         assert_eq!(
@@ -664,6 +679,25 @@ mod tests {
             event_from_publication(&publicacion, AT),
             Some(EventKind::Unknown {
                 name: "ChatMessageEvent".to_owned()
+            })
+        );
+    }
+
+    #[test]
+    fn los_eventos_que_syon_no_modela_se_omiten_en_lugar_de_llegar_como_desconocidos() {
+        for name in [
+            "ChatroomClearEvent",
+            "App\\Events\\PollUpdateEvent",
+            "PollDeleteEvent",
+        ] {
+            let publicacion = publication(name, json!({ "poll": { "title": "x" } }));
+            assert_eq!(event_from_publication(&publicacion, AT), None, "{name}");
+        }
+        let nuevo = publication("AlgoNuevoEvent", json!({}));
+        assert_eq!(
+            event_from_publication(&nuevo, AT),
+            Some(EventKind::Unknown {
+                name: "AlgoNuevoEvent".to_owned()
             })
         );
     }
