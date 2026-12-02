@@ -107,19 +107,19 @@ jobs:
   audit:
     timeout-minutes: 20
     runs-on: ubuntu-latest
+    env:
+      # cargo-deny y cargo-machete solo leen los metadatos de Cargo y no necesitan la toolchain fijada en
+      # rust-toolchain.toml. Sin esto, cada invocación (dos contenedores de cargo-deny-action y machete)
+      # descargaba entera la 1.91.1, con clippy y rust-analyzer incluidos.
+      RUSTUP_TOOLCHAIN: stable
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          manifest-path: Cargo.toml
-          command: check
-      - uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          manifest-path: prototypes/kick-console/Cargo.toml
-          command: check
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-machete
+          tool: cargo-deny,cargo-machete
+      # Mismos criterios que tenía cargo-deny-action: `--all-features` y avisos como mínimo.
+      - run: cargo deny --manifest-path Cargo.toml --all-features --log-level warn check
+      - run: cargo deny --manifest-path prototypes/kick-console/Cargo.toml --all-features --log-level warn check
       - run: cargo machete .
