@@ -50,9 +50,11 @@ documentación de `Engine::start`, en el README del binario y en el diseño 008 
 - Pruebas nuevas: 1 del servicio (`el_observador_recibe_el_resultado_de_cada_canje`) y 2 del binario
   (`la_linea_del_canje_dice_si_tenia_asociacion` y
   `lo_que_no_es_un_canje_no_imprime_nada_y_el_titulo_sale_limpio`).
-- No se ejecutaron `cargo deny check` ni `cargo machete` (no están instalados en esta máquina; no se añadió ninguna
-  dependencia), ni `./validar.sh` entero, ni los comandos del prototipo; no se hicieron mutaciones; no se probó en
-  Windows ni con una plataforma real, así que la línea `↳` no se ha visto en una consola con un canje en vivo (P40).
+- El autor ejecutó en su máquina (Windows, MSYS2 UCRT64) `cargo machete`, sin dependencias sin usar, y
+  `cargo deny check`, con `advisories ok, bans ok, licenses ok, sources ok`; solo avisos de duplicados y el aviso
+  de que la excepción RUSTSEC-2026-0543 no coincide con ningún crate del workspace. No se añadió ninguna
+  dependencia. No se ejecutó `./validar.sh` entero ni los comandos del prototipo; no se hicieron mutaciones; no se
+  probó con una plataforma real, así que la línea `↳` no se ha visto en una consola con un canje en vivo (P40).
 - En esta máquina se usó Rust 1.91.1 de `apt` y `SHERPA_ONNX_LIB_DIR` con la biblioteca descargada a mano, porque
   el `build.rs` de `sherpa-onnx-sys` no valida el certificado del proxy; `CARGO_INCREMENTAL=0` por el disco.
 
