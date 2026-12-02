@@ -13,14 +13,20 @@
 set -uo pipefail
 cd "${1:-.}" || exit 1
 out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
 fails=0
 SECONDS=0
 have() { command -v "$1" >/dev/null 2>&1; }
 
-# 1) Dependencias en línea una sola vez (rápido si ya están en caché); después, sin red.
-cargo fetch --locked -q 2>"$out/fetch" || { echo "FALLA  fetch"; tail -3 "$out/fetch"; exit 1; }
-[ -f prototypes/kick-console/Cargo.toml ] \
-    && cargo fetch --locked -q --manifest-path prototypes/kick-console/Cargo.toml 2>>"$out/fetch"
+# 1) Dependencias en línea solo si faltan en caché local; después, sin red.
+cargo metadata --offline --locked --no-deps >/dev/null 2>&1 \
+    || cargo fetch --locked -q 2>"$out/fetch" \
+    || { echo "FALLA  fetch"; tail -3 "$out/fetch"; exit 1; }
+if [ -f prototypes/kick-console/Cargo.toml ]; then
+    cargo metadata --offline --locked --no-deps --manifest-path prototypes/kick-console/Cargo.toml >/dev/null 2>&1 \
+        || cargo fetch --locked -q --manifest-path prototypes/kick-console/Cargo.toml 2>>"$out/fetch" \
+        || { echo "FALLA  fetch (prototipo)"; tail -3 "$out/fetch"; exit 1; }
+fi
 export CARGO_NET_OFFLINE=true
 
 # 2) Ligeras en segundo plano (no compilan). Cada una con su PID, para conservar su código de salida.

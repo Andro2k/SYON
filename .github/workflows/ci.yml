@@ -5,11 +5,16 @@ on:
     branches: [master]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 env:
   CARGO_TERM_COLOR: always
+  SHERPA_ONNX_ARCHIVE_DIR: ${{ runner.temp }}/sherpa-onnx-archive
 
 jobs:
   check:
@@ -19,33 +24,49 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       # La salida de audio de rodio usa ALSA en Linux (ADR-0022); Windows no necesita nada.
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
       # rustup >= 1.28 ya no instala solo la toolchain de rust-toolchain.toml
       - run: rustup toolchain install
+      - run: cargo fmt --all --check
+      - run: cargo fmt --check --manifest-path prototypes/kick-console/Cargo.toml
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: |
             .
             prototypes/kick-console
-      - run: cargo fmt --all --check
+          cache-directories: |
+            ${{ runner.temp }}/sherpa-onnx-archive
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      # rust-cache limpia los archivos dentro de target/sherpa-onnx-prebuilt y deja directorios vacíos.
+      - name: Limpiar caché incompleta de sherpa-onnx-prebuilt
+        shell: bash
+        run: |
+          mkdir -p "$SHERPA_ONNX_ARCHIVE_DIR"
+          if [ -d target/sherpa-onnx-prebuilt ] && [ -z "$(find target/sherpa-onnx-prebuilt -type f \( -name '*.so*' -o -name '*.lib' -o -name '*.dll' \) 2>/dev/null)" ]; then
+            rm -rf target/sherpa-onnx-prebuilt
+          fi
       # Sin --all-targets: así las funciones de las dependencias de desarrollo no ocultan una que falte
       # en el código de producción.
       - run: cargo check --workspace --locked
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $lib = Get-ChildItem -Path "target/sherpa-onnx-prebuilt" -Directory -Filter "lib" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($lib) { "$($lib.FullName)" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append }
       - run: cargo test --workspace --locked
       - run: cargo xtask docs-check
       - run: cargo xtask arch-check
-      - run: cargo fmt --check --manifest-path prototypes/kick-console/Cargo.toml
       - run: cargo clippy --manifest-path prototypes/kick-console/Cargo.toml --all-targets --locked -- -D warnings
       - run: cargo test --manifest-path prototypes/kick-console/Cargo.toml --locked
 
   audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           manifest-path: Cargo.toml
