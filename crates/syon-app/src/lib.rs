@@ -30,8 +30,10 @@ pub use rewards::{
 };
 pub use settings::{
     ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel, LoggingSettings,
-    MinimumChatRole, SCHEMA_VERSION, Settings, TtsAudioSettings, TtsKokoroSettings, TtsSettings,
-    TwitchSettings,
+    MinimumChatRole, OverlayAppearanceSettings, OverlayChatSettings, OverlayChattersSettings,
+    OverlayComboSettings, OverlayExplosionSettings, OverlaySettings, OverlayTheme,
+    OverlayWidgetsSettings, SCHEMA_VERSION, Settings, TtsAudioSettings, TtsKokoroSettings,
+    TtsSettings, TwitchSettings,
 };
 pub use settings_store::{SettingsError, SettingsStore};
 pub use tts::{

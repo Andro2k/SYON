@@ -653,4 +653,192 @@ mod tests {
             assert_eq!(fs::read_to_string(dir.file()).unwrap(), content);
         }
     }
+
+    #[test]
+    fn overlay_settings_round_trip() {
+        use syon_app::{OverlayTheme, Widget};
+        let dir = TempDir::new();
+        let store = TomlSettingsStore::new(dir.file());
+        let mut settings = Settings::default();
+        let overlay = &mut settings.overlay;
+        overlay.enabled = false;
+        overlay.port = 9123;
+        overlay.chat.platforms = vec![Platform::Twitch];
+        overlay.chat.hide_commands = false;
+        overlay.appearance.theme = OverlayTheme::Minimal;
+        overlay.appearance.size = 150;
+        overlay
+            .widgets
+            .enabled
+            .retain(|w| !matches!(w, Widget::Clock | Widget::Poll));
+        overlay.widgets.death_command = "muertes".into();
+        overlay.widgets.shoutout_response = "Visiten {channel} en {link}".into();
+        overlay.widgets.minimum_role = MinimumChatRole::Broadcaster;
+        overlay.widgets.combo.min_combo = 10;
+        overlay.widgets.combo.timeout_seconds = 30;
+        overlay.widgets.chatters.top_count = 12;
+        overlay.widgets.chatters.retained_days = 3;
+        overlay.widgets.chatters.include_commands = true;
+        overlay.widgets.chatters.bot_users = vec![
+            ChatUserFilter {
+                author_id: None,
+                name: Some("nightbot".into()),
+            },
+            ChatUserFilter {
+                author_id: Some("99".into()),
+                name: None,
+            },
+        ];
+        overlay.emote_explosion.min_emotes = 4;
+        overlay.emote_explosion.particles = 40;
+        overlay.emote_explosion.platforms = vec![Platform::Kick];
+        store.save(&settings).unwrap();
+        let text = fs::read_to_string(dir.file()).unwrap();
+        assert!(text.contains("clock_enabled = false"), "{text}");
+        assert!(text.contains("shoutout_enabled = true"), "{text}");
+        assert_eq!(store.load().unwrap(), settings);
+    }
+
+    #[test]
+    fn missing_overlay_section_uses_defaults() {
+        let dir = TempDir::new();
+        fs::write(dir.file(), "[logging]\nlevel = \"warn\"\n").unwrap();
+        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert_eq!(loaded.overlay, Default::default());
+        assert!(loaded.overlay.enabled);
+        assert_eq!(loaded.overlay.port, 8090);
+
+        // Una sección incompleta conserva lo ausente.
+        fs::write(
+            dir.file(),
+            "[overlay]\nport = 9000\n[overlay.widgets]\nclock_enabled = false\n",
+        )
+        .unwrap();
+        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert_eq!(loaded.overlay.port, 9000);
+        assert!(loaded.overlay.enabled);
+        assert!(!loaded.overlay.widgets.is_enabled(syon_app::Widget::Clock));
+        assert!(loaded.overlay.widgets.is_enabled(syon_app::Widget::Timer));
+        assert_eq!(loaded.overlay.widgets.chatters.top_count, 5);
+    }
+
+    #[test]
+    fn invalid_overlay_limits_are_rejected() {
+        for (content, expected) in [
+            ("[overlay]\nport = 0\n", "overlay.port"),
+            ("[overlay]\nport = 65536\n", "overlay.port"),
+            ("[overlay]\nport = -1\n", "overlay.port"),
+            ("[overlay.chat]\nplatforms = []\n", "overlay.chat.platforms"),
+            (
+                "[overlay.chat]\nplatforms = [\"youtube\"]\n",
+                "overlay.chat.platforms",
+            ),
+            (
+                "[overlay.appearance]\ntheme = \"neon\"\n",
+                "overlay.appearance.theme",
+            ),
+            (
+                "[overlay.appearance]\nsize = 24\n",
+                "overlay.appearance.size",
+            ),
+            (
+                "[overlay.appearance]\nsize = 201\n",
+                "overlay.appearance.size",
+            ),
+            (
+                "[overlay.widgets]\nminimum_role = \"dios\"\n",
+                "overlay.widgets.minimum_role",
+            ),
+            (
+                "[overlay.widgets]\ndeath_command = \"\"\n",
+                "overlay.widgets.death_command",
+            ),
+            (
+                "[overlay.widgets]\nscore_command = \"dos palabras\"\n",
+                "overlay.widgets.score_command",
+            ),
+            (
+                "[overlay.widgets]\ndeath_command = \"x\"\nscore_command = \"x\"\n",
+                "overlay.widgets",
+            ),
+            (
+                "[overlay.widgets.emote_combo]\nmin_combo = 1\n",
+                "overlay.widgets.emote_combo.min_combo",
+            ),
+            (
+                "[overlay.widgets.emote_combo]\nmin_combo = 101\n",
+                "overlay.widgets.emote_combo.min_combo",
+            ),
+            (
+                "[overlay.widgets.emote_combo]\ntimeout_seconds = 0\n",
+                "overlay.widgets.emote_combo.timeout_seconds",
+            ),
+            (
+                "[overlay.widgets.emote_combo]\ntimeout_seconds = 61\n",
+                "overlay.widgets.emote_combo.timeout_seconds",
+            ),
+            (
+                "[overlay.widgets.chatters]\ntop_count = 0\n",
+                "overlay.widgets.chatters.top_count",
+            ),
+            (
+                "[overlay.widgets.chatters]\ntop_count = 21\n",
+                "overlay.widgets.chatters.top_count",
+            ),
+            (
+                "[overlay.widgets.chatters]\nretained_days = 0\n",
+                "overlay.widgets.chatters.retained_days",
+            ),
+            (
+                "[overlay.widgets.chatters]\nretained_days = 8\n",
+                "overlay.widgets.chatters.retained_days",
+            ),
+            (
+                "[[overlay.widgets.chatters.bot_users]]\n",
+                "overlay.widgets.chatters.bot_users",
+            ),
+            (
+                "[overlay.emote_explosion]\nmin_emotes = 0\n",
+                "overlay.emote_explosion.min_emotes",
+            ),
+            (
+                "[overlay.emote_explosion]\nmin_emotes = 21\n",
+                "overlay.emote_explosion.min_emotes",
+            ),
+            (
+                "[overlay.emote_explosion]\nparticles = 0\n",
+                "overlay.emote_explosion.particles",
+            ),
+            (
+                "[overlay.emote_explosion]\nparticles = 101\n",
+                "overlay.emote_explosion.particles",
+            ),
+            (
+                "[overlay.emote_explosion]\nplatforms = []\n",
+                "overlay.emote_explosion.platforms",
+            ),
+            (
+                "[overlay.emote_explosion]\nplatforms = [\"mixer\"]\n",
+                "overlay.emote_explosion.platforms",
+            ),
+        ] {
+            assert_invalid_and_untouched(content.as_bytes(), &[expected]);
+        }
+    }
+
+    #[test]
+    fn overlay_limits_accept_their_exact_bounds() {
+        let dir = TempDir::new();
+        fs::write(
+            dir.file(),
+            "[overlay]\nport = 65535\n[overlay.appearance]\nsize = 25\n[overlay.widgets.emote_combo]\nmin_combo = 100\ntimeout_seconds = 60\n[overlay.widgets.chatters]\ntop_count = 20\nretained_days = 1\n[overlay.emote_explosion]\nmin_emotes = 20\nparticles = 100\n",
+        )
+        .unwrap();
+        let overlay = TomlSettingsStore::new(dir.file()).load().unwrap().overlay;
+        assert_eq!(overlay.port, 65535);
+        assert_eq!(overlay.appearance.size, 25);
+        assert_eq!(overlay.widgets.combo.min_combo, 100);
+        assert_eq!(overlay.widgets.chatters.retained_days, 1);
+        assert_eq!(overlay.emote_explosion.particles, 100);
+    }
 }

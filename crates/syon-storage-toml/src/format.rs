@@ -1,10 +1,14 @@
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use syon_app::{
     ChatCommand, ChatSettings, ChatUserFilter, LogLevel, MAX_SPEECH_CHARS, MinimumChatRole,
-    Settings, TtsAudioSettings, TtsKokoroSettings, TtsSettings,
+    OverlaySettings, Settings, TtsAudioSettings, TtsKokoroSettings, TtsSettings,
 };
 use syon_domain::Platform;
 use toml::{Table, Value};
+
+mod overlay;
+
+use overlay::OverlaySection;
 
 /// Forma de escritura de `settings.toml`. Es propia del adaptador: `syon-app` no conoce
 /// `serde`, así que el modelo se traduce hacia este tipo al guardar y se lee clave a
@@ -17,6 +21,7 @@ struct SettingsFile {
     twitch: TwitchSection,
     chat: ChatSection,
     tts: TtsSection,
+    overlay: OverlaySection,
 }
 
 /// Sección `[logging]`.
@@ -551,6 +556,7 @@ pub(crate) fn render(settings: &Settings) -> Result<String, toml::ser::Error> {
         },
         chat: ChatSection::from(&settings.chat),
         tts: TtsSection::from(&settings.tts),
+        overlay: OverlaySection::from(&settings.overlay),
     })
 }
 
@@ -584,6 +590,8 @@ pub(crate) fn parse(text: &str) -> Result<Settings, String> {
     settings.chat = chat.try_into()?;
     let tts: TtsSection = read::<TtsSection>(&table, &["tts"])?.unwrap_or_default();
     settings.tts = tts.try_into()?;
+    let overlay: OverlaySection = read::<OverlaySection>(&table, &["overlay"])?.unwrap_or_default();
+    settings.overlay = OverlaySettings::try_from(overlay)?;
     Ok(settings)
 }
 

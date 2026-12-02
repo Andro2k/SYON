@@ -17,6 +17,8 @@ pub struct Settings {
     pub chat: ChatSettings,
     /// Ajustes de la voz (TTS).
     pub tts: TtsSettings,
+    /// Ajustes del servidor de overlays y sus widgets (F6).
+    pub overlay: OverlaySettings,
 }
 
 impl Default for Settings {
@@ -28,6 +30,7 @@ impl Default for Settings {
             twitch: TwitchSettings::default(),
             chat: ChatSettings::default(),
             tts: TtsSettings::default(),
+            overlay: OverlaySettings::default(),
         }
     }
 }
@@ -180,6 +183,203 @@ impl Default for TtsAudioSettings {
     }
 }
 
+/// Ajustes del servidor de overlays (diseño 009). Por defecto está encendido en el puerto 8090 con los
+/// once widgets activos. El token no es un ajuste: vive en su propio archivo.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OverlaySettings {
+    /// Si `syon run` arranca el servidor.
+    pub enabled: bool,
+    /// Puerto local, de 1 a 65535.
+    pub port: u16,
+    /// Overlay de chat.
+    pub chat: OverlayChatSettings,
+    /// Tema y tamaño por defecto de las páginas.
+    pub appearance: OverlayAppearanceSettings,
+    /// Los once widgets y sus comandos.
+    pub widgets: OverlayWidgetsSettings,
+    /// Explosión de emotes.
+    pub emote_explosion: OverlayExplosionSettings,
+}
+
+impl Default for OverlaySettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            port: 8090,
+            chat: OverlayChatSettings::default(),
+            appearance: OverlayAppearanceSettings::default(),
+            widgets: OverlayWidgetsSettings::default(),
+            emote_explosion: OverlayExplosionSettings::default(),
+        }
+    }
+}
+
+/// Ajustes del overlay de chat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverlayChatSettings {
+    /// Plataformas cuyo chat se muestra; nunca vacío.
+    pub platforms: Vec<syon_domain::Platform>,
+    /// Oculta los mensajes que son comandos.
+    pub hide_commands: bool,
+}
+
+impl Default for OverlayChatSettings {
+    fn default() -> Self {
+        Self {
+            platforms: vec![syon_domain::Platform::Kick, syon_domain::Platform::Twitch],
+            hide_commands: true,
+        }
+    }
+}
+
+/// Tema visual de las páginas de overlay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OverlayTheme {
+    /// Fondo oscuro.
+    #[default]
+    Dark,
+    /// Fondo claro.
+    Light,
+    /// Sin fondo ni adornos.
+    Minimal,
+}
+
+/// Apariencia por defecto; cada URL puede cambiarla con `?theme=` y `?size=`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OverlayAppearanceSettings {
+    /// Tema visual.
+    pub theme: OverlayTheme,
+    /// Tamaño en porcentaje, de 25 a 200.
+    pub size: u16,
+}
+
+impl Default for OverlayAppearanceSettings {
+    fn default() -> Self {
+        Self {
+            theme: OverlayTheme::Dark,
+            size: 100,
+        }
+    }
+}
+
+/// Qué widgets están activos y cómo se controlan por chat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverlayWidgetsSettings {
+    /// Widgets activos, sin repetir y en el orden de [`Widget::ALL`](crate::Widget::ALL).
+    pub enabled: Vec<crate::Widget>,
+    /// Comando de la mención a otro canal, sin prefijo.
+    pub shoutout_command: String,
+    /// Respuesta que el comando manda al chat; admite `{channel}` y `{link}`.
+    pub shoutout_response: String,
+    /// Comando para probar el combo de emotes.
+    pub combo_command: String,
+    /// Comando del contador de muertes.
+    pub death_command: String,
+    /// Comando del marcador.
+    pub score_command: String,
+    /// Comando del top de chatters.
+    pub chatters_command: String,
+    /// Comando del temporizador.
+    pub timer_command: String,
+    /// Comando del cronómetro.
+    pub stopwatch_command: String,
+    /// Nivel mínimo para usar los comandos de los widgets.
+    pub minimum_role: MinimumChatRole,
+    /// Combo de emotes.
+    pub combo: OverlayComboSettings,
+    /// Top de chatters.
+    pub chatters: OverlayChattersSettings,
+}
+
+impl OverlayWidgetsSettings {
+    /// Si el widget está activo.
+    pub fn is_enabled(&self, widget: crate::Widget) -> bool {
+        self.enabled.contains(&widget)
+    }
+}
+
+impl Default for OverlayWidgetsSettings {
+    fn default() -> Self {
+        Self {
+            enabled: crate::Widget::ALL.to_vec(),
+            shoutout_command: "shoutout".into(),
+            shoutout_response: "Pasen por el canal de {channel}: {link}".into(),
+            combo_command: "combo".into(),
+            death_command: "death".into(),
+            score_command: "score".into(),
+            chatters_command: "topchatters".into(),
+            timer_command: "timer".into(),
+            stopwatch_command: "cronometro".into(),
+            minimum_role: MinimumChatRole::Moderator,
+            combo: OverlayComboSettings::default(),
+            chatters: OverlayChattersSettings::default(),
+        }
+    }
+}
+
+/// Ajustes del combo de emotes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OverlayComboSettings {
+    /// Repeticiones del mismo emote para que haya combo, de 2 a 100.
+    pub min_combo: u32,
+    /// Segundos máximos entre repeticiones, de 1 a 60.
+    pub timeout_seconds: u64,
+}
+
+impl Default for OverlayComboSettings {
+    fn default() -> Self {
+        Self {
+            min_combo: 3,
+            timeout_seconds: 5,
+        }
+    }
+}
+
+/// Ajustes del top diario de chatters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverlayChattersSettings {
+    /// Cuántos se muestran, de 1 a 20.
+    pub top_count: usize,
+    /// Días UTC que se conservan, de 1 a 7.
+    pub retained_days: u8,
+    /// Cuenta también los mensajes que son comandos.
+    pub include_commands: bool,
+    /// Usuarios que no cuentan por ser bots, por id o nombre; ninguno por defecto.
+    pub bot_users: Vec<ChatUserFilter>,
+}
+
+impl Default for OverlayChattersSettings {
+    fn default() -> Self {
+        Self {
+            top_count: 5,
+            retained_days: 7,
+            include_commands: false,
+            bot_users: Vec::new(),
+        }
+    }
+}
+
+/// Ajustes de la explosión de emotes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverlayExplosionSettings {
+    /// Emotes mínimos en un mensaje para dispararla, de 1 a 20.
+    pub min_emotes: u32,
+    /// Partículas que dibuja, de 1 a 100.
+    pub particles: u32,
+    /// Plataformas que la disparan; nunca vacío.
+    pub platforms: Vec<syon_domain::Platform>,
+}
+
+impl Default for OverlayExplosionSettings {
+    fn default() -> Self {
+        Self {
+            min_emotes: 1,
+            particles: 15,
+            platforms: vec![syon_domain::Platform::Kick, syon_domain::Platform::Twitch],
+        }
+    }
+}
+
 /// Comando de texto y sus restricciones de uso.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatCommand {
@@ -293,6 +493,29 @@ mod tests {
         assert_eq!(tts.kokoro.speed, 1.0);
         assert_eq!(tts.audio.volume, 1.0);
         assert_eq!(Settings::default().tts, tts);
+    }
+
+    #[test]
+    fn el_overlay_esta_encendido_en_el_8090_con_los_once_widgets() {
+        let overlay = Settings::default().overlay;
+        assert!(overlay.enabled);
+        assert_eq!(overlay.port, 8090);
+        assert_eq!(overlay.widgets.enabled.len(), 11);
+        assert!(
+            crate::Widget::ALL
+                .iter()
+                .all(|w| overlay.widgets.is_enabled(*w))
+        );
+        assert_eq!(overlay.widgets.minimum_role, MinimumChatRole::Moderator);
+        assert_eq!(overlay.appearance.theme, OverlayTheme::Dark);
+        assert_eq!(overlay.appearance.size, 100);
+        assert_eq!(overlay.widgets.combo.min_combo, 3);
+        assert_eq!(overlay.widgets.chatters.top_count, 5);
+        assert_eq!(overlay.widgets.chatters.retained_days, 7);
+        assert!(overlay.widgets.chatters.bot_users.is_empty());
+        assert!(!overlay.widgets.chatters.include_commands);
+        assert_eq!(overlay.emote_explosion.particles, 15);
+        assert!(overlay.chat.hide_commands);
     }
 
     #[test]
