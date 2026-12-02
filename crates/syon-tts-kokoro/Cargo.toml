@@ -4,11 +4,10 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
-description = "Adaptador de voz de SYON: Kokoro mediante sherpa-onnx-offline-tts como proceso externo"
+description = "Adaptador de voz de SYON: Kokoro integrado en el proceso con sherpa-onnx"
 
 [dependencies]
 syon-app.workspace = true
-log.workspace = true
 tokio = { workspace = true, features = ["rt", "sync"] }
 sherpa-onnx.workspace = true
 

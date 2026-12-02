@@ -2098,7 +2098,6 @@ dependencies = [
 name = "syon-tts-kokoro"
 version = "0.1.0"
 dependencies = [
- "log",
  "sherpa-onnx",
  "syon-app",
  "tokio",

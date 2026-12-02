@@ -55,27 +55,9 @@ impl KokoroEngine {
         let config = OfflineTtsConfig {
             model: OfflineTtsModelConfig {
                 kokoro: OfflineTtsKokoroModelConfig {
-                    model: Some(
-                        model_dir
-                            .join(MODEL_FILE)
-                            .to_string_lossy()
-                            .into_owned()
-                            .into(),
-                    ),
-                    voices: Some(
-                        model_dir
-                            .join(VOICES_FILE)
-                            .to_string_lossy()
-                            .into_owned()
-                            .into(),
-                    ),
-                    tokens: Some(
-                        model_dir
-                            .join(TOKENS_FILE)
-                            .to_string_lossy()
-                            .into_owned()
-                            .into(),
-                    ),
+                    model: Some(model_dir.join(MODEL_FILE).to_string_lossy().into_owned()),
+                    voices: Some(model_dir.join(VOICES_FILE).to_string_lossy().into_owned()),
+                    tokens: Some(model_dir.join(TOKENS_FILE).to_string_lossy().into_owned()),
                     lexicon,
                     lang: Some("es".to_owned()),
                     length_scale: NORMAL_SPEED,
