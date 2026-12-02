@@ -21,8 +21,8 @@ use std::{
     time::{Duration, Instant},
 };
 use syon_app::{
-    AudioClip, AudioPlayer, ChatSettings, MAX_SPEECH_CHARS, PlayError, SpeechText, TtsEngine,
-    TtsError, TtsSettings,
+    AudioClip, AudioPlayer, ChatSettings, MAX_SPEECH_CHARS, PlayError, SpeechText, SynthFuture,
+    TtsEngine, TtsError, TtsSettings,
 };
 use syon_domain::{Event, EventKind};
 use syon_tts_kokoro::KokoroEngine;
@@ -38,6 +38,33 @@ const DROP_WARNING_INTERVAL: Duration = Duration::from_secs(1);
 /// Intervalo mínimo entre dos avisos de fallo del motor o del reproductor. Es más largo porque un
 /// motor sin instalar fallaría con cada mensaje del chat.
 const FAILURE_WARNING_INTERVAL: Duration = Duration::from_secs(10);
+
+fn installed_model_dir(cache_dir: &Path) -> PathBuf {
+    if let Ok(executable) = std::env::current_exe()
+        && let Some(parent) = executable.parent()
+    {
+        let beside_executable = parent
+            .join("resources")
+            .join("tts")
+            .join("kokoro-multi-lang-v1_0");
+        if beside_executable.join("model.onnx").is_file()
+            && beside_executable.join("voices.bin").is_file()
+            && beside_executable.join("tokens.txt").is_file()
+        {
+            return beside_executable;
+        }
+    }
+    cache_dir.join("models").join("kokoro-multi-lang-v1_0")
+}
+
+/// Motor vacío usado mientras el modelo integrado no está disponible.
+struct UnavailableTts;
+
+impl TtsEngine for UnavailableTts {
+    fn synthesize<'a>(&'a self, _text: &'a SpeechText, _out_dir: &'a Path) -> SynthFuture<'a> {
+        Box::pin(async { Err(TtsError::NotAvailable) })
+    }
+}
 
 /// Limita un aviso repetido: deja pasar el primero y después uno por intervalo, contando los que
 /// calló entre medias.
@@ -263,18 +290,25 @@ impl TtsService {
         }
     }
 
-    /// Arranca la voz con Kokoro como motor y `rodio` como reproductor, según `[tts]`. Ninguno
-    /// toca el disco ni el dispositivo hasta la primera frase: un programa o un modelo que falte
-    /// se nota entonces, como un fallo de esa frase.
+    /// Arranca la voz con Kokoro como motor y `rodio` como reproductor, según `[tts]`. Kokoro carga
+    /// el modelo aquí, una sola vez; si falta o está incompleto, la voz queda como no disponible y
+    /// cada frase falla con un aviso, sin detener el engine. `rodio` no toca el dispositivo hasta
+    /// la primera frase.
     pub(crate) fn with_adapters(
         runtime: &Handle,
         settings: &TtsSettings,
         cache_dir: &Path,
     ) -> Self {
-        let engine = Arc::new(KokoroEngine::new(
-            &settings.kokoro,
-            Duration::from_secs(settings.timeout_seconds),
-        ));
+        let model_dir = installed_model_dir(cache_dir);
+        let engine: Arc<dyn TtsEngine> = match KokoroEngine::new(&settings.kokoro, &model_dir) {
+            Ok(engine) => {
+                Arc::new(engine.with_timeout(Duration::from_secs(settings.timeout_seconds)))
+            }
+            Err(_) => {
+                log::warn!("tts: el modelo Kokoro integrado no está instalado");
+                Arc::new(UnavailableTts)
+            }
+        };
         let player = Arc::new(RodioPlayer::new(&settings.audio));
         Self::start(
             runtime,
@@ -524,6 +558,16 @@ fn is_link(token: &str) -> bool {
 mod tests {
     use super::*;
     use std::{fs, sync::atomic::AtomicBool};
+
+    #[test]
+    fn el_modelo_cae_a_la_carpeta_cache_sin_modelo_instalado() {
+        let cache =
+            std::env::temp_dir().join(format!("syon-model-fallback-{}", std::process::id()));
+        assert_eq!(
+            installed_model_dir(&cache),
+            cache.join("models").join("kokoro-multi-lang-v1_0")
+        );
+    }
     use syon_app::{ChatUserFilter, EventSink, MinimumChatRole, PlayFuture, SynthFuture};
     use syon_domain::{ChatMessage, ChatRoles, MessageId, Platform, Timestamp, User};
     use tokio::runtime::{Builder, Runtime};

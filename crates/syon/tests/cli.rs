@@ -41,7 +41,7 @@ fn tts_sin_executable_sale_con_1() {
     std::fs::create_dir_all(root.join(".SYON/config")).unwrap();
     std::fs::write(
         root.join(".SYON/config/settings.toml"),
-        "[tts]\nenabled = false\n[tts.kokoro]\nexecutable = \"/definitely/missing/sherpa-onnx-offline-tts\"\n",
+        "[tts]\nenabled = false\n[tts.kokoro]\n",
     )
     .unwrap();
     let output = Command::new(env!("CARGO_BIN_EXE_syon"))

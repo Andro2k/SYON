@@ -3,6 +3,7 @@
 mod arch_check;
 mod docs_check;
 mod json;
+mod tts_bundle;
 
 use std::{env, path::PathBuf, process::ExitCode};
 
@@ -10,8 +11,9 @@ fn main() -> ExitCode {
     match env::args().nth(1).as_deref() {
         Some("docs-check") => run_docs_check(),
         Some("arch-check") => run_arch_check(),
+        Some("bundle-tts") => run_bundle_tts(),
         _ => {
-            eprintln!("uso: cargo xtask <docs-check|arch-check>");
+            eprintln!("uso: cargo xtask <docs-check|arch-check|bundle-tts>");
             ExitCode::from(2)
         }
     }
@@ -49,5 +51,20 @@ fn run_arch_check() -> ExitCode {
             eprintln!("arch-check: {problem}");
         }
         ExitCode::FAILURE
+    }
+}
+
+fn run_bundle_tts() -> ExitCode {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../dist/tts");
+    let manifest = root.join("manifest.json");
+    match tts_bundle::verify_bundle(&root, &manifest) {
+        Ok(()) => {
+            println!("bundle-tts: paquete TTS válido");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("bundle-tts: {error}");
+            ExitCode::FAILURE
+        }
     }
 }

@@ -1,13 +1,12 @@
 # syon-tts-kokoro
 
-Adaptador del puerto `TtsEngine` de [`syon-app`](../syon-app/README.md) para Kokoro. Ejecuta
-`sherpa-onnx-offline-tts` como proceso externo y devuelve un WAV (ver
-[ADR-0021](../../docs/adr/0021-motores-de-tts-como-procesos-externos.md) y el
-[diseño 006](../../docs/designs/006-tts.md), sección 5).
+Adaptador del puerto `TtsEngine` de [`syon-app`](../syon-app/README.md) para Kokoro integrado mediante
+`sherpa-onnx` y devuelve un WAV (ver [ADR-0025](../../docs/adr/0025-sherpa-onnx-integrado.md) y el
+[diseño 010](../../docs/designs/010-tts-sherpa-onnx-integrado.md)).
 
 ## Cómo se conecta
 
-La voz recorre dos adaptadores: este convierte el texto en un WAV y el de reproducción lo hace sonar.
+La voz recorre dos adaptadores: este carga `OfflineTts` dentro de SYON y el de reproducción hace sonar el WAV.
 
 ```mermaid
 flowchart LR
@@ -18,7 +17,6 @@ flowchart LR
     set1["[tts.kokoro]<br/>programa · modelo · voz · velocidad"]:::app
     set2["[tts.audio]<br/>volumen"]:::app
     kokoro["KokoroEngine<br/>syon-tts-kokoro"]:::adp
-    proc["sherpa-onnx-offline-tts<br/>proceso externo"]:::ext
     wav[("WAV en la carpeta del engine")]:::ext
     rodio["RodioPlayer<br/>syon-tts-rodio"]:::adp
     dev(["Dispositivo de audio"]):::ext
@@ -26,8 +24,7 @@ flowchart LR
     set1 --> kokoro
     set2 --> rodio
     worker -->|"TtsEngine::synthesize"| kokoro
-    kokoro -->|"lanza sin intérprete de órdenes y con plazo"| proc
-    proc -->|"escribe"| wav
+    kokoro -->|"generate_with_config dentro del proceso"| wav
     kokoro -->|"AudioClip"| worker
     worker -->|"AudioPlayer::play"| rodio
     wav -->|"lee y decodifica"| rodio
@@ -51,23 +48,12 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 
 ## Qué hace
 
-- Implementa `TtsEngine` con `KokoroEngine::new(&TtsKokoroSettings, plazo)`.
-- Por cada frase lanza el programa con `tokio::process` (sin intérprete de órdenes, con
-  `kill_on_drop`) y escribe el WAV en la carpeta que le da el engine, con un nombre único.
-- Busca el programa en la ruta de `[tts.kokoro] executable` o, si está vacía, `sherpa-onnx-offline-tts`
-  en `PATH`. El modelo es la carpeta `model_dir`, que debe traer `model.onnx`, `voices.bin` y
-  `tokens.txt`; `espeak-ng-data` se pasa si existe, y `lexicon` y `dict_dir` solo si los ajustes los dan.
-- Sin programa, sin carpeta de modelo o con el modelo incompleto devuelve `TtsError::NotAvailable`.
-  Si el programa no termina en el plazo lo mata y devuelve `Timeout`. Una salida distinta de cero o
-  sin audio devuelve `Failed` con el código y la última línea de `stderr` recortada a 200 caracteres.
-- Quita los guiones del inicio del texto, que va como último argumento, para que nunca parezca una
-  opción. Un texto de solo guiones da `TtsError::Empty` sin lanzar nada.
-- Lee `stderr` sin guardarlo entero: conserva solo las últimas líneas completas dentro de 8 KiB y
-  descarta el resto sobre la marcha. Si la última línea no cabe, el error lleva solo el código.
-- Borra el WAV parcial si el programa falla, vence el plazo o quien llama suelta el futuro antes de que
-  termine. Al vencer el plazo espera a que el proceso muera antes de borrarlo.
-- Las comprobaciones de disco usan `tokio::fs`, así que no bloquean un hilo del runtime. En Windows lanza
-  el programa con `CREATE_NO_WINDOW`, para que no abra una consola.
+- Implementa `TtsEngine` con `KokoroEngine::new(&TtsKokoroSettings, &model_dir)`.
+- Carga `OfflineTts` una vez y lo reutiliza para todas las frases.
+- El modelo debe traer `model.onnx`, `voices.bin` y `tokens.txt`.
+- Configura Kokoro con idioma español, hablante `53` y velocidad `1.0`.
+- Ejecuta la síntesis en `spawn_blocking`, sin frenar el runtime asíncrono.
+- Sin modelo, con archivos incompletos o sin el motor crea `TtsError::NotAvailable`.
 
 ## Qué no hace
 

@@ -1,0 +1,24 @@
+{
+  "package": "syon-kokoro-spanish",
+  "sherpa_onnx": "2.0.3",
+  "kokoro": "kokoro-multi-lang-v1_0",
+  "language": "es",
+  "voice": 53,
+  "files": [
+    {
+      "path": "model.onnx",
+      "sha256": "REEMPLAZAR_CON_SHA256_REAL",
+      "size": 0
+    },
+    {
+      "path": "voices.bin",
+      "sha256": "REEMPLAZAR_CON_SHA256_REAL",
+      "size": 0
+    },
+    {
+      "path": "tokens.txt",
+      "sha256": "REEMPLAZAR_CON_SHA256_REAL",
+      "size": 0
+    }
+  ]
+}
