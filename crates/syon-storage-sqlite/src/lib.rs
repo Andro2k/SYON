@@ -1,11 +1,18 @@
-//! Adaptador de [`RewardStore`](syon_app::RewardStore) sobre un archivo `rewards.sqlite3` (ADR-0023 y
-//! ADR-0024). Las asociaciones de recompensas son datos del usuario y viven en SQLite, separadas de los
-//! ajustes. La apertura de la conexión y el control de la versión del esquema están en un módulo propio
-//! para que otros almacenes SQLite de SYON los reutilicen.
+//! Adaptadores SQLite de SYON, cada uno sobre su propio archivo:
+//!
+//! - las asociaciones de recompensas ([`RewardStore`](syon_app::RewardStore), `rewards.sqlite3`;
+//!   ADR-0023 y ADR-0024), que son datos del usuario y no ajustes;
+//! - el estado duradero de los widgets ([`WidgetStateStore`](syon_app::WidgetStateStore),
+//!   `widgets.sqlite3`; diseño 009): muertes, marcador y chatters por día UTC.
+//!
+//! La apertura de la conexión y el control de la versión del esquema están en un módulo propio para que
+//! todos los almacenes SQLite de SYON los reutilicen.
 
 #![warn(missing_docs)]
 
 mod db;
 mod store;
+mod widget_state;
 
 pub use store::{SCHEMA_VERSION, SqliteRewardStore};
+pub use widget_state::{SqliteWidgetStateStore, WIDGETS_SCHEMA_VERSION};

@@ -4,7 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
-description = "Adaptador de las asociaciones de recompensas de SYON sobre un archivo rewards.sqlite3"
+description = "Adaptadores SQLite de SYON: asociaciones de recompensas (rewards.sqlite3) y estado de los widgets (widgets.sqlite3)"
 
 [dependencies]
 syon-app.workspace = true
