@@ -198,7 +198,7 @@ async fn run(ctx: Context) {
             ),
             Err(error) => error,
         };
-        let delay = backoff.next_delay() / ctx.timing.delay_divisor.max(1);
+        let delay = backoff.next_delay_jittered(rand::random()) / ctx.timing.delay_divisor.max(1);
         ctx.shared.set(ConnectionStatus::Reconnecting {
             attempt: backoff.attempt(),
         });
@@ -666,9 +666,10 @@ mod tests {
             })
             .await;
         }
-        // La primera espera es de 100 ms; la segunda, de 200 ms y no otra vez de 100 ms.
-        assert!(gaps[0] >= Duration::from_millis(95), "{gaps:?}");
-        assert!(gaps[1] >= Duration::from_millis(190), "{gaps:?}");
+        // La primera espera es de 75 a 100 ms (hasta un 25 % menos por el *jitter*); la segunda, de 150
+        // a 200 ms y no otra vez de 100 ms. En el peor caso la segunda sigue superando con holgura a la primera.
+        assert!(gaps[0] >= Duration::from_millis(70), "{gaps:?}");
+        assert!(gaps[1] >= Duration::from_millis(140), "{gaps:?}");
     }
 
     #[tokio::test]

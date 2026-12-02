@@ -2,6 +2,8 @@ use std::time::Duration;
 
 const MIN_DELAY: Duration = Duration::from_secs(1);
 const MAX_DELAY: Duration = Duration::from_secs(30);
+/// Fracción máxima de la espera que el *jitter* puede restar (véase [`Backoff::next_delay_jittered`]).
+const JITTER_SPAN: f64 = 0.25;
 /// Tiempo que una conexión debe durar para darla por estable (véase [`Backoff::reset_if_stable`]).
 pub const STABLE_AFTER: Duration = Duration::from_secs(30);
 
@@ -32,6 +34,20 @@ impl Backoff {
         self.next = (self.next * 2).min(MAX_DELAY);
         self.attempt = self.attempt.saturating_add(1);
         delay
+    }
+
+    /// Como [`Backoff::next_delay`], pero resta a la espera una fracción de hasta el 25 % según
+    /// `unit`, un valor entre 0 y 1 que pone quien llama (un número aleatorio). Así varias
+    /// instancias que caen a la vez no reconectan en el mismo instante. `unit = 0` da la misma espera
+    /// que `next_delay`; un valor fuera de rango o que no es un número se trata como 0. La lógica
+    /// sigue siendo pura: `syon-app` no genera azar, lo recibe.
+    pub fn next_delay_jittered(&mut self, unit: f64) -> Duration {
+        let unit = if unit.is_nan() {
+            0.0
+        } else {
+            unit.clamp(0.0, 1.0)
+        };
+        self.next_delay().mul_f64(1.0 - JITTER_SPAN * unit)
     }
 
     /// Número de esperas pedidas desde el último `reset`.
@@ -100,5 +116,36 @@ mod tests {
         backoff.reset_if_stable(STABLE_AFTER - Duration::from_millis(1), STABLE_AFTER);
         assert_eq!(backoff.attempt(), 2);
         assert_eq!(backoff.next_delay(), Duration::from_secs(4));
+    }
+
+    #[test]
+    fn el_jitter_cero_conserva_la_espera_y_el_uno_resta_un_cuarto() {
+        let mut sin = Backoff::new();
+        let mut con = Backoff::new();
+        assert_eq!(con.next_delay_jittered(0.0), sin.next_delay());
+        assert_eq!(con.next_delay_jittered(1.0), Duration::from_secs(2) * 3 / 4);
+        assert_eq!(con.attempt(), 2);
+    }
+
+    #[test]
+    fn el_jitter_nunca_pasa_del_tope_ni_baja_de_tres_cuartos() {
+        let mut backoff = Backoff::new();
+        for unit in [0.0, 0.3, 0.5, 1.0, 1.0, 0.7, 0.2, 0.9] {
+            let base = backoff.clone().next_delay();
+            let delay = backoff.next_delay_jittered(unit);
+            assert!(delay <= base && delay <= MAX_DELAY);
+            assert!(delay >= base.mul_f64(0.75));
+        }
+    }
+
+    #[test]
+    fn un_jitter_fuera_de_rango_o_nan_se_trata_como_cero() {
+        for unit in [-3.0, f64::NAN, f64::NEG_INFINITY] {
+            assert_eq!(Backoff::new().next_delay_jittered(unit), MIN_DELAY);
+        }
+        assert_eq!(
+            Backoff::new().next_delay_jittered(9.0),
+            Backoff::new().next_delay_jittered(1.0)
+        );
     }
 }

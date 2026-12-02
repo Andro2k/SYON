@@ -92,7 +92,7 @@ async fn run(api: KickApi, tokens: Arc<TokenManager>, own: OwnUserId, delay_divi
             }
             Err(Failure { detail, .. }) => {
                 log::debug!("kick: reintentando identificar la cuenta de la sesión: {detail}");
-                let delay: Duration = backoff.next_delay() / delay_divisor;
+                let delay: Duration = backoff.next_delay_jittered(rand::random()) / delay_divisor;
                 time::sleep(delay).await;
             }
         }

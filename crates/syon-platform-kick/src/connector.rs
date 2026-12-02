@@ -245,7 +245,7 @@ async fn run(ctx: Context) {
                 ctx.timing.stable_after,
             );
         }
-        let mut delay = backoff.next_delay();
+        let mut delay = backoff.next_delay_jittered(rand::random());
         let reason = match outcome {
             Ok(code) => {
                 if code.is_some_and(is_terminal) {
@@ -1035,7 +1035,8 @@ mod tests {
     async fn una_conexion_que_cae_enseguida_no_reinicia_la_espera_de_reconexion() {
         let (listener, port) = listener().await;
         let server = fake_server(negotiation(port, 3, true)).await;
-        // Esperas de 100 ms, 200 ms, 400 ms...; ninguna conexión dura lo bastante para ser estable.
+        // Esperas de 100 ms, 200 ms, 400 ms... con hasta un 25 % menos por el *jitter*; ninguna conexión
+        // dura lo bastante para ser estable.
         let timing = Timing {
             delay_divisor: 10,
             stable_after: Duration::from_secs(3600),
@@ -1055,9 +1056,10 @@ mod tests {
             socket.close(None).await.unwrap();
             dropped_at = Some(Instant::now());
         }
-        // La primera espera es de 100 ms; la segunda, de 200 ms y no otra vez de 100 ms.
-        assert!(gaps[0] >= Duration::from_millis(95), "{gaps:?}");
-        assert!(gaps[1] >= Duration::from_millis(190), "{gaps:?}");
+        // La primera espera es de 75 a 100 ms; la segunda, de 150 a 200 ms y no otra vez de 100 ms.
+        // Con el *jitter* en su peor caso la segunda sigue superando con holgura a la primera.
+        assert!(gaps[0] >= Duration::from_millis(70), "{gaps:?}");
+        assert!(gaps[1] >= Duration::from_millis(140), "{gaps:?}");
     }
 
     #[tokio::test]
