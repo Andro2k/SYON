@@ -66,7 +66,10 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
   bus que, al canjearse una recompensa con medio asociado, manda la alerta al overlay. Mientras no exista el
   overlay de F6, el overlay es `LogOverlay`, que solo registra la alerta. Un archivo ausente no se crea y uno
   ilegible se avisa en el registro y se arranca sin asociaciones, sin tocarlo. `Engine::reload_rewards` vuelve
-  a leer el archivo sin parar el servicio.
+  a leer el archivo sin parar el servicio, pero hoy nadie lo llama: un cambio lo aplica el siguiente arranque
+  (decisión del autor, P39; la interfaz de F9 lo llamará). `Engine::observe_rewards` fija quién se entera del
+  resultado de cada canje (`RewardOutcome`: sin asociación, archivo ausente, enviada al overlay…); `syon run`
+  lo usa para decirlo por la consola.
 
 - Registro de diagnóstico ([ADR-0006](../../docs/adr/0006-registro-de-diagnostico.md)): la consola
   muestra `warn` y `syon.log` (16 MB, pasa a `syon.log.1`) el nivel de `[logging].level`, que `SYON_LOG`
@@ -107,5 +110,6 @@ Todavía no hay binario que llame a `Engine::start`; el crate `syon` se crea con
 | `init_logging(&AppPaths, &LoggingConfig)` | Instala el registro y el hook de pánico; una sola vez por proceso (`LoggingError::AlreadyInitialized`) |
 | `LoggingConfig::from_env(&LoggingSettings, versión)` | Nivel de los ajustes y filtro de `SYON_LOG`; sus campos son públicos para quien no use el entorno |
 | `config_dir`, `data_dir`, `cache_dir`, `settings_file`, `log_file`, `credentials_file`, `rewards_file` | Accesos a las rutas resueltas |
-| `Engine::reload_rewards()` | Vuelve a leer las asociaciones de recompensas y las aplica sin reiniciar |
+| `Engine::reload_rewards()` | Vuelve a leer las asociaciones de recompensas y las aplica sin reiniciar; hoy nadie lo llama |
+| `Engine::observe_rewards(observador)` | Fija el `RewardObserver` que recibe el evento y el `RewardOutcome` de cada canje; debe volver pronto |
 | `home_dir()` | Carpeta personal (`Some` solo con `from_system`); la usa el registro para ocultarla |

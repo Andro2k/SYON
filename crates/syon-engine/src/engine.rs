@@ -58,7 +58,8 @@ impl Engine {
     /// 4. Arranca el [`RewardService`] con las asociaciones de `rewards.sqlite3` (diseño 008) y un
     ///    [`LogOverlay`], que solo registra la alerta hasta que exista el overlay de F6. Esto no puede
     ///    hacer fallar `start`: sin archivo no se crea nada, y uno ilegible se avisa en el registro y se
-    ///    arranca sin asociaciones, sin tocarlo. Las asociaciones se leen una vez, al arrancar.
+    ///    arranca sin asociaciones, sin tocarlo. Las asociaciones se leen una vez, al arrancar: nadie llama a [`Engine::reload_rewards`] por ahora
+    ///    (decisión del autor, P39), así que un cambio de `rewards.sqlite3` lo aplica el siguiente arranque.
     ///
     /// Solo puede llamarse una vez por proceso, porque el registro es global.
     pub fn start(paths: AppPaths, app_version: &str) -> Result<Self, StartError> {
@@ -100,6 +101,10 @@ impl Engine {
                     for platform in &response.platforms {
                         automation.register_send(*platform, &response.text, Instant::now());
                     }
+                    // Decisión del autor (P3, 2026-12-02): el consumidor espera cada envío antes de
+                    // leer el siguiente evento. Los envíos a varias plataformas van en paralelo, pero
+                    // mientras uno está en vuelo (hasta su plazo de red) no se lee la cola; si se llena,
+                    // el bus descarta el evento nuevo y lo cuenta (ADR-0007). Véase el diseño 005, sección 5.
                     for result in handle.send_async(&response.platforms, &response.text).await {
                         let id = result
                             .outcome

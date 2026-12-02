@@ -154,7 +154,11 @@ Mientras no haya interfaz ni overlay, F5 es comprobable solo por consola:
 - `syon rewards list`: asociaciones, con el aviso de las que apuntan a un archivo que no existe.
 - `syon rewards add <plataforma> "<título>" <archivo> [--volume N] [--scale N] [--pos X,Y|--random]` y
   `syon rewards remove <plataforma> "<título>"`.
-- `syon run` registra cada canje con su asociación (o sin ella) por la consola de eventos, sin overlay.
+- `syon run` registra cada canje con su asociación (o sin ella) por la consola de eventos, sin overlay. El
+  resultado llega por un observador opcional del `RewardService` (`Engine::observe_rewards`, P39), que recibe
+  el evento y el `RewardOutcome`; el binario lo formatea en una línea bajo la del canje. `run` lee las
+  asociaciones solo al arrancar y nadie llama a `Engine::reload_rewards` hasta F9 (decisión del autor,
+  2026-12-02).
 
 La edición completa vive en F9; estos comandos existen para contrastar F5 en vivo sin depender de ella.
 

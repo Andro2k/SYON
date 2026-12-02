@@ -116,6 +116,15 @@ El consumidor no realiza I/O de red dentro de `publish` ni bloquea el hilo del f
 no debe detener las plataformas: usar una cola acotada dedicada al consumidor y registrar los descartes
 por saturación. El bus ya permite asignar capacidad por suscriptor según ADR-0007.
 
+**Envíos en serie (decisión del autor, 2026-12-02, P3).** El consumidor espera el resultado de cada envío
+(`ChatHandle::send_async`) antes de leer el siguiente evento, y se queda así. Los envíos a varias plataformas
+de una misma respuesta sí van en paralelo; lo que se serializa son las respuestas entre sí. Mientras un envío
+está en vuelo, hasta su plazo de red, no se lee la cola de 256: si se llena, el bus descarta el evento nuevo y
+lo cuenta. Se acepta porque el hueco `platform_interval_seconds` ya espacia los envíos y una ráfaga que llene
+la cola con una plataforma lenta es rara. Si se vuelve un problema, la salida es separar decidir y enviar: una
+tarea de envío con cola acotada y orden conservado que devuelva el resultado al consumidor por un canal, de modo
+que `ChatAutomation` siga con un solo dueño.
+
 ## 6. Comandos
 
 Un comando es una entrada de configuración con nombre, alias opcionales, respuesta, estado habilitado,

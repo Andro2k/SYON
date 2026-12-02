@@ -59,7 +59,7 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 Códigos de salida: 0 correcto, 1 fallo de arranque o sin plataformas activadas, 2 uso incorrecto.
 Los fallos de arranque salen por `stderr`, porque puede no haber registro todavía.
 
-`syon rewards` no arranca el engine ni las plataformas, y `syon run` lee las asociaciones solo al arrancar: un cambio hecho con `rewards` lo aplica la siguiente ejecución de `run`. `add` y `remove` no modifican nada si `rewards.sqlite3` es ilegible o contiene asociaciones inválidas o repetidas, porque guardar reemplaza todo el contenido y las perdería; `list` las muestra como avisos y sigue.
+Con `syon run`, tras la línea de cada canje la consola dice si la recompensa tenía asociación (`↳ «título» tiene asociación: alerta enviada al overlay`, sin asociación con el comando para crearla, archivo ausente o fallo del overlay). `syon rewards` no arranca el engine ni las plataformas, y `syon run` lee las asociaciones solo al arrancar: un cambio hecho con `rewards` lo aplica la siguiente ejecución de `run`. `add` y `remove` no modifican nada si `rewards.sqlite3` es ilegible o contiene asociaciones inválidas o repetidas, porque guardar reemplaza todo el contenido y las perdería; `list` las muestra como avisos y sigue.
 
 ## Credenciales de la aplicación
 
