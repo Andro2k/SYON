@@ -18,7 +18,8 @@ Kick y Twitch entregan tokens OAuth que SYON debe conservar entre ejecuciones
 2. **Un archivo `credentials.toml`** con una sección por plataforma, separado de los ajustes. Reutiliza
    `toml` y `serde`, que el workspace ya tiene: no suma ninguna dependencia nueva.
 3. **Permisos:** en Unix, `0600` desde la creación del temporal. En Windows se hereda la ACL de la
-   carpeta del perfil del usuario.
+   carpeta del perfil del usuario y SYON no la cambia: el autor decidió el 2026-12-01 (P21) solo
+   documentarlo, sin llamar a `icacls` ni añadir una dependencia de la API de Windows.
 4. **Escritura atómica** (temporal, `sync_all`, `rename`), serializada en el proceso. Cambiar una
    plataforma conserva las demás secciones.
 5. **Un archivo inválido nunca se sobrescribe.** `load`, `save` y `clear` devuelven
@@ -42,5 +43,7 @@ Kick y Twitch entregan tokens OAuth que SYON debe conservar entre ejecuciones
   del sistema, no un cifrado.
 - Si el usuario edita el archivo y lo rompe, hay que corregirlo o borrarlo a mano; el error indica la
   ruta y la línea.
-- En Windows los permisos no se verifican desde SYON; queda pendiente probarlo en la CI y al usarlo.
+- En Windows los permisos no se verifican ni se restringen desde SYON: dependen de la ACL de la carpeta
+  del perfil. El README avisa de cómo comprobarla con `icacls`. Restringirlos desde SYON se retomará
+  si la aplicación se distribuye a equipos compartidos.
 - Cambiar a un llavero toca un único adaptador, porque el engine solo ve el puerto.

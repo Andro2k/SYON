@@ -115,6 +115,12 @@ cargo run -p syon -- login kick
 cargo run -p syon -- login twitch
 ```
 
+**Permisos de los tokens.** En Linux y macOS SYON crea `credentials.toml` con permisos `0600`. En
+Windows no los cambia: hereda los de la carpeta de tu perfil, que normalmente solo leen tu usuario,
+SYSTEM y los administradores. Si compartes el equipo o cambiaste esos permisos, revisa quién tiene
+acceso con `icacls "%USERPROFILE%\.SYON\data\credentials.toml"`: quien pueda leer ese archivo puede
+usar tus tokens.
+
 Arranca la app para ver los eventos del chat y del canal en la terminal; termina con Ctrl+C:
 
 ```sh
