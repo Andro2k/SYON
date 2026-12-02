@@ -108,4 +108,4 @@ No se tocaron por pertenecer al frente de P41 o a archivos de otros:
 
 Firmado: Claude-D · 2026-12-02 · base aefb084 · parches 0001 a 0005 · concluido; falta ver la CI remota (P43)
 
-Los commits de esta tanda llevan el trailer `Agente: Claude-sin-etiqueta`, de antes de recibir la etiqueta; el autor asignó después `Claude-D` (regla 8).
+Los commits de esta tanda llevan el trailer `Agente: Claude-C`, de antes de recibir la etiqueta; el autor asignó después `Claude-D` (regla 8).

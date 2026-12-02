@@ -25,7 +25,7 @@ Base: `origin/master` en `8c9801d`. Solo toca documentación y reglas.
 
 - **`AGENTS.md`:**
   - Regla 8: la etiqueta `<IA>-<letra>` la asigna el autor en el encargo; la IA no la elige. Sin etiqueta usa
-    `<IA>-sin-etiqueta` y lo avisa. Va en las tablas, en el trailer `Agente:` y en la firma.
+    `<IA>-D` y lo avisa. Va en las tablas, en el trailer `Agente:` y en la firma.
   - Regla 9: antes de empezar se comprueba que nadie más tiene la tarea o los mismos archivos; si es así, no se
     empieza y se avisa. El primer parche toca solo `docs/estado.md`, se entrega el primero y reserva el número
     del walkthrough.
@@ -71,11 +71,11 @@ Clon limpio de `origin/master` (`8c9801d`), `git am` de los parches sin `-3` y `
   añadir a `cargo xtask docs-check`: filas «En curso» sin etiqueta y walkthroughs nuevos sin sección «Firma».
 - Las etiquetas anteriores a este cambio no existen: lo hecho hasta ahora queda como «Claude», «Gemini» o
   «Codex».
-- Este cambio salió firmado `Claude-sin-etiqueta` porque el encargo no traía etiqueta; el autor asignó después
+- Este cambio salió firmado `Claude-D` porque el encargo no traía etiqueta; el autor asignó después
   la etiqueta `Claude-C` (regla 8).
 
 ## Firma
 
 Firmado: Claude-C · 2026-11-29 · base 8c9801d · parches 0001 a 0004 · concluido
 
-Los commits de esta tanda llevan el trailer `Agente: Claude-sin-etiqueta`, de antes de recibir la etiqueta.
+Los commits de esta tanda llevan el trailer `Agente: Claude-D`, de antes de recibir la etiqueta.

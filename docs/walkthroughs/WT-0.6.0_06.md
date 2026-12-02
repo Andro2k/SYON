@@ -88,4 +88,4 @@ un error del archivo entero. Con secciones descartadas el engine deja el archivo
 
 ## Firma
 
-Firmado: Claude-sin-etiqueta · 2026-12-02 · base ddd6d4f · P3 (en parte), P16, P18, P21, P24, P31 y P32 · concluido
+Firmado: Claude-C · 2026-12-02 · base ddd6d4f · P3 (en parte), P16, P18, P21, P24, P31 y P32 · concluido
