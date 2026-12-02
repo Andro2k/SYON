@@ -7,16 +7,21 @@ mod backoff;
 mod chat_sender;
 mod credential_store;
 mod event_sink;
+mod overlay;
 mod platform_connector;
 mod rewards;
 mod settings;
 mod settings_store;
 mod tts;
+mod widgets;
 
 pub use backoff::{Backoff, STABLE_AFTER};
 pub use chat_sender::{ChatSender, ChatText, MAX_CHAT_LENGTH, SendError, SendFuture, SentMessage};
 pub use credential_store::{CredentialError, CredentialStore, Credentials};
 pub use event_sink::EventSink;
+pub use overlay::{
+    NowPlaying, OverlayChatLine, OverlayEvent, OverlayPublisher, OverlayToken, OverlayTokenError,
+};
 pub use platform_connector::{ConnectionStatus, PlatformConnector};
 pub use rewards::{
     AlertOverlay, MediaKind, OverlayError, RewardAlert, RewardBook, RewardDisplay, RewardError,
@@ -32,4 +37,9 @@ pub use settings_store::{SettingsError, SettingsStore};
 pub use tts::{
     AudioClip, AudioPlayer, MAX_SPEECH_CHARS, PlayError, PlayFuture, SpeechText, SynthFuture,
     TtsEngine, TtsError,
+};
+pub use widgets::{
+    ChatterCount, ChatterDay, ClockError, ClockPhase, ClockState, Countdown, DeathCounter,
+    EmoteBurst, EmoteCombo, EmoteRef, PollState, Score, Shoutout, Stopwatch, TopChatters, Widget,
+    WidgetEvent, WidgetPersistentState, WidgetStateError, WidgetStateStore,
 };
