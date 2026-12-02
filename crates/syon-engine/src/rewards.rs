@@ -16,9 +16,14 @@ use tokio::{runtime::Handle, task::JoinHandle};
 /// Capacidad de la cola de eventos de este consumidor.
 const QUEUE_CAPACITY: usize = 256;
 
-/// Qué hizo el servicio con un evento. Sirve para el registro y para las pruebas.
+/// Quien quiera saber qué se hizo con cada evento (la consola de `syon run`). Se llama desde la tarea
+/// del servicio, con el evento y su resultado, y debe volver pronto: mientras tarda, no se atienden más
+/// canjes. Recibe también los eventos que no son canjes, con [`RewardOutcome::Ignored`].
+pub type RewardObserver = Arc<dyn Fn(&Event, &RewardOutcome) + Send + Sync>;
+
+/// Qué hizo el servicio con un evento. Sirve para el registro, para el observador y para las pruebas.
 #[derive(Debug, PartialEq)]
-pub(crate) enum RewardOutcome {
+pub enum RewardOutcome {
     /// No era un canje de recompensa.
     Ignored,
     /// El canje no traía título.
@@ -109,6 +114,7 @@ pub(crate) fn load_book(store: &dyn RewardStore) -> RewardBook {
 /// El servicio de recompensas en marcha. Al soltarlo, detiene su tarea.
 pub struct RewardService {
     book: Arc<RwLock<RewardBook>>,
+    observer: Arc<RwLock<Option<RewardObserver>>>,
     task: JoinHandle<()>,
 }
 
@@ -122,13 +128,37 @@ impl RewardService {
     ) -> Self {
         let book = Arc::new(RwLock::new(book));
         let mut receiver = bus.subscribe("rewards", QUEUE_CAPACITY);
+        let observer: Arc<RwLock<Option<RewardObserver>>> = Arc::default();
         let shared = Arc::clone(&book);
+        let watcher = Arc::clone(&observer);
         let task = runtime.spawn(async move {
             while let Some(event) = receiver.recv().await {
-                log_outcome(&event, &process(&shared, &overlay, &event).await);
+                let outcome = process(&shared, &overlay, &event).await;
+                log_outcome(&event, &outcome);
+                // Se clona antes de llamar para no tener el cerrojo tomado durante el aviso.
+                let current = watcher
+                    .read()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .clone();
+                if let Some(observe) = current {
+                    observe(&event, &outcome);
+                }
             }
         });
-        Self { book, task }
+        Self {
+            book,
+            observer,
+            task,
+        }
+    }
+
+    /// Fija quién se entera del resultado de cada evento; sustituye al anterior. Los eventos que ya se
+    /// estaban atendiendo avisan al anterior.
+    pub fn set_observer(&self, observer: RewardObserver) {
+        *self
+            .observer
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = Some(observer);
     }
 
     /// Sustituye las asociaciones por otras, sin parar el servicio. Los canjes que ya se estaban
@@ -412,6 +442,42 @@ mod tests {
         });
         let titles: Vec<_> = overlay.shown().into_iter().map(|a| a.title).collect();
         assert_eq!(titles, ["Baile", "Risa"]);
+    }
+
+    #[test]
+    fn el_observador_recibe_el_resultado_de_cada_canje() {
+        use syon_app::EventSink;
+        let dir = scratch("observador");
+        let file = dir.join("a.png");
+        fs::write(&file, b"x").unwrap();
+        let runtime = runtime();
+        let bus = EventBus::new();
+        let overlay = Arc::new(FakeOverlay::default());
+        let service = RewardService::start(
+            runtime.handle(),
+            &bus,
+            book_with("Baile", &file),
+            overlay.clone(),
+        );
+        let seen: Arc<Mutex<Vec<(String, bool)>>> = Arc::default();
+        let sink = Arc::clone(&seen);
+        service.set_observer(Arc::new(move |event, outcome| {
+            if let EventKind::RewardRedeemed { title, .. } = &event.kind {
+                sink.lock()
+                    .unwrap()
+                    .push((title.clone(), *outcome == RewardOutcome::Shown));
+            }
+        }));
+
+        bus.publish(redeemed(Platform::Kick, "Baile"));
+        bus.publish(redeemed(Platform::Kick, "Otra"));
+        eventually("el observador recibe los dos canjes", || {
+            seen.lock().unwrap().len() == 2
+        });
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [("Baile".to_owned(), true), ("Otra".to_owned(), false)]
+        );
     }
 
     #[test]

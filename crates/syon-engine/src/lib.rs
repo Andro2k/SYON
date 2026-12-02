@@ -32,6 +32,6 @@ pub use login::{LoginError, LoginOutcome};
 pub use overlay_token::{OverlayTokenFileError, load_or_create as load_or_create_overlay_token};
 pub use paths::{AppPaths, PathsError};
 pub use platforms::{PlatformStart, PlatformStartError, PlatformStartWarning};
-pub use rewards::{LogOverlay, RewardService};
+pub use rewards::{LogOverlay, RewardObserver, RewardOutcome, RewardService};
 pub use subscriber::SubscriberStats;
 pub use tts::TtsHandle;

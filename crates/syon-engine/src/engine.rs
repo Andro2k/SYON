@@ -7,7 +7,7 @@ use crate::{
     connectors::ConnectorRegistry,
     init_logging,
     platforms::kick_channel,
-    rewards::{LogOverlay, RewardService, load_book},
+    rewards::{LogOverlay, RewardObserver, RewardService, load_book},
     settings_loading::{read_settings, recover, recover_sections},
     tts::TtsService,
 };
@@ -222,6 +222,13 @@ impl Engine {
         self.rewards.reload(load_book(&SqliteRewardStore::new(
             self.paths.rewards_file(),
         )));
+    }
+
+    /// Fija quién se entera del resultado de cada canje (con asociación, sin ella, archivo ausente…).
+    /// Lo usa `syon run` para decirlo por la consola. El observador se llama desde la tarea de
+    /// recompensas y debe volver pronto.
+    pub fn observe_rewards(&self, observer: RewardObserver) {
+        self.rewards.set_observer(observer);
     }
 
     /// Manejador clonable para enviar mensajes de chat desde otro hilo.
