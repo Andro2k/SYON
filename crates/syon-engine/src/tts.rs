@@ -290,9 +290,10 @@ impl TtsService {
         }
     }
 
-    /// Arranca la voz con Kokoro como motor y `rodio` como reproductor, según `[tts]`. Ninguno
-    /// toca el disco ni el dispositivo hasta la primera frase: un programa o un modelo que falte
-    /// se nota entonces, como un fallo de esa frase.
+    /// Arranca la voz con Kokoro como motor y `rodio` como reproductor, según `[tts]`. Kokoro carga
+    /// el modelo aquí, una sola vez; si falta o está incompleto, la voz queda como no disponible y
+    /// cada frase falla con un aviso, sin detener el engine. `rodio` no toca el dispositivo hasta
+    /// la primera frase.
     pub(crate) fn with_adapters(
         runtime: &Handle,
         settings: &TtsSettings,
@@ -300,7 +301,9 @@ impl TtsService {
     ) -> Self {
         let model_dir = installed_model_dir(cache_dir);
         let engine: Arc<dyn TtsEngine> = match KokoroEngine::new(&settings.kokoro, &model_dir) {
-            Ok(engine) => Arc::new(engine),
+            Ok(engine) => {
+                Arc::new(engine.with_timeout(Duration::from_secs(settings.timeout_seconds)))
+            }
             Err(_) => {
                 log::warn!("tts: el modelo Kokoro integrado no está instalado");
                 Arc::new(UnavailableTts)

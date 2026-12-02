@@ -8,7 +8,7 @@ description = "Adaptador de voz de SYON: Kokoro integrado en el proceso con sher
 
 [dependencies]
 syon-app.workspace = true
-tokio = { workspace = true, features = ["rt", "sync"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 sherpa-onnx.workspace = true
 
 [dev-dependencies]
