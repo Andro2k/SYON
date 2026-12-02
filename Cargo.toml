@@ -20,6 +20,7 @@ syon-platform-twitch = { path = "crates/syon-platform-twitch" }
 syon-engine = { path = "crates/syon-engine" }
 syon-tts-kokoro = { path = "crates/syon-tts-kokoro" }
 syon-tts-rodio = { path = "crates/syon-tts-rodio" }
+syon-overlay-http = { path = "crates/syon-overlay-http" }
 
 # Dependencias externas (ADR-0004): cada una tiene su fila en docs/deps.md.
 tokio = { version = "1", default-features = false, features = ["sync"] }
