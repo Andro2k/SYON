@@ -57,10 +57,11 @@ el trabajo sin depender de una conversación.
   ([WT-0.6.0_01](walkthroughs/WT-0.6.0_01.md), actualización en [WT-0.6.0_02](walkthroughs/WT-0.6.0_02.md)):
   once widgets, Axum y estado duradero en SQLite compartido con F5. La implementación está en P37; la persistencia
   depende también de P33/P28.
-- **F7 (música): [diseño 011](designs/011-musica-y-playlists.md) propuesto** el 2026-12-02 y revisado el 2026-12-03
-  con el enfoque de Sonora (cliente propio de YouTube y audio en memoria, sin yt-dlp ni archivos en disco), a la
-  espera de que el autor decida D1 a D10 (P45): decodificación y reproducción, ducking con la voz, PO token,
-  motor de JavaScript, permisos de los comandos y límites. El plan de parches es de P46; el TTS se cambia, así que P41 y P42 dejan de ser lo
+- **F7 (música): [diseño 011](designs/011-musica-y-playlists.md) aceptado** por el autor el 2026-12-03, con el
+  enfoque de Sonora (cliente propio de YouTube y audio en memoria, sin yt-dlp ni archivos en disco) y el
+  [ADR-0029](adr/0029-cliente-propio-de-youtube-para-la-musica.md) (WT-0.7.0_03).
+  El código es P46, con el contraste en vivo con YouTube como parche 6; el motor de JavaScript (D10) se decide
+  después de ese contraste. el TTS se cambia, así que P41 y P42 dejan de ser lo
   prioritario.
 
 ## Frentes de trabajo
@@ -182,8 +183,8 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P42 | Fonemizar el español para Kokoro con Sherpa-ONNX 2.x, que ya no incluye espeak-ng: `lang = "es"` se ignora y el paquete solo trae léxicos de inglés y chino, de modo que las palabras españolas se descartan como OOV. Opciones: un léxico español más reglas para lo desconocido, un fonemizador propio en Rust que rellene `GenerationConfig::phoneme_codepoints`, o un modelo que ya traiga léxico español. Cada una pide su ADR (espeak-ng es GPL) | Libre; antes hay que decidir | | [WT-0.6.0_04](walkthroughs/WT-0.6.0_04.md), «Revisión del 2026-12-02»; [diseño 010](designs/010-tts-sherpa-onnx-integrado.md) |
 | P43 | Ver la CI remota (Ubuntu y Windows) con los parches de [WT-0.6.0_07](walkthroughs/WT-0.6.0_07.md): `cargo test` debe enlazar y pasar con las bibliotecas de sherpa-onnx y `audit` quedar en verde sin contenedor | Hecho el 2026-12-02: el autor confirmó que la CI remota pasa en verde en los tres jobs (`check` en Ubuntu y Windows, y `audit`, tras subir `pin-project-lite` a 0.2.19 en `c192ae5`) | Autor | Pestaña Actions del repositorio |
 | P44 | Música (F7): escribir el diseño 011 con su plan de parches y paridad con MiniKick | Hecho ([WT-0.7.0_01](walkthroughs/WT-0.7.0_01.md)): diseño 011 propuesto el 2026-12-02; su aceptación es P45 y el código, P46 | Claude-C | [Roadmap](roadmap.md), filas de música de `docs/requirements/paridad.md` y la sección 6 del [diseño 009](designs/009-servidor-de-overlays.md) (contrato de música) |
-| P45 | Aceptar, corregir o descartar el [diseño 011](designs/011-musica-y-playlists.md) y decidir D1 a D10 (de dónde sale el audio, decodificación y reproducción, puerto nuevo, ducking y sonoridad, PO token, comandos y permisos, cola persistente, límites, alcance de enlaces y motor de JavaScript) | Autor | Autor | Sección 14 del diseño 011; D1 ya se inclinó por el enfoque de Sonora el 2026-12-03 |
-| P46 | Música (F7): ejecutar el «Plan de parches» del diseño 011 | Bloqueado: espera la decisión de P45; los parches que tocan `overlay.rs` y la página `music` esperan además a P37 | | [Diseño 011](designs/011-musica-y-playlists.md), secciones 8 y 11 |
+| P45 | Aceptar, corregir o descartar el [diseño 011](designs/011-musica-y-playlists.md) y decidir D1 a D10 | Hecho (WT-0.7.0_03): el autor aceptó el diseño el 2026-12-03, lo que toma D1 a D9 con sus recomendaciones; D10 queda para después del contraste en vivo | Autor | Sección 14 del diseño 011 |
+| P46 | Música (F7): ejecutar el «Plan de parches» del diseño 011 | Libre: el parche 1 (aceptación y ADR-0029) está hecho (WT-0.7.0_03); siguen los parches 2 a 13. El 6 necesita al autor (contraste en vivo con YouTube), los que tocan `overlay.rs` y la página `music` esperan a P37 y, antes del parche 5, el autor decide si quiere una separación más estricta de la licencia de Sonora | | [Diseño 011](designs/011-musica-y-playlists.md), secciones 9 y 12, y [ADR-0029](adr/0029-cliente-propio-de-youtube-para-la-musica.md) |
 | P47 | Música (F7): revisar el diseño 011 con el enfoque de Sonora (cliente propio de YouTube y streaming en memoria, sin yt-dlp ni archivos en disco), por los términos de YouTube | Hecho ([WT-0.7.0_02](walkthroughs/WT-0.7.0_02.md)): diseño 011 revisado el 2026-12-03; sigue propuesto, su aceptación es P45 | Claude-C | [Diseño 011](designs/011-musica-y-playlists.md); referencia de ideas, no de código: `sonorahq/sonora` (`186a4dc`) y `sonorahq/ytmusic-rs` (`22ee5d4`), ambos GPL-3.0-or-later |
 
 ## Pendiente de decidir o verificar
@@ -193,6 +194,10 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
   ([suscripciones](architecture/suscripciones.md)); más tarde, los canjes de recompensas en ambas. El
   2026-11-29 se vieron los seguidores de Twitch y de Kick y se hizo el inicio de sesión desde cero con
   navegador en las dos. Falta ver suscripciones, regalos y raids. El autor dio F2 por cerrada el 2026-11-29 sin haberlo visto; queda como verificación (P7).
+- Música (F7): el cliente propio de YouTube usa su API interna y no documentada; el diseño 011 (sección 10) dice
+  qué evita el enfoque y qué no. Antes de publicar (F10), el autor revisa los términos de YouTube con su
+  propia lectura; la alternativa del reproductor oficial incrustado en OBS queda como plan B
+  ([ADR-0029](adr/0029-cliente-propio-de-youtube-para-la-musica.md)).
 - Antes de publicar (F10): verificar los términos de Kick y de Twitch sobre secretos de aplicación
   incrustados y, para Twitch, si un cliente público con flujo de dispositivo evita el secreto
   ([ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md)).

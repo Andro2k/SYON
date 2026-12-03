@@ -1,13 +1,14 @@
 # Diseño 011: música y playlists (F7)
 
-- Estado: Propuesta (revisada el 2026-12-03)
+- Estado: Aceptado por el autor el 2026-12-03 (propuesto el 2026-12-02 y revisado el 2026-12-03)
 - Fase: F7
 - Fecha: 2026-12-02; revisión del 2026-12-03
 - Origen: fase F7 del [roadmap](../roadmap.md). El autor eligió seguir con F7 el 2026-12-02, porque el TTS lo va a
   cambiar. La primera versión usaba yt-dlp como proceso externo y una caché de audio en disco. El 2026-12-03 el autor
   prefirió el enfoque de Sonora (un cliente propio de YouTube y reproducción en streaming, sin yt-dlp ni archivos de
-  audio en disco) por los términos de YouTube; esta revisión lo recoge. Las decisiones D1 a D10 de la sección 14
-  esperan su respuesta; hasta entonces nada de este documento está aprobado.
+  audio en disco) por los términos de YouTube; esta revisión lo recoge. El autor aceptó el diseño el 2026-12-03; la
+  decisión queda registrada en el [ADR-0029](../adr/0029-cliente-propio-de-youtube-para-la-musica.md) y las
+  decisiones de la sección 14 se leen con lo que dice su primer párrafo.
 
 ## 1. Objetivo y alcance
 
@@ -334,7 +335,9 @@ Un parche es atómico y deja el repositorio en verde por sí solo.
 
 ## 14. Decisiones del autor
 
-Cada decisión lleva una recomendación; salvo D1, ninguna está tomada.
+Cada decisión lleva una recomendación. Al aceptar el diseño el 2026-12-03, el autor toma D1 a D9 con la
+recomendación de cada una (D1 ya era suya); D10 queda abierta a propósito hasta el contraste en vivo del parche 6.
+Si alguna recomendación no era lo que quería, hay que decirlo antes de que empiece el parche que la usa.
 
 **D1. De dónde sale el audio.** Opciones: (A) un cliente propio de invitado, con streaming en memoria, como
 hace Sonora; (B) yt-dlp como proceso externo y una caché de audio en disco, que era la primera versión de este
@@ -392,7 +395,7 @@ añade ninguno.
   versiones de los clientes van en un solo sitio, y el chat recibe un error claro cuando falla.
 - **Términos de YouTube.** La sección 10 dice lo que el enfoque evita y lo que no. Es del mismo tipo que la
   verificación que ya está pendiente antes de F10 para los secretos de aplicación ([estado](../estado.md),
-  «Pendiente de decidir o verificar»); se añade ahí al aceptar este diseño.
+  «Pendiente de decidir o verificar»); se añadió ahí al aceptar este diseño.
 - **Coordinación con P37.** La sección 9 toca archivos del frente de overlays. Hasta que cierre, F7 no los
   edita.
 - **Sin contraste real en este entorno.** Todo lo que toca YouTube y el audio real se verifica con el autor; las
