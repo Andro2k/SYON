@@ -54,6 +54,9 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 - `Settings`, `LoggingSettings`, `ChatSettings` y `ChatCommand`: modelo plano de ajustes de registro,
   conexiones, comandos, filtros por usuario/texto, destinos y antispam (enfriamiento de comando,
   respuesta idéntica y ritmo por plataforma). No serializa ni conoce TOML.
+- `classify_music_query`, `Track`, `MusicQueue` y `MusicSettings`: la lógica pura de la música (diseño 011). Clasifica
+  lo que escribe un espectador (búsqueda o vídeo de YouTube, y rechaza cualquier otro enlace), y lleva la cola con
+  sus límites, el enfriamiento por persona y el historial. Sin red, sin disco y con el instante como argumento.
 
 ## Qué no hace
 
@@ -72,3 +75,6 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 | `SettingsError` | `Io` (acceso al archivo) o `Invalid` (contenido inválido), con la ruta |
 | `Settings` | Versión de esquema y secciones de ajustes, incluida la configuración inerte del chat |
 | `LoggingSettings` | Nivel del archivo de log (`LogLevel`, por defecto `Info`) |
+| `classify_music_query` | Reduce el texto de un espectador a `MusicQuery::Search` o `MusicQuery::Video(VideoId)`, o dice por qué no sirve (`QueryError`) |
+| `MusicQueue` | Cola de música con límites (`MusicLimits`), enfriamiento por persona, historial en memoria y `check_request`, `enqueue`, `start_next` y `finish_current` |
+| `MusicSettings` | Ajustes `[music]` (apagada por defecto) y los nombres de sus comandos (`MusicCommandNames`) |

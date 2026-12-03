@@ -7,6 +7,7 @@ mod backoff;
 mod chat_sender;
 mod credential_store;
 mod event_sink;
+mod music;
 mod overlay;
 mod platform_connector;
 mod rewards;
@@ -19,6 +20,11 @@ pub use backoff::{Backoff, STABLE_AFTER};
 pub use chat_sender::{ChatSender, ChatText, MAX_CHAT_LENGTH, SendError, SendFuture, SentMessage};
 pub use credential_store::{CredentialError, CredentialStore, Credentials};
 pub use event_sink::EventSink;
+pub use music::{
+    EnqueueError, HISTORY_LIMIT, HistoryEntry, MAX_QUERY_CHARS, MusicLimits, MusicQuery,
+    MusicQueue, PlayOutcome, QueryError, QueueEntry, Requester, Track, VIDEO_ID_LEN, VideoId,
+    classify_music_query,
+};
 pub use overlay::{
     NowPlaying, OverlayChatLine, OverlayEvent, OverlayPublisher, OverlayToken, OverlayTokenError,
 };
@@ -30,10 +36,10 @@ pub use rewards::{
 };
 pub use settings::{
     ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel, LoggingSettings,
-    MinimumChatRole, OverlayAppearanceSettings, OverlayChatSettings, OverlayChattersSettings,
-    OverlayComboSettings, OverlayExplosionSettings, OverlaySettings, OverlayTheme,
-    OverlayWidgetsSettings, SCHEMA_VERSION, Settings, TtsAudioSettings, TtsKokoroSettings,
-    TtsSettings, TwitchSettings,
+    MinimumChatRole, MusicCommandNames, MusicSettings, OverlayAppearanceSettings,
+    OverlayChatSettings, OverlayChattersSettings, OverlayComboSettings, OverlayExplosionSettings,
+    OverlaySettings, OverlayTheme, OverlayWidgetsSettings, SCHEMA_VERSION, Settings,
+    TtsAudioSettings, TtsKokoroSettings, TtsSettings, TwitchSettings,
 };
 pub use settings_store::{SettingsError, SettingsLoad, SettingsStore};
 pub use tts::{

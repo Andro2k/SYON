@@ -17,6 +17,8 @@ pub struct Settings {
     pub chat: ChatSettings,
     /// Ajustes de la voz (TTS).
     pub tts: TtsSettings,
+    /// Ajustes de la música (F7).
+    pub music: MusicSettings,
     /// Ajustes del servidor de overlays y sus widgets (F6).
     pub overlay: OverlaySettings,
 }
@@ -30,6 +32,7 @@ impl Default for Settings {
             twitch: TwitchSettings::default(),
             chat: ChatSettings::default(),
             tts: TtsSettings::default(),
+            music: MusicSettings::default(),
             overlay: OverlaySettings::default(),
         }
     }
@@ -180,6 +183,79 @@ pub struct TtsAudioSettings {
 impl Default for TtsAudioSettings {
     fn default() -> Self {
         Self { volume: 1.0 }
+    }
+}
+
+/// Ajustes de la música (diseño 011). Por defecto está apagada: ni suena nada ni se leen los
+/// comandos de música del chat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MusicSettings {
+    /// Enciende la música.
+    pub enabled: bool,
+    /// Volumen inicial, de 0 a 100.
+    pub volume: u8,
+    /// Pistas que pueden esperar a la vez, sin contar la que suena.
+    pub max_queue_size: usize,
+    /// Pistas de una misma persona entre las que esperan y la que suena.
+    pub max_user_songs: usize,
+    /// Segundos que debe esperar una persona entre dos peticiones; cero lo desactiva.
+    pub user_cooldown_seconds: u64,
+    /// Minutos máximos de una pista pedida desde el chat.
+    pub max_song_duration_minutes: u64,
+    /// Megabytes máximos de una pista, que se lee entera a memoria.
+    pub max_track_mb: u64,
+    /// Guarda la cola al cerrar para recuperarla al abrir.
+    pub persist_queue: bool,
+    /// Nombres de los comandos de chat, sin el prefijo.
+    pub commands: MusicCommandNames,
+}
+
+impl Default for MusicSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            volume: 50,
+            max_queue_size: 50,
+            max_user_songs: 3,
+            user_cooldown_seconds: 30,
+            max_song_duration_minutes: 10,
+            max_track_mb: 48,
+            persist_queue: true,
+            commands: MusicCommandNames::default(),
+        }
+    }
+}
+
+/// Nombres de los comandos de música del chat, sin el prefijo de `[chat]`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MusicCommandNames {
+    /// Pide una canción por búsqueda o por enlace.
+    pub request: String,
+    /// Salta la pista que suena.
+    pub skip: String,
+    /// Dice qué suena.
+    pub song: String,
+    /// Pausa la música.
+    pub pause: String,
+    /// Reanuda la música.
+    pub resume: String,
+    /// Dice las posiciones de la cola de quien escribe, o la de una posición.
+    pub playlist: String,
+    /// Dice o cambia el volumen.
+    pub volume: String,
+}
+
+impl Default for MusicCommandNames {
+    fn default() -> Self {
+        Self {
+            request: "sr".into(),
+            skip: "skip".into(),
+            song: "song".into(),
+            pause: "pause".into(),
+            resume: "resume".into(),
+            playlist: "playlist".into(),
+            volume: "volume".into(),
+        }
     }
 }
 
@@ -450,6 +526,21 @@ mod tests {
         let settings = Settings::default();
         assert_eq!(settings.schema_version, SCHEMA_VERSION);
         assert_eq!(settings.logging.level, LogLevel::Info);
+    }
+
+    #[test]
+    fn la_musica_esta_apagada_por_defecto_con_los_valores_del_diseno() {
+        let music = Settings::default().music;
+        assert!(!music.enabled);
+        assert_eq!(music.volume, 50);
+        assert_eq!(music.max_queue_size, 50);
+        assert_eq!(music.max_user_songs, 3);
+        assert_eq!(music.user_cooldown_seconds, 30);
+        assert_eq!(music.max_song_duration_minutes, 10);
+        assert_eq!(music.max_track_mb, 48);
+        assert!(music.persist_queue);
+        assert_eq!(music.commands.request, "sr");
+        assert_eq!(music.commands.playlist, "playlist");
     }
 
     #[test]
