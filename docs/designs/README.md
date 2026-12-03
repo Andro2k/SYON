@@ -59,4 +59,4 @@ flowchart LR
 | [008](008-recompensas.md) | Recompensas: medios asociados a los canjes, overlay y miniaturas | F5 | Aceptado |
 | [009](009-servidor-de-overlays.md) | Servidor de overlays: recompensas, chat, música y widgets | F6 | Aceptado |
 | [010](010-tts-sherpa-onnx-integrado.md) | TTS integrado: Sherpa-ONNX y Kokoro empaquetados | F4 | Aceptado |
-| [011](011-musica-y-playlists.md) | Música y playlists: `!sr`, cola, playlists, caché y overlay de música | F7 | Propuesta |
+| [011](011-musica-y-playlists.md) | Música y playlists: cliente propio de YouTube sin yt-dlp, cola, playlists y overlay de música | F7 | Propuesta |
