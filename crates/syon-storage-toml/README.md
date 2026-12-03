@@ -74,6 +74,10 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
   modelo de Kokoro, voz, velocidad y volumen. Ausente, deja la voz apagada. Los rangos (`max_chars`,
   `queue_size`, `timeout_seconds`, `speed`, `volume`), el rol y las plataformas se validan como en `[chat]`:
   un valor inválido devuelve `Invalid` con la clave.
+- Conserva `[music]` (con `[music.commands]`): encendido, volumen, límites de la cola, duración y tamaño máximos
+  de una pista, cola persistente y nombres de los comandos. Ausente, deja la música apagada. Los rangos y los
+  nombres (una palabra, sin repetirse entre sí) se validan como en `[overlay]`; un valor inválido descarta solo
+  esa sección con un aviso que nombra la clave ([ADR-0028](../../docs/adr/0028-un-valor-invalido-descarta-solo-su-seccion.md)).
 
 ## Qué no hace
 

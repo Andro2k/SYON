@@ -901,4 +901,120 @@ mod tests {
         assert!(load.warnings.is_empty());
         assert_eq!(load.settings.tts.queue_size, 5);
     }
+
+    #[test]
+    fn los_ajustes_de_musica_se_guardan_y_se_leen_de_vuelta() {
+        let dir = TempDir::new();
+        let store = TomlSettingsStore::new(dir.file());
+        let mut settings = Settings::default();
+        let music = &mut settings.music;
+        music.enabled = true;
+        music.volume = 70;
+        music.max_queue_size = 20;
+        music.max_user_songs = 2;
+        music.user_cooldown_seconds = 0;
+        music.max_song_duration_minutes = 7;
+        music.max_track_mb = 32;
+        music.persist_queue = false;
+        music.commands.request = "pedir".into();
+        music.commands.skip = "saltar".into();
+        store.save(&settings).unwrap();
+        let text = fs::read_to_string(dir.file()).unwrap();
+        assert!(text.contains("[music]"), "{text}");
+        assert!(text.contains("max_track_mb = 32"), "{text}");
+        assert!(text.contains("[music.commands]"), "{text}");
+        assert!(text.contains("sr = \"pedir\""), "{text}");
+        assert_eq!(store.load().unwrap().settings, settings);
+    }
+
+    #[test]
+    fn sin_seccion_music_la_musica_queda_apagada_y_una_incompleta_conserva_lo_ausente() {
+        let dir = TempDir::new();
+        fs::write(dir.file(), "[logging]\nlevel = \"warn\"\n").unwrap();
+        let loaded = TomlSettingsStore::new(dir.file()).load().unwrap().settings;
+        assert_eq!(loaded.music, Default::default());
+        assert!(!loaded.music.enabled);
+
+        fs::write(
+            dir.file(),
+            "[music]\nenabled = true\nvolume = 0\n[music.commands]\nskip = \"next\"\n",
+        )
+        .unwrap();
+        let load = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert!(load.warnings.is_empty(), "{:?}", load.warnings);
+        let music = load.settings.music;
+        assert!(music.enabled);
+        assert_eq!(music.volume, 0);
+        assert_eq!(music.commands.skip, "next");
+        // Lo ausente conserva su valor por defecto.
+        assert_eq!(music.commands.request, "sr");
+        assert_eq!(music.max_queue_size, 50);
+        assert_eq!(music.max_track_mb, 48);
+        assert!(music.persist_queue);
+    }
+
+    #[test]
+    fn los_limites_de_music_en_su_borde_pasan() {
+        let dir = TempDir::new();
+        fs::write(
+            dir.file(),
+            "[music]\nvolume = 100\nmax_queue_size = 500\nmax_user_songs = 50\n\
+             user_cooldown_seconds = 3600\nmax_song_duration_minutes = 120\nmax_track_mb = 256\n",
+        )
+        .unwrap();
+        let load = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert!(load.warnings.is_empty(), "{:?}", load.warnings);
+        assert_eq!(load.settings.music.max_queue_size, 500);
+        assert_eq!(load.settings.music.max_track_mb, 256);
+    }
+
+    #[test]
+    fn valida_music_y_no_modifica_el_archivo_invalido() {
+        for (content, expected) in [
+            ("[music]\nvolume = 101\n", "music.volume"),
+            ("[music]\nvolume = -1\n", "music.volume"),
+            ("[music]\nmax_queue_size = 0\n", "music.max_queue_size"),
+            ("[music]\nmax_queue_size = 501\n", "music.max_queue_size"),
+            ("[music]\nmax_user_songs = 0\n", "music.max_user_songs"),
+            ("[music]\nmax_user_songs = 51\n", "music.max_user_songs"),
+            (
+                "[music]\nuser_cooldown_seconds = -1\n",
+                "music.user_cooldown_seconds",
+            ),
+            (
+                "[music]\nuser_cooldown_seconds = 3601\n",
+                "music.user_cooldown_seconds",
+            ),
+            (
+                "[music]\nmax_song_duration_minutes = 0\n",
+                "music.max_song_duration_minutes",
+            ),
+            (
+                "[music]\nmax_song_duration_minutes = 121\n",
+                "music.max_song_duration_minutes",
+            ),
+            ("[music]\nmax_track_mb = 0\n", "music.max_track_mb"),
+            ("[music]\nmax_track_mb = 257\n", "music.max_track_mb"),
+            ("[music]\nvolume = \"alto\"\n", "music"),
+            ("[music.commands]\nsr = \"\"\n", "music.commands.sr"),
+            (
+                "[music.commands]\nskip = \"dos palabras\"\n",
+                "music.commands.skip",
+            ),
+            ("[music.commands]\nskip = \"pause\"\n", "music.commands"),
+            ("[music.commands]\nsong = \"SR\"\n", "music.commands"),
+        ] {
+            let settings = assert_section_discarded(content, "music", expected);
+            assert_eq!(settings.music, Default::default(), "{content}");
+        }
+    }
+
+    #[test]
+    fn una_seccion_music_invalida_no_afecta_a_las_demas() {
+        let content = "[music]\nvolume = 101\nenabled = true\n[overlay]\nport = 9000\n";
+        let settings = assert_section_discarded(content, "music", "music.volume");
+        // `enabled`, válido, tampoco se aplica: la sección se lee entera o no se lee.
+        assert!(!settings.music.enabled);
+        assert_eq!(settings.overlay.port, 9000);
+    }
 }

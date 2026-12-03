@@ -1,14 +1,16 @@
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use syon_app::{
     ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel, LoggingSettings,
-    MAX_SPEECH_CHARS, MinimumChatRole, OverlaySettings, Settings, SettingsLoad, TtsAudioSettings,
-    TtsKokoroSettings, TtsSettings, TwitchSettings,
+    MAX_SPEECH_CHARS, MinimumChatRole, MusicSettings, OverlaySettings, Settings, SettingsLoad,
+    TtsAudioSettings, TtsKokoroSettings, TtsSettings, TwitchSettings,
 };
 use syon_domain::Platform;
 use toml::{Table, Value};
 
+mod music;
 mod overlay;
 
+use music::MusicSection;
 use overlay::OverlaySection;
 
 /// Forma de escritura de `settings.toml`. Es propia del adaptador: `syon-app` no conoce
@@ -23,6 +25,7 @@ struct SettingsFile {
     chat: ChatSection,
     tts: TtsSection,
     overlay: OverlaySection,
+    music: MusicSection,
 }
 
 /// Sección `[logging]`.
@@ -558,6 +561,7 @@ pub(crate) fn render(settings: &Settings) -> Result<String, toml::ser::Error> {
         chat: ChatSection::from(&settings.chat),
         tts: TtsSection::from(&settings.tts),
         overlay: OverlaySection::from(&settings.overlay),
+        music: MusicSection::from(&settings.music),
     })
 }
 
@@ -596,6 +600,9 @@ pub(crate) fn parse(text: &str) -> Result<SettingsLoad, String> {
     }
     if let Some(overlay) = keep(&mut warnings, "overlay", overlay_section(&table)) {
         settings.overlay = overlay;
+    }
+    if let Some(music) = keep(&mut warnings, "music", music_section(&table)) {
+        settings.music = music;
     }
     Ok(SettingsLoad { settings, warnings })
 }
@@ -656,6 +663,10 @@ fn tts_section(table: &Table) -> Result<TtsSettings, String> {
 
 fn overlay_section(table: &Table) -> Result<OverlaySettings, String> {
     OverlaySettings::try_from(read::<OverlaySection>(table, &["overlay"])?.unwrap_or_default())
+}
+
+fn music_section(table: &Table) -> Result<MusicSettings, String> {
+    MusicSettings::try_from(read::<MusicSection>(table, &["music"])?.unwrap_or_default())
 }
 
 /// Lee solo el `schema_version` de un texto TOML, sin validar el resto. Devuelve `None` si el
