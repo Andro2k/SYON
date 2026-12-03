@@ -11,27 +11,25 @@ La voz recorre dos adaptadores: el de Kokoro convierte el texto en un WAV y este
 ```mermaid
 flowchart LR
     chat(["Mensaje de chat"]):::ext
-    subgraph pendiente["syon-engine, pendiente: parche 6 del diseño 006"]
-        worker["cola · filtros · límites<br/>trabajador del TTS"]:::todo
+    subgraph engine["syon-engine (tts.rs)"]
+        worker["cola · filtros · límites<br/>trabajador del TTS"]:::eng
     end
-    set1["[tts.kokoro]<br/>programa · modelo · voz · velocidad"]:::app
+    set1["[tts.kokoro]<br/>voz · velocidad"]:::app
     set2["[tts.audio]<br/>volumen"]:::app
     kokoro["KokoroEngine<br/>syon-tts-kokoro"]:::adp
-    proc["sherpa-onnx-offline-tts<br/>proceso externo"]:::ext
     wav[("WAV en la carpeta del engine")]:::ext
     rodio["RodioPlayer<br/>syon-tts-rodio"]:::adp
     dev(["Dispositivo de audio"]):::ext
-    chat -.-> worker
+    chat --> worker
     set1 --> kokoro
     set2 --> rodio
     worker -->|"TtsEngine::synthesize"| kokoro
-    kokoro -->|"lanza sin intérprete de órdenes y con plazo"| proc
-    proc -->|"escribe"| wav
+    kokoro -->|"generate_with_config dentro del proceso"| wav
     kokoro -->|"AudioClip"| worker
     worker -->|"AudioPlayer::play"| rodio
     wav -->|"lee y decodifica"| rodio
     rodio --> dev
-    worker -.->|"borra el WAV al terminar"| wav
+    worker -->|"borra el WAV al terminar"| wav
     style rodio stroke-width:4px
 
     classDef dom fill:#e9d8fd,stroke:#6b46c1,color:#1a202c
@@ -43,9 +41,9 @@ flowchart LR
     classDef todo fill:#f7fafc,stroke:#718096,color:#1a202c,stroke-dasharray:5 5
 ```
 
-El trabajador del engine todavía no existe: hoy los dos crates solo se prueban con programas y dispositivos falsos. Los ajustes salen de `[tts]` en `settings.toml` (ver `syon-storage-toml`). El nodo con borde grueso es este crate.
+El trabajador vive en `syon-engine` (`tts.rs`): hace la cola, los filtros y los límites, llama a Kokoro y a este reproductor y borra el WAV al terminar. Los ajustes salen de `[tts]` en `settings.toml` (ver `syon-storage-toml`). El nodo con borde grueso es este crate.
 
-Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores · naranja, engine · gris, binario · rojo, sistemas externos. Línea discontinua: relación que aún no existe o que solo implementa un puerto.
+Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores · naranja, engine · gris, binario · rojo, sistemas externos.
 
 
 ## Qué hace
