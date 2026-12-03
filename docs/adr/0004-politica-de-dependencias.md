@@ -1,6 +1,6 @@
 # ADR-0004: Política de dependencias
 
-- Estado: Aceptada
+- Estado: Aceptada; el punto 5 ya no aplica a YouTube desde el [ADR-0029](0029-cliente-propio-de-youtube-para-la-musica.md)
 - Fecha: 2026-11-24
 
 ## Contexto
