@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYON · marcador</title>
+<style>
+/*BASE_CSS*/
+body{padding:.5rem}
+#box{display:inline-flex;gap:1.2rem;align-items:center}
+.side{text-align:center;min-width:5rem}
+</style>
+</head>
+<body>
+<div id="root"><div id="box" class="card"><div class="side"><div id="wins-label" class="label"></div><div id="wins" class="big">0</div></div><div class="big">–</div><div class="side"><div id="losses-label" class="label"></div><div id="losses" class="big">0</div></div></div></div>
+<script>/*COMMON_JS*/</script>
+<script>
+(function () {
+  'use strict';
+  var O = window.Overlay;
+  document.getElementById('wins-label').textContent = (O.params.get('wins') || 'Victorias').slice(0, 40);
+  document.getElementById('losses-label').textContent = (O.params.get('losses') || 'Derrotas').slice(0, 40);
+  O.widget('score', 'score', function (data) {
+    document.getElementById('wins').textContent = O.count(data && data.wins);
+    document.getElementById('losses').textContent = O.count(data && data.losses);
+  });
+})();
+</script>
+</body>
+</html>

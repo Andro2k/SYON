@@ -87,9 +87,48 @@
     open();
   }
 
+  // 0:00 → «00:00»; con horas, «1:02:03». Para temporizador y cronómetro.
+  function formatDuration(ms) {
+    var total = Math.max(0, Math.floor(ms / 1000));
+    var hours = Math.floor(total / 3600);
+    var minutes = Math.floor((total % 3600) / 60);
+    var seconds = total % 60;
+    function two(n) { return (n < 10 ? '0' : '') + n; }
+    return (hours > 0 ? hours + ':' + two(minutes) : two(minutes)) + ':' + two(seconds);
+  }
+
+  // Número entero seguro para mostrar: nunca NaN ni un texto cualquiera.
+  function count(value) {
+    return typeof value === 'number' && isFinite(value) ? String(Math.max(0, Math.floor(value))) : '0';
+  }
+
+  // Parámetro numérico de la URL dentro de un intervalo; si no, el valor por defecto.
+  function numberParam(name, low, high, fallback) {
+    var value = parseFloat(query.get(name));
+    return value >= low && value <= high ? value : fallback;
+  }
+
+  // Página de un widget: recibe el tema `widgets`, atiende su visibilidad (que el servidor reenvía al
+  // reconectar, así que un widget oculto sigue oculto tras recargar) y entrega a `render` sus datos.
+  function widget(slug, name, render) {
+    var root = document.getElementById('root');
+    connect('widgets', function (message) {
+      if (message.type !== 'widget') return;
+      if (message.widget === 'visibility') {
+        if (message.data && message.data.widget === slug) {
+          root.classList.toggle('hidden', message.data.visible === false);
+        }
+        return;
+      }
+      if (name && message.widget === name) render(message.data);
+    });
+    return root;
+  }
+
   window.Overlay = {
     params: query, token: token, size: size, theme: theme,
     el: el, safeColor: safeColor, emoteSrc: emoteSrc, renderMessage: renderMessage,
-    mediaUrl: mediaUrl, connect: connect
+    mediaUrl: mediaUrl, connect: connect,
+    formatDuration: formatDuration, count: count, numberParam: numberParam, widget: widget
   };
 })();

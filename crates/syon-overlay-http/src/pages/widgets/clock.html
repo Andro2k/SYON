@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYON · reloj</title>
+<style>
+/*BASE_CSS*/
+body{padding:.5rem}
+#box{display:inline-block}
+</style>
+</head>
+<body>
+<div id="root"><div id="box" class="card"><div id="time" class="big"></div></div></div>
+<script>/*COMMON_JS*/</script>
+<script>
+(function () {
+  'use strict';
+  var O = window.Overlay;
+  // Hora local del equipo, calculada por la página: ?hours=12|24 (24 por defecto) y ?seconds=0 para ocultarlos.
+  var twelve = O.params.get('hours') === '12';
+  var seconds = O.params.get('seconds') !== '0';
+  var label = document.getElementById('time');
+
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+
+  function render() {
+    var now = new Date();
+    var hours = now.getHours();
+    var suffix = '';
+    if (twelve) {
+      suffix = hours < 12 ? ' a. m.' : ' p. m.';
+      hours = hours % 12 === 0 ? 12 : hours % 12;
+    }
+    label.textContent = (twelve ? String(hours) : two(hours)) + ':' + two(now.getMinutes()) + (seconds ? ':' + two(now.getSeconds()) : '') + suffix;
+  }
+
+  // Solo atiende la visibilidad: no recibe más datos del servidor.
+  O.widget('clock', null, function () {});
+  render();
+  setInterval(render, 1000);
+})();
+</script>
+</body>
+</html>

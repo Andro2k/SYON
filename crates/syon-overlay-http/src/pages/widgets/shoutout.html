@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYON · shoutout</title>
+<style>
+/*BASE_CSS*/
+body{padding:.5rem}
+#box{display:flex;gap:.8rem;align-items:center;max-width:30rem}
+#avatar{width:4rem;height:4rem;border-radius:50%;object-fit:cover}
+#channel{font-size:1.5rem;font-weight:800;overflow-wrap:anywhere}
+#link{color:var(--muted);font-size:.9rem;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<div id="root"><div id="box" class="card hidden"><img id="avatar" class="hidden" alt=""><div><div class="label">Visita el canal de</div><div id="channel"></div><div id="link"></div></div></div></div>
+<script>/*COMMON_JS*/</script>
+<script>
+(function () {
+  'use strict';
+  var O = window.Overlay;
+  var box = document.getElementById('box');
+  var avatar = document.getElementById('avatar');
+  var showMs = O.numberParam('duration', 1, 60, 8) * 1000;
+  var timer = null;
+
+  O.widget('shoutout', 'shoutout', function (data) {
+    if (!data) return;
+    document.getElementById('channel').textContent = String(data.channel || '');
+    document.getElementById('link').textContent = String(data.link || '');
+    var url = typeof data.avatar === 'string' ? data.avatar : '';
+    if (url.indexOf('https://') === 0) {
+      avatar.src = url;
+      avatar.classList.remove('hidden');
+    } else {
+      avatar.removeAttribute('src');
+      avatar.classList.add('hidden');
+    }
+    box.classList.remove('hidden');
+    clearTimeout(timer);
+    timer = setTimeout(function () { box.classList.add('hidden'); }, showMs);
+  });
+})();
+</script>
+</body>
+</html>

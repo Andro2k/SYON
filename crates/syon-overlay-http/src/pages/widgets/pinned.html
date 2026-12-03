@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYON · mensaje fijado</title>
+<style>
+/*BASE_CSS*/
+body{padding:.5rem}
+#box{max-width:32rem}
+#author{font-weight:800;margin-bottom:.2rem}
+#text{overflow-wrap:anywhere;line-height:1.35}
+</style>
+</head>
+<body>
+<div id="root"><div id="box" class="card hidden"><div class="label">Mensaje fijado</div><div id="author"></div><div id="text"></div></div></div>
+<script>/*COMMON_JS*/</script>
+<script>
+(function () {
+  'use strict';
+  var O = window.Overlay;
+  var box = document.getElementById('box');
+  O.widget('pinned', 'pinned', function (pinned) {
+    // `null` es el evento de retirada: el widget se oculta.
+    if (!pinned) { box.classList.add('hidden'); return; }
+    document.getElementById('author').textContent = String(pinned.author || '');
+    document.getElementById('text').textContent = String(pinned.text || '');
+    box.classList.remove('hidden');
+  });
+})();
+</script>
+</body>
+</html>

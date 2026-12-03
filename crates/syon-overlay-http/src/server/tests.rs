@@ -232,7 +232,13 @@ async fn token_is_required() {
 #[tokio::test]
 async fn pages_are_served_as_html_with_the_security_headers() {
     let server = start();
-    for route in ["/rewards", "/chat", "/music"] {
+    for route in [
+        "/rewards",
+        "/chat",
+        "/music",
+        "/widgets/poll",
+        "/widgets/emote-explosion",
+    ] {
         let response = authorized_get(&server, route).await;
         let lower = response.to_ascii_lowercase();
         assert!(

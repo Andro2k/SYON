@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYON · explosión de emotes</title>
+<style>
+/*BASE_CSS*/
+#stage{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+.particle{position:absolute;left:50%;bottom:0;height:3rem;animation:burst var(--ms) ease-out forwards}
+@keyframes burst{0%{transform:translate(-50%,0) scale(.4);opacity:1}100%{transform:translate(calc(-50% + var(--dx)),var(--dy)) scale(1.1) rotate(var(--rot));opacity:0}}
+</style>
+</head>
+<body>
+<div id="root"><div id="stage"></div></div>
+<script>/*COMMON_JS*/</script>
+<script>
+(function () {
+  'use strict';
+  var O = window.Overlay;
+  var MAX_PARTICLES = 100;
+  var LIFETIME_MS = 2200;
+  var stage = document.getElementById('stage');
+
+  O.widget('emote-explosion', 'emote_burst', function (data) {
+    if (!data || !Array.isArray(data.emotes)) return;
+    var sources = data.emotes.map(function (emote) { return O.emoteSrc(emote && emote.url); }).filter(Boolean);
+    if (sources.length === 0) return;
+    var particles = Math.min(MAX_PARTICLES, Math.max(0, Math.floor(Number(data.particles) || 0)));
+    for (var i = 0; i < particles; i++) {
+      var image = O.el('img', 'particle');
+      image.src = sources[i % sources.length];
+      image.alt = '';
+      image.style.setProperty('--dx', Math.round((Math.random() - 0.5) * window.innerWidth * 0.8) + 'px');
+      image.style.setProperty('--dy', '-' + Math.round(window.innerHeight * (0.3 + Math.random() * 0.6)) + 'px');
+      image.style.setProperty('--rot', Math.round((Math.random() - 0.5) * 360) + 'deg');
+      image.style.setProperty('--ms', LIFETIME_MS + 'ms');
+      stage.appendChild(image);
+      // Cada partícula se retira sola al terminar su animación.
+      (function (node) {
+        setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, LIFETIME_MS + 100);
+      })(image);
+    }
+  });
+})();
+</script>
+</body>
+</html>

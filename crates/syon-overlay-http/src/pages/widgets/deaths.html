@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYON · muertes</title>
+<style>
+/*BASE_CSS*/
+body{padding:.5rem}
+#box{display:inline-block;text-align:center;min-width:8rem}
+</style>
+</head>
+<body>
+<div id="root"><div id="box" class="card"><div id="label" class="label"></div><div id="value" class="big">0</div></div></div>
+<script>/*COMMON_JS*/</script>
+<script>
+(function () {
+  'use strict';
+  var O = window.Overlay;
+  document.getElementById('label').textContent = (O.params.get('label') || 'Muertes').slice(0, 40);
+  O.widget('deaths', 'deaths', function (data) {
+    document.getElementById('value').textContent = O.count(data && data.count);
+  });
+})();
+</script>
+</body>
+</html>

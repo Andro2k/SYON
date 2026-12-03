@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYON · cronómetro</title>
+<style>
+/*BASE_CSS*/
+body{padding:.5rem}
+#box{display:inline-block;text-align:center;min-width:9rem}
+</style>
+</head>
+<body>
+<div id="root"><div id="box" class="card"><div id="label" class="label"></div><div id="value" class="big">00:00</div></div></div>
+<script>/*COMMON_JS*/</script>
+<script>
+(function () {
+  'use strict';
+  var O = window.Overlay;
+  document.getElementById('label').textContent = (O.params.get('label') || 'Cronómetro').slice(0, 40);
+  var value = document.getElementById('value');
+  var state = null;
+
+  function elapsed() {
+    if (!state) return 0;
+    if (state.phase === 'running' && typeof state.started_at_ms === 'number') return Math.max(0, Date.now() - state.started_at_ms);
+    if (state.phase === 'paused') return Number(state.frozen_ms) || 0;
+    return 0;
+  }
+
+  function tick() { value.textContent = O.formatDuration(elapsed()); }
+
+  O.widget('stopwatch', 'stopwatch', function (data) { state = data || null; tick(); });
+  setInterval(tick, 250);
+})();
+</script>
+</body>
+</html>

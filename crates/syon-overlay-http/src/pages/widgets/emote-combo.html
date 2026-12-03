@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYON · combo de emotes</title>
+<style>
+/*BASE_CSS*/
+body{padding:.5rem}
+#box{display:flex;align-items:center;gap:.6rem}
+#box img{height:3rem}
+#times{font-size:2rem;font-weight:800;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div id="root"><div id="box" class="card hidden"><img id="emote" alt=""><span id="times"></span></div></div>
+<script>/*COMMON_JS*/</script>
+<script>
+(function () {
+  'use strict';
+  var O = window.Overlay;
+  var box = document.getElementById('box');
+  var image = document.getElementById('emote');
+  var showMs = O.numberParam('duration', 1, 60, 4) * 1000;
+  var timer = null;
+
+  O.widget('emote-combo', 'emote_combo', function (data) {
+    if (!data || !data.emote) return;
+    var src = O.emoteSrc(data.emote.url);
+    if (!src) return;
+    image.src = src;
+    image.alt = String(data.emote.name || '');
+    document.getElementById('times').textContent = 'x' + O.count(data.count);
+    box.classList.remove('hidden');
+    clearTimeout(timer);
+    timer = setTimeout(function () { box.classList.add('hidden'); }, showMs);
+  });
+})();
+</script>
+</body>
+</html>

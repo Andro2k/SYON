@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYON · encuesta</title>
+<style>
+/*BASE_CSS*/
+body{padding:.5rem}
+#box{width:24rem;max-width:100%}
+#title{font-size:1.3rem;font-weight:800;overflow-wrap:anywhere}
+#time{color:var(--muted);font-size:.9rem;margin-bottom:.4rem}
+.option{margin:.35rem 0}
+.row{display:flex;justify-content:space-between;gap:.5rem;font-size:1rem;overflow-wrap:anywhere}
+.track{height:.5rem;background:var(--line);border-radius:.25rem;overflow:hidden}
+.fill{height:100%;background:var(--accent)}
+.winner .row{font-weight:800}
+</style>
+</head>
+<body>
+<div id="root"><div id="box" class="card hidden"><div id="title"></div><div id="time"></div><div id="options"></div></div></div>
+<script>/*COMMON_JS*/</script>
+<script>
+(function () {
+  'use strict';
+  var O = window.Overlay;
+  var RESULT_MS = O.numberParam('results', 1, 120, 10) * 1000;
+  var box = document.getElementById('box');
+  var options = document.getElementById('options');
+  var timeLabel = document.getElementById('time');
+  var current = null;
+  var hideTimer = null;
+
+  function remaining() {
+    if (!current || typeof current.ends_at_ms !== 'number') return null;
+    return Math.max(0, current.ends_at_ms - Date.now());
+  }
+
+  function tick() {
+    if (!current) return;
+    if (current.finished) { timeLabel.textContent = 'Resultados'; return; }
+    var left = remaining();
+    timeLabel.textContent = left === null ? '' : 'Quedan ' + O.formatDuration(left);
+  }
+
+  function draw() {
+    document.getElementById('title').textContent = String(current.title || '');
+    options.textContent = '';
+    var list = Array.isArray(current.options) ? current.options : [];
+    var total = 0;
+    var best = 0;
+    list.forEach(function (option) {
+      total += Number(option.votes) || 0;
+      best = Math.max(best, Number(option.votes) || 0);
+    });
+    list.forEach(function (option) {
+      var votes = Number(option.votes) || 0;
+      var percent = total > 0 ? Math.round(100 * votes / total) : 0;
+      var row = O.el('div', 'option');
+      if (current.finished && best > 0 && votes === best) row.classList.add('winner');
+      var head = O.el('div', 'row');
+      head.appendChild(O.el('span', '', option.label));
+      head.appendChild(O.el('span', '', O.count(votes) + ' · ' + percent + '%'));
+      var track = O.el('div', 'track');
+      var fill = O.el('div', 'fill');
+      fill.style.width = percent + '%';
+      track.appendChild(fill);
+      row.appendChild(head);
+      row.appendChild(track);
+      options.appendChild(row);
+    });
+    tick();
+  }
+
+  O.widget('poll', 'poll', function (poll) {
+    clearTimeout(hideTimer);
+    current = poll || null;
+    // Sin encuesta (terminada o borrada) no hay nada que mostrar.
+    if (!current) { box.classList.add('hidden'); return; }
+    draw();
+    box.classList.remove('hidden');
+    // Al terminar se enseñan los resultados un rato y luego se oculta.
+    if (current.finished) hideTimer = setTimeout(function () { box.classList.add('hidden'); }, RESULT_MS);
+  });
+  setInterval(tick, 250);
+})();
+</script>
+</body>
+</html>

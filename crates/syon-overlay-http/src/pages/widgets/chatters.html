@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SYON · chatters</title>
+<style>
+/*BASE_CSS*/
+body{padding:.5rem}
+#box{min-width:16rem;max-width:26rem}
+.entry{display:flex;gap:.5rem;align-items:baseline;margin:.15rem 0;overflow-wrap:anywhere}
+.rank{color:var(--muted);min-width:1.4rem;text-align:right}
+.name{font-weight:700;flex:1}
+.count{font-variant-numeric:tabular-nums}
+#total{color:var(--muted);font-size:.85rem;margin-top:.4rem}
+</style>
+</head>
+<body>
+<div id="root"><div id="box" class="card"><div id="label" class="label"></div><div id="entries"></div><div id="total"></div></div></div>
+<script>/*COMMON_JS*/</script>
+<script>
+(function () {
+  'use strict';
+  var O = window.Overlay;
+  document.getElementById('label').textContent = (O.params.get('label') || 'Top chatters del día').slice(0, 60);
+  var entries = document.getElementById('entries');
+  var total = document.getElementById('total');
+
+  O.widget('chatters', 'chatters', function (data) {
+    entries.textContent = '';
+    var list = data && Array.isArray(data.entries) ? data.entries : [];
+    list.forEach(function (entry, index) {
+      var row = O.el('div', 'entry');
+      row.appendChild(O.el('span', 'rank', index + 1));
+      (Array.isArray(entry.roles) ? entry.roles : []).forEach(function (role) {
+        row.appendChild(O.el('span', 'badge', role));
+      });
+      var name = O.el('span', 'name', entry.name);
+      var color = O.safeColor(entry.color);
+      if (color) name.style.color = color;
+      row.appendChild(name);
+      row.appendChild(O.el('span', 'count', O.count(entry.count)));
+      entries.appendChild(row);
+    });
+    total.textContent = list.length ? 'Total: ' + O.count(data.total) + ' mensajes' : 'Aún no hay mensajes';
+  });
+})();
+</script>
+</body>
+</html>

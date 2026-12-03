@@ -12,6 +12,32 @@ const SOURCES: &[(&str, &str)] = &[
     ("rewards", include_str!("pages/rewards.html")),
     ("chat", include_str!("pages/chat.html")),
     ("music", include_str!("pages/music.html")),
+    (
+        "widgets/shoutout",
+        include_str!("pages/widgets/shoutout.html"),
+    ),
+    (
+        "widgets/emote-combo",
+        include_str!("pages/widgets/emote-combo.html"),
+    ),
+    ("widgets/poll", include_str!("pages/widgets/poll.html")),
+    ("widgets/deaths", include_str!("pages/widgets/deaths.html")),
+    ("widgets/score", include_str!("pages/widgets/score.html")),
+    ("widgets/pinned", include_str!("pages/widgets/pinned.html")),
+    (
+        "widgets/chatters",
+        include_str!("pages/widgets/chatters.html"),
+    ),
+    ("widgets/clock", include_str!("pages/widgets/clock.html")),
+    ("widgets/timer", include_str!("pages/widgets/timer.html")),
+    (
+        "widgets/stopwatch",
+        include_str!("pages/widgets/stopwatch.html"),
+    ),
+    (
+        "widgets/emote-explosion",
+        include_str!("pages/widgets/emote-explosion.html"),
+    ),
 ];
 
 static PAGES: LazyLock<HashMap<&'static str, String>> = LazyLock::new(|| {
@@ -216,6 +242,136 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Cada widget con la variante de `WidgetEvent` que consume (el `widget` del mensaje JSON).
+    const WIDGET_VARIANTS: &[(&str, Option<&str>)] = &[
+        ("shoutout", Some("shoutout")),
+        ("emote-combo", Some("emote_combo")),
+        ("poll", Some("poll")),
+        ("deaths", Some("deaths")),
+        ("score", Some("score")),
+        ("pinned", Some("pinned")),
+        ("chatters", Some("chatters")),
+        ("clock", None),
+        ("timer", Some("timer")),
+        ("stopwatch", Some("stopwatch")),
+        ("emote-explosion", Some("emote_burst")),
+    ];
+
+    #[test]
+    fn all_eleven_widget_routes_are_embedded() {
+        use syon_app::Widget;
+        assert_eq!(Widget::ALL.len(), 11);
+        for widget in Widget::ALL {
+            let route = format!("widgets/{}", widget.slug());
+            let html = page(&route);
+            assert!(html.starts_with("<!doctype html>"), "{route}");
+            assert!(
+                !html.contains("/*BASE_CSS*/") && !html.contains("/*COMMON_JS*/"),
+                "{route}"
+            );
+        }
+        // Ni una página de más ni una de menos: las rutas de widgets son exactamente las de `Widget`.
+        let widget_routes = SOURCES
+            .iter()
+            .filter(|(route, _)| route.starts_with("widgets/"))
+            .count();
+        assert_eq!(widget_routes, Widget::ALL.len());
+        assert_eq!(WIDGET_VARIANTS.len(), Widget::ALL.len());
+    }
+
+    #[test]
+    fn each_widget_page_consumes_its_own_widget_variant() {
+        for (slug, variant) in WIDGET_VARIANTS {
+            let html = page(&format!("widgets/{slug}"));
+            let call = match variant {
+                Some(name) => format!("O.widget('{slug}', '{name}', function"),
+                None => format!("O.widget('{slug}', null, function"),
+            };
+            assert!(html.contains(&call), "widgets/{slug} no declara {call}");
+            // Todos usan el tema `widgets` a través del script común.
+            assert!(html.contains("connect('widgets'"), "widgets/{slug}");
+            assert!(
+                html.contains("id=\"root\""),
+                "widgets/{slug} no tiene la raíz que oculta la visibilidad"
+            );
+        }
+    }
+
+    #[test]
+    fn widget_snapshot_restores_hidden_state() {
+        // La visibilidad llega por el mismo tema que los datos y el servidor la reenvía al conectar.
+        assert!(COMMON_JS.contains("if (message.widget === 'visibility')"));
+        assert!(COMMON_JS.contains("message.data.widget === slug"));
+        assert!(
+            COMMON_JS.contains("root.classList.toggle('hidden', message.data.visible === false)")
+        );
+        // Un widget oculto no se vuelve visible por recibir datos: solo `visible: true` lo muestra.
+        assert!(!COMMON_JS.contains("root.classList.remove('hidden')"));
+        // Los mensajes de otros temas o tipos se ignoran.
+        assert!(COMMON_JS.contains("if (message.type !== 'widget') return;"));
+    }
+
+    #[test]
+    fn clock_theme_and_size_query_parameters_are_applied() {
+        let clock = page("widgets/clock");
+        assert!(clock.contains("O.params.get('hours') === '12'"));
+        assert!(clock.contains("O.params.get('seconds') !== '0'"));
+        assert!(clock.contains("new Date()"), "la hora la calcula la página");
+        assert!(clock.contains("setInterval(render, 1000)"));
+        // Tema y tamaño los aplica el script común a todas las páginas.
+        assert!(
+            clock.contains("query.get('theme')") && clock.contains("size >= 25 && size <= 200")
+        );
+        assert!(clock.contains("data-theme") && clock.contains("style.fontSize"));
+    }
+
+    #[test]
+    fn poll_shows_counts_percentages_results_and_hides_when_gone() {
+        let poll = page("widgets/poll");
+        assert!(poll.contains("Math.round(100 * votes / total)"));
+        assert!(poll.contains("O.count(votes) + ' · ' + percent + '%'"));
+        assert!(poll.contains("'Quedan ' + O.formatDuration(left)"));
+        assert!(poll.contains("current.finished && best > 0 && votes === best"));
+        assert!(poll.contains("timeLabel.textContent = 'Resultados'"));
+        assert!(poll.contains("if (!current) { box.classList.add('hidden'); return; }"));
+        assert!(poll.contains("O.numberParam('results', 1, 120, 10)"));
+    }
+
+    #[test]
+    fn pinned_message_clears_on_the_removal_event() {
+        let pinned = page("widgets/pinned");
+        assert!(pinned.contains("if (!pinned) { box.classList.add('hidden'); return; }"));
+        assert!(pinned.contains("textContent = String(pinned.text"));
+    }
+
+    #[test]
+    fn clocks_are_computed_with_the_page_clock_from_absolute_instants() {
+        let timer = page("widgets/timer");
+        assert!(timer.contains("state.ends_at_ms - Date.now()"));
+        assert!(timer.contains("state.phase === 'paused'"));
+        let stopwatch = page("widgets/stopwatch");
+        assert!(stopwatch.contains("Date.now() - state.started_at_ms"));
+        assert!(stopwatch.contains("state.phase === 'paused'"));
+    }
+
+    #[test]
+    fn emote_explosion_is_bounded_and_only_uses_cdn_images() {
+        let explosion = page("widgets/emote-explosion");
+        assert!(explosion.contains("var MAX_PARTICLES = 100;"));
+        assert!(explosion.contains("O.emoteSrc(emote && emote.url)"));
+        assert!(explosion.contains("if (sources.length === 0) return;"));
+        assert!(explosion.contains("node.parentNode.removeChild(node)"));
+    }
+
+    #[test]
+    fn counters_never_print_anything_but_a_non_negative_integer() {
+        assert!(COMMON_JS.contains("function count(value)"));
+        assert!(COMMON_JS.contains("Math.max(0, Math.floor(value))"));
+        assert!(page("widgets/deaths").contains("O.count(data && data.count)"));
+        assert!(page("widgets/score").contains("O.count(data && data.wins)"));
+        assert!(page("widgets/score").contains("O.count(data && data.losses)"));
     }
 
     #[test]
