@@ -6,13 +6,16 @@ use crate::{
     commands::ChatAutomation,
     connectors::ConnectorRegistry,
     init_logging,
+    overlay::{OverlayAlerts, OverlayRuntime},
     platforms::kick_channel,
     rewards::{LogOverlay, RewardObserver, RewardService, load_book},
     settings_loading::{read_settings, recover, recover_sections},
     tts::TtsService,
 };
-use std::{error::Error, fmt, io, sync::Arc, time::Instant};
-use syon_app::{ChatSender, ConnectionStatus, PlatformConnector, Settings};
+use std::{error::Error, fmt, io, net::SocketAddr, sync::Arc, time::Instant};
+use syon_app::{
+    AlertOverlay, ChatSender, ConnectionStatus, OverlayPublisher, PlatformConnector, Settings,
+};
 use syon_domain::Platform;
 use syon_platform_kick as kick;
 use syon_platform_twitch as twitch;
@@ -36,6 +39,7 @@ pub struct Engine {
     chat_worker: Option<tokio::task::JoinHandle<()>>,
     tts: Option<TtsService>,
     rewards: RewardService,
+    overlay: Option<OverlayRuntime>,
     // Último campo: se destruye después de detener los conectores en `Drop`.
     runtime: Runtime,
 }
@@ -56,10 +60,16 @@ impl Engine {
     ///    En los dos casos se avisa en el registro. Es lo último que puede fallar, y después crea el
     ///    [`EventBus`].
     /// 4. Arranca el [`RewardService`] con las asociaciones de `rewards.sqlite3` (diseño 008) y un
-    ///    [`LogOverlay`], que solo registra la alerta hasta que exista el overlay de F6. Esto no puede
+    ///    [`LogOverlay`], que solo registra la alerta cuando no hay servidor de overlays (paso 5). Esto no puede
     ///    hacer fallar `start`: sin archivo no se crea nada, y uno ilegible se avisa en el registro y se
     ///    arranca sin asociaciones, sin tocarlo. Las asociaciones se leen una vez, al arrancar: nadie llama a [`Engine::reload_rewards`] por ahora
     ///    (decisión del autor, P39), así que un cambio de `rewards.sqlite3` lo aplica el siguiente arranque.
+    /// 5. Arranca el servidor de overlays si `[overlay] enabled` es verdadero (diseño 009): lee o crea el
+    ///    token, abre `127.0.0.1:<puerto>` antes de seguir y arranca el consumidor del chat. Un puerto
+    ///    ocupado o un token ilegible se avisan en el registro y el engine sigue sin overlay, con las
+    ///    plataformas funcionando. Si hay servidor, las alertas de recompensas van a él en vez de al
+    ///    [`LogOverlay`] (el servicio de recompensas se arranca con el overlay ya decidido). Al soltar el
+    ///    engine se detienen el servidor y sus conexiones.
     ///
     /// Solo puede llamarse una vez por proceso, porque el registro es global.
     pub fn start(paths: AppPaths, app_version: &str) -> Result<Self, StartError> {
@@ -146,11 +156,18 @@ impl Engine {
             }
             service
         });
+        let overlay = OverlayRuntime::start(runtime.handle(), &bus, &paths, &loaded.settings);
+        // Con servidor, las alertas van a las pantallas; sin él (desactivado o con el puerto ocupado)
+        // solo se registran.
+        let alerts: Arc<dyn AlertOverlay> = match &overlay {
+            Some(running) => Arc::new(OverlayAlerts(running.publisher())),
+            None => Arc::new(LogOverlay),
+        };
         let rewards = RewardService::start(
             runtime.handle(),
             &bus,
             load_book(&SqliteRewardStore::new(paths.rewards_file())),
-            Arc::new(LogOverlay),
+            alerts,
         );
         Ok(Self {
             paths,
@@ -161,6 +178,7 @@ impl Engine {
             chat_worker,
             tts,
             rewards,
+            overlay,
             runtime,
         })
     }
@@ -217,6 +235,23 @@ impl Engine {
         let handle = service.handle();
         self.tts = Some(service);
         Some(handle)
+    }
+
+    /// Publicador hacia las pantallas de overlay, si el servidor está en marcha. Lo usará F7 para la
+    /// música. Publicar no espera a ninguna pantalla.
+    pub fn overlay_publisher(&self) -> Option<Arc<dyn OverlayPublisher>> {
+        self.overlay.as_ref().map(OverlayRuntime::publisher)
+    }
+
+    /// Dirección en la que escucha el servidor de overlays (siempre `127.0.0.1`), o `None` si está
+    /// desactivado o no pudo arrancar.
+    pub fn overlay_addr(&self) -> Option<SocketAddr> {
+        self.overlay.as_ref().map(OverlayRuntime::local_addr)
+    }
+
+    /// Pantallas de overlay conectadas ahora mismo (cero si el servidor no está en marcha).
+    pub fn overlay_connections(&self) -> usize {
+        self.overlay.as_ref().map_or(0, OverlayRuntime::connections)
     }
 
     /// Vuelve a leer las asociaciones de `rewards.sqlite3` y las aplica sin parar el servicio de

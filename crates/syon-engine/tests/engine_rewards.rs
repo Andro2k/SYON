@@ -67,6 +67,9 @@ fn el_engine_arranca_las_recompensas_con_el_archivo_y_las_recarga_bajo_demanda()
         ])
         .unwrap();
 
+    // Esta prueba es del servicio de recompensas, que sin servidor de overlays registra cada alerta: con el
+    // overlay encendido (por defecto) la alerta iría a las pantallas y no al registro.
+    fs::write(paths.settings_file(), "[overlay]\nenabled = false\n").unwrap();
     let engine = Engine::start(paths.clone(), "1.2.3").unwrap();
     engine.bus().publish(redeemed("Premio"));
     engine.bus().publish(redeemed("Sin archivo"));

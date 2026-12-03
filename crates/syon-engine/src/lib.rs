@@ -13,6 +13,8 @@ mod event_bus;
 mod log_file;
 mod logging;
 mod login;
+mod overlay;
+mod overlay_chat;
 mod overlay_token;
 mod panic_hook;
 mod paths;

@@ -2104,6 +2104,7 @@ dependencies = [
  "rand 0.9.5",
  "syon-app",
  "syon-domain",
+ "syon-overlay-http",
  "syon-platform-kick",
  "syon-platform-twitch",
  "syon-storage-credentials",
