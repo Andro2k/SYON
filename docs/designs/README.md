@@ -60,3 +60,4 @@ flowchart LR
 | [009](009-servidor-de-overlays.md) | Servidor de overlays: recompensas, chat, música y widgets | F6 | Aceptado |
 | [010](010-tts-sherpa-onnx-integrado.md) | TTS integrado: Sherpa-ONNX y Kokoro empaquetados | F4 | Aceptado |
 | [011](011-musica-y-playlists.md) | Música y playlists: cliente propio de YouTube sin yt-dlp, cola, playlists y overlay de música | F7 | Aceptado |
+| [012](012-tts-supertonic-3.md) | TTS con Supertonic-3: sustituir Kokoro sobre Sherpa-ONNX | F4 | Propuesto |
