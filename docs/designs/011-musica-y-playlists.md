@@ -129,7 +129,10 @@ flowchart LR
 
 - `MusicQuery` y `classify_music_query`: texto del espectador a búsqueda o vídeo de YouTube, con la lista fija de
   hosts y sin dependencias (sección 10).
-- `Track`: identificador de YouTube, título, artista, duración, miniatura y quién la pidió (nombre y plataforma).
+- `Track`: identificador de YouTube, título, artista, duración y miniatura; solo datos, que son lo que guardan las
+  playlists, el historial y las búsquedas. Quién la pidió (plataforma, identificador del autor y nombre) va aparte,
+  en `Requester`, y la pista en la cola es una `QueueEntry` con las dos cosas; sin `Requester` es una pista del
+  streamer.
 - `MusicQueue`: la cola, el enfriamiento por usuario, la cuenta de canciones por usuario (incluida la que suena),
   los límites y el historial en memoria. Es lógica pura, con el reloj inyectado, y se prueba entera sin red ni
   disco.
