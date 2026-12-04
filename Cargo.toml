@@ -30,6 +30,8 @@ tokio = { version = "1", default-features = false, features = ["sync"] }
 log = "0.4"
 # Registro a consola y archivo (ADR-0006); con sus funciones por defecto, que traen jiff y regex.
 env_logger = "0.11"
+# Hora local de las líneas del registro (ADR-0006); ya entraba por env_logger.
+jiff = "1"
 # Formato de settings.toml (ADR-0008): solo lo usa syon-storage-toml; syon-app no depende de serde.
 serde = { version = "1", features = ["derive"] }
 # Interpretación tolerante de los datos de las plataformas (ADR-0013): solo los adaptadores lo usan.

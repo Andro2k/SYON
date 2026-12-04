@@ -199,13 +199,24 @@ fn redacted_format(
 ) -> impl Fn(&mut Formatter, &Record<'_>) -> io::Result<()> + Send + Sync + 'static {
     move |buf, record| {
         let line = format_record(
-            &buf.timestamp_millis().to_string(),
+            &local_timestamp(),
             record.level(),
             record.target(),
             &record.args().to_string(),
         );
         writeln!(buf, "{}", redactor.redact(&line))
     }
+}
+
+/// Hora local de ahora con milisegundos y desplazamiento, por ejemplo `2026-12-04T17:29:21.639-05:00`, para
+/// que la hora del registro sea la del reloj de quien lo lee. Si el sistema no informa su zona horaria,
+/// `jiff` usa UTC y el desplazamiento sale como `+00:00`.
+fn local_timestamp() -> String {
+    format_timestamp(&jiff::ZonedDateTime::now())
+}
+
+fn format_timestamp(moment: &jiff::ZonedDateTime) -> String {
+    moment.strftime("%Y-%m-%dT%H:%M:%S%.3f%:z").to_string()
 }
 
 /// `<hora> <NIVEL> [<destino>] <mensaje>`, con sangría en las líneas siguientes del mensaje.
@@ -303,6 +314,34 @@ mod tests {
         for (level, filter) in pairs {
             assert_eq!(level_filter(level), filter);
         }
+    }
+
+    #[test]
+    fn la_hora_del_registro_es_local_con_milisegundos_y_desplazamiento() {
+        let ecuador = jiff::tz::TimeZone::fixed(jiff::tz::offset(-5));
+        let moment = jiff::Timestamp::from_millisecond(1_796_423_361_639)
+            .unwrap()
+            .to_zoned_datetime(ecuador);
+        assert_eq!(format_timestamp(&moment), "2026-12-04T17:29:21.639-05:00");
+
+        let utc = jiff::Timestamp::from_millisecond(1_796_423_361_005)
+            .unwrap()
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC);
+        assert_eq!(format_timestamp(&utc), "2026-12-04T22:29:21.005+00:00");
+    }
+
+    #[test]
+    fn la_hora_de_ahora_tiene_la_forma_esperada() {
+        let text = local_timestamp();
+        let bytes = text.as_bytes();
+        assert_eq!(text.len(), 29, "{text}");
+        assert_eq!(
+            (bytes[4], bytes[10], bytes[19]),
+            (b'-', b'T', b'.'),
+            "{text}"
+        );
+        assert!(matches!(bytes[23], b'+' | b'-'), "{text}");
+        assert_eq!(bytes[26], b':', "{text}");
     }
 
     #[test]

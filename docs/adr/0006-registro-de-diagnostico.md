@@ -32,7 +32,10 @@ Precisiones tomadas al escribir el parche 6; no cambian la decisión.
 - **Entrada:** `init_logging(&AppPaths, &LoggingConfig)`. `LoggingConfig::from_env` toma el nivel de
   `[logging].level` y el filtro de `SYON_LOG` (vacío no cuenta). Solo se puede llamar una vez por
   proceso; una segunda llamada devuelve `LoggingError::AlreadyInitialized` sin tocar el archivo.
-- **Formato:** `<hora UTC con milisegundos> <NIVEL> [<destino>] <mensaje>`. Las líneas siguientes de un
+- **Formato:** `<hora local con milisegundos y desplazamiento> <NIVEL> [<destino>] <mensaje>`, por ejemplo
+  `2026-12-04T17:29:21.639-05:00`. Se escribía en UTC y no coincidía con el reloj de quien leía el registro; ahora la
+  hora la da `jiff` con la zona del sistema (si el sistema no la informa, sale en UTC con `+00:00`). El
+  desplazamiento hace que la línea siga siendo inequívoca y ordenable. Las líneas siguientes de un
   mensaje llevan cuatro espacios de sangría, de modo que solo la primera línea de cada registro
   empieza en la columna cero y un texto de chat no puede imitar una marca de arranque.
 - **Marca de arranque:** `logging: syon <versión> iniciado`, con el destino `syon::arranque` y nivel
