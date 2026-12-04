@@ -131,8 +131,6 @@ pub struct TtsSettings {
     pub queue_size: usize,
     /// Plazo en segundos para sintetizar una frase.
     pub timeout_seconds: u64,
-    /// Programa y modelo de Kokoro.
-    pub kokoro: TtsKokoroSettings,
     /// Voz, velocidad y pasos de Supertonic-3 (ADR-0030).
     pub supertonic: TtsSupertonicSettings,
     /// Reproducción del audio.
@@ -151,27 +149,8 @@ impl Default for TtsSettings {
             max_chars: 200,
             queue_size: 8,
             timeout_seconds: 20,
-            kokoro: TtsKokoroSettings::default(),
             supertonic: TtsSupertonicSettings::default(),
             audio: TtsAudioSettings::default(),
-        }
-    }
-}
-
-/// Ajustes del motor Kokoro integrado (ADR-0025).
-#[derive(Debug, Clone, PartialEq)]
-pub struct TtsKokoroSettings {
-    /// Número de hablante español.
-    pub voice: u32,
-    /// Velocidad de habla, 1.0 es la normal.
-    pub speed: f32,
-}
-
-impl Default for TtsKokoroSettings {
-    fn default() -> Self {
-        Self {
-            voice: 53,
-            speed: 1.0,
         }
     }
 }
@@ -617,8 +596,6 @@ mod tests {
         assert_eq!(tts.max_chars, 200);
         assert_eq!(tts.queue_size, 8);
         assert_eq!(tts.timeout_seconds, 20);
-        assert_eq!(tts.kokoro.voice, 53);
-        assert_eq!(tts.kokoro.speed, 1.0);
         assert_eq!(tts.supertonic.voice, 0);
         assert_eq!(tts.supertonic.speed, 1.0);
         assert_eq!(tts.supertonic.steps, 8);

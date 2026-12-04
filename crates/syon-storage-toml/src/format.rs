@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use syon_app::{
     ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel, LoggingSettings,
     MAX_SPEECH_CHARS, MinimumChatRole, MusicSettings, OverlaySettings, Settings, SettingsLoad,
-    TtsAudioSettings, TtsKokoroSettings, TtsSettings, TtsSupertonicSettings, TwitchSettings,
+    TtsAudioSettings, TtsSettings, TtsSupertonicSettings, TwitchSettings,
 };
 use syon_domain::Platform;
 use toml::{Table, Value};
@@ -315,7 +315,6 @@ struct TtsSection {
     max_chars: usize,
     queue_size: usize,
     timeout_seconds: u64,
-    kokoro: KokoroSection,
     supertonic: SupertonicSection,
     audio: AudioSection,
 }
@@ -329,22 +328,6 @@ struct SupertonicSection {
     steps: u32,
 }
 
-/// Subsección `[tts.kokoro]`.
-#[derive(Serialize, Deserialize)]
-#[serde(default)]
-struct KokoroSection {
-    #[serde(default)]
-    executable: Option<String>,
-    #[serde(default)]
-    model_dir: Option<String>,
-    #[serde(default)]
-    lexicon: Option<String>,
-    #[serde(default)]
-    dict_dir: Option<String>,
-    voice: u32,
-    speed: f64,
-}
-
 /// Subsección `[tts.audio]`.
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -355,12 +338,6 @@ struct AudioSection {
 impl Default for TtsSection {
     fn default() -> Self {
         Self::from(&TtsSettings::default())
-    }
-}
-
-impl Default for KokoroSection {
-    fn default() -> Self {
-        Self::from(&TtsKokoroSettings::default())
     }
 }
 
@@ -395,22 +372,8 @@ impl From<&TtsSettings> for TtsSection {
             max_chars: settings.max_chars,
             queue_size: settings.queue_size,
             timeout_seconds: settings.timeout_seconds,
-            kokoro: KokoroSection::from(&settings.kokoro),
             supertonic: SupertonicSection::from(&settings.supertonic),
             audio: AudioSection::from(&settings.audio),
-        }
-    }
-}
-
-impl From<&TtsKokoroSettings> for KokoroSection {
-    fn from(settings: &TtsKokoroSettings) -> Self {
-        Self {
-            executable: None,
-            model_dir: None,
-            lexicon: None,
-            dict_dir: None,
-            voice: settings.voice,
-            speed: f32_to_f64(settings.speed),
         }
     }
 }
@@ -447,8 +410,6 @@ impl TryFrom<TtsSection> for TtsSettings {
         if section.timeout_seconds == 0 || section.timeout_seconds > 300 {
             return Err("tts.timeout_seconds: debe estar entre 1 y 300".into());
         }
-        let speed = f64_to_f32(section.kokoro.speed, 0.5, 2.0)
-            .ok_or("tts.kokoro.speed: debe estar entre 0.5 y 2.0")?;
         if section.supertonic.voice > TtsSupertonicSettings::MAX_VOICE {
             return Err(format!(
                 "tts.supertonic.voice: debe estar entre 0 y {}",
@@ -509,10 +470,6 @@ impl TryFrom<TtsSection> for TtsSettings {
             max_chars: section.max_chars,
             queue_size: section.queue_size,
             timeout_seconds: section.timeout_seconds,
-            kokoro: TtsKokoroSettings {
-                voice: section.kokoro.voice,
-                speed,
-            },
             supertonic: TtsSupertonicSettings {
                 voice: section.supertonic.voice,
                 speed: supertonic_speed,

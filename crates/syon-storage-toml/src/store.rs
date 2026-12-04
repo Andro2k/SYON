@@ -577,15 +577,13 @@ mod tests {
         settings.tts.max_chars = 120;
         settings.tts.queue_size = 4;
         settings.tts.timeout_seconds = 30;
-        settings.tts.kokoro.voice = 12;
-        settings.tts.kokoro.speed = 1.1;
         settings.tts.supertonic.voice = 7;
         settings.tts.supertonic.speed = 1.25;
         settings.tts.supertonic.steps = 12;
         settings.tts.audio.volume = 0.7;
         store.save(&settings).unwrap();
         let text = fs::read_to_string(dir.file()).unwrap();
-        assert!(text.contains("speed = 1.1\n"), "{text}");
+        assert!(text.contains("speed = 1.25\n"), "{text}");
         assert!(text.contains("volume = 0.7\n"), "{text}");
         assert_eq!(store.load().unwrap().settings, settings);
     }
@@ -604,7 +602,7 @@ mod tests {
         let dir = TempDir::new();
         fs::write(
             dir.file(),
-            "[tts]\nenabled = true\n[tts.kokoro]\nspeed = 2\n[tts.audio]\nvolume = 0\n",
+            "[tts]\nenabled = true\n[tts.supertonic]\nspeed = 2\n[tts.audio]\nvolume = 0\n",
         )
         .unwrap();
         let tts = TomlSettingsStore::new(dir.file())
@@ -613,10 +611,34 @@ mod tests {
             .settings
             .tts;
         assert!(tts.enabled);
-        assert_eq!(tts.kokoro.speed, 2.0);
+        assert_eq!(tts.supertonic.speed, 2.0);
         assert_eq!(tts.audio.volume, 0.0);
         assert_eq!(tts.max_chars, 200);
         assert_eq!(tts.queue_size, 8);
+    }
+
+    #[test]
+    fn una_seccion_tts_kokoro_antigua_se_ignora_sin_error_y_no_se_migra() {
+        let dir = TempDir::new();
+        // Incluye valores que `[tts.kokoro]` ya no valida, y claves de programas externos que
+        // tampoco existen ya: nada de eso debe descartar la sección `[tts]`.
+        fs::write(
+            dir.file(),
+            "[tts]\nenabled = true\n[tts.kokoro]\nvoice = 53\nspeed = 0.1\nexecutable = \"x\"\n",
+        )
+        .unwrap();
+        let store = TomlSettingsStore::new(dir.file());
+        let loaded = store.load().unwrap();
+        assert!(loaded.settings.tts.enabled);
+        // La voz de Kokoro no se traslada a la de Supertonic.
+        assert_eq!(loaded.settings.tts.supertonic, Default::default());
+        assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
+
+        // Al guardar, la sección antigua desaparece del archivo.
+        store.save(&loaded.settings).unwrap();
+        let text = fs::read_to_string(dir.file()).unwrap();
+        assert!(!text.contains("kokoro"), "{text}");
+        assert!(text.contains("[tts.supertonic]"), "{text}");
     }
 
     #[test]
@@ -655,8 +677,6 @@ mod tests {
             ("[tts]\nqueue_size = 101\n", "tts.queue_size"),
             ("[tts]\ntimeout_seconds = 0\n", "tts.timeout_seconds"),
             ("[tts]\ntimeout_seconds = 301\n", "tts.timeout_seconds"),
-            ("[tts.kokoro]\nspeed = 0.1\n", "tts.kokoro.speed"),
-            ("[tts.kokoro]\nspeed = nan\n", "tts.kokoro.speed"),
             ("[tts.supertonic]\nvoice = 10\n", "tts.supertonic.voice"),
             ("[tts.supertonic]\nspeed = 0.4\n", "tts.supertonic.speed"),
             ("[tts.supertonic]\nspeed = nan\n", "tts.supertonic.speed"),
