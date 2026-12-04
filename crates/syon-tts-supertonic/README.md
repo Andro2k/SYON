@@ -65,7 +65,7 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 - No hace cola ni limita el ritmo: un solo trabajador del engine llama a `synthesize` una vez cada vez.
 - No reproduce mientras sintetiza: el audio de un mensaje se entrega entero, así que un mensaje largo espera a que se sinteticen todas sus frases (`[tts] max_chars` acota la espera).
 - No convierte ordinales, fechas ni números romanos: se leen como los lea el modelo.
-- Elegir la voz y los pasos por defecto, y la longitud de la pausa, es del autor al oírlas ([P49](../../docs/estado.md)).
+- Los valores por defecto los eligió el autor al oír las voces: la voz 5, con los 8 pasos y la pausa de 0,25 s provisionales de partida ([P49](../../docs/estado.md)).
 
 ## Enlace nativo
 

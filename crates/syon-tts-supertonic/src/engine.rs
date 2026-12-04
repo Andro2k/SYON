@@ -356,7 +356,7 @@ mod tests {
         };
         assert_eq!(sanitize(&settings(9, 2.0, 16)), (9, 2.0, 16));
         assert_eq!(sanitize(&settings(0, 0.5, 4)), (0, 0.5, 4));
-        assert_eq!(sanitize(&settings(10, 0.4, 3)), (0, 1.0, 8));
+        assert_eq!(sanitize(&settings(10, 0.4, 3)), (5, 1.0, 8));
         assert_eq!(sanitize(&settings(5, 2.1, 17)), (5, 1.0, 8));
         assert_eq!(sanitize(&settings(5, f32::NAN, 8)).1, 1.0);
         assert_eq!(sanitize(&settings(5, f32::INFINITY, 8)).1, 1.0);

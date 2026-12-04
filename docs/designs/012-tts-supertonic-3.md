@@ -130,7 +130,11 @@ El README del paquete dice que el código de ejemplo va con MIT y que el modelo 
 paquete (1070 bytes) es el MIT del código y no cubre los pesos. SYON distribuye los pesos, así que:
 
 - El paquete debe incluir el texto completo de OpenRAIL-M, que el README remite a su repositorio de origen; no viene en el
-  paquete de Sherpa-ONNX.
+  paquete de Sherpa-ONNX. Es el BigScience Open RAIL-M del 18 de agosto de 2022, un archivo de unos 15 kB que Supertone
+  publicó como `LICENSE` en `huggingface.co/Supertone/supertonic-3` (copia idéntica en `supertone-oss-archive`). Su
+  apartado 4 exige entregar una copia a quien reciba los pesos e incluir las restricciones del apartado 5 y del Anexo A en
+  el acuerdo que rija su uso; el Anexo A prohíbe, entre otras cosas, suplantar a alguien sin su consentimiento y
+  difundir contenido generado por máquina sin avisar de forma expresa e inteligible de que lo es.
 - Las restricciones de uso de esa licencia deben trasladarse a quien use SYON, y debe avisarse de que el audio es sintético.
   El texto exacto de los términos y del aviso lo decide el autor.
 - Esto no es asesoría legal: conviene que el autor lea la licencia antes de distribuir.
@@ -159,13 +163,17 @@ Cada uno deja el repositorio compilando y en verde:
 ## 11. Decisiones del autor
 
 - 2026-12-03: probar Supertonic-3 en lugar de pasar a Piper o a edge-tts, y sustituir Kokoro en lugar de añadirlo al lado.
+- 2026-12-04: voz por defecto la 5, tras oír las diez; se dejan los 8 pasos y la pausa de 0,25 s, que no hace falta afinar.
 
 ## 12. Riesgos y pendientes
 
 - Licencia OpenRAIL-M no OSI, con restricciones de uso y aviso de contenido sintético (apartado 8).
-- Según espejos no oficiales, Supertone archivó el proyecto en julio de 2026; no se verificó en la fuente. Los pesos son
-  fijos.
-- La calidad de la voz y la longitud de la pausa entre frases no se han oído.
+- Supertone archivó el proyecto: el repositorio `supertone-inc/supertonic` de GitHub (hoy `supertone-oss-archive/supertonic`)
+  consta archivado por su dueño desde el 2026-09-09, sin desarrollo ni soporte, y Voice Builder dejó de estar disponible el
+  2026-08-31 (comprobado en la página del repositorio el 2026-12-04). Los pesos son fijos y no habrá versión nueva; la
+  licencia, en cambio, sigue siendo la del `LICENSE` publicado en Hugging Face.
+- Que el español suene bien en Windows y Linux sigue sin confirmarse al oído; el autor eligió la voz 5 y no ve necesario
+  afinar la pausa.
 - Un mensaje largo espera a que se sinteticen todas sus frases antes de sonar; el límite de caracteres de `[tts] max_chars`
   acota la espera.
 - El tiempo de carga con el disco frío (hasta unos 20 s en la máquina de prueba) debe quedar fuera del arranque del engine.
