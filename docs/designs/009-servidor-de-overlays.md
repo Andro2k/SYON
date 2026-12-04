@@ -1,6 +1,6 @@
 # Diseño 009: servidor de overlays (F6)
 
-- Estado: Aceptado
+- Estado: Implementado
 - Fase: F6
 - Fecha: 2026-11-30
 - Origen: fase F6 del [roadmap](../roadmap.md); el autor pidió el 2026-11-30 que SYON **no** tenga alertas de
@@ -413,6 +413,21 @@ prueba de cliente puede usar dependencias de desarrollo existentes.
 - **Numeración.** La sección 7 y D3 del diseño 008 nombran «diseño 009» para la gestión remota de recompensas. Este
   diseño toma ese número por ser el siguiente libre; la gestión remota tomará el siguiente. El 008 no se tocó (su
   frente es de otro).
+
+## 13 bis. Cómo quedó la implementación
+
+Lo que difiere de lo escrito arriba, para quien lea el diseño antes que el código:
+
+- **Avatar del shoutout.** El widget muestra el nombre y el enlace del canal; no hay avatar (`Shoutout.avatar` es
+  `None`) porque no se llamó a la API de ninguna plataforma. Queda como P52.
+- **Chatters.** Cuentan los mensajes de cualquiera que no esté en `bot_users`, también los del propio streamer. Si
+  SYON responde desde su misma cuenta, esas respuestas no son comandos y cuentan como mensajes suyos: quien quiera
+  evitarlo pone su cuenta en `bot_users`.
+- **Almacén ilegible.** Si `widgets.sqlite3` no se puede leer al arrancar, los widgets arrancan en blanco y **no
+  guardan nada** en esa sesión, para no sobrescribir lo que haya en el archivo.
+- **Token.** `syon overlay token --regenerate` no imprime el token (se ve con `syon overlay urls`) y no cambia el que
+  ya usa un `syon run` en marcha: hay que reiniciarlo.
+- **Encuesta terminada.** Al terminar o borrarse, la página recibe el estado vacío; no hay fase de resultados.
 
 ## 14. Decisiones del autor
 

@@ -57,7 +57,7 @@ flowchart LR
 | [006](006-tts.md) | TTS con Kokoro: voz local para el chat | F4 | Implementado |
 | [007](007-identidad-propia-de-kick.md) | Identidad propia de Kick | F3 | Implementado |
 | [008](008-recompensas.md) | Recompensas: medios asociados a los canjes, overlay y miniaturas | F5 | Aceptado |
-| [009](009-servidor-de-overlays.md) | Servidor de overlays: recompensas, chat, música y widgets | F6 | Aceptado |
+| [009](009-servidor-de-overlays.md) | Servidor de overlays: recompensas, chat, música y widgets | F6 | Implementado |
 | [010](010-tts-sherpa-onnx-integrado.md) | TTS integrado: Sherpa-ONNX y Kokoro empaquetados | F4 | Aceptado |
 | [011](011-musica-y-playlists.md) | Música y playlists: cliente propio de YouTube sin yt-dlp, cola, playlists y overlay de música | F7 | Aceptado |
 | [012](012-tts-supertonic-3.md) | TTS con Supertonic-3: sustituir Kokoro sobre Sherpa-ONNX | F4 | Aceptado |
