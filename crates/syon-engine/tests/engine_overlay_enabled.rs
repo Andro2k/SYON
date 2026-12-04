@@ -70,6 +70,8 @@ fn enabled_overlay_binds_and_starts_services() {
             .iter()
             .any(|s| s.name == "overlay_chat")
     );
+    // El consumidor de los widgets también arranca.
+    assert!(engine.bus().stats().iter().any(|s| s.name == "widgets"));
     assert_eq!(engine.overlay_connections(), 0);
     let mut screen = ws_connect(addr, "chat", &token);
     for _ in 0..200 {

@@ -310,7 +310,7 @@ fn expand(template: &str, user: &str, platform: &str, args: &str) -> String {
 
 /// Texto de un espectador como texto plano de una sola línea: los caracteres de control (saltos de
 /// línea incluidos) pasan a espacios y los espacios repetidos se juntan.
-fn plain(value: &str) -> String {
+pub(crate) fn plain(value: &str) -> String {
     value
         .split(|c: char| c.is_control() || c.is_whitespace())
         .filter(|part| !part.is_empty())
@@ -322,7 +322,7 @@ fn names(command: &ChatCommand) -> impl Iterator<Item = &str> {
     std::iter::once(command.name.as_str()).chain(command.aliases.iter().map(String::as_str))
 }
 
-fn parse_command<'a>(prefix: &str, text: &'a str) -> Option<(&'a str, &'a str)> {
+pub(crate) fn parse_command<'a>(prefix: &str, text: &'a str) -> Option<(&'a str, &'a str)> {
     let body = text.strip_prefix(prefix)?;
     let body = body.trim_start_matches(char::is_whitespace);
     let split = body.find(char::is_whitespace).unwrap_or(body.len());

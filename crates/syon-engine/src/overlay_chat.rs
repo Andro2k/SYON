@@ -33,7 +33,8 @@ pub(crate) fn chat_line(
     }
 }
 
-fn is_command(text: &str, prefix: &str) -> bool {
+/// Si `text` es un comando: el prefijo seguido de algo que no sea un espacio.
+pub(crate) fn is_command(text: &str, prefix: &str) -> bool {
     !prefix.is_empty()
         && text
             .strip_prefix(prefix)

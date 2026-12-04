@@ -1,10 +1,14 @@
 //! El servidor de overlays dentro del engine: lo arranca si los ajustes lo piden, le da su token y el
 //! consumidor del chat, y puentea las alertas de recompensas hacia él (diseño 009, secciones 5 y 8).
 
-use crate::{AppPaths, EventBus, load_or_create_overlay_token, overlay_chat::OverlayChatService};
+use crate::{
+    AppPaths, ChatHandle, EventBus, load_or_create_overlay_token, overlay_chat::OverlayChatService,
+    widgets::WidgetService,
+};
 use std::{net::SocketAddr, sync::Arc};
 use syon_app::{AlertOverlay, OverlayError, OverlayEvent, OverlayPublisher, RewardAlert, Settings};
 use syon_overlay_http::OverlayServer;
+use syon_storage_sqlite::SqliteWidgetStateStore;
 use tokio::runtime::Handle;
 
 /// Lleva las alertas de recompensas al servidor de overlays. Que no haya ninguna pantalla conectada
@@ -29,6 +33,7 @@ impl AlertOverlay for OverlayAlerts {
 pub(crate) struct OverlayRuntime {
     // Primero los consumidores y después el servidor, que es lo que escriben.
     _chat: OverlayChatService,
+    _widgets: WidgetService,
     server: OverlayServer,
 }
 
@@ -41,6 +46,7 @@ impl OverlayRuntime {
         bus: &EventBus,
         paths: &AppPaths,
         settings: &Settings,
+        chat_handle: ChatHandle,
     ) -> Option<Self> {
         if !settings.overlay.enabled {
             log::info!("engine: overlay desactivado en los ajustes");
@@ -71,8 +77,20 @@ impl OverlayRuntime {
             server.publisher(),
             settings.chat.prefix.clone(),
         );
+        let widgets = WidgetService::start(
+            runtime,
+            bus,
+            server.publisher(),
+            Arc::new(SqliteWidgetStateStore::new(
+                paths.widgets_file(),
+                settings.overlay.widgets.chatters.retained_days,
+            )),
+            chat_handle,
+            settings,
+        );
         Some(Self {
             _chat: chat,
+            _widgets: widgets,
             server,
         })
     }

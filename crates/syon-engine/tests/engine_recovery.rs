@@ -27,7 +27,7 @@ fn un_archivo_de_ajustes_invalido_se_aparta_y_el_engine_arranca_con_los_valores_
     // engine no suscribe nada más.
     let mut names: Vec<String> = engine.bus().stats().into_iter().map(|s| s.name).collect();
     names.sort();
-    assert_eq!(names, ["overlay_chat", "prueba", "rewards"]);
+    assert_eq!(names, ["overlay_chat", "prueba", "rewards", "widgets"]);
 
     // El archivo roto se apartó y no se guardó nada encima.
     assert!(!paths.settings_file().exists());

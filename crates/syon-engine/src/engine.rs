@@ -65,7 +65,9 @@ impl Engine {
     ///    arranca sin asociaciones, sin tocarlo. Las asociaciones se leen una vez, al arrancar: nadie llama a [`Engine::reload_rewards`] por ahora
     ///    (decisión del autor, P39), así que un cambio de `rewards.sqlite3` lo aplica el siguiente arranque.
     /// 5. Arranca el servidor de overlays si `[overlay] enabled` es verdadero (diseño 009): lee o crea el
-    ///    token, abre `127.0.0.1:<puerto>` antes de seguir y arranca el consumidor del chat. Un puerto
+    ///    token, abre `127.0.0.1:<puerto>` antes de seguir y arranca el consumidor del chat y el de los
+    ///    widgets (comandos, chatters del día, combo y explosión de emotes, encuesta y mensaje fijado, con su
+    ///    estado duradero en `widgets.sqlite3`). Un puerto
     ///    ocupado o un token ilegible se avisan en el registro y el engine sigue sin overlay, con las
     ///    plataformas funcionando. Si hay servidor, las alertas de recompensas van a él en vez de al
     ///    [`LogOverlay`] (el servicio de recompensas se arranca con el overlay ya decidido). Al soltar el
@@ -156,7 +158,13 @@ impl Engine {
             }
             service
         });
-        let overlay = OverlayRuntime::start(runtime.handle(), &bus, &paths, &loaded.settings);
+        let overlay = OverlayRuntime::start(
+            runtime.handle(),
+            &bus,
+            &paths,
+            &loaded.settings,
+            ChatHandle::new(chat.clone(), runtime.handle().clone()),
+        );
         // Con servidor, las alertas van a las pantallas; sin él (desactivado o con el puerto ocupado)
         // solo se registran.
         let alerts: Arc<dyn AlertOverlay> = match &overlay {

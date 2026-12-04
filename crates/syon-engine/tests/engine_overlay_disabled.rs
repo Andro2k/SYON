@@ -23,7 +23,7 @@ fn disabled_overlay_does_not_bind() {
             .bus()
             .stats()
             .iter()
-            .any(|s| s.name == "overlay_chat")
+            .any(|s| s.name == "overlay_chat" || s.name == "widgets")
     );
 
     // Nadie escucha en el puerto de los ajustes y no se creó el token.

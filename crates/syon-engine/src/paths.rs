@@ -13,6 +13,7 @@ const LOG_FILE: &str = "syon.log";
 const CREDENTIALS_FILE: &str = "credentials.toml";
 const REWARDS_FILE: &str = "rewards.sqlite3";
 const OVERLAY_TOKEN_FILE: &str = "overlay-token";
+const WIDGETS_FILE: &str = "widgets.sqlite3";
 
 /// Carpetas donde SYON guarda sus archivos: configuración, datos y caché.
 ///
@@ -105,6 +106,12 @@ impl AppPaths {
     pub fn overlay_token_file(&self) -> PathBuf {
         self.data_dir.join(OVERLAY_TOKEN_FILE)
     }
+
+    /// Base de datos del estado duradero de los widgets (`widgets.sqlite3`, en la carpeta de datos):
+    /// muertes, marcador y chatters por día. Va aparte de las recompensas (diseño 009, sección 7).
+    pub fn widgets_file(&self) -> PathBuf {
+        self.data_dir.join(WIDGETS_FILE)
+    }
 }
 
 /// No se pudieron determinar las carpetas del sistema.
@@ -153,6 +160,10 @@ mod tests {
         assert_eq!(
             paths.overlay_token_file(),
             Path::new("/raiz/data/overlay-token")
+        );
+        assert_eq!(
+            paths.widgets_file(),
+            Path::new("/raiz/data/widgets.sqlite3")
         );
     }
 

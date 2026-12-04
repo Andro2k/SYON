@@ -24,6 +24,7 @@ mod rewards;
 mod settings_loading;
 mod subscriber;
 mod tts;
+mod widgets;
 
 pub use chat::{ChatHandle, SendResult};
 pub use credentials::{AppCredentials, PlatformCredentials};
