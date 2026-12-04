@@ -231,20 +231,32 @@ mod tests {
         assert!(verify_bundle(&root.0, &old).unwrap_err().contains("2.0.3"));
     }
 
-    /// El manifiesto de ejemplo del repositorio lista todo lo requerido, con las huellas de los
-    /// siete archivos del modelo ya rellenas; solo la licencia espera a que el autor la aporte.
+    /// El manifiesto de ejemplo del repositorio lista todo lo requerido, con huella y tamaño de
+    /// los siete archivos del modelo y de la licencia.
     #[test]
     fn el_manifiesto_de_ejemplo_lista_todo_lo_requerido() {
         let raw = include_str!("../../docs/tts-package-manifest.example.json");
         let manifest: super::BundleManifest = serde_json::from_str(raw).unwrap();
         super::check_manifest(&manifest).unwrap();
         for file in &manifest.files {
-            if file.path == super::LICENSE_FILE {
-                assert_eq!(file.sha256, "REEMPLAZAR_CON_SHA256_REAL");
-            } else {
-                assert_eq!(file.sha256.len(), 64, "{}", file.path);
-                assert!(file.size > 0, "{}", file.path);
-            }
+            assert_eq!(file.sha256.len(), 64, "{}", file.path);
+            assert!(file.size > 0, "{}", file.path);
         }
+    }
+
+    /// La huella y el tamaño de la licencia del manifiesto son los del texto que guarda el
+    /// repositorio en `docs/LICENSE-OpenRAIL-M.txt`: si alguien cambia uno sin el otro, falla.
+    #[test]
+    fn el_manifiesto_de_ejemplo_describe_la_licencia_del_repositorio() {
+        let raw = include_str!("../../docs/tts-package-manifest.example.json");
+        let manifest: super::BundleManifest = serde_json::from_str(raw).unwrap();
+        let license = include_bytes!("../../docs/LICENSE-OpenRAIL-M.txt");
+        let entry = manifest
+            .files
+            .iter()
+            .find(|file| file.path == super::LICENSE_FILE)
+            .expect("el manifiesto lista la licencia");
+        assert_eq!(entry.size, license.len() as u64);
+        assert_eq!(entry.sha256, format!("{:x}", sha2::Sha256::digest(license)));
     }
 }
