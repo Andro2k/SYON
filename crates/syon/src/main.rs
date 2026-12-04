@@ -23,6 +23,7 @@ fn main() -> ExitCode {
         Command::Login(platform) => commands::login(platform),
         Command::Tts(text) => commands::tts(&text),
         Command::Rewards(command) => commands::rewards(command),
+        Command::Overlay(command) => commands::overlay(command),
         Command::Version => {
             println!("syon {}", commands::VERSION);
             ExitCode::SUCCESS

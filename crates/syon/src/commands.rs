@@ -1,12 +1,19 @@
-//! Los comandos `run`, `login`, `tts` y `rewards`. Devuelven el código de salida del proceso.
+//! Los comandos `run`, `login`, `tts`, `rewards` y `overlay`. Devuelven el código de salida del proceso.
 
-use crate::{chat_input, cli::RewardsCommand, credentials, events};
+use crate::{
+    chat_input,
+    cli::{OverlayCommand, RewardsCommand},
+    credentials, events,
+};
 use std::{
     io::{self, Write},
     process::ExitCode,
 };
 use syon_domain::Platform;
-use syon_engine::{AppPaths, Engine, LoginOutcome, PlatformStartError, PlatformStartWarning};
+use syon_engine::{
+    AppPaths, Engine, LoginOutcome, OverlayUrls, PlatformStartError, PlatformStartWarning,
+    load_or_create_overlay_token, overlay_urls,
+};
 use syon_storage_sqlite::SqliteRewardStore;
 
 /// Versión que se muestra y que recibe el engine.
@@ -63,6 +70,14 @@ pub fn run() -> ExitCode {
             let _ = writeln!(io::stdout(), "{line}");
         }
     }));
+    // La dirección del servidor se dice SIN el token: la consola se copia en capturas y registros.
+    match engine.overlay_addr() {
+        Some(addr) => println!("{}", overlay_line(addr)),
+        None if engine.settings().overlay.enabled => println!(
+            "overlays: no arrancaron (puerto ocupado o token ilegible); el motivo está en el registro."
+        ),
+        None => {}
+    }
     // Se suscribe antes de arrancar los conectores para no perder los primeros eventos.
     let mut events_rx = engine.bus().subscribe("consola", CONSOLE_QUEUE);
     let handle = engine.runtime_handle();
@@ -180,6 +195,68 @@ pub fn tts(text: &str) -> ExitCode {
     }
 }
 
+/// Línea de `run` con la dirección de los overlays. Nunca lleva el token.
+fn overlay_line(addr: std::net::SocketAddr) -> String {
+    format!(
+        "overlays: http://{addr} (las direcciones de cada página, con su token: syon overlay urls)"
+    )
+}
+
+/// Texto de `syon overlay urls`: una línea por página, con su ruta y su dirección completa.
+fn urls_text(urls: &OverlayUrls) -> String {
+    let width = urls.pages.iter().map(|p| p.route.len()).max().unwrap_or(0);
+    let mut text = String::new();
+    for page in &urls.pages {
+        text.push_str(&format!("{:<width$}  {}\n", page.route, page.url));
+    }
+    text.push_str("\nCada dirección lleva el token: no la compartas ni la pegues en capturas.");
+    text
+}
+
+/// `syon overlay urls|token --regenerate`: no arranca el engine ni abre el puerto.
+pub fn overlay(command: OverlayCommand) -> ExitCode {
+    let paths = match AppPaths::from_system() {
+        Ok(paths) => paths,
+        Err(error) => {
+            eprintln!("No se pudieron resolver las carpetas de SYON: {error}");
+            return failure();
+        }
+    };
+    match command {
+        OverlayCommand::Urls => match overlay_urls(&paths) {
+            Ok(urls) => {
+                if !urls.enabled {
+                    eprintln!(
+                        "Aviso: [overlay] enabled es falso en settings.toml; `syon run` no arrancará el servidor."
+                    );
+                }
+                println!("{}", urls_text(&urls));
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                failure()
+            }
+        },
+        OverlayCommand::RegenerateToken => match load_or_create_overlay_token(&paths, true) {
+            // El token nuevo no se imprime: se ve con `syon overlay urls`.
+            Ok(_) => {
+                println!(
+                    "Token nuevo creado. Las direcciones anteriores ya no sirven: vuelve a copiarlas con `syon overlay urls`."
+                );
+                println!(
+                    "Si `syon run` está en marcha, reinícialo para que el servidor use el token nuevo."
+                );
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("{error}");
+                failure()
+            }
+        },
+    }
+}
+
 /// `syon rewards list|add|remove`: gestiona `rewards.sqlite3` sin arrancar el engine ni las plataformas.
 pub fn rewards(command: RewardsCommand) -> ExitCode {
     let paths = match AppPaths::from_system() {
@@ -228,5 +305,49 @@ mod tests {
         );
         assert!(line.contains("credenciales"), "{line}");
         assert!(!line.contains("Detalle"), "{line}");
+    }
+
+    #[test]
+    fn la_linea_de_run_dice_la_direccion_sin_el_token() {
+        let line = overlay_line("127.0.0.1:8090".parse().unwrap());
+        assert!(
+            line.starts_with("overlays: http://127.0.0.1:8090"),
+            "{line}"
+        );
+        assert!(!line.contains("token="), "{line}");
+        assert!(line.contains("syon overlay urls"), "{line}");
+    }
+
+    #[test]
+    fn overlay_urls_lista_catorce_paginas_con_su_nombre_exacto() {
+        let pages = [
+            "rewards",
+            "chat",
+            "music",
+            "widgets/shoutout",
+            "widgets/emote-combo",
+            "widgets/poll",
+            "widgets/deaths",
+            "widgets/score",
+            "widgets/pinned",
+            "widgets/chatters",
+            "widgets/clock",
+            "widgets/timer",
+            "widgets/stopwatch",
+            "widgets/emote-explosion",
+        ]
+        .map(|route| syon_engine::OverlayPage {
+            route: route.to_owned(),
+            url: format!("http://127.0.0.1:8090/{route}?token=abc"),
+        })
+        .to_vec();
+        let text = urls_text(&OverlayUrls {
+            enabled: true,
+            pages,
+        });
+        let lines: Vec<&str> = text.lines().take_while(|l| !l.is_empty()).collect();
+        assert_eq!(lines.len(), 14);
+        assert!(lines[0].starts_with("rewards"));
+        assert!(lines[13].contains("/widgets/emote-explosion?token=abc"));
     }
 }

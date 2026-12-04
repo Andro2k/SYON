@@ -13,6 +13,8 @@ pub enum Command {
     Tts(String),
     /// Gestionar las asociaciones de recompensas.
     Rewards(RewardsCommand),
+    /// Direcciones y token de los overlays.
+    Overlay(OverlayCommand),
     /// Imprimir la versión.
     Version,
     /// Imprimir el uso.
@@ -33,6 +35,15 @@ pub enum RewardsCommand {
         /// Título tal como lo escribió la persona.
         title: String,
     },
+}
+
+/// Acción de `syon overlay`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OverlayCommand {
+    /// Mostrar las direcciones de las catorce páginas, con su token.
+    Urls,
+    /// Crear un token nuevo, lo que invalida las direcciones pegadas en OBS.
+    RegenerateToken,
 }
 
 /// Datos de `syon rewards add`. Lo que no se indica toma el valor por defecto de `RewardDisplay`.
@@ -63,6 +74,9 @@ Uso:
                           añade o actualiza la asociación de una recompensa
   syon rewards remove <kick|twitch> \"<título>\"
                           quita la asociación de una recompensa
+  syon overlay urls       muestra las direcciones de las 14 páginas de overlay, con su token
+  syon overlay token --regenerate
+                          crea un token nuevo; las direcciones pegadas en OBS dejan de servir
   syon --version          muestra la versión
   syon --help             muestra este texto";
 
@@ -83,7 +97,25 @@ where
         ["tts"] => Err("falta el texto: syon tts <texto>".to_owned()),
         ["tts", rest @ ..] => Ok(Command::Tts(rest.join(" "))),
         ["rewards", rest @ ..] => parse_rewards(rest).map(Command::Rewards),
+        ["overlay", rest @ ..] => parse_overlay(rest).map(Command::Overlay),
         [other, ..] => Err(format!("argumento no reconocido: {}", show(other))),
+    }
+}
+
+fn parse_overlay(args: &[&str]) -> Result<OverlayCommand, String> {
+    match args {
+        [] => Err("falta la acción: syon overlay <urls|token --regenerate>".to_owned()),
+        ["urls"] => Ok(OverlayCommand::Urls),
+        ["urls", extra, ..] => Err(format!("argumento no reconocido: {}", show(extra))),
+        ["token", "--regenerate"] => Ok(OverlayCommand::RegenerateToken),
+        ["token", ..] => Err(
+            "uso: syon overlay token --regenerate (sin la opción no se cambia nada: el token no se muestra)"
+                .to_owned(),
+        ),
+        [other, ..] => Err(format!(
+            "acción desconocida: {} (usa urls o token)",
+            show(other)
+        )),
     }
 }
 
@@ -338,5 +370,42 @@ mod tests {
     fn el_error_no_repite_caracteres_de_control() {
         let error = parse(["\x1b[31mrojo"]).unwrap_err();
         assert!(!error.contains('\x1b'), "{error:?}");
+    }
+
+    #[test]
+    fn overlay_urls_y_token_se_interpretan() {
+        assert_eq!(
+            parse(["overlay", "urls"]),
+            Ok(Command::Overlay(OverlayCommand::Urls))
+        );
+        assert_eq!(
+            parse(["overlay", "token", "--regenerate"]),
+            Ok(Command::Overlay(OverlayCommand::RegenerateToken))
+        );
+    }
+
+    #[test]
+    fn overlay_token_exige_regenerate_y_no_acepta_otras_formas() {
+        for args in [
+            vec!["overlay", "token"],
+            vec!["overlay", "token", "--show"],
+            vec!["overlay", "token", "--regenerate", "otro"],
+        ] {
+            let error = parse(args.clone()).unwrap_err();
+            assert!(error.contains("--regenerate"), "{args:?}: {error}");
+        }
+        assert!(parse(["overlay"]).unwrap_err().contains("falta la acción"));
+        assert!(parse(["overlay", "x"]).unwrap_err().contains("desconocida"));
+        assert!(
+            parse(["overlay", "urls", "extra"])
+                .unwrap_err()
+                .contains("no reconocido")
+        );
+    }
+
+    #[test]
+    fn el_uso_menciona_los_comandos_de_overlay() {
+        assert!(USAGE.contains("syon overlay urls"));
+        assert!(USAGE.contains("syon overlay token --regenerate"));
     }
 }
