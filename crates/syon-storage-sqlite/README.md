@@ -7,6 +7,12 @@ que son datos del usuario y por eso no viven en `settings.toml` (ver
 [ADR-0024](../../docs/adr/0024-biblioteca-sqlite-para-recompensas.md)). Es el único crate que conoce
 `rusqlite`.
 
+También implementa `MusicStore` (`SqliteMusicStore`) sobre un archivo aparte, `music.sqlite3`
+([diseño 011](../../docs/designs/011-musica-y-playlists.md)): la cola y el volumen entre arranques, el
+historial (las 1000 pistas más recientes), las playlists y las búsquedas ya resueltas (las 500 más recientes). Solo
+guarda datos de pistas, nunca audio. Como los otros almacenes, abre el archivo en cada operación, escribe en una
+transacción y no toca una base de una versión de esquema posterior.
+
 ## Cómo se conecta
 
 El engine y el binario hablan con el puerto `RewardStore`; este crate lo implementa sobre SQLite y es el

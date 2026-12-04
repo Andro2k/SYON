@@ -8,6 +8,7 @@ mod chat_sender;
 mod credential_store;
 mod event_sink;
 mod music;
+mod music_store;
 mod overlay;
 mod platform_connector;
 mod rewards;
@@ -24,6 +25,10 @@ pub use music::{
     EnqueueError, HISTORY_LIMIT, HistoryEntry, MAX_QUERY_CHARS, MusicLimits, MusicQuery,
     MusicQueue, PlayOutcome, QueryError, QueueEntry, Requester, Track, VIDEO_ID_LEN, VideoId,
     classify_music_query,
+};
+pub use music_store::{
+    MAX_PLAYLIST_NAME_CHARS, MAX_PLAYLIST_TRACKS, MusicState, MusicStore, MusicStoreError,
+    Playlist, PlaylistNameError, PlaylistSummary,
 };
 pub use overlay::{
     NowPlaying, OverlayChatLine, OverlayEvent, OverlayPublisher, OverlayToken, OverlayTokenError,
