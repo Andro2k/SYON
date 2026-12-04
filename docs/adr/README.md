@@ -56,6 +56,7 @@ stateDiagram-v2
 | [0029](0029-cliente-propio-de-youtube-para-la-musica.md) | Cliente propio de YouTube para la música, sin yt-dlp ni navegador | Aceptada |
 | [0030](0030-supertonic-3-sustituye-a-kokoro.md) | Supertonic-3 sustituye a Kokoro como motor de TTS | Aceptada |
 | [0031](0031-reproduccion-de-musica-con-rodio-y-symphonia.md) | Reproducción de música con `rodio` y `symphonia`, detrás del puerto `MusicPlayer` | Propuesta |
+| [0032](0032-tui-interactiva-con-ratatui-y-crossterm.md) | TUI interactiva en el binario con `ratatui` y `crossterm` | Propuesta |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el
 siguiente número libre y añadir la fila a esta tabla en el mismo commit.

@@ -20,7 +20,7 @@ use syon_storage_sqlite::SqliteRewardStore;
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Capacidad de la cola del consumidor de la consola dentro del bus.
-const CONSOLE_QUEUE: usize = 1024;
+pub(crate) const CONSOLE_QUEUE: usize = 1024;
 
 fn failure() -> ExitCode {
     ExitCode::from(1)
@@ -38,7 +38,7 @@ fn start_engine() -> Result<Engine, ExitCode> {
     })
 }
 
-fn platform_label(platform: Platform) -> &'static str {
+pub(crate) fn platform_label(platform: Platform) -> &'static str {
     match platform {
         Platform::Kick => "Kick",
         Platform::Twitch => "Twitch",
@@ -47,7 +47,7 @@ fn platform_label(platform: Platform) -> &'static str {
 
 /// Línea de aviso de una plataforma que arrancó con una limitación. El engine no sabe de variables
 /// de entorno: el detalle de cómo definir las credenciales lo añade el binario, si lo hay.
-fn warning_line(
+pub(crate) fn warning_line(
     name: &str,
     warning: &PlatformStartWarning,
     missing: Option<&credentials::Missing>,
@@ -58,12 +58,15 @@ fn warning_line(
     }
 }
 
-/// `syon` / `syon run`: conecta las plataformas activadas, imprime los eventos y espera a Ctrl+C.
+/// `syon` / `syon run`: conecta las plataformas activadas, abre la TUI si hay terminal y espera a salir.
 pub fn run() -> ExitCode {
     let mut engine = match start_engine() {
         Ok(engine) => engine,
         Err(code) => return code,
     };
+    if crate::tui::is_tty() {
+        return crate::tui::run_tui(&mut engine);
+    }
     engine.observe_rewards(std::sync::Arc::new(|event, outcome| {
         if let Some(line) = crate::rewards::outcome_line(event, outcome) {
             // Si la salida se cierra no hay a quién avisar: se ignora el error.
@@ -196,14 +199,14 @@ pub fn tts(text: &str) -> ExitCode {
 }
 
 /// Línea de `run` con la dirección de los overlays. Nunca lleva el token.
-fn overlay_line(addr: std::net::SocketAddr) -> String {
+pub(crate) fn overlay_line(addr: std::net::SocketAddr) -> String {
     format!(
         "overlays: http://{addr} (las direcciones de cada página, con su token: syon overlay urls)"
     )
 }
 
 /// Texto de `syon overlay urls`: una línea por página, con su ruta y su dirección completa.
-fn urls_text(urls: &OverlayUrls) -> String {
+pub(crate) fn urls_text(urls: &OverlayUrls) -> String {
     let width = urls.pages.iter().map(|p| p.route.len()).max().unwrap_or(0);
     let mut text = String::new();
     for page in &urls.pages {

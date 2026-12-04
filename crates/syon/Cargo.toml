@@ -11,7 +11,9 @@ syon-app.workspace = true
 syon-domain.workspace = true
 syon-engine.workspace = true
 syon-storage-sqlite.workspace = true
-tokio = { workspace = true, features = ["rt", "signal"] }
+tokio = { workspace = true, features = ["rt", "signal", "sync", "time", "macros"] }
+ratatui.workspace = true
+crossterm.workspace = true
 
 [lints]
 workspace = true

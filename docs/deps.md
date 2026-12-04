@@ -12,7 +12,7 @@ dependencia.
 
 | Dependencia | Para qué | Alternativa | Riesgo |
 |-------------|----------|-------------|--------|
-| tokio 1 (`sync`; `syon-tts-supertonic` añade `rt` y `time` (y `macros` en sus pruebas); `syon-engine` añade `rt-multi-thread` y `time`; `syon-overlay-http` añade `net`, `rt`, `time`, `fs` e `io-util`; `syon`, el binario, añade `rt` y `signal`) | Canales acotados del bus ([ADR-0007](adr/0007-bus-de-eventos.md)) y runtime asíncrono del engine ([ADR-0011](adr/0011-runtime-asincrono-del-engine.md)) | flume, async-channel; smol | Bajo; `signal` suma `signal-hook-registry` y `errno` al `Cargo.lock` (Ctrl+C del binario) |
+| tokio 1 (`sync`; `syon-tts-supertonic` añade `rt` y `time` (y `macros` en sus pruebas); `syon-engine` añade `rt-multi-thread` y `time`; `syon-overlay-http` añade `net`, `rt`, `time`, `fs` e `io-util`; `syon`, el binario, añade `rt`, `signal`, `sync`, `time` y `macros`) | Canales acotados del bus ([ADR-0007](adr/0007-bus-de-eventos.md)) y runtime asíncrono del engine ([ADR-0011](adr/0011-runtime-asincrono-del-engine.md)) | flume, async-channel; smol | Bajo; `signal` suma `signal-hook-registry` y `errno` al `Cargo.lock` (Ctrl+C del binario) |
 | log 0.4 | Fachada de registro ([ADR-0006](adr/0006-registro-de-diagnostico.md)) | tracing con su puente a `log` | Pre-1.0, pero estable de hecho |
 | env_logger 0.11 (funciones por defecto) | Filtros por módulo, `SYON_LOG` y hora de las líneas, en `syon-engine` ([ADR-0006](adr/0006-registro-de-diagnostico.md)) | tracing con `tracing-subscriber` | Pre-1.0; con las funciones por defecto trae `jiff` 1.x, `regex`, `anstream` y `env_filter` (MIT o Apache-2.0, aceptadas por `deny.toml`) |
 | toml 1 (`std`, `serde`, `parse`, `display`) | Leer y escribir `settings.toml` en `syon-storage-toml` ([ADR-0008](adr/0008-configuracion-toml.md)) | toml_edit, si hace falta conservar comentarios | Bajo; trae `winnow` y los crates `toml_*` y `serde_spanned` (MIT o Apache-2.0) |
@@ -31,6 +31,8 @@ dependencia.
 | hyper `=1.9.0` (`http1`, `server`; sin funciones por defecto) | Conexión HTTP/1 con búfer máximo de 8 KiB, solo en `syon-overlay-http` | `axum::serve`, que no expone ese límite | Va exacta; sube de versión con las pruebas de red del servidor |
 | hyper-util `=0.1.21` (`http1`, `server`, `service`, `tokio`; sin funciones por defecto) | Servir el `Router` con Hyper: E/S de Tokio, `TowerToHyperService` y plazo de lectura de cabeceras de 5 s, solo en `syon-overlay-http` | `axum::serve` | Pre-1.0, por eso va exacta |
 | subtle `=2.6.1` (`std`; sin funciones por defecto) | Comparar en tiempo constante el token de los overlays, solo en `syon-overlay-http` | Comparar con `==` (no es de tiempo constante) | Bajo |
+| ratatui 0.30 | Interfaz interactiva de terminal (paneles, barra de estado y menú `/` de comandos) exclusivamente en el binario `syon` ([ADR-0032](adr/0032-tui-interactiva-con-ratatui-y-crossterm.md)) | REPL plano sobre `stdin`/`stdout`; `rustyline` | Pre-1.0; licencia MIT, solo en el binario |
+| crossterm 0.29 | Backend de terminal multiplataforma (modo raw, eventos de teclado y pantalla alternativa) para `ratatui`, exclusivamente en `syon` ([ADR-0032](adr/0032-tui-interactiva-con-ratatui-y-crossterm.md)) | `termion` (solo Unix) | Pre-1.0; licencia MIT, solo en el binario |
 
 ## prototypes/kick-console
 

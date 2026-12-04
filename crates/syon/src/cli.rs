@@ -102,7 +102,7 @@ where
     }
 }
 
-fn parse_overlay(args: &[&str]) -> Result<OverlayCommand, String> {
+pub(crate) fn parse_overlay(args: &[&str]) -> Result<OverlayCommand, String> {
     match args {
         [] => Err("falta la acción: syon overlay <urls|token --regenerate>".to_owned()),
         ["urls"] => Ok(OverlayCommand::Urls),
@@ -123,7 +123,7 @@ const ADD_USAGE: &str = "uso: syon rewards add <kick|twitch> \"<título>\" <arch
 [--volume N] [--scale N] [--pos X,Y|--random]";
 const REMOVE_USAGE: &str = "uso: syon rewards remove <kick|twitch> \"<título>\"";
 
-fn parse_rewards(args: &[&str]) -> Result<RewardsCommand, String> {
+pub(crate) fn parse_rewards(args: &[&str]) -> Result<RewardsCommand, String> {
     match args {
         [] => Err("falta la acción: syon rewards <list|add|remove>".to_owned()),
         ["list"] => Ok(RewardsCommand::List),

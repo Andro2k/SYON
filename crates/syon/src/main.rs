@@ -6,6 +6,7 @@ mod commands;
 mod credentials;
 mod events;
 mod rewards;
+mod tui;
 
 use cli::Command;
 use std::process::ExitCode;

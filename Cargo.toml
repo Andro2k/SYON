@@ -59,6 +59,9 @@ hyper = { version = "=1.9.0", default-features = false, features = ["http1", "se
 hyper-util = { version = "=0.1.21", default-features = false, features = ["http1", "server", "service", "tokio"] }
 # Comparación del token de los overlays en tiempo constante (ADR-0027).
 subtle = { version = "=2.6.1", default-features = false, features = ["std"] }
+# TUI interactiva del binario syon (ADR-0032).
+ratatui = "0.30"
+crossterm = "0.29"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
