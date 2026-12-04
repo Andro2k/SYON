@@ -338,25 +338,30 @@ fn submit_input(engine: &mut Engine, state: &mut TuiState, ui_tx: &mpsc::Unbound
         return;
     }
     if let Some(escaped) = trimmed.strip_prefix("//") {
-        send_chat(engine, state, escaped);
+        send_chat(engine, state, ui_tx, escaped);
         return;
     }
     if trimmed.starts_with('/') {
         commands::execute_slash(trimmed, engine, state, ui_tx);
     } else {
-        send_chat(engine, state, trimmed);
+        send_chat(engine, state, ui_tx, trimmed);
     }
 }
 
-fn send_chat(engine: &Engine, state: &mut TuiState, line: &str) {
+fn send_chat(
+    engine: &Engine,
+    state: &mut TuiState,
+    ui_tx: &mpsc::UnboundedSender<UiMsg>,
+    line: &str,
+) {
     let Some(parsed) = chat_input::parse_line(line) else {
         return;
     };
     let available = engine.chat_platforms();
     let targets = if parsed.platforms.is_empty() {
-        &available
+        available
     } else {
-        &parsed.platforms
+        parsed.platforms
     };
     if targets.is_empty() {
         state.push_feed(
@@ -365,17 +370,26 @@ fn send_chat(engine: &Engine, state: &mut TuiState, line: &str) {
         );
         return;
     }
-    for result in engine.chat_handle().send(targets, parsed.text) {
-        let label = match result.platform {
-            Platform::Kick => "Kick",
-            Platform::Twitch => "Twitch",
-        };
-        match result.outcome {
-            Ok(_) => state.push_feed(FeedKind::Success, format!("{label}: enviado.")),
-            Err(error) => state.push_feed(
-                FeedKind::Error,
-                format!("{label}: no se pudo enviar: {error}"),
-            ),
+    let chat = engine.chat_handle();
+    let text = parsed.text.to_owned();
+    let tx = ui_tx.clone();
+    engine.runtime_handle().spawn_blocking(move || {
+        for result in chat.send(&targets, &text) {
+            let label = match result.platform {
+                Platform::Kick => "Kick",
+                Platform::Twitch => "Twitch",
+            };
+            let msg = match result.outcome {
+                Ok(_) => UiMsg::Line {
+                    kind: FeedKind::Success,
+                    text: format!("{label}: enviado."),
+                },
+                Err(error) => UiMsg::Line {
+                    kind: FeedKind::Error,
+                    text: format!("{label}: no se pudo enviar: {error}"),
+                },
+            };
+            let _ = tx.send(msg);
         }
-    }
+    });
 }
