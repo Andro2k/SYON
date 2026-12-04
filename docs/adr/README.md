@@ -45,16 +45,16 @@ stateDiagram-v2
 | [0018](0018-credenciales-de-aplicacion-incrustadas.md) | Credenciales de la aplicación incrustadas en el binario en tiempo de compilación | Aceptada |
 | [0019](0019-guardado-con-esquema-mas-nuevo.md) | Un `save` no reescribe ajustes de un esquema más nuevo | Aceptada |
 | [0020](0020-carpeta-personal-punto-syon.md) | Una sola carpeta `~/.SYON` para configuración, datos y caché | Aceptada |
-| [0021](0021-motores-de-tts-como-procesos-externos.md) | Kokoro como único motor de TTS, como proceso externo detrás de un puerto | Aceptada |
+| [0021](0021-motores-de-tts-como-procesos-externos.md) | Kokoro como único motor de TTS, como proceso externo detrás de un puerto | Reemplazada por ADR-0025 y ADR-0030 |
 | [0022](0022-reproduccion-de-audio-con-rodio.md) | Reproducción de la voz con `rodio`, detrás del puerto `AudioPlayer` | Aceptada |
 | [0023](0023-almacen-sqlite-para-recompensas.md) | SQLite para las asociaciones de recompensas | Aceptada |
 | [0024](0024-biblioteca-sqlite-para-recompensas.md) | Biblioteca de SQLite para las recompensas: `rusqlite` con `bundled` | Aceptada |
-| [0025](0025-sherpa-onnx-integrado.md) | Integrar Sherpa-ONNX y empaquetar Kokoro | Aceptada |
+| [0025](0025-sherpa-onnx-integrado.md) | Integrar Sherpa-ONNX y empaquetar Kokoro | Aceptada (la elección de Kokoro la sustituye el ADR-0030) |
 | [0026](0026-servidor-de-overlays.md) | Servidor de overlays: Axum, un WebSocket por tema, token y medios por identificador | Aceptada |
 | [0027](0027-dependencias-del-servidor-de-overlays.md) | Dependencias del servidor de overlays: Axum, Hyper, Hyper-util y Subtle | Aceptada |
 | [0028](0028-un-valor-invalido-descarta-solo-su-seccion.md) | Un valor inválido de `settings.toml` descarta solo su sección | Aceptada |
 | [0029](0029-cliente-propio-de-youtube-para-la-musica.md) | Cliente propio de YouTube para la música, sin yt-dlp ni navegador | Aceptada |
-| [0030](0030-supertonic-3-sustituye-a-kokoro.md) | Supertonic-3 sustituye a Kokoro como motor de TTS | Propuesta |
+| [0030](0030-supertonic-3-sustituye-a-kokoro.md) | Supertonic-3 sustituye a Kokoro como motor de TTS | Aceptada |
 | [0031](0031-reproduccion-de-musica-con-rodio-y-symphonia.md) | Reproducción de música con `rodio` y `symphonia`, detrás del puerto `MusicPlayer` | Propuesta |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el

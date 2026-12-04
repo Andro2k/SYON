@@ -1,7 +1,6 @@
 # ADR-0030: Supertonic-3 sustituye a Kokoro como motor de TTS
 
-- Estado: Propuesta. El autor decidió el principio el 2026-12-03; falta que acepte este texto y el
-  [diseño 012](../designs/012-tts-supertonic-3.md)
+- Estado: Aceptada por el autor el 2026-12-03, junto con el [diseño 012](../designs/012-tts-supertonic-3.md)
 - Fecha: 2026-12-03
 
 ## Contexto

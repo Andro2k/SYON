@@ -1,6 +1,7 @@
 # ADR-0025: Integrar Sherpa-ONNX en SYON y empaquetar Kokoro
 
-- Estado: Aceptada
+- Estado: Aceptada. La elección de Kokoro como modelo la sustituye el [ADR-0030](0030-supertonic-3-sustituye-a-kokoro.md);
+  el resto (integración en el proceso, modo compartido, paquete y sumas fijadas) sigue vigente
 - Fecha: 2026-12-01
 
 ## Contexto

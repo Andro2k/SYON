@@ -1,6 +1,7 @@
 # ADR-0021: Kokoro como único motor de TTS, ejecutado como proceso externo detrás de un puerto
 
-- Estado: Aceptada el 2026-11-28; corregida el 2026-11-27 para dejar un solo motor
+- Estado: Reemplazada por ADR-0025 y ADR-0030. Aceptada el 2026-11-28; corregida el 2026-11-27 para dejar un solo motor.
+  La decisión de motor único Kokoro la sustituye el ADR-0030 (Supertonic-3) y el proceso externo, el ADR-0025
 - Fecha: 2026-11-27
 
 ## Contexto
