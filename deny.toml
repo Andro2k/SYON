@@ -23,6 +23,8 @@ allow = [
     "CC0-1.0",
     "Zlib",
     "bzip2-1.0.6",
+    # symphonia, que decodifica el AAC de la música (ADR-0031): copyleft débil, por archivo.
+    "MPL-2.0",
 ]
 confidence-threshold = 0.9
 # El workspace raíz y el prototipo usan conjuntos de licencias distintos; la lista es común.

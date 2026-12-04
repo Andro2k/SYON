@@ -1,0 +1,20 @@
+[package]
+name = "syon-music-rodio"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+description = "Adaptador de reproducción de música de SYON: suena AAC en MP4 desde memoria con rodio y symphonia"
+
+[dependencies]
+syon-app.workspace = true
+# Los códecs AAC e isomp4 de symphonia los pide solo este crate (ADR-0031); el workspace ya activa
+# `playback` y `hound` para la voz.
+rodio = { workspace = true, features = ["symphonia-aac", "symphonia-isomp4"] }
+tokio.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[lints]
+workspace = true

@@ -2,7 +2,8 @@
 
 Adaptador del puerto `AudioPlayer` de [`syon-app`](../syon-app/README.md) con `rodio` (ver
 [ADR-0022](../../docs/adr/0022-reproduccion-de-audio-con-rodio.md) y el
-[diseño 006](../../docs/designs/006-tts.md)). Es el único crate que conoce `rodio`.
+[diseño 006](../../docs/designs/006-tts.md)). Con [`syon-music-rodio`](../syon-music-rodio/README.md), que reproduce la música,
+es el único crate que conoce `rodio`.
 
 ## Cómo se conecta
 

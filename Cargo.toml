@@ -20,6 +20,7 @@ syon-platform-twitch = { path = "crates/syon-platform-twitch" }
 syon-engine = { path = "crates/syon-engine" }
 syon-tts-kokoro = { path = "crates/syon-tts-kokoro" }
 syon-tts-rodio = { path = "crates/syon-tts-rodio" }
+syon-music-rodio = { path = "crates/syon-music-rodio" }
 syon-overlay-http = { path = "crates/syon-overlay-http" }
 
 # Dependencias externas (ADR-0004): cada una tiene su fila en docs/deps.md.
@@ -43,7 +44,8 @@ tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
 toml = { version = "1", default-features = false, features = ["std", "serde", "parse", "display"] }
 # Reproducción de la voz (ADR-0022): solo salida de audio y WAV. Exacta porque es 0.x y su API cambia
-# entre versiones menores; solo la conoce syon-tts-rodio.
+# entre versiones menores; solo la conocen syon-tts-rodio y syon-music-rodio, que suma los códecs AAC e
+# isomp4 de symphonia para la música (ADR-0031).
 rodio = { version = "=0.23.0", default-features = false, features = ["playback", "hound"] }
 # Asociaciones de recompensas en rewards.sqlite3 (ADR-0023 y ADR-0024). Exacta porque es 0.x y se publicó
 # hace pocas semanas; `bundled` compila SQLite con un compilador de C, porque Windows no trae libsqlite3.
