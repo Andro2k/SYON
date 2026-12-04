@@ -18,7 +18,7 @@ syon-storage-sqlite = { path = "crates/syon-storage-sqlite" }
 syon-platform-kick = { path = "crates/syon-platform-kick" }
 syon-platform-twitch = { path = "crates/syon-platform-twitch" }
 syon-engine = { path = "crates/syon-engine" }
-syon-tts-kokoro = { path = "crates/syon-tts-kokoro" }
+syon-tts-supertonic = { path = "crates/syon-tts-supertonic" }
 syon-tts-rodio = { path = "crates/syon-tts-rodio" }
 syon-music-rodio = { path = "crates/syon-music-rodio" }
 syon-overlay-http = { path = "crates/syon-overlay-http" }

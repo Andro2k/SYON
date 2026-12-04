@@ -2239,8 +2239,8 @@ dependencies = [
  "syon-storage-credentials",
  "syon-storage-sqlite",
  "syon-storage-toml",
- "syon-tts-kokoro",
  "syon-tts-rodio",
+ "syon-tts-supertonic",
  "tokio",
 ]
 
@@ -2335,19 +2335,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "syon-tts-kokoro"
+name = "syon-tts-rodio"
 version = "0.1.0"
 dependencies = [
- "sherpa-onnx",
+ "rodio",
  "syon-app",
  "tokio",
 ]
 
 [[package]]
-name = "syon-tts-rodio"
+name = "syon-tts-supertonic"
 version = "0.1.0"
 dependencies = [
- "rodio",
+ "serde_json",
+ "sherpa-onnx",
  "syon-app",
  "tokio",
 ]

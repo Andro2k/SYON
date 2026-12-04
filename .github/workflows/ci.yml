@@ -41,7 +41,7 @@ jobs:
       # La salida de audio de rodio usa ALSA en Linux (ADR-0022); Windows no necesita nada.
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
-      # `syon-tts-kokoro` enlaza sherpa-onnx de forma dinámica (ADR-0025). `cargo check` y `clippy` no enlazan,
+      # `syon-tts-supertonic` enlaza sherpa-onnx de forma dinámica (ADR-0025). `cargo check` y `clippy` no enlazan,
       # pero `cargo test` sí y falla si no encuentra `sherpa-onnx-c-api` y `onnxruntime`. En lugar de dejar que
       # el script de compilación las deje en `target/sherpa-onnx-prebuilt`, que `rust-cache` vacía al restaurar,
       # se bajan aquí del release oficial, se verifican por SHA-256 y se indican con SHERPA_ONNX_LIB_DIR.

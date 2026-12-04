@@ -25,8 +25,8 @@ use syon_app::{
     TtsEngine, TtsError, TtsSettings,
 };
 use syon_domain::{Event, EventKind};
-use syon_tts_kokoro::KokoroEngine;
 use syon_tts_rodio::RodioPlayer;
+use syon_tts_supertonic::{SupertonicEngine, is_model_complete};
 use tokio::{
     runtime::Handle,
     sync::{Notify, oneshot, watch},
@@ -39,22 +39,20 @@ const DROP_WARNING_INTERVAL: Duration = Duration::from_secs(1);
 /// motor sin instalar fallaría con cada mensaje del chat.
 const FAILURE_WARNING_INTERVAL: Duration = Duration::from_secs(10);
 
+/// Carpeta del modelo Supertonic-3, junto al ejecutable en `resources/tts/` o en `models/` dentro de la
+/// caché.
+const MODEL_DIR_NAME: &str = "supertonic-3-int8-2026-05-11";
+
 fn installed_model_dir(cache_dir: &Path) -> PathBuf {
     if let Ok(executable) = std::env::current_exe()
         && let Some(parent) = executable.parent()
     {
-        let beside_executable = parent
-            .join("resources")
-            .join("tts")
-            .join("kokoro-multi-lang-v1_0");
-        if beside_executable.join("model.onnx").is_file()
-            && beside_executable.join("voices.bin").is_file()
-            && beside_executable.join("tokens.txt").is_file()
-        {
+        let beside_executable = parent.join("resources").join("tts").join(MODEL_DIR_NAME);
+        if is_model_complete(&beside_executable) {
             return beside_executable;
         }
     }
-    cache_dir.join("models").join("kokoro-multi-lang-v1_0")
+    cache_dir.join("models").join(MODEL_DIR_NAME)
 }
 
 /// Motor vacío usado mientras el modelo integrado no está disponible.
@@ -290,8 +288,8 @@ impl TtsService {
         }
     }
 
-    /// Arranca la voz con Kokoro como motor y `rodio` como reproductor, según `[tts]`. Kokoro carga
-    /// el modelo aquí, una sola vez; si falta o está incompleto, la voz queda como no disponible y
+    /// Arranca la voz con Supertonic-3 como motor y `rodio` como reproductor, según `[tts]`. El motor
+    /// carga el modelo aquí, una sola vez; si falta o está incompleto, la voz queda como no disponible y
     /// cada frase falla con un aviso, sin detener el engine. `rodio` no toca el dispositivo hasta
     /// la primera frase.
     pub(crate) fn with_adapters(
@@ -300,15 +298,16 @@ impl TtsService {
         cache_dir: &Path,
     ) -> Self {
         let model_dir = installed_model_dir(cache_dir);
-        let engine: Arc<dyn TtsEngine> = match KokoroEngine::new(&settings.kokoro, &model_dir) {
-            Ok(engine) => {
-                Arc::new(engine.with_timeout(Duration::from_secs(settings.timeout_seconds)))
-            }
-            Err(_) => {
-                log::warn!("tts: el modelo Kokoro integrado no está instalado");
-                Arc::new(UnavailableTts)
-            }
-        };
+        let engine: Arc<dyn TtsEngine> =
+            match SupertonicEngine::new(&settings.supertonic, &model_dir) {
+                Ok(engine) => {
+                    Arc::new(engine.with_timeout(Duration::from_secs(settings.timeout_seconds)))
+                }
+                Err(_) => {
+                    log::warn!("tts: el modelo Supertonic-3 integrado no está instalado");
+                    Arc::new(UnavailableTts)
+                }
+            };
         let player = Arc::new(RodioPlayer::new(&settings.audio));
         Self::start(
             runtime,
@@ -565,7 +564,7 @@ mod tests {
             std::env::temp_dir().join(format!("syon-model-fallback-{}", std::process::id()));
         assert_eq!(
             installed_model_dir(&cache),
-            cache.join("models").join("kokoro-multi-lang-v1_0")
+            cache.join("models").join(MODEL_DIR_NAME)
         );
     }
     use syon_app::{ChatUserFilter, EventSink, MinimumChatRole, PlayFuture, SynthFuture};

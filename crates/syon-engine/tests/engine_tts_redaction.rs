@@ -1,8 +1,8 @@
 //! Ningún registro de la voz contiene el texto leído (diseño 006, sección 11; P26).
 //!
-//! Sin el modelo Kokoro instalado, el engine arranca con la voz no disponible: cada frase falla,
+//! Sin el modelo Supertonic-3 instalado, el engine arranca con la voz no disponible: cada frase falla,
 //! el trabajador registra el fallo y el registro no debe llevar la frase del chat. La carga real
-//! del modelo se prueba aparte, con el modelo, en `syon-tts-kokoro`.
+//! del modelo se prueba aparte, con el modelo, en `syon-tts-supertonic`.
 
 use std::{
     env, fs, thread,
