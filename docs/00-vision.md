@@ -20,8 +20,8 @@ unificar el chat y reaccionar a sus eventos con comandos, recompensas, voz
 ## No objetivos (por ahora)
 
 - Cumplir paridad de golpe: se avanza por rebanadas verticales (ver [roadmap](roadmap.md)).
-- Añadir otros motores de voz: por ahora se usa Kokoro local, elegido en F4
-  ([ADR-0021](adr/0021-motores-de-tts-como-procesos-externos.md)); otros motores quedan diferidos.
+- Añadir otros motores de voz: por ahora se usa Supertonic-3 local, que sustituyó a Kokoro
+  ([ADR-0030](adr/0030-supertonic-3-sustituye-a-kokoro.md)); otros motores quedan diferidos.
 
 ## Principios de arquitectura
 

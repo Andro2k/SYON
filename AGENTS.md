@@ -38,7 +38,7 @@ crates/
   syon-storage-sqlite/  adaptadores SQLite: asociaciones de recompensas (rewards.sqlite3) y estado de los widgets (widgets.sqlite3)
   syon-platform-kick/   adaptador de Kick: feed en tiempo real con reconexión, traducción de eventos y OAuth
   syon-platform-twitch/ adaptador de Twitch: OAuth, API de Helix y conexión a EventSub
-  syon-tts-kokoro/      adaptador de voz: Kokoro integrado en el proceso con sherpa-onnx (OfflineTts), sin programa externo
+  syon-tts-supertonic/  adaptador de voz: Supertonic-3 integrado en el proceso con sherpa-onnx (OfflineTts), sin programa externo
   syon-tts-rodio/       adaptador de reproducción: suena el WAV de la voz con rodio
   syon-overlay-http/    adaptador del servidor local de overlays: páginas, medios y WebSocket en 127.0.0.1 (Axum sobre Hyper)
   syon-engine/          ensambla todo: bus, rutas, logging, runtime, conectores; corre sin interfaz

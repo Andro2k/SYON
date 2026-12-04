@@ -24,6 +24,8 @@ Una fase se cierra solo cuando se cumple su criterio de salida.
 
 ## Decisiones tomadas
 
-- Motor de TTS: solo Kokoro local, como proceso externo ([ADR-0021](adr/0021-motores-de-tts-como-procesos-externos.md));
-  edge-tts y Piper quedan diferidos. La voz se reproduce con `rodio`
-  ([ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md)).
+- Motor de TTS: solo Supertonic-3 local, dentro del proceso con Sherpa-ONNX
+  ([ADR-0030](adr/0030-supertonic-3-sustituye-a-kokoro.md) y [ADR-0025](adr/0025-sherpa-onnx-integrado.md)); sustituye a
+  Kokoro, que con Sherpa-ONNX 2.x no pronuncia el español, y a lo decidido en
+  [ADR-0021](adr/0021-motores-de-tts-como-procesos-externos.md). edge-tts y Piper quedan diferidos. La voz se
+  reproduce con `rodio` ([ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md)).

@@ -7,7 +7,7 @@ es el único crate que conoce `rodio`.
 
 ## Cómo se conecta
 
-La voz recorre dos adaptadores: el de Kokoro convierte el texto en un WAV y este lo hace sonar.
+La voz recorre dos adaptadores: el de Supertonic-3 convierte el texto en un WAV y este lo hace sonar.
 
 ```mermaid
 flowchart LR
@@ -15,18 +15,18 @@ flowchart LR
     subgraph engine["syon-engine (tts.rs)"]
         worker["cola · filtros · límites<br/>trabajador del TTS"]:::eng
     end
-    set1["[tts.kokoro]<br/>voz · velocidad"]:::app
+    set1["[tts.supertonic]<br/>voz · velocidad · pasos"]:::app
     set2["[tts.audio]<br/>volumen"]:::app
-    kokoro["KokoroEngine<br/>syon-tts-kokoro"]:::adp
+    supertonic["SupertonicEngine<br/>syon-tts-supertonic"]:::adp
     wav[("WAV en la carpeta del engine")]:::ext
     rodio["RodioPlayer<br/>syon-tts-rodio"]:::adp
     dev(["Dispositivo de audio"]):::ext
     chat --> worker
-    set1 --> kokoro
+    set1 --> supertonic
     set2 --> rodio
-    worker -->|"TtsEngine::synthesize"| kokoro
-    kokoro -->|"generate_with_config dentro del proceso"| wav
-    kokoro -->|"AudioClip"| worker
+    worker -->|"TtsEngine::synthesize"| supertonic
+    supertonic -->|"generate_with_config dentro del proceso"| wav
+    supertonic -->|"AudioClip"| worker
     worker -->|"AudioPlayer::play"| rodio
     wav -->|"lee y decodifica"| rodio
     rodio --> dev
@@ -42,7 +42,7 @@ flowchart LR
     classDef todo fill:#f7fafc,stroke:#718096,color:#1a202c,stroke-dasharray:5 5
 ```
 
-El trabajador vive en `syon-engine` (`tts.rs`): hace la cola, los filtros y los límites, llama a Kokoro y a este reproductor y borra el WAV al terminar. Los ajustes salen de `[tts]` en `settings.toml` (ver `syon-storage-toml`). El nodo con borde grueso es este crate.
+El trabajador vive en `syon-engine` (`tts.rs`): hace la cola, los filtros y los límites, llama a Supertonic-3 y a este reproductor y borra el WAV al terminar. Los ajustes salen de `[tts]` en `settings.toml` (ver `syon-storage-toml`). El nodo con borde grueso es este crate.
 
 Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores · naranja, engine · gris, binario · rojo, sistemas externos.
 
