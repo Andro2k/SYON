@@ -579,6 +579,9 @@ mod tests {
         settings.tts.timeout_seconds = 30;
         settings.tts.kokoro.voice = 12;
         settings.tts.kokoro.speed = 1.1;
+        settings.tts.supertonic.voice = 7;
+        settings.tts.supertonic.speed = 1.25;
+        settings.tts.supertonic.steps = 12;
         settings.tts.audio.volume = 0.7;
         store.save(&settings).unwrap();
         let text = fs::read_to_string(dir.file()).unwrap();
@@ -617,6 +620,33 @@ mod tests {
     }
 
     #[test]
+    fn tts_supertonic_conserva_claves_ausentes_y_acepta_los_extremos() {
+        let dir = TempDir::new();
+        fs::write(
+            dir.file(),
+            "[tts.supertonic]\nvoice = 9\nsteps = 16\nspeed = 2\n",
+        )
+        .unwrap();
+        let tts = TomlSettingsStore::new(dir.file())
+            .load()
+            .unwrap()
+            .settings
+            .tts;
+        assert_eq!((tts.supertonic.voice, tts.supertonic.steps), (9, 16));
+        assert_eq!(tts.supertonic.speed, 2.0);
+
+        fs::write(dir.file(), "[tts.supertonic]\nvoice = 3\n").unwrap();
+        let tts = TomlSettingsStore::new(dir.file())
+            .load()
+            .unwrap()
+            .settings
+            .tts;
+        assert_eq!(tts.supertonic.voice, 3);
+        assert_eq!(tts.supertonic.speed, 1.0);
+        assert_eq!(tts.supertonic.steps, 8);
+    }
+
+    #[test]
     fn valida_tts_y_no_modifica_el_archivo_invalido() {
         for (content, expected) in [
             ("[tts]\nmax_chars = 0\n", "tts.max_chars"),
@@ -627,6 +657,11 @@ mod tests {
             ("[tts]\ntimeout_seconds = 301\n", "tts.timeout_seconds"),
             ("[tts.kokoro]\nspeed = 0.1\n", "tts.kokoro.speed"),
             ("[tts.kokoro]\nspeed = nan\n", "tts.kokoro.speed"),
+            ("[tts.supertonic]\nvoice = 10\n", "tts.supertonic.voice"),
+            ("[tts.supertonic]\nspeed = 0.4\n", "tts.supertonic.speed"),
+            ("[tts.supertonic]\nspeed = nan\n", "tts.supertonic.speed"),
+            ("[tts.supertonic]\nsteps = 3\n", "tts.supertonic.steps"),
+            ("[tts.supertonic]\nsteps = 17\n", "tts.supertonic.steps"),
             ("[tts.audio]\nvolume = 1.5\n", "tts.audio.volume"),
             ("[tts.audio]\nvolume = -0.1\n", "tts.audio.volume"),
             ("[tts]\nmin_role = \"owner\"\n", "tts.min_role"),

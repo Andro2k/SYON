@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use syon_app::{
     ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel, LoggingSettings,
     MAX_SPEECH_CHARS, MinimumChatRole, MusicSettings, OverlaySettings, Settings, SettingsLoad,
-    TtsAudioSettings, TtsKokoroSettings, TtsSettings, TwitchSettings,
+    TtsAudioSettings, TtsKokoroSettings, TtsSettings, TtsSupertonicSettings, TwitchSettings,
 };
 use syon_domain::Platform;
 use toml::{Table, Value};
@@ -316,7 +316,17 @@ struct TtsSection {
     queue_size: usize,
     timeout_seconds: u64,
     kokoro: KokoroSection,
+    supertonic: SupertonicSection,
     audio: AudioSection,
+}
+
+/// Subsección `[tts.supertonic]`.
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct SupertonicSection {
+    voice: u32,
+    speed: f64,
+    steps: u32,
 }
 
 /// Subsección `[tts.kokoro]`.
@@ -354,6 +364,12 @@ impl Default for KokoroSection {
     }
 }
 
+impl Default for SupertonicSection {
+    fn default() -> Self {
+        Self::from(&TtsSupertonicSettings::default())
+    }
+}
+
 impl Default for AudioSection {
     fn default() -> Self {
         Self::from(&TtsAudioSettings::default())
@@ -380,6 +396,7 @@ impl From<&TtsSettings> for TtsSection {
             queue_size: settings.queue_size,
             timeout_seconds: settings.timeout_seconds,
             kokoro: KokoroSection::from(&settings.kokoro),
+            supertonic: SupertonicSection::from(&settings.supertonic),
             audio: AudioSection::from(&settings.audio),
         }
     }
@@ -394,6 +411,16 @@ impl From<&TtsKokoroSettings> for KokoroSection {
             dict_dir: None,
             voice: settings.voice,
             speed: f32_to_f64(settings.speed),
+        }
+    }
+}
+
+impl From<&TtsSupertonicSettings> for SupertonicSection {
+    fn from(settings: &TtsSupertonicSettings) -> Self {
+        Self {
+            voice: settings.voice,
+            speed: f32_to_f64(settings.speed),
+            steps: settings.steps,
         }
     }
 }
@@ -422,6 +449,23 @@ impl TryFrom<TtsSection> for TtsSettings {
         }
         let speed = f64_to_f32(section.kokoro.speed, 0.5, 2.0)
             .ok_or("tts.kokoro.speed: debe estar entre 0.5 y 2.0")?;
+        if section.supertonic.voice > TtsSupertonicSettings::MAX_VOICE {
+            return Err(format!(
+                "tts.supertonic.voice: debe estar entre 0 y {}",
+                TtsSupertonicSettings::MAX_VOICE
+            ));
+        }
+        let supertonic_speed = f64_to_f32(section.supertonic.speed, 0.5, 2.0)
+            .ok_or("tts.supertonic.speed: debe estar entre 0.5 y 2.0")?;
+        if !(TtsSupertonicSettings::MIN_STEPS..=TtsSupertonicSettings::MAX_STEPS)
+            .contains(&section.supertonic.steps)
+        {
+            return Err(format!(
+                "tts.supertonic.steps: debe estar entre {} y {}",
+                TtsSupertonicSettings::MIN_STEPS,
+                TtsSupertonicSettings::MAX_STEPS
+            ));
+        }
         let volume = f64_to_f32(section.audio.volume, 0.0, 1.0)
             .ok_or("tts.audio.volume: debe estar entre 0.0 y 1.0")?;
         let min_role = parse_role(&section.min_role)
@@ -468,6 +512,11 @@ impl TryFrom<TtsSection> for TtsSettings {
             kokoro: TtsKokoroSettings {
                 voice: section.kokoro.voice,
                 speed,
+            },
+            supertonic: TtsSupertonicSettings {
+                voice: section.supertonic.voice,
+                speed: supertonic_speed,
+                steps: section.supertonic.steps,
             },
             audio: TtsAudioSettings { volume },
         })

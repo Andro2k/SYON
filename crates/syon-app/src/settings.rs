@@ -133,6 +133,8 @@ pub struct TtsSettings {
     pub timeout_seconds: u64,
     /// Programa y modelo de Kokoro.
     pub kokoro: TtsKokoroSettings,
+    /// Voz, velocidad y pasos de Supertonic-3 (ADR-0030).
+    pub supertonic: TtsSupertonicSettings,
     /// Reproducción del audio.
     pub audio: TtsAudioSettings,
 }
@@ -150,6 +152,7 @@ impl Default for TtsSettings {
             queue_size: 8,
             timeout_seconds: 20,
             kokoro: TtsKokoroSettings::default(),
+            supertonic: TtsSupertonicSettings::default(),
             audio: TtsAudioSettings::default(),
         }
     }
@@ -169,6 +172,40 @@ impl Default for TtsKokoroSettings {
         Self {
             voice: 53,
             speed: 1.0,
+        }
+    }
+}
+
+/// Ajustes del motor Supertonic-3 integrado (ADR-0030).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TtsSupertonicSettings {
+    /// Número de voz de estilo, de 0 a 9. El defecto es 0 hasta que el autor elija al oírlas.
+    pub voice: u32,
+    /// Velocidad de habla, de 0.5 a 2.0; 1.0 es la normal.
+    pub speed: f32,
+    /// Pasos de difusión, de 4 a 16: más pasos dan más calidad y tardan más.
+    pub steps: u32,
+}
+
+impl TtsSupertonicSettings {
+    /// Voz por defecto, provisional hasta oír las diez.
+    pub const DEFAULT_VOICE: u32 = 0;
+    /// Voz más alta que admite el modelo.
+    pub const MAX_VOICE: u32 = 9;
+    /// Pasos por defecto, provisionales hasta oír la diferencia.
+    pub const DEFAULT_STEPS: u32 = 8;
+    /// Menos pasos que este no se admiten.
+    pub const MIN_STEPS: u32 = 4;
+    /// Más pasos que este no se admiten.
+    pub const MAX_STEPS: u32 = 16;
+}
+
+impl Default for TtsSupertonicSettings {
+    fn default() -> Self {
+        Self {
+            voice: Self::DEFAULT_VOICE,
+            speed: 1.0,
+            steps: Self::DEFAULT_STEPS,
         }
     }
 }
@@ -582,6 +619,9 @@ mod tests {
         assert_eq!(tts.timeout_seconds, 20);
         assert_eq!(tts.kokoro.voice, 53);
         assert_eq!(tts.kokoro.speed, 1.0);
+        assert_eq!(tts.supertonic.voice, 0);
+        assert_eq!(tts.supertonic.speed, 1.0);
+        assert_eq!(tts.supertonic.steps, 8);
         assert_eq!(tts.audio.volume, 1.0);
         assert_eq!(Settings::default().tts, tts);
     }

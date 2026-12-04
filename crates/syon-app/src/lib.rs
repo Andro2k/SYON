@@ -46,7 +46,7 @@ pub use settings::{
     MinimumChatRole, MusicCommandNames, MusicSettings, OverlayAppearanceSettings,
     OverlayChatSettings, OverlayChattersSettings, OverlayComboSettings, OverlayExplosionSettings,
     OverlaySettings, OverlayTheme, OverlayWidgetsSettings, SCHEMA_VERSION, Settings,
-    TtsAudioSettings, TtsKokoroSettings, TtsSettings, TwitchSettings,
+    TtsAudioSettings, TtsKokoroSettings, TtsSettings, TtsSupertonicSettings, TwitchSettings,
 };
 pub use settings_store::{SettingsError, SettingsLoad, SettingsStore};
 pub use tts::{
