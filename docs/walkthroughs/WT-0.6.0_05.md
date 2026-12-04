@@ -86,6 +86,13 @@ su contrato, no ejecutándolas.
   guardado dentro de la tarea del consumidor; es poco, pero está en el hilo del runtime.
 - **Encuesta terminada:** la página recibe el estado vacío; no hay fase de resultados.
 
+## Actualización del 2026-12-04
+
+Tras entregar los parches, el autor confirmó en OBS que los enlaces de `syon overlay urls`, el chat y los demás
+widgets funcionan. Eso cubre buena parte de P51; sigue sin contrastarse la página de recompensas (alerta de imagen,
+vídeo y audio con volumen). El avatar del shoutout sigue en P52. Los parches ya estaban aplicados en `master`
+(`23d5f2f` a `731b106`); esta actualización solo toca documentación.
+
 ## Firma
 
-Firmado: Claude-B · 2026-12-04 · base a724dd3 · parches 0001 a 0004 · parcial: falta el contraste en vivo con OBS (P51) y el avatar del shoutout (P52), anotados en `docs/estado.md`
+Firmado: Claude-B · 2026-12-04 · base a724dd3 · parches 0001 a 0004 · parcial: falta el contraste de las recompensas en OBS (P51, el resto ya contrastado el 2026-12-04) y el avatar del shoutout (P52), anotados en `docs/estado.md`
