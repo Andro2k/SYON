@@ -2,14 +2,61 @@
 //! consumidor del chat, y puentea las alertas de recompensas hacia él (diseño 009, secciones 5 y 8).
 
 use crate::{
-    AppPaths, ChatHandle, EventBus, load_or_create_overlay_token, overlay_chat::OverlayChatService,
-    widgets::WidgetService,
+    AppPaths, ChatHandle, EventBus, OverlayTokenFileError, load_or_create_overlay_token,
+    overlay_chat::OverlayChatService, settings_loading::read_settings, widgets::WidgetService,
 };
 use std::{net::SocketAddr, sync::Arc};
-use syon_app::{AlertOverlay, OverlayError, OverlayEvent, OverlayPublisher, RewardAlert, Settings};
+use syon_app::{
+    AlertOverlay, OverlayError, OverlayEvent, OverlayPublisher, RewardAlert, Settings, Widget,
+};
 use syon_overlay_http::OverlayServer;
 use syon_storage_sqlite::SqliteWidgetStateStore;
+use syon_storage_toml::TomlSettingsStore;
 use tokio::runtime::Handle;
+
+/// Una página de overlay lista para pegar en OBS como fuente de navegador.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverlayPage {
+    /// Ruta sin barra inicial: `rewards`, `chat`, `music` o `widgets/<nombre>`.
+    pub route: String,
+    /// Dirección completa, **con el token**. No se escribe en el registro ni en la consola de `run`.
+    pub url: String,
+}
+
+/// Las direcciones de las catorce páginas de overlay.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverlayUrls {
+    /// Valor de `[overlay] enabled`: si es falso, `syon run` no arranca el servidor.
+    pub enabled: bool,
+    /// Las páginas, en el orden del diseño 009: recompensas, chat, música y los once widgets.
+    pub pages: Vec<OverlayPage>,
+}
+
+/// Arma las direcciones de las páginas con el puerto de `settings.toml` y el token guardado (lo crea si
+/// no existe). No arranca el engine ni abre el puerto, así que sirve con `syon run` apagado. Un
+/// `settings.toml` ilegible o con valores inválidos usa los valores por defecto, como en el arranque.
+pub fn overlay_urls(paths: &AppPaths) -> Result<OverlayUrls, OverlayTokenFileError> {
+    let settings = read_settings(&TomlSettingsStore::new(paths.settings_file())).settings;
+    let token = load_or_create_overlay_token(paths, false)?;
+    let routes = ["rewards", "chat", "music"]
+        .map(str::to_owned)
+        .into_iter()
+        .chain(Widget::ALL.iter().map(|w| format!("widgets/{}", w.slug())));
+    let pages = routes
+        .map(|route| OverlayPage {
+            url: format!(
+                "http://127.0.0.1:{}/{route}?token={}",
+                settings.overlay.port,
+                token.expose_secret()
+            ),
+            route,
+        })
+        .collect();
+    Ok(OverlayUrls {
+        enabled: settings.overlay.enabled,
+        pages,
+    })
+}
 
 /// Lleva las alertas de recompensas al servidor de overlays. Que no haya ninguna pantalla conectada
 /// (OBS cerrado) no es un fallo: la alerta se pierde, como ocurre con cualquier fuente de navegador cerrada.
@@ -108,5 +155,84 @@ impl OverlayRuntime {
     /// Pantallas conectadas ahora mismo.
     pub(crate) fn connections(&self) -> usize {
         self.server.connections()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fs, path::PathBuf};
+
+    /// Raíz temporal que se borra al soltarla.
+    struct TempRoot(PathBuf);
+
+    impl TempRoot {
+        fn new(name: &str) -> Self {
+            Self(
+                std::env::temp_dir()
+                    .join(format!("syon-overlay-urls-{}-{name}", std::process::id())),
+            )
+        }
+    }
+
+    impl Drop for TempRoot {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn urls_list_the_fourteen_pages_with_the_saved_token_and_the_default_port() {
+        let root = TempRoot::new("defaults");
+        let paths = AppPaths::under(&root.0);
+        let urls = overlay_urls(&paths).unwrap();
+        let token = fs::read_to_string(paths.overlay_token_file()).unwrap();
+
+        assert!(urls.enabled);
+        let routes: Vec<&str> = urls.pages.iter().map(|p| p.route.as_str()).collect();
+        assert_eq!(
+            routes,
+            [
+                "rewards",
+                "chat",
+                "music",
+                "widgets/shoutout",
+                "widgets/emote-combo",
+                "widgets/poll",
+                "widgets/deaths",
+                "widgets/score",
+                "widgets/pinned",
+                "widgets/chatters",
+                "widgets/clock",
+                "widgets/timer",
+                "widgets/stopwatch",
+                "widgets/emote-explosion",
+            ]
+        );
+        assert_eq!(
+            urls.pages[3].url,
+            format!("http://127.0.0.1:8090/widgets/shoutout?token={token}")
+        );
+        // Pedirlas dos veces no cambia el token.
+        assert_eq!(overlay_urls(&paths).unwrap(), urls);
+    }
+
+    #[test]
+    fn urls_follow_the_configured_port_and_the_enabled_flag() {
+        let root = TempRoot::new("port");
+        let paths = AppPaths::under(&root.0);
+        fs::create_dir_all(paths.settings_file().parent().unwrap()).unwrap();
+        fs::write(
+            paths.settings_file(),
+            "schema_version = 1\n[overlay]\nenabled = false\nport = 9123\n",
+        )
+        .unwrap();
+        let urls = overlay_urls(&paths).unwrap();
+        assert!(!urls.enabled);
+        assert!(
+            urls.pages[0]
+                .url
+                .starts_with("http://127.0.0.1:9123/rewards?token=")
+        );
     }
 }
