@@ -4,6 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "Servidor local de overlays de SYON: páginas, medios y WebSocket en 127.0.0.1"
 
 [dependencies]

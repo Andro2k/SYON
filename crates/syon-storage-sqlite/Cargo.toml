@@ -4,6 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "Adaptadores SQLite de SYON: asociaciones de recompensas (rewards.sqlite3), estado de los widgets (widgets.sqlite3) y datos de la música (music.sqlite3)"
 
 [dependencies]

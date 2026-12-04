@@ -180,6 +180,11 @@ canal. Al arrancar, SYON pregunta una vez a Kick y, si los ids no coinciden, lo 
 - [Registro de dependencias](docs/deps.md)
 - [Walkthroughs](docs/walkthroughs/)
 
+## Licencia
+
+SYON es software libre bajo la [GNU GPL v3.0 o posterior](LICENSE) ([ADR-0033](docs/adr/0033-licencia-gpl-3-0-or-later.md)).
+Quien lo distribuya, también modificado, debe ofrecer el código fuente con la misma licencia.
+
 ---
 
 <p align="center">

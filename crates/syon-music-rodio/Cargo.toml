@@ -4,6 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "Adaptador de reproducción de música de SYON: suena AAC en MP4 desde memoria con rodio y symphonia"
 
 [dependencies]

@@ -8,6 +8,7 @@ exclude = ["prototypes/kick-console"]
 edition = "2024"
 rust-version = "1.91"
 publish = false
+license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
 syon-domain = { path = "crates/syon-domain" }

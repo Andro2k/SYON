@@ -4,6 +4,7 @@ version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "Adaptador de Kick para SYON: eventos del feed en tiempo real y OAuth 2.1"
 
 [dependencies]

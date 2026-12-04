@@ -190,4 +190,5 @@ Ubuntu y Windows.
 ## Referencias externas
 
 [Sonora](https://github.com/sonorahq/sonora) se usa como referencia de diseño. Su
-licencia es GPL-3.0-or-later: se toman ideas, no código.
+licencia es GPL-3.0-or-later, la misma que la de SYON ([ADR-0033](docs/adr/0033-licencia-gpl-3-0-or-later.md)),
+pero se toman ideas, no código.
