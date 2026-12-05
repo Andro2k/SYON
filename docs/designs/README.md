@@ -63,3 +63,4 @@ flowchart LR
 | [012](012-tts-supertonic-3.md) | TTS con Supertonic-3: sustituir Kokoro sobre Sherpa-ONNX | F4 | Aceptado |
 | [013](013-cli-tui-interactiva.md) | CLI interactiva tipo TUI para `syon run` | Transversal | Implementado |
 | [014](014-webhooks-salientes.md) | Webhooks salientes: destinos, firma, cola con dos carriles y reintentos | F8 | Propuesta |
+| [015](015-verificacion-y-limpieza-del-prototipo.md) | Verificación unificada del workspace y retirada del prototipo Kick | Transversal | Aceptado |
