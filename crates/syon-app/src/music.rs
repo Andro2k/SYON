@@ -365,6 +365,25 @@ impl MusicQueue {
         self.upcoming.len() - before
     }
 
+    /// Pone pistas del streamer al frente de la cola, en su orden, para que suenen antes que las
+    /// que ya esperan. Como las del streamer, no gastan enfriamientos ni límites por persona; solo
+    /// respetan `max_queue_size`. Devuelve cuántas entraron.
+    pub fn enqueue_front(&mut self, tracks: impl IntoIterator<Item = Track>) -> usize {
+        let room = self
+            .limits
+            .max_queue_size
+            .saturating_sub(self.upcoming.len());
+        let taken: Vec<Track> = tracks.into_iter().take(room).collect();
+        let count = taken.len();
+        for track in taken.into_iter().rev() {
+            self.upcoming.push_front(QueueEntry {
+                track,
+                requester: None,
+            });
+        }
+        count
+    }
+
     /// Pone la siguiente pista como la que suena y la devuelve. Devuelve `None` si no espera
     /// ninguna o si todavía suena una: hay que cerrarla antes con [`MusicQueue::finish_current`].
     pub fn start_next(&mut self) -> Option<&QueueEntry> {
@@ -832,6 +851,21 @@ mod tests {
 
     fn queue() -> MusicQueue {
         MusicQueue::new(limits())
+    }
+
+    #[test]
+    fn las_pistas_al_frente_suenan_antes_en_su_orden_y_respetan_el_tamano() {
+        let mut queue = queue();
+        queue.enqueue(track(C, 100), None, at(0)).unwrap();
+        assert_eq!(queue.enqueue_front([track(A, 100), track(B, 100)]), 2);
+        let order: Vec<&str> = queue.upcoming().map(|e| e.track.id.as_str()).collect();
+        assert_eq!(order, [A, B, C]);
+        assert!(queue.upcoming().take(2).all(|e| e.requester.is_none()));
+        assert_eq!(
+            queue.enqueue_front([track(A, 100)]),
+            0,
+            "la cola de prueba admite 3 y está llena"
+        );
     }
 
     #[test]
