@@ -330,7 +330,19 @@ fn handle_key(
                 state.autocomplete_idx = 0;
             }
         }
-        KeyCode::Enter => submit_input(engine, state, ui_tx),
+        KeyCode::Enter => {
+            if menu_open {
+                let idx = state.autocomplete_idx.min(slash_matches.len() - 1);
+                let selected = slash_matches[idx];
+                if should_autocomplete_on_enter(&state.input, selected) {
+                    state.apply_autocomplete(selected.insert_text);
+                } else {
+                    submit_input(engine, state, ui_tx);
+                }
+            } else {
+                submit_input(engine, state, ui_tx);
+            }
+        }
         KeyCode::Char(ch) => {
             if !key.modifiers.contains(KeyModifiers::CONTROL)
                 && !key.modifiers.contains(KeyModifiers::ALT)
@@ -403,4 +415,31 @@ fn send_chat(
             let _ = tx.send(msg);
         }
     });
+}
+
+fn should_autocomplete_on_enter(input: &str, selected: &commands::SlashSpec) -> bool {
+    let trimmed = input.trim_start();
+    if selected.insert_text.ends_with(' ') {
+        !trimmed.starts_with(selected.insert_text)
+    } else {
+        !trimmed.eq_ignore_ascii_case(selected.name)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enter_autocompleta_prefijos_y_envia_comandos_completos() {
+        let reload = commands::matching_commands("/rel")[0];
+        assert!(should_autocomplete_on_enter("/", reload));
+        assert!(should_autocomplete_on_enter("/rel", reload));
+        assert!(!should_autocomplete_on_enter("/reload", reload));
+
+        let tts = commands::matching_commands("/tts")[0];
+        assert!(should_autocomplete_on_enter("/", tts));
+        assert!(should_autocomplete_on_enter("/tts", tts));
+        assert!(!should_autocomplete_on_enter("/tts hola", tts));
+    }
 }

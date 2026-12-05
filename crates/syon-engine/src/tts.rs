@@ -329,16 +329,23 @@ impl TtsService {
         &mut self,
         runtime: &Handle,
         bus: &EventBus,
-        tts: &TtsSettings,
-        chat: &ChatSettings,
+        tts: watch::Receiver<TtsSettings>,
+        chat: watch::Receiver<ChatSettings>,
         sent: SenderRegistry,
     ) {
         let mut receiver = bus.subscribe("tts_chat", 256);
         let handle = self.handle.clone();
-        let (tts, chat) = (tts.clone(), chat.clone());
         self.tasks.push(runtime.spawn(async move {
             while let Some(event) = receiver.recv().await {
-                if let Some(text) = speech_for(&tts, &chat, &event, &sent) {
+                let text = {
+                    let tts = tts.borrow();
+                    if !tts.read_chat {
+                        continue;
+                    }
+                    let chat = chat.borrow();
+                    speech_for(&tts, &chat, &event, &sent)
+                };
+                if let Some(text) = text {
                     // El texto ya pasó la limpieza: solo falla si no queda nada que leer.
                     let _ = handle.speak(&text);
                 }
@@ -1140,13 +1147,13 @@ mod tests {
     fn el_consumidor_lee_solo_el_chat_que_pasa_el_filtro() {
         let mut f = fixture("chat", 8);
         let bus = EventBus::new();
-        let tts = TtsSettings::default();
-        let chat = ChatSettings::default();
+        let tts = watch::channel(tts_with(|t| t.read_chat = true)).1;
+        let chat = watch::channel(ChatSettings::default()).1;
         f.service.read_chat(
             f.runtime.handle(),
             &bus,
-            &tts,
-            &chat,
+            tts,
+            chat,
             SenderRegistry::default(),
         );
         bus.publish(chat_event(Platform::Twitch, "yo", Some(true), "propio"));
@@ -1224,12 +1231,12 @@ mod tests {
     fn el_consumidor_lee_lo_que_escribe_el_dueno_y_no_el_eco_de_syon() {
         let mut f = fixture("propios", 8);
         let bus = EventBus::new();
-        let tts = tts_with(|t| t.read_own_messages = true);
-        let chat = ChatSettings::default();
+        let tts = watch::channel(tts_with(|t| t.read_own_messages = true)).1;
+        let chat = watch::channel(ChatSettings::default()).1;
         let sent = SenderRegistry::default();
         sent.expect_echo(Platform::Twitch, "respuesta de SYON", Instant::now());
         f.service
-            .read_chat(f.runtime.handle(), &bus, &tts, &chat, sent);
+            .read_chat(f.runtime.handle(), &bus, tts, chat, sent);
         bus.publish(chat_event(
             Platform::Twitch,
             "yo",

@@ -98,6 +98,12 @@ pub const SLASH_SPECS: &[SlashSpec] = &[
         insert_text: "/status",
     },
     SlashSpec {
+        name: "/reload",
+        usage: "/reload",
+        description: "Recarga settings.toml (comandos y filtros de chat) y recompensas sin reiniciar",
+        insert_text: "/reload",
+    },
+    SlashSpec {
         name: "/clear",
         usage: "/clear",
         description: "Limpia los mensajes visibles del feed",
@@ -150,6 +156,7 @@ pub fn execute_slash(
             state.should_quit = true;
         }
         ["/status"] => print_status(engine, state),
+        ["/reload"] => run_reload(engine, state),
         ["/tts"] => state.push_feed(FeedKind::Warning, "Uso: /tts <texto> o /tts stop"),
         ["/tts", "stop"] => match engine.tts() {
             Some(tts) => {
@@ -186,6 +193,26 @@ fn print_help(state: &mut TuiState) {
         FeedKind::System,
         "  Mensaje normal (@kick / @twitch al inicio): envía texto al chat. //texto envía /texto.",
     );
+}
+
+fn run_reload(engine: &mut Engine, state: &mut TuiState) {
+    match engine.reload_settings() {
+        Ok(warnings) => {
+            state.push_feed(
+                FeedKind::Success,
+                "reload: settings.toml y recompensas recargados.",
+            );
+            for warning in warnings {
+                state.push_feed(FeedKind::Warning, format!("reload: {warning}"));
+            }
+        }
+        Err(error) => {
+            state.push_feed(
+                FeedKind::Error,
+                format!("reload: no se pudo recargar settings.toml ({error}). Se mantiene la configuración activa."),
+            );
+        }
+    }
 }
 
 fn print_status(engine: &Engine, state: &mut TuiState) {

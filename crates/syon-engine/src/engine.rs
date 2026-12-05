@@ -16,8 +16,8 @@ use crate::{
 };
 use std::{error::Error, fmt, io, net::SocketAddr, sync::Arc, time::Instant};
 use syon_app::{
-    AlertOverlay, CatalogError, ChatSender, ConnectionStatus, OverlayPublisher, PlatformConnector,
-    PlatformReward, RewardCatalog, Settings,
+    AlertOverlay, CatalogError, ChatSender, ChatSettings, ConnectionStatus, OverlayPublisher,
+    PlatformConnector, PlatformReward, RewardCatalog, Settings, TtsSettings,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -25,7 +25,10 @@ use syon_platform_twitch as twitch;
 use syon_storage_credentials::TomlCredentialStore;
 use syon_storage_sqlite::SqliteRewardStore;
 use syon_storage_toml::TomlSettingsStore;
-use tokio::runtime::{Builder, Handle, Runtime};
+use tokio::{
+    runtime::{Builder, Handle, Runtime},
+    sync::watch,
+};
 
 /// Hilos del runtime: la red de dos plataformas no necesita más y SYON es una aplicación de escritorio.
 const WORKER_THREADS: usize = 2;
@@ -39,6 +42,8 @@ pub struct Engine {
     bus: EventBus,
     connectors: ConnectorRegistry,
     chat: SenderRegistry,
+    chat_settings: watch::Sender<ChatSettings>,
+    tts_settings: watch::Sender<TtsSettings>,
     reward_catalogs: RewardCatalogs,
     chat_worker: Option<tokio::task::JoinHandle<()>>,
     tts: Option<TtsService>,
@@ -47,6 +52,60 @@ pub struct Engine {
     overlay: Option<OverlayRuntime>,
     // Último campo: se destruye después de detener los conectores en `Drop`.
     runtime: Runtime,
+}
+
+/// Arranca el trabajador de automatización de chat leyendo los ajustes vivos por `watch`.
+fn spawn_chat_worker(
+    runtime: &Runtime,
+    bus: &EventBus,
+    chat: &SenderRegistry,
+    settings: watch::Receiver<ChatSettings>,
+) -> tokio::task::JoinHandle<()> {
+    let mut receiver = bus.subscribe("chat_automation", 256);
+    let handle = ChatHandle::new(chat.clone(), runtime.handle().clone());
+    runtime.spawn(async move {
+        let mut automation = ChatAutomation::default();
+        while let Some(event) = receiver.recv().await {
+            let now = Instant::now();
+            let response = {
+                let current = settings.borrow();
+                if current.commands.is_empty() {
+                    continue;
+                }
+                automation.process(&current, &event, now)
+            };
+            let Some(response) = response else {
+                continue;
+            };
+            for platform in &response.platforms {
+                automation.register_send(*platform, &response.text, Instant::now());
+            }
+            // Decisión del autor (P3, 2026-12-02): el consumidor espera cada envío antes de
+            // leer el siguiente evento. Los envíos a varias plataformas van en paralelo, pero
+            // mientras uno está en vuelo (hasta su plazo de red) no se lee la cola; si se llena,
+            // el bus descarta el evento nuevo y lo cuenta (ADR-0007). Véase el diseño 005, sección 5.
+            for result in handle.send_async(&response.platforms, &response.text).await {
+                let id = result
+                    .outcome
+                    .as_ref()
+                    .ok()
+                    .and_then(|message| message.id.as_ref());
+                automation.complete_send(
+                    result.platform,
+                    &response.text,
+                    id,
+                    result.outcome.is_ok(),
+                );
+                if result.outcome.is_err() {
+                    automation.release_send_slot(result.platform, now);
+                    log::warn!(
+                        "engine: no se pudo enviar una respuesta automatizada a {:?}",
+                        result.platform
+                    );
+                }
+            }
+        }
+    })
 }
 
 /// Crea la música con los adaptadores reales y la suscribe al chat.
@@ -118,49 +177,10 @@ impl Engine {
         log::info!("engine: listo; ajustes en {}", settings_file.display());
         let bus = EventBus::new();
         let chat = SenderRegistry::default();
-        let chat_worker = if loaded.settings.chat.commands.is_empty() {
-            None
-        } else {
-            let mut receiver = bus.subscribe("chat_automation", 256);
-            let settings = loaded.settings.chat.clone();
-            let handle = ChatHandle::new(chat.clone(), runtime.handle().clone());
-            Some(runtime.spawn(async move {
-                let mut automation = ChatAutomation::default();
-                while let Some(event) = receiver.recv().await {
-                    let now = Instant::now();
-                    let Some(response) = automation.process(&settings, &event, now) else {
-                        continue;
-                    };
-                    for platform in &response.platforms {
-                        automation.register_send(*platform, &response.text, Instant::now());
-                    }
-                    // Decisión del autor (P3, 2026-12-02): el consumidor espera cada envío antes de
-                    // leer el siguiente evento. Los envíos a varias plataformas van en paralelo, pero
-                    // mientras uno está en vuelo (hasta su plazo de red) no se lee la cola; si se llena,
-                    // el bus descarta el evento nuevo y lo cuenta (ADR-0007). Véase el diseño 005, sección 5.
-                    for result in handle.send_async(&response.platforms, &response.text).await {
-                        let id = result
-                            .outcome
-                            .as_ref()
-                            .ok()
-                            .and_then(|message| message.id.as_ref());
-                        automation.complete_send(
-                            result.platform,
-                            &response.text,
-                            id,
-                            result.outcome.is_ok(),
-                        );
-                        if result.outcome.is_err() {
-                            automation.release_send_slot(result.platform, now);
-                            log::warn!(
-                                "engine: no se pudo enviar una respuesta automatizada a {:?}",
-                                result.platform
-                            );
-                        }
-                    }
-                }
-            }))
-        };
+        let (chat_settings, _) = watch::channel(loaded.settings.chat.clone());
+        let (tts_settings, _) = watch::channel(loaded.settings.tts.clone());
+        let chat_worker = (!loaded.settings.chat.commands.is_empty())
+            .then(|| spawn_chat_worker(&runtime, &bus, &chat, chat_settings.subscribe()));
         let tts = loaded.settings.tts.enabled.then(|| {
             log::info!("engine: voz activada");
             let mut service = TtsService::with_adapters(
@@ -172,8 +192,8 @@ impl Engine {
                 service.read_chat(
                     runtime.handle(),
                     &bus,
-                    &loaded.settings.tts,
-                    &loaded.settings.chat,
+                    tts_settings.subscribe(),
+                    chat_settings.subscribe(),
                     chat.clone(),
                 );
                 log::info!("engine: la voz lee el chat que pase el filtro");
@@ -216,6 +236,8 @@ impl Engine {
             bus,
             connectors: ConnectorRegistry::default(),
             chat,
+            chat_settings,
+            tts_settings,
             reward_catalogs: RewardCatalogs::default(),
             chat_worker,
             tts,
@@ -303,8 +325,8 @@ impl Engine {
             service.read_chat(
                 self.runtime.handle(),
                 &self.bus,
-                &self.settings.tts,
-                &self.settings.chat,
+                self.tts_settings.subscribe(),
+                self.chat_settings.subscribe(),
                 self.chat.clone(),
             );
         }
@@ -362,6 +384,34 @@ impl Engine {
         self.rewards.reload(load_book(&SqliteRewardStore::new(
             self.paths.rewards_file(),
         )));
+    }
+
+    /// Vuelve a leer `settings.toml` y aplica al vuelo los comandos y filtros de chat, las reglas de
+    /// lectura del TTS y las recompensas de `rewards.sqlite3`. Si el archivo tiene un error de
+    /// sintaxis o lectura, conserva la configuración activa y devuelve el detalle.
+    pub fn reload_settings(&mut self) -> Result<Vec<String>, String> {
+        let settings_file = self.paths.settings_file();
+        let loaded = read_settings(&TomlSettingsStore::new(&settings_file));
+        if let Some(problem) = loaded.problem {
+            return Err(problem.to_string());
+        }
+        self.settings = loaded.settings;
+        self.chat_settings.send_replace(self.settings.chat.clone());
+        self.tts_settings.send_replace(self.settings.tts.clone());
+        if self.chat_worker.is_none() && !self.settings.chat.commands.is_empty() {
+            self.chat_worker = Some(spawn_chat_worker(
+                &self.runtime,
+                &self.bus,
+                &self.chat,
+                self.chat_settings.subscribe(),
+            ));
+        }
+        self.reload_rewards();
+        log::info!(
+            "engine: ajustes recargados desde {}",
+            settings_file.display()
+        );
+        Ok(loaded.warnings)
     }
 
     /// Fija quién se entera del resultado de cada canje (con asociación, sin ella, archivo ausente…).

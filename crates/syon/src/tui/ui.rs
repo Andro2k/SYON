@@ -109,7 +109,7 @@ fn draw_status_bar(frame: &mut Frame<'_>, area: Rect, engine: &Engine, state: &T
     };
     let help_line = Line::from(vec![
         Span::styled(
-            " / comandos · Tab autocompletar · ↑↓ historial/menú · PgUp/PgDn scroll · @kick/@twitch chat · Ctrl+C salir",
+            " / comandos · Tab/Enter autocompletar · ↑↓ historial/menú · PgUp/PgDn scroll · @kick/@twitch chat · Ctrl+C salir",
             Style::default().fg(Color::DarkGray),
         ),
         Span::styled(scroll_hint, Style::default().fg(Color::Yellow)),
@@ -123,6 +123,48 @@ fn draw_status_bar(frame: &mut Frame<'_>, area: Rect, engine: &Engine, state: &T
     frame.render_widget(status, area);
 }
 
+fn feed_style(kind: FeedKind) -> Style {
+    match kind {
+        FeedKind::Chat => Style::default().fg(Color::White),
+        FeedKind::Event => Style::default().fg(Color::Cyan),
+        FeedKind::System => Style::default().fg(Color::Gray),
+        FeedKind::Success => Style::default().fg(Color::Green),
+        FeedKind::Warning => Style::default().fg(Color::Yellow),
+        FeedKind::Error => Style::default().fg(Color::Red),
+    }
+}
+
+/// Parte una línea en fragmentos visuales de como mucho `max_width` caracteres,
+/// priorizando cortes en espacios para no partir palabras cuando quepan.
+fn wrap_text(text: &str, max_width: usize) -> Vec<String> {
+    if max_width == 0 || text.is_empty() {
+        return vec![text.to_owned()];
+    }
+    let mut out = Vec::new();
+    let mut rest = text;
+    while rest.chars().count() > max_width {
+        let mut end_byte = rest.len();
+        let mut last_space_byte = None;
+        for (count, (idx, ch)) in rest.char_indices().enumerate() {
+            if count == max_width {
+                end_byte = idx;
+                break;
+            }
+            if ch.is_whitespace() {
+                last_space_byte = Some(idx);
+            }
+        }
+        let split_at = last_space_byte.filter(|&i| i > 0).unwrap_or(end_byte);
+        let head = rest[..split_at].trim_end();
+        out.push(head.to_owned());
+        rest = rest[split_at..].trim_start();
+    }
+    if !rest.is_empty() || out.is_empty() {
+        out.push(rest.to_owned());
+    }
+    out
+}
+
 fn draw_feed(frame: &mut Frame<'_>, area: Rect, state: &TuiState) {
     let block = Block::default()
         .title(" Eventos y Chat ")
@@ -130,29 +172,39 @@ fn draw_feed(frame: &mut Frame<'_>, area: Rect, state: &TuiState) {
         .border_style(Style::default().fg(Color::DarkGray));
     let inner = block.inner(area);
     let height = usize::from(inner.height);
-    let total = state.feed.len();
+    let width = usize::from(inner.width);
+    if height == 0 || width == 0 {
+        frame.render_widget(block, area);
+        return;
+    }
 
-    let end = total.saturating_sub(state.scroll_from_bottom);
-    let start = end.saturating_sub(height);
+    let needed = state.scroll_from_bottom.saturating_add(height);
+    let mut wrapped_rev: Vec<Line<'_>> = Vec::with_capacity(needed);
+    for entry in state.feed.iter().rev() {
+        let style = feed_style(entry.kind);
+        for segment in wrap_text(&entry.text, width).into_iter().rev() {
+            wrapped_rev.push(Line::from(Span::styled(segment, style)));
+            if wrapped_rev.len() >= needed {
+                break;
+            }
+        }
+        if wrapped_rev.len() >= needed {
+            break;
+        }
+    }
 
-    let items: Vec<ListItem<'_>> = state
-        .feed
-        .range(start..end)
-        .map(|entry| {
-            let style = match entry.kind {
-                FeedKind::Chat => Style::default().fg(Color::White),
-                FeedKind::Event => Style::default().fg(Color::Cyan),
-                FeedKind::System => Style::default().fg(Color::Gray),
-                FeedKind::Success => Style::default().fg(Color::Green),
-                FeedKind::Warning => Style::default().fg(Color::Yellow),
-                FeedKind::Error => Style::default().fg(Color::Red),
-            };
-            ListItem::new(Line::from(Span::styled(entry.text.as_str(), style)))
-        })
+    let skip = state.scroll_from_bottom.min(wrapped_rev.len());
+    let visible: Vec<Line<'_>> = wrapped_rev
+        .into_iter()
+        .skip(skip)
+        .take(height)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
         .collect();
 
-    let list = List::new(items).block(block);
-    frame.render_widget(list, area);
+    let feed = Paragraph::new(visible).block(block);
+    frame.render_widget(feed, area);
 }
 
 fn draw_input(frame: &mut Frame<'_>, area: Rect, state: &TuiState) {
@@ -244,4 +296,18 @@ fn draw_autocomplete(
     );
     frame.render_widget(Clear, popup_area);
     frame.render_widget(popup, popup_area);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wrap_text_parte_por_espacios_sin_perder_caracteres() {
+        let lines = wrap_text("hola mundo desde syon", 10);
+        assert_eq!(lines, vec!["hola mundo", "desde syon"]);
+
+        let long_word = wrap_text("abcdefghijkl", 5);
+        assert_eq!(long_word, vec!["abcde", "fghij", "kl"]);
+    }
 }
