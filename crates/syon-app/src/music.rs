@@ -352,6 +352,19 @@ impl MusicQueue {
         Ok(self.upcoming.len())
     }
 
+    /// Devuelve a la cola, al arrancar, las pistas que quedaron guardadas, en su orden y con quien
+    /// las pidió. No aplica enfriamientos ni límites por persona, que ya se cumplieron al pedirlas,
+    /// y se queda en `max_queue_size` pistas: devuelve cuántas entraron.
+    pub fn restore(&mut self, entries: impl IntoIterator<Item = QueueEntry>) -> usize {
+        let room = self
+            .limits
+            .max_queue_size
+            .saturating_sub(self.upcoming.len());
+        let before = self.upcoming.len();
+        self.upcoming.extend(entries.into_iter().take(room));
+        self.upcoming.len() - before
+    }
+
     /// Pone la siguiente pista como la que suena y la devuelve. Devuelve `None` si no espera
     /// ninguna o si todavía suena una: hay que cerrarla antes con [`MusicQueue::finish_current`].
     pub fn start_next(&mut self) -> Option<&QueueEntry> {
@@ -819,6 +832,25 @@ mod tests {
 
     fn queue() -> MusicQueue {
         MusicQueue::new(limits())
+    }
+
+    #[test]
+    fn restaurar_devuelve_las_pistas_guardadas_sin_gastar_enfriamientos_y_respeta_el_tamano() {
+        let mut queue = queue();
+        let saved: Vec<QueueEntry> = [A, B, C, "DDDDDDDDDDD"]
+            .into_iter()
+            .map(|id| QueueEntry {
+                track: track(id, 100),
+                requester: Some(user("ana")),
+            })
+            .collect();
+        assert_eq!(queue.restore(saved), 3, "el límite de la cola es 3");
+        assert_eq!(queue.upcoming_len(), 3);
+        assert_eq!(queue.positions_of(&user("ana")), [1, 2, 3]);
+        assert!(
+            queue.check_request(&user("ana"), at(0)).is_err(),
+            "la cola restaurada está llena"
+        );
     }
 
     #[test]
