@@ -20,7 +20,8 @@ Ofrecer en `syon run` una TUI interactiva (estilo Antigravity CLI) que permita:
    - `/help`: mostrar ayuda de comandos.
    - `/tts <texto>` y `/tts stop`: sintetizar/reproducir una frase sin bloquear la TUI o detener la voz actual.
    - `/overlay urls` y `/overlay token --regenerate`: listar URLs con token o regenerarlo.
-   - `/rewards list`, `/rewards add ...` y `/rewards remove ...`: gestionar asociaciones en `rewards.sqlite3` y recargarlas en caliente con `Engine::reload_rewards()`.
+   - `/rewards list`, `/rewards add ...`, `/rewards edit ...` y `/rewards remove ...`: gestionar asociaciones en `rewards.sqlite3` y recargarlas en caliente con `Engine::reload_rewards()`. `edit` cambia solo lo indicado (`--media`, `--rename`, `--volume`, `--scale`, `--pos`/`--random`, `--duration`/`--no-duration`).
+   - `/rewards available [kick|twitch]`: lista las recompensas de puntos que ya tiene el canal ([ADR-0034](../adr/0034-listado-de-recompensas-de-las-plataformas.md)); en `add`, `edit` y `remove` se escribe `#N` en lugar del título para usar la N-ésima de la última lista.
    - `/status`: resumir el estado de plataformas, TTS y overlays.
    - `/clear`: limpiar el feed visible.
    - `/quit` (o `/exit`): salir limpiamente deteniendo plataformas.

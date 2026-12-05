@@ -57,6 +57,7 @@ stateDiagram-v2
 | [0030](0030-supertonic-3-sustituye-a-kokoro.md) | Supertonic-3 sustituye a Kokoro como motor de TTS | Aceptada |
 | [0031](0031-reproduccion-de-musica-con-rodio-y-symphonia.md) | Reproducción de música con `rodio` y `symphonia`, detrás del puerto `MusicPlayer` | Propuesta |
 | [0032](0032-tui-interactiva-con-ratatui-y-crossterm.md) | TUI interactiva en el binario con `ratatui` y `crossterm` | Propuesta |
+| [0034](0034-listado-de-recompensas-de-las-plataformas.md) | Listado de las recompensas de puntos de las plataformas detrás del puerto `RewardCatalog` | Propuesta |
 | [0033](0033-licencia-gpl-3-0-or-later.md) | SYON se publica bajo GPL-3.0-or-later | Aceptada |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el

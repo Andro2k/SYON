@@ -55,3 +55,6 @@ flujo; hay que migrarlo respetando la separación de capas y el almacén de cred
   (callback, intercambio del `code` y verificación del desafío PKCE). Falta contrastarlo con Kick real.
 - `reqwest` es pre-1.0 y arrastra `rustls`, `hyper` y `ring`; las actualizaciones van en un parche propio.
 - Los endpoints (`id.kick.com`) y los permisos son los del prototipo y no se han contrastado en vivo.
+- Actualización del 2026-12-04: se añade `channel:rewards:read` a los permisos pedidos para listar las recompensas
+  de puntos del canal ([ADR-0034](0034-listado-de-recompensas-de-las-plataformas.md)); una sesión guardada sin él
+  se pide de nuevo, como establece la decisión sobre los permisos.
