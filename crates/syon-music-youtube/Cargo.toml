@@ -1,0 +1,21 @@
+[package]
+name = "syon-music-youtube"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Adaptador de la fuente de música de SYON: cliente propio de YouTube que lee el audio en memoria, sin yt-dlp ni archivos"
+
+[dependencies]
+syon-app.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+log.workspace = true
+tokio = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "net", "io-util", "time"] }
+
+[lints]
+workspace = true

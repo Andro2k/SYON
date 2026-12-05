@@ -1,0 +1,441 @@
+//! Interpretación tolerante de las respuestas de YouTube (como el ADR-0013): se leen solo los
+//! campos que hacen falta, con `serde_json::Value`, y lo que falta se convierte en un error
+//! tipado y no en un pánico. Nada de lo que se lee aquí se registra con direcciones.
+
+use crate::profiles::THUMBNAIL_BASE;
+use serde_json::Value;
+use std::time::Duration;
+use syon_app::{Track, TrackSourceError, VideoId};
+
+/// Caracteres máximos del título y del artista que se conservan.
+const MAX_TEXT_CHARS: usize = 150;
+/// Bitrate por encima del cual se prefiere un formato más ligero, si lo hay.
+const PREFERRED_MAX_BITRATE: u64 = 192_000;
+/// Caracteres máximos del motivo que YouTube da cuando no deja reproducir.
+const MAX_REASON_CHARS: usize = 80;
+
+/// La dirección de la miniatura de un vídeo.
+pub(crate) fn thumbnail_url(id: &VideoId) -> String {
+    format!("{THUMBNAIL_BASE}/{id}/hqdefault.jpg")
+}
+
+/// Primera pista de una respuesta de búsqueda que tenga duración. Un directo no la tiene y se
+/// salta, igual que un resultado que no sea un vídeo.
+pub(crate) fn parse_search(response: &Value) -> Option<Track> {
+    let mut found = None;
+    visit_video_renderers(response, &mut |renderer| {
+        if found.is_some() {
+            return;
+        }
+        found = track_from_renderer(renderer);
+    });
+    found
+}
+
+/// Recorre la respuesta en profundidad y llama a `visit` con cada `videoRenderer`, en orden.
+fn visit_video_renderers(value: &Value, visit: &mut dyn FnMut(&Value)) {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map {
+                if key == "videoRenderer" {
+                    visit(child);
+                } else {
+                    visit_video_renderers(child, visit);
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                visit_video_renderers(item, visit);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn track_from_renderer(renderer: &Value) -> Option<Track> {
+    let id = VideoId::parse(renderer["videoId"].as_str()?)?;
+    let duration = parse_clock(renderer["lengthText"]["simpleText"].as_str()?)?;
+    let title = clean(&text_of(&renderer["title"])?)?;
+    let artist = text_of(&renderer["ownerText"])
+        .or_else(|| text_of(&renderer["longBylineText"]))
+        .and_then(|text| clean(&text))
+        .unwrap_or_default();
+    Some(Track {
+        thumbnail: Some(thumbnail_url(&id)),
+        id,
+        title,
+        artist,
+        duration,
+    })
+}
+
+/// El texto de un campo de YouTube: `simpleText` o las `runs` unidas.
+fn text_of(field: &Value) -> Option<String> {
+    if let Some(text) = field["simpleText"].as_str() {
+        return Some(text.to_owned());
+    }
+    let runs = field["runs"].as_array()?;
+    let joined: String = runs.iter().filter_map(|run| run["text"].as_str()).collect();
+    (!joined.is_empty()).then_some(joined)
+}
+
+/// Un reloj de YouTube, `3:45` o `1:02:03`, en una duración. Cero o ilegible, `None`.
+fn parse_clock(text: &str) -> Option<Duration> {
+    let mut seconds = 0u64;
+    let mut parts = 0;
+    for part in text.trim().split(':') {
+        seconds = seconds
+            .checked_mul(60)?
+            .checked_add(part.trim().parse().ok()?)?;
+        parts += 1;
+    }
+    ((2..=3).contains(&parts) && seconds > 0).then(|| Duration::from_secs(seconds))
+}
+
+/// Texto de una sola línea, sin caracteres de control y acotado; `None` si queda vacío.
+fn clean(text: &str) -> Option<String> {
+    let line: String = text
+        .split(|c: char| c.is_control() || c.is_whitespace())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let line: String = line.chars().take(MAX_TEXT_CHARS).collect();
+    (!line.is_empty()).then_some(line)
+}
+
+/// Lo que se necesita de la respuesta del reproductor: la pista y el formato de audio elegido.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PlayerInfo {
+    /// Datos de la pista.
+    pub(crate) track: Track,
+    /// El audio que se va a leer.
+    pub(crate) stream: AudioStream,
+}
+
+/// Un formato de audio con dirección directa.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AudioStream {
+    /// Dirección del audio, tal como la dio YouTube: todavía no se ha comprobado su host.
+    pub(crate) url: String,
+    /// Tamaño anunciado en bytes, si lo dijo.
+    pub(crate) content_length: Option<u64>,
+}
+
+/// Interpreta la respuesta del reproductor para `id`.
+pub(crate) fn parse_player(id: &VideoId, response: &Value) -> Result<PlayerInfo, TrackSourceError> {
+    check_playability(&response["playabilityStatus"])?;
+    let details = &response["videoDetails"];
+    if details["videoId"]
+        .as_str()
+        .is_some_and(|got| got != id.as_str())
+    {
+        return Err(TrackSourceError::Unreadable(
+            "el vídeo de la respuesta no es el pedido".into(),
+        ));
+    }
+    if details["isLive"].as_bool() == Some(true) || details["isLiveContent"].as_bool() == Some(true)
+    {
+        return Err(TrackSourceError::Unavailable("es un directo".into()));
+    }
+    let seconds: u64 = details["lengthSeconds"]
+        .as_str()
+        .and_then(|text| text.parse().ok())
+        .or_else(|| details["lengthSeconds"].as_u64())
+        .filter(|seconds| *seconds > 0)
+        .ok_or_else(|| TrackSourceError::Unavailable("no tiene duración conocida".into()))?;
+    let title = details["title"]
+        .as_str()
+        .and_then(clean)
+        .ok_or_else(|| TrackSourceError::Unreadable("falta el título".into()))?;
+    let artist = details["author"]
+        .as_str()
+        .and_then(clean)
+        .unwrap_or_default();
+    let stream = choose_audio(&response["streamingData"]["adaptiveFormats"])?;
+    Ok(PlayerInfo {
+        track: Track {
+            thumbnail: Some(thumbnail_url(id)),
+            id: id.clone(),
+            title,
+            artist,
+            duration: Duration::from_secs(seconds),
+        },
+        stream,
+    })
+}
+
+fn check_playability(status: &Value) -> Result<(), TrackSourceError> {
+    match status["status"].as_str() {
+        Some("OK") => Ok(()),
+        Some("ERROR") => Err(TrackSourceError::NotFound),
+        Some("LOGIN_REQUIRED") => Err(TrackSourceError::Unavailable(
+            "exige iniciar sesión o es de otra edad".into(),
+        )),
+        Some(other) => {
+            let reason = status["reason"]
+                .as_str()
+                .and_then(clean)
+                .map(|text| text.chars().take(MAX_REASON_CHARS).collect::<String>())
+                .unwrap_or_else(|| other.to_ascii_lowercase());
+            Err(TrackSourceError::Unavailable(reason))
+        }
+        None => Err(TrackSourceError::Unreadable(
+            "falta el estado de reproducción".into(),
+        )),
+    }
+}
+
+/// Elige el audio AAC en MP4 con dirección directa: el mayor bitrate que no pase del preferido o,
+/// si todos pasan, el más ligero. Los formatos cifrados (`signatureCipher`) no se usan: pedirían
+/// un motor de JavaScript (D10).
+fn choose_audio(formats: &Value) -> Result<AudioStream, TrackSourceError> {
+    let formats = formats.as_array().map(Vec::as_slice).unwrap_or_default();
+    let mut candidates: Vec<(u64, AudioStream)> = Vec::new();
+    let mut ciphered = false;
+    for format in formats {
+        let is_aac_mp4 = format["mimeType"]
+            .as_str()
+            .is_some_and(|mime| mime.starts_with("audio/mp4"));
+        if !is_aac_mp4 {
+            continue;
+        }
+        let Some(url) = format["url"].as_str() else {
+            ciphered |= format.get("signatureCipher").is_some() || format.get("cipher").is_some();
+            continue;
+        };
+        let bitrate = format["bitrate"]
+            .as_u64()
+            .or_else(|| format["averageBitrate"].as_u64())
+            .unwrap_or(0);
+        let content_length = format["contentLength"]
+            .as_str()
+            .and_then(|text| text.parse().ok())
+            .or_else(|| format["contentLength"].as_u64());
+        candidates.push((
+            bitrate,
+            AudioStream {
+                url: url.to_owned(),
+                content_length,
+            },
+        ));
+    }
+    let within: Option<&(u64, AudioStream)> = candidates
+        .iter()
+        .filter(|(bitrate, _)| *bitrate <= PREFERRED_MAX_BITRATE)
+        .max_by_key(|(bitrate, _)| *bitrate);
+    let chosen = within.or_else(|| candidates.iter().min_by_key(|(bitrate, _)| *bitrate));
+    match chosen {
+        Some((_, stream)) => Ok(stream.clone()),
+        None if ciphered => Err(TrackSourceError::Unavailable(
+            "YouTube cifra la dirección del audio".into(),
+        )),
+        None => Err(TrackSourceError::Unavailable(
+            "sin formato de audio compatible".into(),
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn id() -> VideoId {
+        VideoId::parse("dQw4w9WgXcQ").unwrap()
+    }
+
+    fn renderer(id: &str, title: &str, length: Option<&str>) -> Value {
+        let mut renderer = json!({
+            "videoId": id,
+            "title": { "runs": [{ "text": title }] },
+            "ownerText": { "runs": [{ "text": "Canal" }] },
+        });
+        if let Some(length) = length {
+            renderer["lengthText"] = json!({ "simpleText": length });
+        }
+        json!({ "videoRenderer": renderer })
+    }
+
+    fn search_response(items: Vec<Value>) -> Value {
+        json!({ "contents": { "twoColumnSearchResultsRenderer": { "primaryContents": {
+            "sectionListRenderer": { "contents": [{ "itemSectionRenderer": { "contents": items } }] }
+        } } } })
+    }
+
+    #[test]
+    fn la_busqueda_toma_la_primera_pista_con_duracion_y_salta_los_directos() {
+        let response = search_response(vec![
+            json!({ "adSlotRenderer": {} }),
+            renderer("AAAAAAAAAAA", "Directo", None),
+            renderer("BBBBBBBBBBB", "Canción", Some("3:45")),
+            renderer("CCCCCCCCCCC", "Otra", Some("2:00")),
+        ]);
+        let track = parse_search(&response).unwrap();
+        assert_eq!(track.id.as_str(), "BBBBBBBBBBB");
+        assert_eq!(track.title, "Canción");
+        assert_eq!(track.artist, "Canal");
+        assert_eq!(track.duration, Duration::from_secs(225));
+        assert_eq!(
+            track.thumbnail.as_deref(),
+            Some("https://i.ytimg.com/vi/BBBBBBBBBBB/hqdefault.jpg")
+        );
+    }
+
+    #[test]
+    fn la_busqueda_sin_resultados_validos_no_devuelve_nada() {
+        assert!(parse_search(&json!({})).is_none());
+        assert!(
+            parse_search(&search_response(vec![renderer("corto", "x", Some("1:00"))])).is_none()
+        );
+        assert!(
+            parse_search(&search_response(vec![renderer(
+                "AAAAAAAAAAA",
+                "x",
+                Some("0:00")
+            )]))
+            .is_none()
+        );
+        assert!(
+            parse_search(&search_response(vec![renderer(
+                "AAAAAAAAAAA",
+                "x",
+                Some("tarde")
+            )]))
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn el_reloj_admite_minutos_y_horas() {
+        assert_eq!(parse_clock("3:45"), Some(Duration::from_secs(225)));
+        assert_eq!(parse_clock("1:02:03"), Some(Duration::from_secs(3723)));
+        assert_eq!(parse_clock("45"), None);
+        assert_eq!(parse_clock("1:2:3:4"), None);
+        assert_eq!(parse_clock("-1:00"), None);
+    }
+
+    #[test]
+    fn el_titulo_pierde_saltos_de_linea_y_se_acota() {
+        let largo = "a".repeat(400);
+        assert_eq!(clean("  Hola \n mundo\t"), Some("Hola mundo".to_owned()));
+        assert_eq!(
+            clean(&largo).map(|text| text.chars().count()),
+            Some(MAX_TEXT_CHARS)
+        );
+        assert_eq!(clean(" \n "), None);
+    }
+
+    fn player(formats: Value) -> Value {
+        json!({
+            "playabilityStatus": { "status": "OK" },
+            "videoDetails": {
+                "videoId": "dQw4w9WgXcQ", "title": "Título", "author": "Autor",
+                "lengthSeconds": "212", "isLive": false
+            },
+            "streamingData": { "adaptiveFormats": formats }
+        })
+    }
+
+    fn aac(url: &str, bitrate: u64, length: Option<&str>) -> Value {
+        let mut format = json!({
+            "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "url": url, "bitrate": bitrate
+        });
+        if let Some(length) = length {
+            format["contentLength"] = json!(length);
+        }
+        format
+    }
+
+    #[test]
+    fn el_reproductor_da_la_pista_y_el_formato_aac_de_mayor_bitrate_razonable() {
+        let response = player(json!([
+            { "mimeType": "audio/webm; codecs=\"opus\"", "url": "https://x/webm", "bitrate": 160000 },
+            { "mimeType": "video/mp4; codecs=\"avc1\"", "url": "https://x/video", "bitrate": 900000 },
+            aac("https://x/bajo", 48_000, Some("100")),
+            aac("https://x/medio", 128_000, Some("2048")),
+            aac("https://x/alto", 256_000, Some("9999")),
+        ]));
+        let info = parse_player(&id(), &response).unwrap();
+        assert_eq!(info.track.title, "Título");
+        assert_eq!(info.track.duration, Duration::from_secs(212));
+        assert_eq!(info.stream.url, "https://x/medio");
+        assert_eq!(info.stream.content_length, Some(2048));
+    }
+
+    #[test]
+    fn si_todos_los_formatos_pesan_mucho_se_toma_el_mas_ligero() {
+        let response = player(json!([
+            aac("https://x/a", 320_000, None),
+            aac("https://x/b", 256_000, None)
+        ]));
+        assert_eq!(
+            parse_player(&id(), &response).unwrap().stream.url,
+            "https://x/b"
+        );
+    }
+
+    #[test]
+    fn un_formato_cifrado_o_la_falta_de_aac_es_un_error_claro() {
+        let cifrado = player(json!([{
+            "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "signatureCipher": "s=abc&url=x", "bitrate": 128000
+        }]));
+        let error = parse_player(&id(), &cifrado).unwrap_err();
+        assert!(matches!(&error, TrackSourceError::Unavailable(text) if text.contains("cifra")));
+        let solo_webm =
+            player(json!([{ "mimeType": "audio/webm", "url": "https://x", "bitrate": 1 }]));
+        assert!(matches!(
+            parse_player(&id(), &solo_webm),
+            Err(TrackSourceError::Unavailable(text)) if text.contains("sin formato")
+        ));
+    }
+
+    #[test]
+    fn los_estados_de_reproduccion_se_traducen() {
+        let con_estado = |status: Value| {
+            let mut response = player(json!([aac("https://x/a", 128_000, None)]));
+            response["playabilityStatus"] = status;
+            parse_player(&id(), &response)
+        };
+        assert_eq!(
+            con_estado(json!({ "status": "ERROR" })).unwrap_err(),
+            TrackSourceError::NotFound
+        );
+        assert!(matches!(
+            con_estado(json!({ "status": "LOGIN_REQUIRED" })),
+            Err(TrackSourceError::Unavailable(_))
+        ));
+        assert!(matches!(
+            con_estado(json!({ "status": "UNPLAYABLE", "reason": "Vídeo\nno disponible" })),
+            Err(TrackSourceError::Unavailable(text)) if text == "Vídeo no disponible"
+        ));
+        assert!(matches!(
+            con_estado(json!({})),
+            Err(TrackSourceError::Unreadable(_))
+        ));
+    }
+
+    #[test]
+    fn un_directo_o_un_video_sin_duracion_o_distinto_al_pedido_se_rechaza() {
+        let mut directo = player(json!([aac("https://x/a", 128_000, None)]));
+        directo["videoDetails"]["isLive"] = json!(true);
+        assert!(matches!(
+            parse_player(&id(), &directo),
+            Err(TrackSourceError::Unavailable(_))
+        ));
+
+        let mut sin_duracion = player(json!([aac("https://x/a", 128_000, None)]));
+        sin_duracion["videoDetails"]["lengthSeconds"] = json!("0");
+        assert!(matches!(
+            parse_player(&id(), &sin_duracion),
+            Err(TrackSourceError::Unavailable(_))
+        ));
+
+        let mut otro = player(json!([aac("https://x/a", 128_000, None)]));
+        otro["videoDetails"]["videoId"] = json!("ZZZZZZZZZZZ");
+        assert!(matches!(
+            parse_player(&id(), &otro),
+            Err(TrackSourceError::Unreadable(_))
+        ));
+    }
+}

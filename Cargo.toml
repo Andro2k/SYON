@@ -22,6 +22,7 @@ syon-engine = { path = "crates/syon-engine" }
 syon-tts-supertonic = { path = "crates/syon-tts-supertonic" }
 syon-tts-rodio = { path = "crates/syon-tts-rodio" }
 syon-music-rodio = { path = "crates/syon-music-rodio" }
+syon-music-youtube = { path = "crates/syon-music-youtube" }
 syon-overlay-http = { path = "crates/syon-overlay-http" }
 
 # Dependencias externas (ADR-0004): cada una tiene su fila en docs/deps.md.

@@ -1,0 +1,838 @@
+use crate::{
+    hosts::HostPolicy,
+    parse::{AudioStream, PlayerInfo, parse_player, parse_search},
+    profiles::{API_BASE, ClientProfile, PLAYER_CLIENT, SEARCH_CLIENT, SEARCH_VIDEOS_ONLY},
+};
+use reqwest::{Client, Response, StatusCode, Url, redirect};
+use serde_json::{Value, json};
+use std::time::Duration;
+use syon_app::{Track, TrackAudio, TrackSource, TrackSourceError, TrackSourceFuture, VideoId};
+
+/// Plazo de cada petición, también de cada rango de audio.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// Plazo para abrir la conexión.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// Redirecciones que se siguen como máximo.
+const MAX_REDIRECTS: usize = 5;
+/// Bytes que se piden por rango de audio.
+const CHUNK_BYTES: u64 = 2 * 1024 * 1024;
+/// Intentos por rango ante un fallo de red o un error del servidor.
+const ATTEMPTS: u32 = 3;
+/// Espera entre dos intentos de un mismo rango.
+const RETRY_DELAY: Duration = Duration::from_millis(500);
+/// Tope de bytes de una respuesta de la API (JSON), que no es audio.
+const MAX_API_BYTES: u64 = 4 * 1024 * 1024;
+
+/// Ajustes de la descarga que las pruebas acortan.
+#[derive(Debug, Clone, Copy)]
+struct Tuning {
+    chunk_bytes: u64,
+    attempts: u32,
+    retry_delay: Duration,
+}
+
+impl Tuning {
+    const DEFAULT: Self = Self {
+        chunk_bytes: CHUNK_BYTES,
+        attempts: ATTEMPTS,
+        retry_delay: RETRY_DELAY,
+    };
+}
+
+/// Cliente de invitado de YouTube. Es barato de clonar y no guarda ninguna sesión.
+#[derive(Clone)]
+pub struct YoutubeClient {
+    http: Client,
+    api_base: String,
+    policy: HostPolicy,
+    tuning: Tuning,
+}
+
+impl YoutubeClient {
+    /// Crea el cliente con la política de hosts de producción.
+    pub fn new() -> Result<Self, TrackSourceError> {
+        Self::build(API_BASE.to_owned(), HostPolicy::youtube(), Tuning::DEFAULT)
+    }
+
+    #[cfg(test)]
+    fn for_tests(base_url: &str, port: u16, tuning: Tuning) -> Self {
+        Self::build(
+            format!("{base_url}/youtubei/v1"),
+            HostPolicy::with_test_server(port),
+            tuning,
+        )
+        .unwrap()
+    }
+
+    fn build(
+        api_base: String,
+        policy: HostPolicy,
+        tuning: Tuning,
+    ) -> Result<Self, TrackSourceError> {
+        let redirects = redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() >= MAX_REDIRECTS {
+                attempt.error("demasiadas redirecciones")
+            } else if policy.allows(attempt.url()) {
+                attempt.follow()
+            } else {
+                attempt.error("redirección a un host no permitido")
+            }
+        });
+        let http = Client::builder()
+            .timeout(REQUEST_TIMEOUT)
+            .connect_timeout(CONNECT_TIMEOUT)
+            .redirect(redirects)
+            .build()
+            .map_err(|error| TrackSourceError::Network(short(&error)))?;
+        Ok(Self {
+            http,
+            api_base,
+            policy,
+            tuning,
+        })
+    }
+
+    /// Una dirección que se puede pedir: bien formada y de un host de la lista.
+    fn checked_url(&self, text: &str) -> Result<Url, TrackSourceError> {
+        let url = Url::parse(text)
+            .map_err(|_| TrackSourceError::Unreadable("dirección mal formada".into()))?;
+        if self.policy.allows(&url) {
+            Ok(url)
+        } else {
+            Err(TrackSourceError::Unavailable(
+                "la dirección es de un host que no se admite".into(),
+            ))
+        }
+    }
+
+    /// Pide un método de la API interna con el perfil de cliente dado y devuelve su JSON.
+    async fn post_api(
+        &self,
+        method: &str,
+        profile: &ClientProfile,
+        mut body: Value,
+    ) -> Result<Value, TrackSourceError> {
+        body["context"] = profile.context();
+        let url = self.checked_url(&format!("{}/{method}?prettyPrint=false", self.api_base))?;
+        let response = self
+            .http
+            .post(url)
+            .header("User-Agent", profile.user_agent)
+            .header("X-YouTube-Client-Name", profile.header_id)
+            .header("X-YouTube-Client-Version", profile.version)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|error| TrackSourceError::Network(short(&error)))?;
+        if !response.status().is_success() {
+            return Err(TrackSourceError::Network(format!(
+                "YouTube respondió {}",
+                response.status().as_u16()
+            )));
+        }
+        let bytes = read_limited(response, MAX_API_BYTES).await?;
+        serde_json::from_slice(&bytes)
+            .map_err(|_| TrackSourceError::Unreadable("la respuesta no es JSON".into()))
+    }
+
+    async fn player(&self, id: &VideoId) -> Result<PlayerInfo, TrackSourceError> {
+        let body = json!({ "videoId": id.as_str(), "contentCheckOk": true, "racyCheckOk": true });
+        let response = self.post_api("player", &PLAYER_CLIENT, body).await?;
+        parse_player(id, &response)
+    }
+
+    /// Lee el audio entero por rangos. Si la dirección caduca (YouTube responde 403, 404 o 410)
+    /// la pide de nuevo una vez y sigue desde donde iba.
+    async fn download(
+        &self,
+        id: &VideoId,
+        mut stream: AudioStream,
+        max_bytes: u64,
+    ) -> Result<Vec<u8>, TrackSourceError> {
+        let mut buffer: Vec<u8> = Vec::new();
+        let mut total = stream.content_length;
+        let mut renewed = false;
+        loop {
+            let offset = buffer.len() as u64;
+            if total.is_some_and(|total| offset >= total) {
+                break;
+            }
+            let mut end = offset + self.tuning.chunk_bytes - 1;
+            if let Some(total) = total {
+                end = end.min(total - 1);
+            }
+            let url = self.checked_url(&stream.url)?;
+            match self
+                .fetch_range(&url, offset, end, max_bytes - offset.min(max_bytes))
+                .await
+            {
+                Ok(chunk) => {
+                    if chunk.bytes.is_empty() {
+                        return Err(TrackSourceError::Unreadable(
+                            "el servidor de audio devolvió un rango vacío".into(),
+                        ));
+                    }
+                    if chunk.whole_body && offset > 0 {
+                        return Err(TrackSourceError::Unreadable(
+                            "el servidor de audio ignoró el rango pedido".into(),
+                        ));
+                    }
+                    let requested = end - offset + 1;
+                    let short_chunk = (chunk.bytes.len() as u64) < requested;
+                    if chunk.whole_body {
+                        buffer.clear();
+                    }
+                    buffer.extend_from_slice(&chunk.bytes);
+                    if buffer.len() as u64 > max_bytes {
+                        return Err(TrackSourceError::TooLarge { max_bytes });
+                    }
+                    if chunk.whole_body {
+                        break;
+                    }
+                    total = chunk.total.or(total);
+                    if total.is_none() && short_chunk {
+                        break;
+                    }
+                }
+                Err(ChunkError::Expired) if !renewed => {
+                    renewed = true;
+                    log::debug!("música: la dirección del audio caducó; se pide de nuevo");
+                    let info = self.player(id).await?;
+                    total = info.stream.content_length.or(total);
+                    stream = info.stream;
+                }
+                Err(ChunkError::Expired) => {
+                    return Err(TrackSourceError::Unavailable(
+                        "YouTube rechazó la descarga del audio".into(),
+                    ));
+                }
+                // El límite que se midió en el rango es lo que queda, no el máximo total.
+                Err(ChunkError::Failed(TrackSourceError::TooLarge { .. })) => {
+                    return Err(TrackSourceError::TooLarge { max_bytes });
+                }
+                // `fetch_range` ya agotó los reintentos: un `Retry` que llega aquí es un fallo.
+                Err(ChunkError::Failed(error) | ChunkError::Retry(error)) => return Err(error),
+            }
+        }
+        if buffer.is_empty() {
+            return Err(TrackSourceError::Unreadable("el audio llegó vacío".into()));
+        }
+        if let Some(total) = total
+            && buffer.len() as u64 != total
+        {
+            return Err(TrackSourceError::Unreadable(
+                "el audio llegó incompleto".into(),
+            ));
+        }
+        Ok(buffer)
+    }
+
+    /// Pide un rango, con reintentos ante un fallo de red o un error del servidor.
+    async fn fetch_range(
+        &self,
+        url: &Url,
+        start: u64,
+        end: u64,
+        room: u64,
+    ) -> Result<Chunk, ChunkError> {
+        let mut last = ChunkError::Failed(TrackSourceError::Network("sin intentos".into()));
+        for attempt in 0..self.tuning.attempts {
+            if attempt > 0 {
+                tokio::time::sleep(self.tuning.retry_delay).await;
+            }
+            match self.try_range(url, start, end, room).await {
+                Ok(chunk) => return Ok(chunk),
+                Err(ChunkError::Retry(error)) => last = ChunkError::Failed(error),
+                Err(other) => return Err(other),
+            }
+        }
+        Err(last)
+    }
+
+    async fn try_range(
+        &self,
+        url: &Url,
+        start: u64,
+        end: u64,
+        room: u64,
+    ) -> Result<Chunk, ChunkError> {
+        let response = self
+            .http
+            .get(url.clone())
+            .header("Range", format!("bytes={start}-{end}"))
+            .header("User-Agent", PLAYER_CLIENT.user_agent)
+            .send()
+            .await
+            .map_err(|error| ChunkError::Retry(TrackSourceError::Network(short(&error))))?;
+        let status = response.status();
+        match status {
+            StatusCode::PARTIAL_CONTENT | StatusCode::OK => {}
+            StatusCode::FORBIDDEN | StatusCode::NOT_FOUND | StatusCode::GONE => {
+                return Err(ChunkError::Expired);
+            }
+            other if other.is_server_error() || other == StatusCode::TOO_MANY_REQUESTS => {
+                return Err(ChunkError::Retry(TrackSourceError::Network(format!(
+                    "el servidor de audio respondió {}",
+                    other.as_u16()
+                ))));
+            }
+            other => {
+                return Err(ChunkError::Failed(TrackSourceError::Network(format!(
+                    "el servidor de audio respondió {}",
+                    other.as_u16()
+                ))));
+            }
+        }
+        let total = response
+            .headers()
+            .get("content-range")
+            .and_then(|value| value.to_str().ok())
+            .and_then(parse_content_range_total);
+        let whole_body = status == StatusCode::OK;
+        if whole_body
+            && response
+                .content_length()
+                .is_some_and(|length| length > room)
+        {
+            return Err(ChunkError::Failed(TrackSourceError::TooLarge {
+                max_bytes: room,
+            }));
+        }
+        let bytes = read_limited(response, room)
+            .await
+            .map_err(|error| match error {
+                TrackSourceError::Network(_) => ChunkError::Retry(error),
+                other => ChunkError::Failed(other),
+            })?;
+        Ok(Chunk {
+            bytes,
+            total,
+            whole_body,
+        })
+    }
+}
+
+/// Un rango leído.
+struct Chunk {
+    bytes: Vec<u8>,
+    /// Tamaño total del audio, si el servidor lo dijo en `Content-Range`.
+    total: Option<u64>,
+    /// El servidor ignoró el rango y mandó el audio entero (`200`).
+    whole_body: bool,
+}
+
+enum ChunkError {
+    /// La dirección caducó o ya no sirve.
+    Expired,
+    /// Vale la pena reintentar.
+    Retry(TrackSourceError),
+    /// No se puede seguir.
+    Failed(TrackSourceError),
+}
+
+/// El tamaño total de un `Content-Range: bytes 0-99/1000`; `None` si no lo dice (`*`).
+fn parse_content_range_total(value: &str) -> Option<u64> {
+    value.rsplit('/').next()?.trim().parse().ok()
+}
+
+/// Lee el cuerpo sin pasar de `limit` bytes. Si lo pasa, falla sin seguir leyendo.
+async fn read_limited(mut response: Response, limit: u64) -> Result<Vec<u8>, TrackSourceError> {
+    let mut out = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| TrackSourceError::Network(short(&error)))?
+    {
+        if (out.len() + chunk.len()) as u64 > limit {
+            return Err(TrackSourceError::TooLarge { max_bytes: limit });
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(out)
+}
+
+/// Resumen de un error de red sin la dirección, que puede llevar datos de la pista.
+fn short(error: &reqwest::Error) -> String {
+    if error.is_timeout() {
+        "tiempo de espera agotado".into()
+    } else if error.is_connect() {
+        "no se pudo conectar".into()
+    } else if error.is_redirect() {
+        "redirección no permitida".into()
+    } else {
+        "error de red".into()
+    }
+}
+
+impl TrackSource for YoutubeClient {
+    fn search<'a>(&'a self, query: &'a str) -> TrackSourceFuture<'a, Track> {
+        Box::pin(async move {
+            let body = json!({ "query": query, "params": SEARCH_VIDEOS_ONLY });
+            let response = self.post_api("search", &SEARCH_CLIENT, body).await?;
+            parse_search(&response).ok_or(TrackSourceError::NotFound)
+        })
+    }
+
+    fn lookup<'a>(&'a self, id: &'a VideoId) -> TrackSourceFuture<'a, Track> {
+        Box::pin(async move { Ok(self.player(id).await?.track) })
+    }
+
+    fn open<'a>(&'a self, track: &'a Track, max_bytes: u64) -> TrackSourceFuture<'a, TrackAudio> {
+        Box::pin(async move {
+            let info = self.player(&track.id).await?;
+            if info
+                .stream
+                .content_length
+                .is_some_and(|length| length > max_bytes)
+            {
+                return Err(TrackSourceError::TooLarge { max_bytes });
+            }
+            let bytes = self.download(&track.id, info.stream, max_bytes).await?;
+            Ok(TrackAudio::new(bytes))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{FakeServer, Reply, Request, serve};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    const ID: &str = "dQw4w9WgXcQ";
+
+    fn id() -> VideoId {
+        VideoId::parse(ID).unwrap()
+    }
+
+    fn track() -> Track {
+        Track {
+            id: id(),
+            title: "Título".into(),
+            artist: "Autor".into(),
+            duration: Duration::from_secs(212),
+            thumbnail: None,
+        }
+    }
+
+    /// Audio de prueba de 23 bytes: con rangos de 10 salen tres.
+    fn audio() -> Vec<u8> {
+        (0..23u8).collect()
+    }
+
+    fn client(server: &FakeServer, chunk_bytes: u64) -> YoutubeClient {
+        YoutubeClient::for_tests(
+            &server.url(),
+            server.addr.port(),
+            Tuning {
+                chunk_bytes,
+                attempts: 3,
+                retry_delay: Duration::ZERO,
+            },
+        )
+    }
+
+    fn player_json(media_url: &str, length: Option<usize>) -> Value {
+        let mut format = json!({
+            "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "url": media_url, "bitrate": 128_000
+        });
+        if let Some(length) = length {
+            format["contentLength"] = json!(length.to_string());
+        }
+        json!({
+            "playabilityStatus": { "status": "OK" },
+            "videoDetails": { "videoId": ID, "title": "Título", "author": "Autor", "lengthSeconds": "212" },
+            "streamingData": { "adaptiveFormats": [format] }
+        })
+    }
+
+    /// Responde un rango del audio como un servidor de medios: `206` con `Content-Range`.
+    fn ranged(data: &[u8], request: &Request, with_total: bool) -> Reply {
+        let range = request.headers.get("range").cloned().unwrap_or_default();
+        let (start, end) = range
+            .strip_prefix("bytes=")
+            .and_then(|text| text.split_once('-'))
+            .and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?)))
+            .unwrap_or((0, data.len() - 1));
+        let end = end.min(data.len() - 1);
+        let body = if start < data.len() {
+            data[start..=end].to_vec()
+        } else {
+            Vec::new()
+        };
+        let mut headers = Vec::new();
+        if with_total {
+            headers.push((
+                "Content-Range".to_owned(),
+                format!("bytes {start}-{end}/{}", data.len()),
+            ));
+        }
+        Reply {
+            status: 206,
+            headers,
+            body,
+        }
+    }
+
+    /// Servidor con la API en `/youtubei/v1/...` y el audio en `/media...`.
+    async fn media_server(length: Option<usize>) -> FakeServer {
+        serve(move |addr| {
+            let media = format!("http://{addr}/media");
+            move |request: &Request| {
+                if request.path.starts_with("/youtubei/v1/player") {
+                    Reply::json(200, &player_json(&media, length))
+                } else if request.path.starts_with("/media") {
+                    ranged(&audio(), request, true)
+                } else {
+                    Reply::status(404)
+                }
+            }
+        })
+        .await
+    }
+
+    #[tokio::test]
+    async fn la_busqueda_manda_la_consulta_con_el_perfil_web_y_devuelve_la_pista() {
+        let server = serve(|_| {
+            |_: &Request| {
+                Reply::json(
+                    200,
+                    &json!({ "contents": [{ "videoRenderer": {
+                        "videoId": ID, "title": { "simpleText": "Canción" },
+                        "ownerText": { "runs": [{ "text": "Canal" }] },
+                        "lengthText": { "simpleText": "3:32" }
+                    } }] }),
+                )
+            }
+        })
+        .await;
+        let track = client(&server, 10).search("mi canción").await.unwrap();
+        assert_eq!((track.id.as_str(), track.title.as_str()), (ID, "Canción"));
+        assert_eq!(track.duration, Duration::from_secs(212));
+        let request = &server.requests()[0];
+        assert_eq!(request.method, "POST");
+        assert!(request.path.starts_with("/youtubei/v1/search"));
+        assert_eq!(
+            request.headers["x-youtube-client-name"],
+            SEARCH_CLIENT.header_id
+        );
+        let body: Value = serde_json::from_slice(&request.body).unwrap();
+        assert_eq!(body["query"], "mi canción");
+        assert_eq!(body["params"], SEARCH_VIDEOS_ONLY);
+        assert_eq!(body["context"]["client"]["clientName"], "WEB");
+    }
+
+    #[tokio::test]
+    async fn una_busqueda_sin_resultados_no_encuentra_la_pista() {
+        let server = serve(|_| |_: &Request| Reply::json(200, &json!({}))).await;
+        assert_eq!(
+            client(&server, 10).search("nada").await.unwrap_err(),
+            TrackSourceError::NotFound
+        );
+    }
+
+    #[tokio::test]
+    async fn la_consulta_de_un_video_usa_el_perfil_de_audio() {
+        let server = media_server(Some(23)).await;
+        let found = client(&server, 10).lookup(&id()).await.unwrap();
+        assert_eq!(found.title, "Título");
+        let body: Value = serde_json::from_slice(&server.requests()[0].body).unwrap();
+        assert_eq!(body["videoId"], ID);
+        assert_eq!(body["context"]["client"]["clientName"], PLAYER_CLIENT.name);
+    }
+
+    #[tokio::test]
+    async fn un_video_que_youtube_no_reconoce_no_se_encuentra() {
+        let server = serve(|_| {
+            |_: &Request| Reply::json(200, &json!({ "playabilityStatus": { "status": "ERROR" } }))
+        })
+        .await;
+        assert_eq!(
+            client(&server, 10).lookup(&id()).await.unwrap_err(),
+            TrackSourceError::NotFound
+        );
+    }
+
+    #[tokio::test]
+    async fn un_error_http_de_la_api_se_reporta_sin_direcciones() {
+        let server = serve(|_| |_: &Request| Reply::status(500)).await;
+        let error = client(&server, 10).lookup(&id()).await.unwrap_err();
+        assert_eq!(
+            error,
+            TrackSourceError::Network("YouTube respondió 500".into())
+        );
+    }
+
+    #[tokio::test]
+    async fn el_audio_se_lee_por_rangos_y_se_reensambla_entero() {
+        let server = media_server(Some(23)).await;
+        let audio_in = client(&server, 10).open(&track(), 1024).await.unwrap();
+        assert_eq!(audio_in.as_bytes(), audio().as_slice());
+        let ranges: Vec<_> = server
+            .requests()
+            .iter()
+            .filter(|request| request.path.starts_with("/media"))
+            .map(|request| request.headers["range"].clone())
+            .collect();
+        assert_eq!(ranges, ["bytes=0-9", "bytes=10-19", "bytes=20-22"]);
+        assert_eq!(server.count("/youtubei/v1/player"), 1);
+    }
+
+    #[tokio::test]
+    async fn un_audio_anunciado_mas_grande_que_el_maximo_no_se_descarga() {
+        let server = media_server(Some(23)).await;
+        let error = client(&server, 10).open(&track(), 10).await.unwrap_err();
+        assert_eq!(error, TrackSourceError::TooLarge { max_bytes: 10 });
+        assert_eq!(server.count("/media"), 0);
+    }
+
+    #[tokio::test]
+    async fn un_audio_que_resulta_mas_grande_de_lo_anunciado_se_corta() {
+        let server = media_server(None).await;
+        let error = client(&server, 10).open(&track(), 15).await.unwrap_err();
+        assert_eq!(error, TrackSourceError::TooLarge { max_bytes: 15 });
+    }
+
+    #[tokio::test]
+    async fn sin_tamano_conocido_el_audio_termina_en_el_primer_rango_corto() {
+        let server = serve(|addr| {
+            let media = format!("http://{addr}/media");
+            move |request: &Request| {
+                if request.path.starts_with("/youtubei/v1/player") {
+                    Reply::json(200, &player_json(&media, None))
+                } else {
+                    ranged(&audio(), request, false)
+                }
+            }
+        })
+        .await;
+        let audio_in = client(&server, 10).open(&track(), 1024).await.unwrap();
+        assert_eq!(audio_in.as_bytes(), audio().as_slice());
+        assert_eq!(server.count("/media"), 3);
+    }
+
+    #[tokio::test]
+    async fn si_el_servidor_ignora_el_rango_y_manda_todo_se_toma_entero() {
+        let server = serve(|addr| {
+            let media = format!("http://{addr}/media");
+            move |request: &Request| {
+                if request.path.starts_with("/youtubei/v1/player") {
+                    Reply::json(200, &player_json(&media, Some(23)))
+                } else {
+                    Reply {
+                        status: 200,
+                        headers: Vec::new(),
+                        body: audio(),
+                    }
+                }
+            }
+        })
+        .await;
+        let audio_in = client(&server, 10).open(&track(), 1024).await.unwrap();
+        assert_eq!(audio_in.as_bytes(), audio().as_slice());
+        assert_eq!(server.count("/media"), 1);
+    }
+
+    #[tokio::test]
+    async fn un_audio_entero_mas_grande_que_el_maximo_se_rechaza_por_su_cabecera() {
+        let server = serve(|addr| {
+            let media = format!("http://{addr}/media");
+            move |request: &Request| {
+                if request.path.starts_with("/youtubei/v1/player") {
+                    Reply::json(200, &player_json(&media, None))
+                } else {
+                    Reply {
+                        status: 200,
+                        headers: Vec::new(),
+                        body: audio(),
+                    }
+                }
+            }
+        })
+        .await;
+        let error = client(&server, 100).open(&track(), 8).await.unwrap_err();
+        assert!(matches!(error, TrackSourceError::TooLarge { .. }));
+    }
+
+    #[tokio::test]
+    async fn si_la_direccion_caduca_se_pide_de_nuevo_y_se_sigue() {
+        let players = Arc::new(AtomicUsize::new(0));
+        let server = serve({
+            let players = Arc::clone(&players);
+            move |addr| {
+                move |request: &Request| {
+                    if request.path.starts_with("/youtubei/v1/player") {
+                        let n = players.fetch_add(1, Ordering::SeqCst) + 1;
+                        Reply::json(
+                            200,
+                            &player_json(&format!("http://{addr}/media-{n}"), Some(23)),
+                        )
+                    } else if request.path.starts_with("/media-1") {
+                        Reply::status(403)
+                    } else {
+                        ranged(&audio(), request, true)
+                    }
+                }
+            }
+        })
+        .await;
+        let audio_in = client(&server, 10).open(&track(), 1024).await.unwrap();
+        assert_eq!(audio_in.as_bytes(), audio().as_slice());
+        assert_eq!(players.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn si_la_direccion_renovada_tambien_falla_se_rinde() {
+        let server = serve(|addr| {
+            let media = format!("http://{addr}/media");
+            move |request: &Request| {
+                if request.path.starts_with("/youtubei/v1/player") {
+                    Reply::json(200, &player_json(&media, Some(23)))
+                } else {
+                    Reply::status(403)
+                }
+            }
+        })
+        .await;
+        let error = client(&server, 10).open(&track(), 1024).await.unwrap_err();
+        assert!(matches!(error, TrackSourceError::Unavailable(text) if text.contains("rechazó")));
+        assert_eq!(server.count("/youtubei/v1/player"), 2);
+    }
+
+    #[tokio::test]
+    async fn un_error_del_servidor_de_audio_se_reintenta() {
+        let failures = Arc::new(AtomicUsize::new(0));
+        let server = serve({
+            let failures = Arc::clone(&failures);
+            move |addr| {
+                let media = format!("http://{addr}/media");
+                move |request: &Request| {
+                    if request.path.starts_with("/youtubei/v1/player") {
+                        Reply::json(200, &player_json(&media, Some(23)))
+                    } else if failures.fetch_add(1, Ordering::SeqCst) < 2 {
+                        Reply::status(503)
+                    } else {
+                        ranged(&audio(), request, true)
+                    }
+                }
+            }
+        })
+        .await;
+        let audio_in = client(&server, 100).open(&track(), 1024).await.unwrap();
+        assert_eq!(audio_in.as_bytes(), audio().as_slice());
+        assert_eq!(server.count("/media"), 3);
+    }
+
+    #[tokio::test]
+    async fn si_los_reintentos_se_agotan_el_error_es_de_red() {
+        let server = serve(|addr| {
+            let media = format!("http://{addr}/media");
+            move |request: &Request| {
+                if request.path.starts_with("/youtubei/v1/player") {
+                    Reply::json(200, &player_json(&media, Some(23)))
+                } else {
+                    Reply::status(500)
+                }
+            }
+        })
+        .await;
+        let error = client(&server, 100).open(&track(), 1024).await.unwrap_err();
+        assert!(matches!(error, TrackSourceError::Network(_)));
+        assert_eq!(server.count("/media"), 3);
+    }
+
+    #[tokio::test]
+    async fn un_rango_vacio_es_una_respuesta_ilegible() {
+        let server = serve(|addr| {
+            let media = format!("http://{addr}/media");
+            move |request: &Request| {
+                if request.path.starts_with("/youtubei/v1/player") {
+                    Reply::json(200, &player_json(&media, Some(23)))
+                } else {
+                    Reply::status(206)
+                }
+            }
+        })
+        .await;
+        let error = client(&server, 10).open(&track(), 1024).await.unwrap_err();
+        assert!(matches!(error, TrackSourceError::Unreadable(_)));
+    }
+
+    #[tokio::test]
+    async fn una_direccion_de_audio_de_otro_host_no_se_pide() {
+        let server = serve(|_| {
+            |request: &Request| {
+                if request.path.starts_with("/youtubei/v1/player") {
+                    Reply::json(
+                        200,
+                        &player_json("https://evil.example/audio.m4a", Some(23)),
+                    )
+                } else {
+                    Reply::status(500)
+                }
+            }
+        })
+        .await;
+        let error = client(&server, 10).open(&track(), 1024).await.unwrap_err();
+        assert!(matches!(error, TrackSourceError::Unavailable(text) if text.contains("host")));
+        assert_eq!(server.count("/media"), 0);
+    }
+
+    #[tokio::test]
+    async fn una_redireccion_a_otro_host_se_rechaza() {
+        let server = serve(|addr| {
+            let media = format!("http://{addr}/media");
+            let port = addr.port();
+            move |request: &Request| {
+                if request.path.starts_with("/youtubei/v1/player") {
+                    Reply::json(200, &player_json(&media, Some(23)))
+                } else {
+                    Reply {
+                        status: 302,
+                        headers: vec![(
+                            "Location".into(),
+                            format!("http://localhost:{port}/media"),
+                        )],
+                        body: Vec::new(),
+                    }
+                }
+            }
+        })
+        .await;
+        let error = client(&server, 10).open(&track(), 1024).await.unwrap_err();
+        assert!(matches!(error, TrackSourceError::Network(text) if text.contains("redirección")));
+    }
+
+    #[tokio::test]
+    async fn una_redireccion_al_mismo_host_se_sigue() {
+        let server = serve(|addr| {
+            let media = format!("http://{addr}/media");
+            move |request: &Request| {
+                if request.path.starts_with("/youtubei/v1/player") {
+                    Reply::json(200, &player_json(&media, Some(23)))
+                } else if request.path.starts_with("/media-final") {
+                    ranged(&audio(), request, true)
+                } else {
+                    Reply {
+                        status: 302,
+                        headers: vec![("Location".into(), "/media-final".into())],
+                        body: Vec::new(),
+                    }
+                }
+            }
+        })
+        .await;
+        let audio_in = client(&server, 100).open(&track(), 1024).await.unwrap();
+        assert_eq!(audio_in.as_bytes(), audio().as_slice());
+    }
+
+    #[test]
+    fn el_content_range_da_el_tamano_total() {
+        assert_eq!(parse_content_range_total("bytes 0-99/1000"), Some(1000));
+        assert_eq!(parse_content_range_total("bytes 0-99/*"), None);
+        assert_eq!(parse_content_range_total("basura"), None);
+    }
+}

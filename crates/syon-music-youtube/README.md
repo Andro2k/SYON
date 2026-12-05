@@ -1,0 +1,53 @@
+# syon-music-youtube
+
+Adaptador de la fuente de música de SYON (F7, [diseño 011](../../docs/designs/011-musica-y-playlists.md),
+[ADR-0029](../../docs/adr/0029-cliente-propio-de-youtube-para-la-musica.md)). Implementa el puerto `TrackSource` de
+`syon-app` con un cliente propio de YouTube: busca una pista por texto, consulta un vídeo por su identificador y lee su
+audio entero **en memoria**. No usa `yt-dlp` ni un navegador y no escribe ningún archivo.
+
+## Cómo se conecta
+
+El crate solo habla con YouTube, y solo con una lista fija de hosts que se comprueba en cada petición, en cada
+redirección y en cada dirección de audio que llega dentro de una respuesta.
+
+### Búsqueda, consulta y audio
+
+```mermaid
+flowchart LR
+    port["TrackSource<br/>syon-app"]:::app
+    subgraph crate["syon-music-youtube"]
+        client["YoutubeClient"]:::adp
+        hosts["HostPolicy<br/>lista fija de hosts"]:::adp
+        parse["parse<br/>interpreta las respuestas"]:::adp
+        profiles["profiles<br/>nombres y versiones del cliente"]:::adp
+    end
+    subgraph yt["YouTube"]
+        api["youtube.com/youtubei/v1<br/>search y player"]:::ext
+        media["*.googlevideo.com<br/>audio AAC por rangos"]:::ext
+    end
+    port --> client
+    client --> hosts
+    client --> parse
+    client --> profiles
+    client -->|"POST JSON"| api
+    client -->|"GET con Range"| media
+    classDef app fill:#e1f5ff,stroke:#0288d1,color:#000
+    classDef adp fill:#fff3e0,stroke:#f57c00,color:#000
+    classDef ext fill:#f3e5f5,stroke:#8e24aa,color:#000
+```
+
+- **`search`** pide la búsqueda con el perfil de la web y toma el primer vídeo que tenga duración; un directo no la tiene
+  y se salta.
+- **`lookup`** y **`open`** piden el reproductor con el perfil de cliente de invitado. `open` elige el audio AAC en MP4
+  con dirección directa y lo lee por rangos de 2 MiB, con tres intentos por rango. Si la dirección caduca (403, 404 o
+  410) la pide de nuevo una vez y sigue desde donde iba.
+- El tope de bytes (`max_track_mb` de los ajustes) se aplica dos veces: sobre el tamaño anunciado, antes de descargar, y
+  sobre lo que de verdad llega.
+- Las pruebas usan un servidor HTTP local y no tocan la red. **Los perfiles de `profiles.rs` no se han contrastado con
+  YouTube real**: eso lo hace el parche 6 del plan de F7, que necesita acceso a YouTube.
+
+## Cuando YouTube cambia
+
+Los nombres y versiones con que el cliente se presenta están solo en `profiles.rs`. Si YouTube deja de servir direcciones
+directas de audio, el chat recibe un error claro (`TrackSourceError::Unavailable`) y no un fallo mudo; la salida
+estructural es el motor de JavaScript del [ADR-0029](../../docs/adr/0029-cliente-propio-de-youtube-para-la-musica.md).

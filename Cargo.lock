@@ -3085,6 +3085,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "syon-music-youtube"
+version = "0.1.0"
+dependencies = [
+ "log",
+ "reqwest",
+ "serde_json",
+ "syon-app",
+ "tokio",
+]
+
+[[package]]
 name = "syon-overlay-http"
 version = "0.1.0"
 dependencies = [
