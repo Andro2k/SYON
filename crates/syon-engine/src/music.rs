@@ -523,6 +523,16 @@ impl MusicHandle {
         self.core.state().queue.entry_at(position).cloned()
     }
 
+    /// Cómo terminó la última pista que dejó de sonar, si alguna.
+    pub fn last_outcome(&self) -> Option<PlayOutcome> {
+        self.core
+            .state()
+            .queue
+            .history()
+            .next()
+            .map(|entry| entry.outcome)
+    }
+
     /// Cuántas pistas esperan, sin contar la que suena.
     pub fn upcoming_len(&self) -> usize {
         self.core.state().queue.upcoming_len()

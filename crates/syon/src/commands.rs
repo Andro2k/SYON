@@ -1,8 +1,8 @@
-//! Los comandos `run`, `login`, `tts`, `rewards` y `overlay`. Devuelven el código de salida del proceso.
+//! Los comandos `run`, `login`, `tts`, `music`, `rewards` y `overlay`. Devuelven el código de salida del proceso.
 
 use crate::{
     chat_input,
-    cli::{OverlayCommand, RewardsCommand},
+    cli::{MusicCommand, OverlayCommand, RewardsCommand},
     credentials, events,
 };
 use std::{
@@ -80,6 +80,15 @@ pub fn run() -> ExitCode {
             "overlays: no arrancaron (puerto ocupado o token ilegible); el motivo está en el registro."
         ),
         None => {}
+    }
+    if engine.music().is_some() {
+        println!(
+            "{}",
+            music_line(
+                &engine.settings().chat.prefix,
+                &engine.settings().music.commands.request
+            )
+        );
     }
     // Se suscribe antes de arrancar los conectores para no perder los primeros eventos.
     let mut events_rx = engine.bus().subscribe("consola", CONSOLE_QUEUE);
@@ -198,6 +207,66 @@ pub fn tts(text: &str) -> ExitCode {
     }
 }
 
+/// `syon music play <consulta>`: pide una pista como el streamer, la reproduce y espera a que
+/// termine. Sirve para probar la música sin plataformas. Si la pista no se pudo abrir o reproducir,
+/// el motivo queda en el registro y el comando termina con error.
+pub fn music(command: MusicCommand) -> ExitCode {
+    match command {
+        MusicCommand::Play(query) => music_play(&query),
+    }
+}
+
+fn music_play(query: &str) -> ExitCode {
+    let mut engine = match start_engine() {
+        Ok(engine) => engine,
+        Err(code) => return code,
+    };
+    let Some(handle) = engine.start_music() else {
+        eprintln!("No se pudo iniciar la música.");
+        return failure();
+    };
+    let requested = match engine
+        .runtime_handle()
+        .block_on(handle.request(query, None))
+    {
+        Ok(requested) => requested,
+        Err(error) => {
+            eprintln!("No se pudo pedir la pista: {error}.");
+            return failure();
+        }
+    };
+    println!("{}", music_start_line(&requested.track));
+    // Mientras haya una pista sonando o esperando, el comando sigue. Tomar la siguiente pasa de
+    // «esperando» a «sonando» sin un instante intermedio, así que esta condición no se cumple antes
+    // de tiempo.
+    while handle.now_playing().is_some() || handle.upcoming_len() > 0 {
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    match handle.last_outcome() {
+        Some(syon_app::PlayOutcome::Finished) | None => ExitCode::SUCCESS,
+        Some(_) => {
+            eprintln!("La pista no se pudo reproducir; el motivo está en el registro.");
+            failure()
+        }
+    }
+}
+
+/// Línea de `syon music` con la pista que va a sonar.
+pub(crate) fn music_start_line(track: &syon_app::Track) -> String {
+    let seconds = track.duration.as_secs();
+    let clock = format!("{}:{:02}", seconds / 60, seconds % 60);
+    if track.artist.is_empty() {
+        format!("Suena «{}» ({clock}).", track.title)
+    } else {
+        format!("Suena «{}» de {} ({clock}).", track.title, track.artist)
+    }
+}
+
+/// Línea de `run` con los comandos de música del chat, si la música está activada.
+pub(crate) fn music_line(prefix: &str, request: &str) -> String {
+    format!("música: activada; en el chat, {prefix}{request} <canción o enlace de YouTube>")
+}
+
 /// Línea de `run` con la dirección de los overlays. Nunca lleva el token.
 pub(crate) fn overlay_line(addr: std::net::SocketAddr) -> String {
     format!(
@@ -308,6 +377,31 @@ mod tests {
         );
         assert!(line.contains("credenciales"), "{line}");
         assert!(!line.contains("Detalle"), "{line}");
+    }
+
+    #[test]
+    fn la_linea_de_music_dice_titulo_artista_y_duracion() {
+        let mut track = syon_app::Track {
+            id: syon_app::VideoId::parse("dQw4w9WgXcQ").unwrap(),
+            title: "Canción".into(),
+            artist: String::new(),
+            duration: std::time::Duration::from_secs(185),
+            thumbnail: None,
+        };
+        assert_eq!(music_start_line(&track), "Suena «Canción» (3:05).");
+        track.artist = "Alguien".into();
+        assert_eq!(
+            music_start_line(&track),
+            "Suena «Canción» de Alguien (3:05)."
+        );
+    }
+
+    #[test]
+    fn la_linea_de_run_dice_el_comando_de_musica_del_chat() {
+        assert_eq!(
+            music_line("!", "sr"),
+            "música: activada; en el chat, !sr <canción o enlace de YouTube>"
+        );
     }
 
     #[test]

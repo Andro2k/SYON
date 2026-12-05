@@ -49,6 +49,22 @@ pub struct Engine {
     runtime: Runtime,
 }
 
+/// Crea la música con los adaptadores reales y la suscribe al chat.
+fn spawn_music(
+    runtime: &Handle,
+    settings: &Settings,
+    paths: &AppPaths,
+    bus: &EventBus,
+    overlay: Option<Arc<dyn OverlayPublisher>>,
+    chat: &SenderRegistry,
+) -> MusicService {
+    let sender = ChatHandle::new(chat.clone(), runtime.clone());
+    let mut service =
+        MusicService::with_adapters(runtime, &settings.music, paths, overlay, &sender);
+    service.read_chat(runtime, bus, &settings.music, &settings.chat, sender);
+    service
+}
+
 impl Engine {
     /// Arranca el engine, en este orden:
     ///
@@ -185,22 +201,14 @@ impl Engine {
         );
         let music = loaded.settings.music.enabled.then(|| {
             log::info!("engine: música activada");
-            let chat_handle = ChatHandle::new(chat.clone(), runtime.handle().clone());
-            let mut service = MusicService::with_adapters(
+            spawn_music(
                 runtime.handle(),
-                &loaded.settings.music,
+                &loaded.settings,
                 &paths,
-                overlay.as_ref().map(OverlayRuntime::publisher),
-                &chat_handle,
-            );
-            service.read_chat(
-                runtime.handle(),
                 &bus,
-                &loaded.settings.music,
-                &loaded.settings.chat,
-                chat_handle,
-            );
-            service
+                overlay.as_ref().map(OverlayRuntime::publisher),
+                &chat,
+            )
         });
         Ok(Self {
             paths,
@@ -296,8 +304,30 @@ impl Engine {
         Some(handle)
     }
 
-    /// Publicador hacia las pantallas de overlay, si el servidor está en marcha. Lo usará F7 para la
-    /// música. Publicar no espera a ninguna pantalla.
+    /// Arranca la música aunque `[music] enabled` esté apagado.
+    ///
+    /// Sirve al comando de prueba `syon music`: usa los adaptadores configurados sin arrancar
+    /// plataformas ni cambiar los ajustes guardados.
+    pub fn start_music(&mut self) -> Option<MusicHandle> {
+        if let Some(handle) = self.music() {
+            return Some(handle);
+        }
+        log::info!("engine: música iniciada para la prueba");
+        let service = spawn_music(
+            self.runtime.handle(),
+            &self.settings,
+            &self.paths,
+            &self.bus,
+            self.overlay.as_ref().map(OverlayRuntime::publisher),
+            &self.chat,
+        );
+        let handle = service.handle();
+        self.music = Some(service);
+        Some(handle)
+    }
+
+    /// Publicador hacia las pantallas de overlay, si el servidor está en marcha. Publicar no espera
+    /// a ninguna pantalla.
     pub fn overlay_publisher(&self) -> Option<Arc<dyn OverlayPublisher>> {
         self.overlay.as_ref().map(OverlayRuntime::publisher)
     }

@@ -11,6 +11,8 @@ pub enum Command {
     Login(Platform),
     /// Sintetizar y reproducir una frase de prueba.
     Tts(String),
+    /// Probar y gestionar la música sin interfaz.
+    Music(MusicCommand),
     /// Gestionar las asociaciones de recompensas.
     Rewards(RewardsCommand),
     /// Direcciones y token de los overlays.
@@ -19,6 +21,13 @@ pub enum Command {
     Version,
     /// Imprimir el uso.
     Help,
+}
+
+/// Acción de `syon music`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MusicCommand {
+    /// Buscar o abrir una pista, reproducirla y esperar a que termine.
+    Play(String),
 }
 
 /// Acción de `syon rewards`.
@@ -105,6 +114,8 @@ Uso:
   syon [run]              arranca las plataformas activadas y muestra los eventos
   syon login <kick|twitch>  deja lista la sesión de la plataforma
   syon tts <texto>        sintetiza y reproduce una frase de prueba
+  syon music play <canción o enlace de YouTube>
+                          busca una pista, la reproduce y espera a que termine
   syon rewards list       muestra las asociaciones de recompensas
   syon rewards add <kick|twitch> \"<título>\" <archivo> [--volume N] [--scale N] [--pos X,Y|--random] [--duration S]
                           añade o sustituye entera la asociación de una recompensa
@@ -135,9 +146,21 @@ where
         ["login"] => Err("falta la plataforma: syon login <kick|twitch>".to_owned()),
         ["tts"] => Err("falta el texto: syon tts <texto>".to_owned()),
         ["tts", rest @ ..] => Ok(Command::Tts(rest.join(" "))),
+        ["music", rest @ ..] => parse_music(rest).map(Command::Music),
         ["rewards", rest @ ..] => parse_rewards(rest).map(Command::Rewards),
         ["overlay", rest @ ..] => parse_overlay(rest).map(Command::Overlay),
         [other, ..] => Err(format!("argumento no reconocido: {}", show(other))),
+    }
+}
+
+pub(crate) fn parse_music(args: &[&str]) -> Result<MusicCommand, String> {
+    match args {
+        [] => Err("falta la acción: syon music play <canción o enlace de YouTube>".to_owned()),
+        ["play"] => {
+            Err("falta la canción: syon music play <canción o enlace de YouTube>".to_owned())
+        }
+        ["play", rest @ ..] => Ok(MusicCommand::Play(rest.join(" "))),
+        [other, ..] => Err(format!("acción desconocida: {} (usa play)", show(other))),
     }
 }
 
@@ -381,6 +404,33 @@ mod tests {
         );
         assert!(parse(["login"]).unwrap_err().contains("falta"));
         assert!(parse(["login", "youtube"]).unwrap_err().contains("youtube"));
+    }
+
+    #[test]
+    fn music_play_acepta_una_busqueda_o_un_enlace() {
+        assert_eq!(
+            parse(["music", "play", "queen", "bohemian", "rhapsody"]),
+            Ok(Command::Music(MusicCommand::Play(
+                "queen bohemian rhapsody".to_owned()
+            )))
+        );
+        assert_eq!(
+            parse(["music", "play", "https://youtu.be/dQw4w9WgXcQ"]),
+            Ok(Command::Music(MusicCommand::Play(
+                "https://youtu.be/dQw4w9WgXcQ".to_owned()
+            )))
+        );
+        assert!(
+            parse(["music", "play"])
+                .unwrap_err()
+                .contains("falta la canción")
+        );
+        assert!(parse(["music"]).unwrap_err().contains("falta la acción"));
+        assert!(
+            parse(["music", "queen"])
+                .unwrap_err()
+                .contains("acción desconocida")
+        );
     }
 
     #[test]

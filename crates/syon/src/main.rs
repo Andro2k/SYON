@@ -23,6 +23,7 @@ fn main() -> ExitCode {
         Command::Run => commands::run(),
         Command::Login(platform) => commands::login(platform),
         Command::Tts(text) => commands::tts(&text),
+        Command::Music(command) => commands::music(command),
         Command::Rewards(command) => commands::rewards(command),
         Command::Overlay(command) => commands::overlay(command),
         Command::Version => {

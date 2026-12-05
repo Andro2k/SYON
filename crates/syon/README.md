@@ -51,6 +51,7 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 |---------|----------|
 | `syon` o `syon run` | Conecta las plataformas activadas (`[kick]` y `[twitch]` en `settings.toml`) y muestra los eventos; sale con Ctrl+C. Twitch deja antes lista la sesión: si no hay una válida imprime el enlace y espera a que autorices |
 | `syon login <kick\|twitch>` | Deja lista la sesión: imprime el enlace de autorización si hace falta y guarda los tokens |
+| `syon music play <canción o enlace de YouTube>` | Pide la pista como el streamer, la reproduce con la música del engine y espera a que termine; sale con error si no se pudo abrir o reproducir. Funciona aunque `[music] enabled` esté apagado ([diseño 011](../../docs/designs/011-musica-y-playlists.md)) |
 | `syon rewards list` | Muestra las asociaciones recompensa → medio, con el aviso de las que apuntan a un archivo que no existe ([diseño 008](../../docs/designs/008-recompensas.md), sección 8) |
 | `syon rewards add <kick\|twitch> "<título>" <archivo> [--volume N] [--scale N] [--pos X,Y\|--random]` | Añade la asociación o sustituye la de la misma recompensa (el título no distingue mayúsculas ni espacios de los extremos). Guarda la ruta absoluta y avisa si el archivo no existe todavía |
 | `syon rewards remove <kick\|twitch> "<título>"` | Quita la asociación; falla si no existe |
