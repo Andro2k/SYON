@@ -18,6 +18,7 @@ mod rewards;
 mod settings;
 mod settings_store;
 mod tts;
+mod webhooks;
 mod widgets;
 
 pub use backoff::{Backoff, STABLE_AFTER};
@@ -59,6 +60,12 @@ pub use settings_store::{SettingsError, SettingsLoad, SettingsStore};
 pub use tts::{
     AudioClip, AudioPlayer, MAX_SPEECH_CHARS, PlayError, PlayFuture, SpeechText, SynthFuture,
     TtsEngine, TtsError,
+};
+pub use webhooks::{
+    DeliveryResponse, MAX_WEBHOOK_NAME_CHARS, SUBSCRIBABLE_WEBHOOK_EVENTS, WebhookEndpoint,
+    WebhookEndpointError, WebhookEndpointStore, WebhookEvent, WebhookEventType, WebhookFormat,
+    WebhookLane, WebhookListError, WebhookPlatform, WebhookSecret, WebhookSendFuture,
+    WebhookSender, WebhookStoreError, WebhookUrl, WebhookValue, validate_endpoints,
 };
 pub use widgets::{
     ChatterCount, ChatterDay, ClockError, ClockPhase, ClockState, Countdown, DeathCounter,

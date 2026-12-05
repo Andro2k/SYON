@@ -78,3 +78,8 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 | `classify_music_query` | Reduce el texto de un espectador a `MusicQuery::Search` o `MusicQuery::Video(VideoId)`, o dice por qué no sirve (`QueryError`) |
 | `MusicQueue` | Cola de música con límites (`MusicLimits`), enfriamiento por persona, historial en memoria y `check_request`, `enqueue`, `start_next` y `finish_current` |
 | `MusicSettings` | Ajustes `[music]` (apagada por defecto) y los nombres de sus comandos (`MusicCommandNames`) |
+- `WebhookEndpoint`, `WebhookEvent`, `WebhookEventType`, `DeliveryResponse` y los puertos `WebhookSender` y
+  `WebhookEndpointStore`: el modelo de los webhooks salientes (diseño 014). Valida un destino (`http` o `https` con host,
+  Discord solo por `https` y sin firma, al menos un evento y una plataforma), clasifica una respuesta para decidir si
+  se reintenta, comprueba una lista entera (`validate_endpoints`: sin identificadores ni nombres repetidos) y oculta la
+  dirección y el secreto en `Debug`. Formatear, firmar y enviar es del adaptador.
