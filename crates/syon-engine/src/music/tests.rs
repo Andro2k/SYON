@@ -160,6 +160,7 @@ struct FakeStore {
     state: Mutex<MusicState>,
     history: Mutex<Vec<HistoryEntry>>,
     cache: Mutex<HashMap<String, Track>>,
+    playlists: Mutex<HashMap<String, Playlist>>,
 }
 
 impl MusicStore for FakeStore {
@@ -189,19 +190,44 @@ impl MusicStore for FakeStore {
     }
 
     fn list_playlists(&self) -> Result<Vec<PlaylistSummary>, MusicStoreError> {
-        Ok(Vec::new())
+        let mut all: Vec<PlaylistSummary> = self
+            .playlists
+            .lock()
+            .unwrap()
+            .values()
+            .map(|playlist| PlaylistSummary {
+                name: playlist.name().to_owned(),
+                tracks: playlist.tracks.len(),
+            })
+            .collect();
+        all.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(all)
     }
 
-    fn load_playlist(&self, _name: &str) -> Result<Option<Playlist>, MusicStoreError> {
-        Ok(None)
+    fn load_playlist(&self, name: &str) -> Result<Option<Playlist>, MusicStoreError> {
+        Ok(self
+            .playlists
+            .lock()
+            .unwrap()
+            .get(&name.trim().to_lowercase())
+            .cloned())
     }
 
-    fn save_playlist(&self, _playlist: &Playlist) -> Result<(), MusicStoreError> {
+    fn save_playlist(&self, playlist: &Playlist) -> Result<(), MusicStoreError> {
+        self.playlists
+            .lock()
+            .unwrap()
+            .insert(playlist.name().to_lowercase(), playlist.clone());
         Ok(())
     }
 
-    fn delete_playlist(&self, _name: &str) -> Result<bool, MusicStoreError> {
-        Ok(false)
+    fn delete_playlist(&self, name: &str) -> Result<bool, MusicStoreError> {
+        Ok(self
+            .playlists
+            .lock()
+            .unwrap()
+            .remove(&name.trim().to_lowercase())
+            .is_some())
     }
 
     fn cached_search(
@@ -947,4 +973,176 @@ fn los_titulos_se_acotan_y_no_llevan_saltos_de_linea_en_las_respuestas() {
     assert!(!text.contains('\n'));
     assert_eq!(text.chars().count(), MAX_REPLY_TEXT_CHARS);
     assert!(text.starts_with("a b xxx"));
+}
+
+// --- Playlists ---
+
+fn add(f: &Fixture, name: &str, query: &str) -> Result<Track, PlaylistError> {
+    f.runtime.block_on(f.handle.add_to_playlist(name, query))
+}
+
+#[test]
+fn una_playlist_se_crea_se_llena_se_lista_y_se_vacia_por_posicion() {
+    let f = Fixture::new(&settings());
+    assert_eq!(f.handle.playlists().unwrap(), []);
+    f.handle.create_playlist("  Mis Favoritas ").unwrap();
+    assert_eq!(
+        f.handle.create_playlist("mis favoritas").unwrap_err(),
+        PlaylistError::AlreadyExists,
+        "sin distinguir mayúsculas"
+    );
+    assert_eq!(
+        add(&f, "MIS FAVORITAS", "mi cancion").unwrap().title,
+        "Canción A"
+    );
+    add(&f, "mis favoritas", "otra cancion").unwrap();
+    assert_eq!(
+        f.handle.playlists().unwrap(),
+        [PlaylistSummary {
+            name: "Mis Favoritas".into(),
+            tracks: 2
+        }]
+    );
+    let titles: Vec<String> = f
+        .handle
+        .playlist_tracks("mis favoritas")
+        .unwrap()
+        .into_iter()
+        .map(|track| track.title)
+        .collect();
+    assert_eq!(titles, ["Canción A", "Canción B"]);
+
+    assert_eq!(
+        f.handle
+            .remove_from_playlist("mis favoritas", 1)
+            .unwrap()
+            .title,
+        "Canción A"
+    );
+    assert_eq!(
+        f.handle
+            .remove_from_playlist("mis favoritas", 5)
+            .unwrap_err(),
+        PlaylistError::NoSuchPosition
+    );
+    assert_eq!(
+        f.handle
+            .remove_from_playlist("mis favoritas", 0)
+            .unwrap_err(),
+        PlaylistError::NoSuchPosition
+    );
+    assert_eq!(f.handle.playlist_tracks("mis favoritas").unwrap().len(), 1);
+}
+
+#[test]
+fn las_playlists_rechazan_nombres_malos_y_las_que_no_existen() {
+    let f = Fixture::new(&settings());
+    assert!(matches!(
+        f.handle.create_playlist("   ").unwrap_err(),
+        PlaylistError::Name(_)
+    ));
+    assert_eq!(
+        f.handle.playlist_tracks("nada").unwrap_err(),
+        PlaylistError::NotFound
+    );
+    assert_eq!(
+        add(&f, "nada", "mi cancion").unwrap_err(),
+        PlaylistError::NotFound
+    );
+    assert_eq!(
+        f.handle.play_playlist("nada", false).unwrap_err(),
+        PlaylistError::NotFound
+    );
+}
+
+#[test]
+fn una_pista_que_no_se_encuentra_no_se_anade_a_la_playlist() {
+    let f = Fixture::new(&settings());
+    f.handle.create_playlist("lista").unwrap();
+    assert_eq!(
+        add(&f, "lista", "no existe").unwrap_err(),
+        PlaylistError::Source(TrackSourceError::NotFound)
+    );
+    assert_eq!(
+        add(&f, "lista", "  ").unwrap_err(),
+        PlaylistError::Query(QueryError::Empty)
+    );
+    assert!(f.handle.playlist_tracks("lista").unwrap().is_empty());
+}
+
+#[test]
+fn reproducir_una_playlist_la_encola_detras_como_pistas_del_streamer() {
+    let f = Fixture::new(&settings());
+    f.handle.create_playlist("lista").unwrap();
+    add(&f, "lista", "mi cancion").unwrap();
+    add(&f, "lista", "otra cancion").unwrap();
+    f.request("tercera", Some("ana")).unwrap();
+    f.wait("suena la tercera", || f.player.plays() == 1);
+
+    let played = f.handle.play_playlist("lista", false).unwrap();
+    assert_eq!(
+        played,
+        PlaylistPlay {
+            queued: 2,
+            skipped: 0
+        }
+    );
+    assert_eq!(f.handle.upcoming_len(), 2);
+    assert!(f.handle.entry_at(1).unwrap().requester.is_none());
+
+    f.player.finish();
+    f.wait("suena la primera de la playlist", || f.player.plays() == 2);
+    assert_eq!(
+        f.handle.now_playing().unwrap().entry.track.title,
+        "Canción A"
+    );
+}
+
+#[test]
+fn reproducir_una_playlist_por_delante_suena_antes_que_lo_que_espera() {
+    let f = Fixture::new(&settings());
+    f.handle.create_playlist("lista").unwrap();
+    add(&f, "lista", "mi cancion").unwrap();
+    f.request("tercera", Some("ana")).unwrap();
+    f.wait("suena la tercera", || f.player.plays() == 1);
+    f.request("otra cancion", Some("ana")).unwrap();
+
+    f.handle.play_playlist("lista", true).unwrap();
+    assert_eq!(f.handle.entry_at(1).unwrap().track.title, "Canción A");
+    assert_eq!(f.handle.entry_at(2).unwrap().track.title, "Canción B");
+}
+
+#[test]
+fn reproducir_una_playlist_respeta_el_tamano_de_la_cola_y_salta_lo_que_no_cabe() {
+    let mut small = settings();
+    small.max_queue_size = 2;
+    let f = Fixture::new(&small);
+    f.handle.create_playlist("lista").unwrap();
+    add(&f, "lista", "mi cancion").unwrap();
+    add(&f, "lista", "otra cancion").unwrap();
+    add(&f, "lista", "tercera").unwrap();
+    f.request("mi cancion", None).unwrap();
+    f.wait("suena", || f.player.plays() == 1);
+
+    let played = f.handle.play_playlist("lista", false).unwrap();
+    assert_eq!(
+        played,
+        PlaylistPlay {
+            queued: 2,
+            skipped: 1
+        }
+    );
+    assert_eq!(f.handle.upcoming_len(), 2);
+}
+
+#[test]
+fn las_playlists_sobreviven_a_un_reinicio_del_servicio() {
+    let first = Fixture::new(&settings());
+    first.handle.create_playlist("lista").unwrap();
+    add(&first, "lista", "mi cancion").unwrap();
+    let store = Arc::clone(&first.store);
+    drop(first);
+
+    let second = Fixture::with_store(&settings(), store);
+    assert_eq!(second.handle.playlist_tracks("lista").unwrap().len(), 1);
 }

@@ -20,9 +20,10 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 use syon_app::{
-    ChatSettings, EnqueueError, MAX_VOLUME, MinimumChatRole, MusicLimits, MusicPlayer,
-    MusicPlayerError, MusicQuery, MusicSettings, MusicState, MusicStore, NowPlaying, OverlayEvent,
-    OverlayPublisher, PlayOutcome, QueryError, QueueEntry, Requester, Track, TrackAudio,
+    ChatSettings, EnqueueError, MAX_PLAYLIST_TRACKS, MAX_VOLUME, MinimumChatRole, MusicLimits,
+    MusicPlayer, MusicPlayerError, MusicQuery, MusicSettings, MusicState, MusicStore,
+    MusicStoreError, NowPlaying, OverlayEvent, OverlayPublisher, PlayOutcome, Playlist,
+    PlaylistNameError, PlaylistSummary, QueryError, QueueEntry, Requester, Track, TrackAudio,
     TrackSource, TrackSourceError, TrackSourceFuture, VideoId, classify_music_query,
 };
 use syon_domain::{ChatRoles, Event, EventKind, Platform, Timestamp};
@@ -89,6 +90,62 @@ impl fmt::Display for MusicError {
 }
 
 impl Error for MusicError {}
+
+/// Por qué no se pudo gestionar una playlist.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlaylistError {
+    /// El nombre no sirve.
+    Name(PlaylistNameError),
+    /// No hay una playlist con ese nombre.
+    NotFound,
+    /// Ya hay una playlist con ese nombre.
+    AlreadyExists,
+    /// La playlist ya tiene el máximo de pistas.
+    Full {
+        /// Máximo de pistas de una playlist.
+        max: usize,
+    },
+    /// No hay una pista en esa posición.
+    NoSuchPosition,
+    /// El texto de la pista no sirve como petición.
+    Query(QueryError),
+    /// La fuente no encontró la pista o no pudo darla.
+    Source(TrackSourceError),
+    /// Falló el almacén.
+    Store(MusicStoreError),
+}
+
+impl fmt::Display for PlaylistError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Name(error) => error.fmt(f),
+            Self::NotFound => f.write_str("no hay una playlist con ese nombre"),
+            Self::AlreadyExists => f.write_str("ya hay una playlist con ese nombre"),
+            Self::Full { max } => write!(f, "la playlist ya tiene el máximo de {max} pistas"),
+            Self::NoSuchPosition => f.write_str("no hay una pista en esa posición"),
+            Self::Query(error) => error.fmt(f),
+            Self::Source(error) => error.fmt(f),
+            Self::Store(error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for PlaylistError {}
+
+impl From<MusicStoreError> for PlaylistError {
+    fn from(error: MusicStoreError) -> Self {
+        Self::Store(error)
+    }
+}
+
+/// Lo que ocurrió al encolar una playlist.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PlaylistPlay {
+    /// Pistas que entraron a la cola.
+    pub queued: usize,
+    /// Pistas que no entraron: la cola estaba llena o no tenían duración conocida.
+    pub skipped: usize,
+}
 
 /// Una pista que entró a la cola.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -469,6 +526,96 @@ impl MusicHandle {
                 Ok(track)
             }
         }
+    }
+
+    /// Las playlists guardadas, con su número de pistas.
+    pub fn playlists(&self) -> Result<Vec<PlaylistSummary>, PlaylistError> {
+        Ok(self.core.store.list_playlists()?)
+    }
+
+    /// Las pistas de una playlist, por orden.
+    pub fn playlist_tracks(&self, name: &str) -> Result<Vec<Track>, PlaylistError> {
+        Ok(self.load_playlist(name)?.tracks)
+    }
+
+    /// Crea una playlist vacía. Falla si ya hay una con ese nombre, sin distinguir mayúsculas.
+    pub fn create_playlist(&self, name: &str) -> Result<(), PlaylistError> {
+        let playlist = Playlist::new(name).map_err(PlaylistError::Name)?;
+        if self.core.store.load_playlist(playlist.name())?.is_some() {
+            return Err(PlaylistError::AlreadyExists);
+        }
+        Ok(self.core.store.save_playlist(&playlist)?)
+    }
+
+    /// Busca o abre una pista, como al pedirla, y la añade al final de la playlist.
+    pub async fn add_to_playlist(&self, name: &str, text: &str) -> Result<Track, PlaylistError> {
+        let mut playlist = self.load_playlist(name)?;
+        if playlist.tracks.len() >= MAX_PLAYLIST_TRACKS {
+            return Err(PlaylistError::Full {
+                max: MAX_PLAYLIST_TRACKS,
+            });
+        }
+        let query = classify_music_query(text).map_err(PlaylistError::Query)?;
+        let track = self.resolve(&query).await.map_err(PlaylistError::Source)?;
+        playlist.tracks.push(track.clone());
+        self.core.store.save_playlist(&playlist)?;
+        Ok(track)
+    }
+
+    /// Quita la pista en esa posición (desde 1) de la playlist y la devuelve.
+    pub fn remove_from_playlist(
+        &self,
+        name: &str,
+        position: usize,
+    ) -> Result<Track, PlaylistError> {
+        let mut playlist = self.load_playlist(name)?;
+        if position == 0 || position > playlist.tracks.len() {
+            return Err(PlaylistError::NoSuchPosition);
+        }
+        let track = playlist.tracks.remove(position - 1);
+        self.core.store.save_playlist(&playlist)?;
+        Ok(track)
+    }
+
+    /// Encola la playlist como pistas del streamer: por delante de lo que espera si `front`, o al
+    /// final. Solo cuenta el tamaño de la cola, no el límite por persona ni la duración máxima.
+    pub fn play_playlist(&self, name: &str, front: bool) -> Result<PlaylistPlay, PlaylistError> {
+        let tracks = self.load_playlist(name)?.tracks;
+        let total = tracks.len();
+        let playable: Vec<Track> = tracks
+            .into_iter()
+            .filter(|track| !track.duration.is_zero())
+            .collect();
+        let queued = {
+            let mut state = self.core.state();
+            if front {
+                state.queue.enqueue_front(playable)
+            } else {
+                let mut queued = 0;
+                for track in playable {
+                    if state.queue.enqueue(track, None, Core::now()).is_err() {
+                        break;
+                    }
+                    queued += 1;
+                }
+                queued
+            }
+        };
+        if queued > 0 {
+            self.core.save();
+            self.core.wake.notify_one();
+        }
+        Ok(PlaylistPlay {
+            queued,
+            skipped: total - queued,
+        })
+    }
+
+    fn load_playlist(&self, name: &str) -> Result<Playlist, PlaylistError> {
+        self.core
+            .store
+            .load_playlist(name)?
+            .ok_or(PlaylistError::NotFound)
     }
 
     /// Salta la pista que suena. Devuelve `false` si no suena ninguna.
