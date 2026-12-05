@@ -2,6 +2,7 @@ use crate::error::ApiError;
 use reqwest::{Client, RequestBuilder, Response, StatusCode};
 use serde_json::{Value, json};
 use std::time::Duration;
+use syon_app::PlatformReward;
 
 const API_BASE: &str = "https://api.kick.com/public/v1";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -70,6 +71,38 @@ impl KickApi {
             .as_u64()
             .filter(|id| *id > 0)
             .ok_or_else(|| ApiError::Unreadable("falta user_id en /users".into()))
+    }
+
+    /// Lista las recompensas de puntos del canal al que pertenece el token (`GET /channels/rewards`, permiso
+    /// `channel:rewards:read`). Devuelve todas, también las desactivadas. Una entrada sin `id` o sin título se
+    /// ignora en lugar de inventarse.
+    pub async fn channel_rewards(&self, token: &str) -> Result<Vec<PlatformReward>, ApiError> {
+        let request = self
+            .http
+            .get(format!("{}/channels/rewards", self.base_url))
+            .bearer_auth(token);
+        let response = read_json(request).await?;
+        let items = response["data"].as_array().ok_or_else(|| {
+            ApiError::Unreadable("falta data en /channels/rewards de Kick".into())
+        })?;
+        Ok(items
+            .iter()
+            .filter_map(|item| {
+                // El identificador puede llegar como texto o como número.
+                let id = match &item["id"] {
+                    Value::String(text) if !text.is_empty() => text.clone(),
+                    Value::Number(number) => number.to_string(),
+                    _ => return None,
+                };
+                let title = item["title"].as_str().filter(|s| !s.trim().is_empty())?;
+                Some(PlatformReward {
+                    id,
+                    title: title.to_owned(),
+                    cost: item["cost"].as_u64(),
+                    enabled: item["is_enabled"].as_bool().unwrap_or(true),
+                })
+            })
+            .collect())
     }
 
     /// Envía un mensaje de chat al canal `broadcaster_user_id` (`POST /chat`).

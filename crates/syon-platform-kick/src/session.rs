@@ -144,7 +144,7 @@ mod tests {
     use syon_app::CredentialError;
     use syon_domain::Timestamp;
 
-    const TOKEN_JSON: &str = r#"{"access_token":"NUEVO","refresh_token":"R2","expires_in":3600,"scope":"user:read channel:read chat:write"}"#;
+    const TOKEN_JSON: &str = r#"{"access_token":"NUEVO","refresh_token":"R2","expires_in":3600,"scope":"user:read channel:read chat:write channel:rewards:read"}"#;
 
     /// Almacén en memoria que anota cada guardado.
     #[derive(Default)]
@@ -196,7 +196,12 @@ mod tests {
         }
     }
 
-    const ALL: [&str; 3] = ["user:read", "channel:read", "chat:write"];
+    const ALL: [&str; 4] = [
+        "user:read",
+        "channel:read",
+        "chat:write",
+        "channel:rewards:read",
+    ];
 
     fn oauth(token_url: String) -> OAuthClient {
         OAuthClient::for_tests(KickAppConfig::new("cid", "s"), token_url)

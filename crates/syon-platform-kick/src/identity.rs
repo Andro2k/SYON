@@ -146,7 +146,7 @@ mod tests {
     use crate::test_support::{fake_server, restored_tokens};
 
     const USERS: &str = r#"{"data":[{"user_id":123,"name":"ana"}]}"#;
-    const REFRESHED: &str = r#"{"access_token":"tok-nuevo","refresh_token":"rt-1","expires_in":3600,"scope":"user:read channel:read chat:write"}"#;
+    const REFRESHED: &str = r#"{"access_token":"tok-nuevo","refresh_token":"rt-1","expires_in":3600,"scope":"user:read channel:read chat:write channel:rewards:read"}"#;
 
     async fn resolve(responses: Vec<(u16, &'static str)>) -> (OwnUserId, Vec<String>) {
         let server = fake_server(responses).await;

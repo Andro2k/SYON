@@ -2,6 +2,7 @@ use crate::error::ApiError;
 use reqwest::{Client, RequestBuilder, Response, StatusCode};
 use serde_json::{Value, json};
 use std::time::Duration;
+use syon_app::PlatformReward;
 
 const VALIDATE_URL: &str = "https://id.twitch.tv/oauth2/validate";
 const HELIX_URL: &str = "https://api.twitch.tv/helix";
@@ -221,6 +222,40 @@ impl TwitchApi {
             max_total_cost: response["max_total_cost"].as_u64(),
             next_cursor: response["pagination"]["cursor"].as_str().map(str::to_owned),
         })
+    }
+
+    /// Lista las recompensas de puntos del canal `broadcaster_id` (`GET /channel_points/custom_rewards`, permiso
+    /// `channel:read:redemptions`). Devuelve todas, también las desactivadas. Una entrada sin `id` o sin
+    /// título se ignora en lugar de inventarse.
+    pub async fn custom_rewards(
+        &self,
+        token: &str,
+        broadcaster_id: &str,
+    ) -> Result<Vec<PlatformReward>, ApiError> {
+        let request = self
+            .helix(
+                token,
+                self.http
+                    .get(format!("{}/channel_points/custom_rewards", self.helix_url)),
+            )
+            .query(&[("broadcaster_id", broadcaster_id)]);
+        let response = read_json(request).await?;
+        let items = response["data"]
+            .as_array()
+            .ok_or_else(|| ApiError::Unreadable("falta data en custom_rewards".into()))?;
+        Ok(items
+            .iter()
+            .filter_map(|item| {
+                let id = item["id"].as_str().filter(|s| !s.is_empty())?;
+                let title = item["title"].as_str().filter(|s| !s.trim().is_empty())?;
+                Some(PlatformReward {
+                    id: id.to_owned(),
+                    title: title.to_owned(),
+                    cost: item["cost"].as_u64(),
+                    enabled: item["is_enabled"].as_bool().unwrap_or(true),
+                })
+            })
+            .collect())
     }
 
     /// Envía un mensaje al chat de `broadcaster_id` en nombre de `sender_id`.

@@ -7,6 +7,7 @@
 
 mod api;
 mod callback;
+mod catalog;
 mod clock;
 mod config;
 mod connector;
@@ -25,6 +26,7 @@ pub use api::{
     CreatedSubscription, ListedSubscription, SentChat, SubscriptionList, SubscriptionRequest,
     TokenInfo, TwitchApi,
 };
+pub use catalog::TwitchRewardCatalog;
 pub use config::{DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, TwitchAppConfig};
 pub use connector::TwitchConnector;
 pub use error::{ApiError, ConnectError, OAuthError};

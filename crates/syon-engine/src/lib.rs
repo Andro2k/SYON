@@ -20,6 +20,7 @@ mod panic_hook;
 mod paths;
 mod platforms;
 mod redact;
+mod reward_catalog;
 mod rewards;
 mod settings_loading;
 mod subscriber;

@@ -8,13 +8,15 @@ use crate::{
     init_logging,
     overlay::{OverlayAlerts, OverlayRuntime},
     platforms::kick_channel,
+    reward_catalog::RewardCatalogs,
     rewards::{LogOverlay, RewardObserver, RewardService, load_book},
     settings_loading::{read_settings, recover, recover_sections},
     tts::TtsService,
 };
 use std::{error::Error, fmt, io, net::SocketAddr, sync::Arc, time::Instant};
 use syon_app::{
-    AlertOverlay, ChatSender, ConnectionStatus, OverlayPublisher, PlatformConnector, Settings,
+    AlertOverlay, CatalogError, ChatSender, ConnectionStatus, OverlayPublisher, PlatformConnector,
+    PlatformReward, RewardCatalog, Settings,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -36,6 +38,7 @@ pub struct Engine {
     bus: EventBus,
     connectors: ConnectorRegistry,
     chat: SenderRegistry,
+    reward_catalogs: RewardCatalogs,
     chat_worker: Option<tokio::task::JoinHandle<()>>,
     tts: Option<TtsService>,
     rewards: RewardService,
@@ -183,6 +186,7 @@ impl Engine {
             bus,
             connectors: ConnectorRegistry::default(),
             chat,
+            reward_catalogs: RewardCatalogs::default(),
             chat_worker,
             tts,
             rewards,
@@ -205,6 +209,23 @@ impl Engine {
     /// Registra un emisor de chat ya preparado.
     pub fn add_chat_sender(&mut self, sender: Arc<dyn ChatSender>) {
         self.chat.add_sender(sender);
+    }
+
+    /// Registra el catálogo de recompensas de puntos de una plataforma, sustituyendo el anterior.
+    pub fn add_reward_catalog(&mut self, catalog: Arc<dyn RewardCatalog>) {
+        self.reward_catalogs.add(catalog);
+    }
+
+    /// Pide a `platform` las recompensas de puntos que ya tiene el canal y entrega el resultado a `done`,
+    /// desde el runtime del engine y sin bloquear a quien llama. Si la plataforma no está activa o no tiene
+    /// sesión iniciada, `done` recibe [`CatalogError::NotAvailable`] enseguida.
+    pub fn list_platform_rewards(
+        &self,
+        platform: Platform,
+        done: impl FnOnce(Result<Vec<PlatformReward>, CatalogError>) + Send + 'static,
+    ) {
+        self.reward_catalogs
+            .list(self.runtime.handle(), platform, done);
     }
 
     /// Plataformas con envío de chat disponible en este momento.
@@ -435,6 +456,12 @@ impl Engine {
                 ) {
                     log::warn!("engine: no se pudo preparar la identidad de Kick: {error}");
                 }
+                match kick::KickRewardCatalog::new(Arc::clone(&tokens)) {
+                    Ok(catalog) => self.reward_catalogs.add(Arc::new(catalog)),
+                    Err(error) => {
+                        log::warn!("engine: no se pudo preparar el catálogo de Kick: {error}");
+                    }
+                }
                 match kick::KickChatSender::new(tokens, slug) {
                     Ok(sender) => self.chat.add_sender(Arc::new(sender)),
                     Err(error) => {
@@ -478,6 +505,10 @@ impl Engine {
         )
         .map_err(|error| PlatformStartError::Connect(error.to_string()))?;
         self.connectors.add(Box::new(connector));
+        match twitch::TwitchRewardCatalog::new(Arc::clone(&tokens)) {
+            Ok(catalog) => self.reward_catalogs.add(Arc::new(catalog)),
+            Err(error) => log::warn!("engine: no se pudo preparar el catálogo de Twitch: {error}"),
+        }
         match twitch::TwitchChatSender::new(tokens) {
             Ok(sender) => self.chat.add_sender(Arc::new(sender)),
             Err(error) => log::warn!("engine: no se pudo preparar el emisor de Twitch: {error}"),

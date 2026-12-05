@@ -4,9 +4,15 @@ use std::fmt;
 /// aplicación de Kick y apuntar a esta máquina.
 pub const DEFAULT_REDIRECT_URI: &str = "http://localhost:8080/auth/callback";
 
-/// Permisos que se piden en el primer inicio de sesión: leer el usuario y el canal y escribir en el
-/// chat. Se piden todos juntos para no obligar a autorizar de nuevo cuando F3 envíe mensajes.
-pub const DEFAULT_SCOPES: [&str; 3] = ["user:read", "channel:read", "chat:write"];
+/// Permisos que se piden en el primer inicio de sesión: leer el usuario y el canal, escribir en el chat y
+/// leer las recompensas de puntos del canal (para elegir una al asociarla con un medio). Una sesión guardada
+/// sin alguno de ellos no se restaura y se pide autorizar de nuevo.
+pub const DEFAULT_SCOPES: [&str; 4] = [
+    "user:read",
+    "channel:read",
+    "chat:write",
+    "channel:rewards:read",
+];
 
 /// Datos de la aplicación de Kick con la que SYON inicia sesión.
 ///
@@ -54,7 +60,15 @@ mod tests {
     fn los_valores_por_defecto_piden_lectura_y_escritura_de_chat() {
         let config = KickAppConfig::new("cid", "secreto");
         assert_eq!(config.redirect_uri, DEFAULT_REDIRECT_URI);
-        assert_eq!(config.scopes, ["user:read", "channel:read", "chat:write"]);
+        assert_eq!(
+            config.scopes,
+            [
+                "user:read",
+                "channel:read",
+                "chat:write",
+                "channel:rewards:read"
+            ]
+        );
     }
 
     #[test]

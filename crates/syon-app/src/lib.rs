@@ -13,6 +13,7 @@ mod music_source;
 mod music_store;
 mod overlay;
 mod platform_connector;
+mod reward_catalog;
 mod rewards;
 mod settings;
 mod settings_store;
@@ -38,6 +39,9 @@ pub use overlay::{
     NowPlaying, OverlayChatLine, OverlayEvent, OverlayPublisher, OverlayToken, OverlayTokenError,
 };
 pub use platform_connector::{ConnectionStatus, PlatformConnector};
+pub use reward_catalog::{
+    CatalogError, CatalogFuture, PlatformReward, RewardCatalog, sort_rewards,
+};
 pub use rewards::{
     AlertOverlay, MediaKind, OverlayError, RewardAlert, RewardBook, RewardDisplay, RewardError,
     RewardKey, RewardMapping, RewardPosition, RewardReplaceError, RewardStore, RewardStoreError,

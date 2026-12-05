@@ -190,7 +190,7 @@ mod tests {
     #[tokio::test]
     async fn renueva_el_token_si_kick_responde_401() {
         let channel = r#"{"data":[{"broadcaster_user_id":77,"slug":"mi_canal"}]}"#;
-        let refreshed = r#"{"access_token":"tok-nuevo","refresh_token":"rt-1","expires_in":3600,"scope":"user:read channel:read chat:write"}"#;
+        let refreshed = r#"{"access_token":"tok-nuevo","refresh_token":"rt-1","expires_in":3600,"scope":"user:read channel:read chat:write channel:rewards:read"}"#;
         let sent = r#"{"data":{"is_sent":true,"message_id":"k-9"}}"#;
         let server = fake_server(vec![
             (200, channel),

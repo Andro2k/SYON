@@ -7,6 +7,7 @@
 
 mod api;
 mod callback;
+mod catalog;
 mod clock;
 mod config;
 mod connector;
@@ -23,6 +24,7 @@ mod test_support;
 mod token;
 
 pub use api::{KickApi, SentChat};
+pub use catalog::KickRewardCatalog;
 pub use config::{DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, KickAppConfig};
 pub use connector::{KickChannel, KickConnector};
 pub use error::{ApiError, ConnectError, OAuthError};

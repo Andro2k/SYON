@@ -246,7 +246,10 @@ mod tests {
         let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()));
         assert_eq!(challenge, query(&url, "code_challenge"));
         assert_eq!(query(&url, "code_challenge_method"), "S256");
-        assert_eq!(query(&url, "scope"), "user:read channel:read chat:write");
+        assert_eq!(
+            query(&url, "scope"),
+            "user:read channel:read chat:write channel:rewards:read"
+        );
         assert!(!url.contains("secreto-de-kick"));
     }
 
