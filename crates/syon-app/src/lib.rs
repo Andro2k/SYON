@@ -9,6 +9,7 @@ mod credential_store;
 mod event_sink;
 mod music;
 mod music_player;
+mod music_source;
 mod music_store;
 mod overlay;
 mod platform_connector;
@@ -28,6 +29,7 @@ pub use music::{
     classify_music_query,
 };
 pub use music_player::{MAX_VOLUME, MusicPlayFuture, MusicPlayer, MusicPlayerError, TrackAudio};
+pub use music_source::{TrackSource, TrackSourceError, TrackSourceFuture};
 pub use music_store::{
     MAX_PLAYLIST_NAME_CHARS, MAX_PLAYLIST_TRACKS, MusicState, MusicStore, MusicStoreError,
     Playlist, PlaylistNameError, PlaylistSummary,
