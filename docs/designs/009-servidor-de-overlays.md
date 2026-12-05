@@ -170,8 +170,8 @@ token cambia de todos modos, así que las fuentes de OBS se vuelven a pegar una 
   red de seguridad.
 - Cabecera `Host` limitada a `127.0.0.1:<puerto>` y `localhost:<puerto>`; otra → `421`.
 - Sin cabeceras CORS. Las páginas llevan `Cache-Control: no-store`, `X-Content-Type-Options: nosniff` y una
-  `Content-Security-Policy` cerrada: `connect-src` y `media-src` solo `'self'`, `img-src` solo `'self'` y los
-  dominios de emotes de Kick y de Twitch.
+  `Content-Security-Policy` cerrada: `connect-src` y `media-src` solo `'self'`, `img-src` solo `'self'`, `data:` y
+  los dominios de emotes de Kick y de Twitch y el de las miniaturas de YouTube (`i.ytimg.com`, F7).
 - Solo `GET` (y `HEAD`); lo demás → `405`. Cabecera de la petición de hasta 8 KiB (`431`) y 5 s para recibirla.
   Un máximo de 32 conexiones abiertas; las siguientes reciben `503`. Tramas del WebSocket de hasta 4 KiB, y las
   que mande la página se descartan (las páginas solo escuchan).

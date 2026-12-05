@@ -12,6 +12,7 @@ body{display:flex;align-items:flex-end;padding:.5rem}
 #info{flex:1;min-width:0}
 #title{font-weight:700;font-size:1.1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #artist{color:var(--muted);font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#by{color:var(--muted);font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #bar{height:.3rem;margin-top:.4rem;background:var(--line);border-radius:.2rem;overflow:hidden}
 #fill{height:100%;width:0;background:var(--accent)}
 </style>
@@ -19,7 +20,7 @@ body{display:flex;align-items:flex-end;padding:.5rem}
 <body>
 <div id="now" class="card hidden">
   <img id="thumb" class="hidden" alt="">
-  <div id="info"><div id="title"></div><div id="artist"></div><div id="bar"><div id="fill"></div></div></div>
+  <div id="info"><div id="title"></div><div id="artist"></div><div id="by" class="hidden"></div><div id="bar"><div id="fill"></div></div></div>
 </div>
 <script>/*COMMON_JS*/</script>
 <script>
@@ -30,14 +31,16 @@ body{display:flex;align-items:flex-end;padding:.5rem}
   var thumb = document.getElementById('thumb');
   var title = document.getElementById('title');
   var artist = document.getElementById('artist');
+  var by = document.getElementById('by');
   var fill = document.getElementById('fill');
   var track = null;
   var receivedAt = 0;
 
   function progress() {
     if (!track || !(track.duration_ms > 0)) { fill.style.width = '0%'; return; }
-    // La posición viene con el mensaje; desde entonces avanza con el reloj de la página.
-    var position = Math.min(track.duration_ms, track.position_ms + (Date.now() - receivedAt));
+    // La posición viene con el mensaje; desde entonces avanza con el reloj de la página, salvo en pausa.
+    var elapsed = track.paused === true ? 0 : Date.now() - receivedAt;
+    var position = Math.min(track.duration_ms, track.position_ms + elapsed);
     fill.style.width = (100 * position / track.duration_ms) + '%';
   }
 
@@ -51,6 +54,13 @@ body{display:flex;align-items:flex-end;padding:.5rem}
     receivedAt = Date.now();
     title.textContent = String(playing.title || '');
     artist.textContent = String(playing.artist || '');
+    if (typeof playing.requester === 'string' && playing.requester !== '') {
+      by.textContent = 'pedida por ' + playing.requester;
+      by.classList.remove('hidden');
+    } else {
+      by.textContent = '';
+      by.classList.add('hidden');
+    }
     var url = typeof playing.thumbnail === 'string' ? playing.thumbnail : '';
     if (url.indexOf('https://') === 0 || url.indexOf('data:image/') === 0) {
       thumb.src = url;

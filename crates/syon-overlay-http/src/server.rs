@@ -59,7 +59,7 @@ pub(crate) const MAX_CLIENT_FRAME: usize = 4 * 1024;
 
 const CSP: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; \
     connect-src 'self'; media-src 'self'; \
-    img-src 'self' data: https://static-cdn.jtvnw.net https://files.kick.com; \
+    img-src 'self' data: https://static-cdn.jtvnw.net https://files.kick.com https://i.ytimg.com; \
     base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 const RESPONSE_503: &[u8] =

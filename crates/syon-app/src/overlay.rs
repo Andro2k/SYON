@@ -83,8 +83,13 @@ pub struct NowPlaying {
     pub thumbnail: Option<String>,
     /// Duración total en milisegundos.
     pub duration_ms: u64,
-    /// Posición actual en milisegundos; la página avanza la barra con su propio reloj.
+    /// Posición actual en milisegundos; la página avanza la barra con su propio reloj, salvo si
+    /// `paused` es verdadero.
     pub position_ms: u64,
+    /// La pista está en pausa: la barra se queda quieta en `position_ms`.
+    pub paused: bool,
+    /// Nombre visible de quien pidió la pista desde el chat; `None` si la puso el streamer.
+    pub requester: Option<String>,
 }
 
 /// Lo que el engine manda a las pantallas. El adaptador decide cómo viaja.
@@ -164,10 +169,20 @@ mod tests {
             thumbnail: None,
             duration_ms: 180_000,
             position_ms: 1_500,
+            paused: false,
+            requester: Some("Ana".to_owned()),
         };
         assert_ne!(
             OverlayEvent::Music(Some(playing.clone())),
             OverlayEvent::Music(None)
+        );
+        assert_ne!(
+            OverlayEvent::Music(Some(playing.clone())),
+            OverlayEvent::Music(Some(NowPlaying {
+                paused: true,
+                ..playing.clone()
+            })),
+            "la pausa cambia el evento"
         );
         assert_eq!(playing.thumbnail, None);
     }

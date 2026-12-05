@@ -32,7 +32,7 @@ Colores: azul, puertos de `syon-app` · verde, adaptador · naranja, engine · r
 - Cada petición pasa por tres comprobaciones, en este orden: método (solo `GET` y `HEAD`, si no `405`), cabecera
   `Host` (`127.0.0.1:<puerto>` o `localhost:<puerto>`, si no `421`) y `?token=` comparado en tiempo constante (si
   no `403`). Toda respuesta, también las de error, lleva `Cache-Control: no-store`,
-  `X-Content-Type-Options: nosniff` y una `Content-Security-Policy` cerrada. No hay cabeceras CORS.
+  `X-Content-Type-Options: nosniff` y una `Content-Security-Policy` cerrada (las imágenes solo de `'self'`, `data:` y los hosts de emotes y de miniaturas de YouTube). No hay cabeceras CORS.
 - `GET /ws?topic=<rewards|chat|music|widgets>` actualiza a WebSocket; un tema desconocido da `400`. Al conectar,
   la página recibe el último estado de cada clave que se reenvía (música, encuesta, mensaje fijado, contadores,
   chatters, temporizador, cronómetro y visibilidad de cada widget) y después los eventos nuevos. Cada conexión

@@ -394,7 +394,7 @@ async fn security_headers_are_present() {
         assert!(lower.contains("media-src 'self'"));
         assert!(
             lower.contains(
-                "img-src 'self' data: https://static-cdn.jtvnw.net https://files.kick.com"
+                "img-src 'self' data: https://static-cdn.jtvnw.net https://files.kick.com https://i.ytimg.com"
             )
         );
         assert!(lower.contains("frame-ancestors 'none'"));
@@ -540,6 +540,8 @@ async fn snapshots_are_delivered_on_connect_before_new_events() {
             thumbnail: None,
             duration_ms: 1000,
             position_ms: 10,
+            paused: true,
+            requester: Some("Ana".to_owned()),
         })))
         .unwrap();
 
@@ -563,6 +565,8 @@ async fn snapshots_are_delivered_on_connect_before_new_events() {
         .unwrap();
     let playing: serde_json::Value = serde_json::from_str(&next_text(&mut music).await).unwrap();
     assert_eq!(playing["now_playing"]["title"], "Canción");
+    assert_eq!(playing["now_playing"]["paused"], true);
+    assert_eq!(playing["now_playing"]["requester"], "Ana");
 }
 
 #[tokio::test]

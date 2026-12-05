@@ -137,6 +137,8 @@ fn now_playing(playing: &NowPlaying) -> Value {
         "thumbnail": playing.thumbnail,
         "duration_ms": playing.duration_ms,
         "position_ms": playing.position_ms,
+        "paused": playing.paused,
+        "requester": playing.requester,
     })
 }
 

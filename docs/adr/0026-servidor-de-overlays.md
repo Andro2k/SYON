@@ -55,4 +55,5 @@ El servidor es un adaptador nuevo, `syon-overlay-http`, que implementa el puerto
 - Las fuentes de navegador de OBS se vuelven a pegar una vez: el token es nuevo y las rutas antiguas de MiniKick
   (`/overlay`, `/shoutout`…) no se mantienen.
 - `cargo xtask arch-check` reconoce el prefijo `syon-overlay-` como adaptador.
+- 2026-12-05 (F7): la política de imágenes suma `https://i.ytimg.com` para las miniaturas de las pistas de YouTube. Es la misma clase de excepción que los CDN de emotes de Kick y Twitch: una imagen estática de un host fijo, sin scripts ni conexiones nuevas. Pendiente de comprobar con OBS.
 - Pendiente de validar con OBS: las catorce páginas, los medios de las recompensas y los emotes de Kick y Twitch.
