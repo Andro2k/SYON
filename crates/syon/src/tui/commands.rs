@@ -64,9 +64,15 @@ pub const SLASH_SPECS: &[SlashSpec] = &[
     },
     SlashSpec {
         name: "/rewards add",
-        usage: "/rewards add <kick|twitch> \"<título>\" <archivo> [--volume N] [--scale N] [--pos X,Y|--random]",
-        description: "Añade o actualiza una recompensa y la recarga en vivo",
+        usage: "/rewards add <kick|twitch> \"<título>\" <archivo> [--volume N] [--scale N] [--pos X,Y|--random] [--duration S]",
+        description: "Añade una recompensa, o sustituye entera la que ya existe, y la recarga en vivo",
         insert_text: "/rewards add ",
+    },
+    SlashSpec {
+        name: "/rewards edit",
+        usage: "/rewards edit <kick|twitch> \"<título>\" [--media <archivo>] [--rename \"<título>\"] [--volume N] [--scale N] [--pos X,Y|--random] [--duration S|--no-duration]",
+        description: "Cambia solo lo indicado de una recompensa que ya existe y la recarga en vivo",
+        insert_text: "/rewards edit ",
     },
     SlashSpec {
         name: "/rewards remove",
@@ -375,7 +381,12 @@ mod tests {
         let rewards: Vec<_> = matching_commands("/rew").iter().map(|s| s.name).collect();
         assert_eq!(
             rewards,
-            vec!["/rewards list", "/rewards add", "/rewards remove"]
+            vec![
+                "/rewards list",
+                "/rewards add",
+                "/rewards edit",
+                "/rewards remove"
+            ]
         );
 
         assert!(matching_commands("hola").is_empty());

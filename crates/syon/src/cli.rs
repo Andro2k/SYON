@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 use syon_app::RewardPosition;
 use syon_domain::Platform;
 
@@ -28,6 +28,8 @@ pub enum RewardsCommand {
     List,
     /// Añadir una asociación o sustituir la de la misma recompensa.
     Add(RewardAdd),
+    /// Cambiar solo algunos datos de una asociación existente.
+    Edit(RewardEdit),
     /// Quitar la asociación de una recompensa.
     Remove {
         /// Plataforma de la recompensa.
@@ -61,6 +63,40 @@ pub struct RewardAdd {
     pub scale: Option<f32>,
     /// `--pos X,Y` o `--random`.
     pub position: Option<RewardPosition>,
+    /// `--duration S`: segundos que se muestra una imagen.
+    pub duration: Option<Duration>,
+}
+
+/// Qué hacer con la duración de una imagen al editar una asociación.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DurationChange {
+    /// Dejar la que tiene.
+    Keep,
+    /// `--duration S`: poner esta.
+    Set(Duration),
+    /// `--no-duration`: quitarla, y se usa la de por defecto.
+    Clear,
+}
+
+/// Datos de `syon rewards edit`. Lo que no se indica se queda como está.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RewardEdit {
+    /// Plataforma de la recompensa.
+    pub platform: Platform,
+    /// Título actual de la asociación.
+    pub title: String,
+    /// `--rename`: título nuevo, para cuando la recompensa se llama distinto en la plataforma.
+    pub rename: Option<String>,
+    /// `--media`: otro archivo de imagen, vídeo o audio.
+    pub media: Option<PathBuf>,
+    /// `--volume`, de 0 a 1.
+    pub volume: Option<f32>,
+    /// `--scale`, mayor que cero.
+    pub scale: Option<f32>,
+    /// `--pos X,Y` o `--random`.
+    pub position: Option<RewardPosition>,
+    /// `--duration S` o `--no-duration`.
+    pub duration: DurationChange,
 }
 
 /// Texto de uso, también el de `--help`.
@@ -70,8 +106,11 @@ Uso:
   syon login <kick|twitch>  deja lista la sesión de la plataforma
   syon tts <texto>        sintetiza y reproduce una frase de prueba
   syon rewards list       muestra las asociaciones de recompensas
-  syon rewards add <kick|twitch> \"<título>\" <archivo> [--volume N] [--scale N] [--pos X,Y|--random]
-                          añade o actualiza la asociación de una recompensa
+  syon rewards add <kick|twitch> \"<título>\" <archivo> [--volume N] [--scale N] [--pos X,Y|--random] [--duration S]
+                          añade o sustituye entera la asociación de una recompensa
+  syon rewards edit <kick|twitch> \"<título>\" [--media <archivo>] [--rename \"<título>\"] [--volume N]
+                    [--scale N] [--pos X,Y|--random] [--duration S|--no-duration]
+                          cambia solo lo indicado de una asociación que ya existe
   syon rewards remove <kick|twitch> \"<título>\"
                           quita la asociación de una recompensa
   syon overlay urls       muestra las direcciones de las 14 páginas de overlay, con su token
@@ -120,22 +159,26 @@ pub(crate) fn parse_overlay(args: &[&str]) -> Result<OverlayCommand, String> {
 }
 
 const ADD_USAGE: &str = "uso: syon rewards add <kick|twitch> \"<título>\" <archivo> \
-[--volume N] [--scale N] [--pos X,Y|--random]";
+[--volume N] [--scale N] [--pos X,Y|--random] [--duration S]";
+const EDIT_USAGE: &str = "uso: syon rewards edit <kick|twitch> \"<título>\" [--media <archivo>] \
+[--rename \"<título>\"] [--volume N] [--scale N] [--pos X,Y|--random] [--duration S|--no-duration] \
+(hay que indicar al menos un cambio)";
 const REMOVE_USAGE: &str = "uso: syon rewards remove <kick|twitch> \"<título>\"";
 
 pub(crate) fn parse_rewards(args: &[&str]) -> Result<RewardsCommand, String> {
     match args {
-        [] => Err("falta la acción: syon rewards <list|add|remove>".to_owned()),
+        [] => Err("falta la acción: syon rewards <list|add|edit|remove>".to_owned()),
         ["list"] => Ok(RewardsCommand::List),
         ["list", extra, ..] => Err(format!("argumento no reconocido: {}", show(extra))),
         ["add", rest @ ..] => parse_add(rest).map(RewardsCommand::Add),
+        ["edit", rest @ ..] => parse_edit(rest).map(RewardsCommand::Edit),
         ["remove", platform, title] => Ok(RewardsCommand::Remove {
             platform: parse_platform(platform)?,
             title: (*title).to_owned(),
         }),
         ["remove", ..] => Err(REMOVE_USAGE.to_owned()),
         [other, ..] => Err(format!(
-            "acción desconocida: {} (usa list, add o remove)",
+            "acción desconocida: {} (usa list, add, edit o remove)",
             show(other)
         )),
     }
@@ -146,6 +189,7 @@ fn parse_add(args: &[&str]) -> Result<RewardAdd, String> {
     let mut volume = None;
     let mut scale = None;
     let mut position = None;
+    let mut duration = None;
     let mut rest = args.iter().copied();
     while let Some(arg) = rest.next() {
         match arg {
@@ -153,6 +197,7 @@ fn parse_add(args: &[&str]) -> Result<RewardAdd, String> {
             "--scale" => set_once(&mut scale, arg, number(arg, rest.next())?)?,
             "--random" => set_position(&mut position, RewardPosition::Random)?,
             "--pos" => set_position(&mut position, coordinates(rest.next())?)?,
+            "--duration" => set_duration(&mut duration, rest.next())?,
             option if option.starts_with("--") => {
                 return Err(format!("opción desconocida: {}", show(option)));
             }
@@ -169,7 +214,93 @@ fn parse_add(args: &[&str]) -> Result<RewardAdd, String> {
         volume,
         scale,
         position,
+        duration,
     })
+}
+
+fn parse_edit(args: &[&str]) -> Result<RewardEdit, String> {
+    let mut positional = Vec::new();
+    let mut volume = None;
+    let mut scale = None;
+    let mut position = None;
+    let mut duration = None;
+    let mut no_duration = false;
+    let mut media: Option<PathBuf> = None;
+    let mut rename: Option<String> = None;
+    let mut rest = args.iter().copied();
+    while let Some(arg) = rest.next() {
+        match arg {
+            "--volume" => set_once(&mut volume, arg, number(arg, rest.next())?)?,
+            "--scale" => set_once(&mut scale, arg, number(arg, rest.next())?)?,
+            "--random" => set_position(&mut position, RewardPosition::Random)?,
+            "--pos" => set_position(&mut position, coordinates(rest.next())?)?,
+            "--duration" => set_duration(&mut duration, rest.next())?,
+            "--no-duration" => no_duration = true,
+            "--media" => {
+                let value = rest
+                    .next()
+                    .ok_or_else(|| "falta el valor de --media".to_owned())?;
+                if media.replace(PathBuf::from(value)).is_some() {
+                    return Err("--media está repetida".to_owned());
+                }
+            }
+            "--rename" => {
+                let value = rest
+                    .next()
+                    .ok_or_else(|| "falta el valor de --rename".to_owned())?;
+                if rename.replace(value.to_owned()).is_some() {
+                    return Err("--rename está repetida".to_owned());
+                }
+            }
+            option if option.starts_with("--") => {
+                return Err(format!("opción desconocida: {}", show(option)));
+            }
+            value => positional.push(value),
+        }
+    }
+    let [platform, title] = positional.as_slice() else {
+        return Err(EDIT_USAGE.to_owned());
+    };
+    if duration.is_some() && no_duration {
+        return Err("--duration y --no-duration no se pueden usar juntas".to_owned());
+    }
+    let duration = match (duration, no_duration) {
+        (Some(duration), _) => DurationChange::Set(duration),
+        (None, true) => DurationChange::Clear,
+        (None, false) => DurationChange::Keep,
+    };
+    if rename.is_none()
+        && media.is_none()
+        && volume.is_none()
+        && scale.is_none()
+        && position.is_none()
+        && duration == DurationChange::Keep
+    {
+        return Err(EDIT_USAGE.to_owned());
+    }
+    Ok(RewardEdit {
+        platform: parse_platform(platform)?,
+        title: (*title).to_owned(),
+        rename,
+        media,
+        volume,
+        scale,
+        position,
+        duration,
+    })
+}
+
+/// `--duration S`: segundos, mayores que cero.
+fn set_duration(slot: &mut Option<Duration>, value: Option<&str>) -> Result<(), String> {
+    let seconds = number("--duration", value)?;
+    let duration = Duration::try_from_secs_f32(seconds)
+        .ok()
+        .filter(|d| !d.is_zero())
+        .ok_or_else(|| "--duration espera un número de segundos mayor que cero".to_owned())?;
+    if slot.replace(duration).is_some() {
+        return Err("--duration está repetida".to_owned());
+    }
+    Ok(())
 }
 
 fn set_once(slot: &mut Option<f32>, option: &str, value: f32) -> Result<(), String> {
@@ -311,6 +442,7 @@ mod tests {
                 volume: None,
                 scale: None,
                 position: None,
+                duration: None,
             }
         );
         let full = add(&[
@@ -407,5 +539,123 @@ mod tests {
     fn el_uso_menciona_los_comandos_de_overlay() {
         assert!(USAGE.contains("syon overlay urls"));
         assert!(USAGE.contains("syon overlay token --regenerate"));
+    }
+
+    fn edit(args: &[&str]) -> Result<RewardEdit, String> {
+        let mut all = vec!["rewards", "edit"];
+        all.extend_from_slice(args);
+        match parse(all)? {
+            Command::Rewards(RewardsCommand::Edit(edit)) => Ok(edit),
+            other => panic!("no es edit: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rewards_add_acepta_la_duracion_de_una_imagen() {
+        let with = add(&["kick", "A", "a.png", "--duration", "7.5"]).unwrap();
+        assert_eq!(with.duration, Some(Duration::from_millis(7500)));
+        for bad in ["0", "-1", "abc", "nan"] {
+            assert!(
+                add(&["kick", "A", "a.png", "--duration", bad]).is_err(),
+                "{bad}"
+            );
+        }
+        assert!(add(&["kick", "A", "a.png", "--duration"]).is_err());
+        assert!(
+            add(&["kick", "A", "a.png", "--duration", "1", "--duration", "2"])
+                .unwrap_err()
+                .contains("repetida")
+        );
+    }
+
+    #[test]
+    fn rewards_edit_solo_lleva_lo_que_se_indica() {
+        let edit = edit(&["kick", "Baile", "--volume", "0.4"]).unwrap();
+        assert_eq!(
+            edit,
+            RewardEdit {
+                platform: Platform::Kick,
+                title: "Baile".to_owned(),
+                rename: None,
+                media: None,
+                volume: Some(0.4),
+                scale: None,
+                position: None,
+                duration: DurationChange::Keep,
+            }
+        );
+        let full = super::tests::edit(&[
+            "--media",
+            "/m/nuevo.mp4",
+            "twitch",
+            "Risa",
+            "--rename",
+            "Risa épica",
+            "--scale",
+            "2",
+            "--random",
+            "--no-duration",
+        ])
+        .unwrap();
+        assert_eq!(full.platform, Platform::Twitch);
+        assert_eq!(full.media, Some(PathBuf::from("/m/nuevo.mp4")));
+        assert_eq!(full.rename.as_deref(), Some("Risa épica"));
+        assert_eq!(full.scale, Some(2.0));
+        assert_eq!(full.position, Some(RewardPosition::Random));
+        assert_eq!(full.duration, DurationChange::Clear);
+        let set = super::tests::edit(&["kick", "A", "--duration", "3"]).unwrap();
+        assert_eq!(set.duration, DurationChange::Set(Duration::from_secs(3)));
+    }
+
+    #[test]
+    fn rewards_edit_exige_un_cambio_y_rechaza_lo_incoherente() {
+        for args in [
+            vec!["kick", "A"],
+            vec!["kick"],
+            vec!["kick", "A", "B", "--volume", "1"],
+        ] {
+            assert!(
+                super::tests::edit(&args).unwrap_err().contains("uso:"),
+                "{args:?}"
+            );
+        }
+        for (args, expected) in [
+            (vec!["kick", "A", "--media"], "--media"),
+            (vec!["kick", "A", "--rename"], "--rename"),
+            (
+                vec!["kick", "A", "--duration", "1", "--no-duration"],
+                "juntas",
+            ),
+            (
+                vec!["kick", "A", "--media", "a", "--media", "b"],
+                "repetida",
+            ),
+            (
+                vec!["kick", "A", "--rename", "a", "--rename", "b"],
+                "repetida",
+            ),
+            (vec!["kick", "A", "--volume", "x"], "no es un número"),
+            (vec!["kick", "A", "--pos", "1"], "--pos"),
+            (vec!["kick", "A", "--random", "--pos", "1,2"], "--pos"),
+            (vec!["kick", "A", "--color", "rojo"], "desconocida"),
+            (vec!["youtube", "A", "--volume", "1"], "youtube"),
+        ] {
+            assert!(
+                super::tests::edit(&args).unwrap_err().contains(expected),
+                "{args:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn el_uso_menciona_edit_y_la_duracion() {
+        assert!(USAGE.contains("syon rewards edit"));
+        assert!(USAGE.contains("--no-duration"));
+        assert!(USAGE.contains("[--duration S]"));
+        assert!(
+            parse(["rewards", "borrar"])
+                .unwrap_err()
+                .contains("add, edit o remove")
+        );
     }
 }

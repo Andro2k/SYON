@@ -1,9 +1,9 @@
-//! `syon rewards list|add|remove` (diseño 008, sección 8): gestiona las asociaciones recompensa → medio
+//! `syon rewards list|add|edit|remove` (diseño 008, sección 8): gestiona las asociaciones recompensa → medio
 //! mientras no hay interfaz. Habla con el puerto `RewardStore`, así que se prueba sin SQLite ni consola;
 //! `commands::rewards` lo conecta con `rewards.sqlite3` y con `stdout` y `stderr`.
 
 use crate::{
-    cli::{RewardAdd, RewardsCommand},
+    cli::{DurationChange, RewardAdd, RewardEdit, RewardsCommand},
     events::sanitize,
 };
 use std::{io::Write, path::Path};
@@ -23,6 +23,7 @@ pub fn execute(
     match command {
         RewardsCommand::List => list(store, out, err),
         RewardsCommand::Add(add) => add_mapping(store, add, out, err),
+        RewardsCommand::Edit(edit) => edit_mapping(store, edit, out, err),
         RewardsCommand::Remove { platform, title } => remove(store, platform, &title, out, err),
     }
 }
@@ -200,6 +201,7 @@ fn add_mapping(
     if let Some(position) = add.position {
         display.position = position;
     }
+    display.duration = add.duration;
     let mapping = match RewardMapping::new(key, media, display) {
         Ok(mapping) => mapping,
         Err(error) => {
@@ -228,6 +230,112 @@ fn add_mapping(
     }
     let verb = if replaced { "actualizada" } else { "añadida" };
     let _ = writeln!(out, "Asociación {verb}: {line}");
+    let _ = writeln!(out, "`syon run` aplica los cambios al arrancar.");
+    true
+}
+
+/// Cambia solo lo indicado de una asociación que ya existe y deja el resto como estaba. A diferencia de
+/// `add`, que sustituye la asociación entera con los valores por defecto de lo que no se indica.
+fn edit_mapping(
+    store: &dyn RewardStore,
+    edit: RewardEdit,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> bool {
+    let fail = |err: &mut dyn Write, message: String| {
+        let _ = writeln!(
+            err,
+            "No se pudo editar la asociación: {}",
+            sanitize(&message)
+        );
+        false
+    };
+    let key = match RewardKey::new(edit.platform, &edit.title) {
+        Ok(key) => key,
+        Err(error) => return fail(err, error.to_string()),
+    };
+    // Sin `--rename` la asociación conserva su título tal como se guardó, aunque se la nombre con otras
+    // mayúsculas.
+    let renamed = match &edit.rename {
+        Some(title) => match RewardKey::new(edit.platform, title) {
+            Ok(new_key) => Some(new_key),
+            Err(error) => return fail(err, error.to_string()),
+        },
+        None => None,
+    };
+    let Some(mut book) = load_editable(store, err) else {
+        return false;
+    };
+    let Some(current) = book.find(&key).cloned() else {
+        let _ = writeln!(
+            err,
+            "No hay ninguna asociación para {} «{}»: créala con `rewards add`.",
+            platform_name(edit.platform),
+            sanitize(key.title())
+        );
+        return false;
+    };
+    let before = describe(&current);
+    let new_key = renamed.unwrap_or_else(|| current.key().clone());
+
+    let media = match &edit.media {
+        Some(media) => match std::path::absolute(media) {
+            Ok(media) => media,
+            Err(error) => {
+                let _ = writeln!(err, "No se pudo resolver la ruta del archivo: {error}");
+                return false;
+            }
+        },
+        None => current.media().to_path_buf(),
+    };
+    let mut display = current.display();
+    if let Some(volume) = edit.volume {
+        display.volume = volume;
+    }
+    if let Some(scale) = edit.scale {
+        display.scale = scale;
+    }
+    if let Some(position) = edit.position {
+        display.position = position;
+    }
+    match edit.duration {
+        DurationChange::Keep => {}
+        DurationChange::Set(duration) => display.duration = Some(duration),
+        DurationChange::Clear => display.duration = None,
+    }
+    // La duración solo vale para imágenes: si el medio nuevo no lo es, se quita en lugar de fallar, y se avisa.
+    if edit.media.is_some()
+        && edit.duration == DurationChange::Keep
+        && display.duration.is_some()
+        && MediaKind::from_path(&media) != Some(MediaKind::Image)
+    {
+        display.duration = None;
+        let _ = writeln!(
+            out,
+            "Se quitó la duración: solo vale para imágenes y el medio nuevo no lo es."
+        );
+    }
+    let mapping = match RewardMapping::new(new_key, media, display) {
+        Ok(mapping) => mapping,
+        Err(error) => return fail(err, error.to_string()),
+    };
+    if edit.media.is_some() && !mapping.media().is_file() {
+        let _ = writeln!(
+            err,
+            "aviso: el archivo no existe ahora mismo; el canje no mostrará nada hasta que exista"
+        );
+    }
+    let after = describe(&mapping);
+    if let Err(error) = book.replace(&key, mapping) {
+        return fail(err, error.to_string());
+    }
+    if let Err(error) = store.save(book.mappings()) {
+        let _ = writeln!(err, "No se pudieron guardar las recompensas: {error}");
+        return false;
+    }
+    let _ = writeln!(out, "Asociación actualizada:");
+    let _ = writeln!(out, "  antes:   {before}");
+    let _ = writeln!(out, "  ahora:   {after}");
     let _ = writeln!(out, "`syon run` aplica los cambios al arrancar.");
     true
 }
@@ -333,6 +441,7 @@ mod tests {
             volume: None,
             scale: None,
             position: None,
+            duration: None,
         })
     }
 
@@ -365,6 +474,7 @@ mod tests {
             volume: Some(0.5),
             scale: Some(2.0),
             position: Some(RewardPosition::At { x: 10, y: -5 }),
+            duration: None,
         });
         let (ok, out, err) = run(&store, command);
         assert!(ok && err.is_empty(), "{err}");
@@ -426,6 +536,7 @@ mod tests {
             volume: Some(2.0),
             scale: None,
             position: None,
+            duration: None,
         });
         for command in [
             bad_volume,
@@ -599,5 +710,215 @@ mod tests {
             line.chars().all(|c| !c.is_control()) && !line.contains('\u{202e}'),
             "{line:?}"
         );
+    }
+
+    fn edit_cmd(platform: Platform, title: &str) -> RewardEdit {
+        RewardEdit {
+            platform,
+            title: title.to_owned(),
+            rename: None,
+            media: None,
+            volume: None,
+            scale: None,
+            position: None,
+            duration: DurationChange::Keep,
+        }
+    }
+
+    /// Un almacén con una asociación completa para probar las ediciones.
+    fn store_with_baile() -> (MemoryStore, PathBuf) {
+        let file = media_file("edit-baile.png");
+        let key = RewardKey::new(Platform::Kick, "Baile").unwrap();
+        let display = RewardDisplay {
+            volume: 0.3,
+            scale: 1.5,
+            position: RewardPosition::At { x: 40, y: 50 },
+            duration: Some(std::time::Duration::from_secs(8)),
+        };
+        let mapping = RewardMapping::new(key, file.clone(), display).unwrap();
+        let store = MemoryStore {
+            mappings: Mutex::new(vec![mapping]),
+            ..MemoryStore::default()
+        };
+        (store, file)
+    }
+
+    fn saved(store: &MemoryStore) -> Vec<RewardMapping> {
+        store.mappings.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn edit_cambia_solo_lo_indicado_y_deja_el_resto() {
+        let (store, file) = store_with_baile();
+        let mut edit = edit_cmd(Platform::Kick, "baile");
+        edit.volume = Some(0.9);
+        let (ok, out, err) = run(&store, RewardsCommand::Edit(edit));
+        assert!(ok && err.is_empty(), "{err}");
+        assert!(
+            out.contains("actualizada") && out.contains("antes:") && out.contains("ahora:"),
+            "{out}"
+        );
+        assert!(out.contains("syon run"), "{out}");
+
+        let [mapping] = saved(&store).try_into().unwrap();
+        let display = mapping.display();
+        assert_eq!(display.volume, 0.9);
+        assert_eq!(display.scale, 1.5, "la escala no se tocó");
+        assert_eq!(display.position, RewardPosition::At { x: 40, y: 50 });
+        assert_eq!(display.duration, Some(std::time::Duration::from_secs(8)));
+        assert_eq!(mapping.media(), file, "el archivo no se tocó");
+        assert_eq!(mapping.key().title(), "Baile", "el título tal como estaba");
+        assert_eq!(store.saves.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn edit_cambia_el_archivo_la_posicion_y_la_duracion() {
+        let (store, _) = store_with_baile();
+        let other = media_file("edit-otro.png");
+        let mut edit = edit_cmd(Platform::Kick, "Baile");
+        edit.media = Some(other.clone());
+        edit.position = Some(RewardPosition::Random);
+        edit.scale = Some(0.5);
+        edit.duration = DurationChange::Set(std::time::Duration::from_millis(2500));
+        let (ok, _, err) = run(&store, RewardsCommand::Edit(edit));
+        assert!(ok && err.is_empty(), "{err}");
+        let [mapping] = saved(&store).try_into().unwrap();
+        assert_eq!(mapping.media(), other);
+        assert_eq!(mapping.display().position, RewardPosition::Random);
+        assert_eq!(mapping.display().scale, 0.5);
+        assert_eq!(
+            mapping.display().duration,
+            Some(std::time::Duration::from_millis(2500))
+        );
+
+        let mut clear = edit_cmd(Platform::Kick, "Baile");
+        clear.duration = DurationChange::Clear;
+        let (ok, _, err) = run(&store, RewardsCommand::Edit(clear));
+        assert!(ok && err.is_empty(), "{err}");
+        assert_eq!(saved(&store)[0].display().duration, None);
+    }
+
+    #[test]
+    fn edit_resuelve_una_ruta_relativa_a_absoluta() {
+        let (store, _) = store_with_baile();
+        let mut edit = edit_cmd(Platform::Kick, "Baile");
+        edit.media = Some(PathBuf::from("relativo/otro.png"));
+        let (ok, _, _) = run(&store, RewardsCommand::Edit(edit));
+        assert!(ok);
+        assert!(saved(&store)[0].media().is_absolute());
+    }
+
+    #[test]
+    fn edit_con_un_medio_que_no_es_imagen_quita_la_duracion_y_lo_dice() {
+        let (store, _) = store_with_baile();
+        let video = media_file("edit-clip.mp4");
+        let mut edit = edit_cmd(Platform::Kick, "Baile");
+        edit.media = Some(video.clone());
+        let (ok, out, err) = run(&store, RewardsCommand::Edit(edit));
+        assert!(ok && err.is_empty(), "{err}");
+        assert!(out.contains("Se quitó la duración"), "{out}");
+        let [mapping] = saved(&store).try_into().unwrap();
+        assert_eq!(mapping.kind(), MediaKind::Video);
+        assert_eq!(mapping.display().duration, None);
+
+        // Pedir una duración explícita para un vídeo sí es un error y no cambia nada.
+        let before = saved(&store);
+        let mut bad = edit_cmd(Platform::Kick, "Baile");
+        bad.duration = DurationChange::Set(std::time::Duration::from_secs(3));
+        let (ok, _, err) = run(&store, RewardsCommand::Edit(bad));
+        assert!(
+            !ok && err.contains("solo se puede indicar para una imagen"),
+            "{err}"
+        );
+        assert_eq!(saved(&store), before);
+    }
+
+    #[test]
+    fn edit_puede_cambiar_el_titulo_conservando_el_sitio() {
+        let (store, file) = store_with_baile();
+        let other_key = RewardKey::new(Platform::Kick, "Otra").unwrap();
+        let other = RewardMapping::new(other_key, file, RewardDisplay::default()).unwrap();
+        store.mappings.lock().unwrap().push(other);
+        let mut edit = edit_cmd(Platform::Kick, "Baile");
+        edit.rename = Some("  Baile épico  ".to_owned());
+        let (ok, out, err) = run(&store, RewardsCommand::Edit(edit));
+        assert!(ok && err.is_empty(), "{err}");
+        assert!(out.contains("Baile épico"), "{out}");
+        let titles: Vec<String> = saved(&store)
+            .iter()
+            .map(|m| m.key().title().to_owned())
+            .collect();
+        assert_eq!(titles, ["Baile épico", "Otra"]);
+
+        // Un título que ya es de otra asociación de esa plataforma no se admite.
+        let before = saved(&store);
+        let mut taken = edit_cmd(Platform::Kick, "Baile épico");
+        taken.rename = Some("otra".to_owned());
+        let (ok, _, err) = run(&store, RewardsCommand::Edit(taken));
+        assert!(!ok && err.contains("ya hay otra asociación"), "{err}");
+        assert_eq!(saved(&store), before);
+    }
+
+    #[test]
+    fn edit_de_una_inexistente_o_con_datos_invalidos_falla_sin_escribir() {
+        let (store, _) = store_with_baile();
+        let writes = store.saves.load(Ordering::SeqCst);
+        let mut missing = edit_cmd(Platform::Twitch, "Baile");
+        missing.volume = Some(0.5);
+        let (ok, _, err) = run(&store, RewardsCommand::Edit(missing));
+        assert!(!ok && err.contains("No hay ninguna asociación"), "{err}");
+
+        let mut bad_volume = edit_cmd(Platform::Kick, "Baile");
+        bad_volume.volume = Some(3.0);
+        let (ok, _, err) = run(&store, RewardsCommand::Edit(bad_volume));
+        assert!(!ok && err.contains("volumen"), "{err}");
+
+        let mut bad_media = edit_cmd(Platform::Kick, "Baile");
+        bad_media.media = Some(PathBuf::from("/m/virus.exe"));
+        let (ok, _, err) = run(&store, RewardsCommand::Edit(bad_media));
+        assert!(!ok && err.contains("no es una imagen"), "{err}");
+
+        let mut blank = edit_cmd(Platform::Kick, "Baile");
+        blank.rename = Some("   ".to_owned());
+        let (ok, _, err) = run(&store, RewardsCommand::Edit(blank));
+        assert!(!ok && err.contains("vacío"), "{err}");
+        assert_eq!(store.saves.load(Ordering::SeqCst), writes);
+    }
+
+    #[test]
+    fn edit_con_el_archivo_ilegible_o_asociaciones_invalidas_no_guarda() {
+        let unreadable = MemoryStore {
+            unreadable: true,
+            ..MemoryStore::default()
+        };
+        let mut edit = edit_cmd(Platform::Kick, "Baile");
+        edit.volume = Some(0.5);
+        let (ok, _, err) = run(&unreadable, RewardsCommand::Edit(edit.clone()));
+        assert!(!ok && err.contains("No se pudieron leer"), "{err}");
+        assert_eq!(unreadable.saves.load(Ordering::SeqCst), 0);
+
+        let (mut store, _) = store_with_baile();
+        store.warnings = vec!["recompensa 2: rota".to_owned()];
+        let (ok, _, err) = run(&store, RewardsCommand::Edit(edit));
+        assert!(!ok && err.contains("No se modificó nada"), "{err}");
+        assert_eq!(store.saves.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn add_con_duracion_la_guarda_y_la_lista() {
+        let store = MemoryStore::default();
+        let file = media_file("dur.png");
+        let command = RewardsCommand::Add(RewardAdd {
+            platform: Platform::Kick,
+            title: "Foto".to_owned(),
+            media: file,
+            volume: None,
+            scale: None,
+            position: None,
+            duration: Some(std::time::Duration::from_secs(4)),
+        });
+        let (ok, out, err) = run(&store, command);
+        assert!(ok && err.is_empty(), "{err}");
+        assert!(out.contains("duración 4 s"), "{out}");
     }
 }

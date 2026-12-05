@@ -248,6 +248,25 @@ impl RewardBook {
         }
     }
 
+    /// Sustituye la asociación de `old` por `mapping`, conservando su sitio. `mapping` puede tener otra
+    /// clave (cambiar el título de la recompensa), siempre que no sea la de otra asociación.
+    pub fn replace(
+        &mut self,
+        old: &RewardKey,
+        mapping: RewardMapping,
+    ) -> Result<(), RewardReplaceError> {
+        if mapping.key() != old && self.find(mapping.key()).is_some() {
+            return Err(RewardReplaceError::Taken);
+        }
+        match self.mappings.iter_mut().find(|m| m.key() == old) {
+            Some(existing) => {
+                *existing = mapping;
+                Ok(())
+            }
+            None => Err(RewardReplaceError::Missing),
+        }
+    }
+
     /// Quita la asociación de una recompensa. Devuelve `true` si existía.
     pub fn remove(&mut self, key: &RewardKey) -> bool {
         let before = self.mappings.len();
@@ -270,6 +289,26 @@ impl RewardBook {
         self.mappings.is_empty()
     }
 }
+
+/// Por qué no se pudo sustituir una asociación.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RewardReplaceError {
+    /// No hay ninguna asociación con la clave que se quería sustituir.
+    Missing,
+    /// La clave nueva ya es la de otra asociación.
+    Taken,
+}
+
+impl fmt::Display for RewardReplaceError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Missing => f.write_str("no hay ninguna asociación para esa recompensa"),
+            Self::Taken => f.write_str("ya hay otra asociación con ese título en esa plataforma"),
+        }
+    }
+}
+
+impl Error for RewardReplaceError {}
 
 /// Un dato de una asociación que no es válido.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -603,6 +642,44 @@ mod tests {
         assert!(!book.remove(&key("baile")));
         assert_eq!(book.len(), 2);
         assert!(!book.is_empty());
+    }
+
+    #[test]
+    fn replace_conserva_el_sitio_y_permite_cambiar_el_titulo() {
+        let (mut book, _) = RewardBook::from_mappings(vec![
+            mapping("Agua", "a.png"),
+            mapping("Baile", "b.mp4"),
+            mapping("Risa", "r.mp3"),
+        ]);
+        // Mismo título: cambia el medio, no el sitio.
+        book.replace(&key("agua"), mapping("Agua", "nueva.png"))
+            .unwrap();
+        // Otro título libre: la asociación cambia de clave y se queda donde estaba.
+        book.replace(&key("Baile"), mapping("Danza", "b.mp4"))
+            .unwrap();
+        let titles: Vec<_> = book.mappings().iter().map(|m| m.key().title()).collect();
+        assert_eq!(titles, ["Agua", "Danza", "Risa"]);
+        assert!(book.find(&key("baile")).is_none());
+        assert_eq!(
+            book.find(&key("agua")).unwrap().media(),
+            Path::new("nueva.png")
+        );
+    }
+
+    #[test]
+    fn replace_rechaza_una_clave_ajena_o_inexistente_sin_tocar_nada() {
+        let (mut book, _) =
+            RewardBook::from_mappings(vec![mapping("Agua", "a.png"), mapping("Baile", "b.mp4")]);
+        let before = book.clone();
+        assert_eq!(
+            book.replace(&key("Agua"), mapping("baile", "x.png")),
+            Err(RewardReplaceError::Taken)
+        );
+        assert_eq!(
+            book.replace(&key("Nada"), mapping("Nueva", "x.png")),
+            Err(RewardReplaceError::Missing)
+        );
+        assert_eq!(book, before);
     }
 
     #[test]
