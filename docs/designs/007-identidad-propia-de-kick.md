@@ -74,7 +74,7 @@ respuesta posible. Con sesión, la ventana es de una fracción de segundo tras c
 - La tarea de identidad: éxito a la primera, éxito tras un 401 con refresco y renuncia tras 5 fallos.
 - El conector: un chat cuyo autor es el id de la celda sale con `is_self = Some(true)`, otro con
   `Some(false)`, y antes de `set` con `None`; el id del canal ya no influye.
-- `./validar.sh` completo sobre un clon limpio. Criterio de salida: con la aplicación real, un mensaje
+- `cargo xtask verify` completo sobre un clon limpio. Criterio de salida: con la aplicación real, un mensaje
   propio escrito a mano en el chat de Kick no dispara comandos y uno de otra cuenta sí; lo contrasta el autor.
 
 ## 5. Riesgos y pendientes

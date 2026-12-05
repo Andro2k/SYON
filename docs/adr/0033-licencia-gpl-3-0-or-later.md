@@ -36,4 +36,4 @@ GPL-3.0-or-later.
   restricciones de uso que la GPL no admite como condición adicional sobre el programa. Mientras el modelo se distribuya
   como un paquete de datos aparte, que SYON descarga o instala, y no como parte del código, la pregunta es qué términos
   acompañan a ese paquete; conviene leer la licencia completa antes de distribuir.
-- El prototipo `prototypes/kick-console`, que está fuera del workspace y se eliminará, no declara licencia.
+- El prototipo histórico `kick-console` no declaraba licencia; su carpeta se retiró en WT-0.8.0_02 (2026-12-05).

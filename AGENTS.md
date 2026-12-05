@@ -17,9 +17,6 @@ para cualquier persona o herramienta que cambie el repositorio.
 - [Registro de dependencias](docs/deps.md).
 - [Estado actual y traspaso](docs/estado.md): en qué paso está el trabajo, qué sigue y cómo
   recrear el entorno.
-- `prototypes/kick-console/`: referencia ejecutable del listener de Kick. Fuera del
-  workspace, con su propio `Cargo.lock`; solo se toca para migrarlo a los crates y
-  se elimina al alcanzar paridad.
 
 ## Disposición de crates
 
@@ -61,7 +58,7 @@ syon-engine → adaptadores → syon-app → syon-domain
 - Solo `syon-engine` y el binario nombran adaptadores concretos; el resto ve traits y modelos.
 - La UI es un cliente del engine y nunca contiene lógica de negocio.
 
-`cargo xtask arch-check` hace cumplir esto en la CI: lee `cargo metadata` y falla ante cualquier
+`cargo xtask verify` hace cumplir esto en la CI: lee `cargo metadata` y falla ante cualquier
 arista que rompa las reglas de arriba (cuentan también las dependencias de desarrollo). Las reglas y el papel
 de cada crate están en `xtask/src/arch_check.rs`; un crate nuevo cuyo nombre no encaje en la tabla
 (`role_of`) se rechaza hasta que se decida su papel.
@@ -98,7 +95,7 @@ de cada crate están en `xtask/src/arch_check.rs`; un crate nuevo cuyo nombre no
 ## Estilo de código
 
 - Identificadores en inglés; documentación, comentarios y mensajes de log y de error
-  en español, como el prototipo.
+  en español.
 - Cada tipo y cada función cuyo comportamiento no sea evidente por su nombre lleva un
   comentario `///` de una o dos frases: para qué sirve y qué debe saber quien lo llama.
 - Orden de un módulo: `use`, constantes, tipos, `impl`, funciones privadas al final.
@@ -113,17 +110,10 @@ de cada crate están en `xtask/src/arch_check.rs`; un crate nuevo cuyo nombre no
 Antes de entregar cualquier cambio de código:
 
 ```text
-cargo fmt --all --check
-cargo check --workspace --locked
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
-cargo xtask docs-check
-cargo xtask arch-check
+cargo xtask verify
 ```
 
-`./validar.sh` ejecuta estas comprobaciones juntas (ver el README). Para dependencias: `cargo deny --manifest-path Cargo.toml check`, el mismo comando sobre
-`prototypes/kick-console/Cargo.toml` y `cargo machete .` (ver [docs/deps.md](docs/deps.md)). La CI ejecuta lo mismo en
-Ubuntu y Windows.
+Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `cargo deny --manifest-path Cargo.toml --all-features --log-level warn check` y `cargo machete .` (ver [docs/deps.md](docs/deps.md)). La CI ejecuta la verificación en Ubuntu y Windows y la auditoría en un job separado.
 
 ## Flujo de trabajo y entregas
 
@@ -142,7 +132,7 @@ Ubuntu y Windows.
    sigue Conventional Commits: `tipo(scope): descripción` en imperativo y minúscula,
    con cuerpo cuando explica el motivo.
 5. Scopes en uso: `repo`, `workspace`, `deps`, `ci`, `docs`, `design`, `adr`, `agents`,
-   `readme`, `walkthrough`, `xtask`, `toolchain`, `prototype`, y por crate (`domain`,
+  `readme`, `walkthrough`, `xtask`, `toolchain`, y por crate (`domain`,
    `app`, `engine`, `storage`) cuando existan.
 6. Al cerrar un cambio o un conjunto de parches se escribe
    `docs/walkthroughs/WT-<versión>_<NN>.md` con contexto, cambios por capa, parches,

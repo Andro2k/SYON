@@ -1,6 +1,6 @@
 # Diseño 015: verificación unificada y retirada del prototipo
 
-- Estado: Aceptado
+- Estado: Implementado
 - Fase: Transversal
 - Fecha: 2026-12-05
 - Origen: petición del autor; el prototipo `kick-console` ya no se usa y el flujo de validación está duplicado entre `validar.sh`, la CI y la documentación.

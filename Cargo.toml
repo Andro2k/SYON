@@ -1,8 +1,6 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "xtask"]
-# Los prototipos tienen su propio Cargo.lock y no forman parte del workspace.
-exclude = ["prototypes/kick-console"]
 
 [workspace.package]
 edition = "2024"

@@ -4,6 +4,7 @@ mod arch_check;
 mod docs_check;
 mod json;
 mod tts_bundle;
+mod verify;
 
 use std::{env, path::PathBuf, process::ExitCode};
 
@@ -12,8 +13,9 @@ fn main() -> ExitCode {
         Some("docs-check") => run_docs_check(),
         Some("arch-check") => run_arch_check(),
         Some("bundle-tts") => run_bundle_tts(),
+        Some("verify") => run_verify(),
         _ => {
-            eprintln!("uso: cargo xtask <docs-check|arch-check|bundle-tts>");
+            eprintln!("uso: cargo xtask <docs-check|arch-check|bundle-tts|verify>");
             ExitCode::from(2)
         }
     }
@@ -67,4 +69,9 @@ fn run_bundle_tts() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn run_verify() -> ExitCode {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    verify::run(&root)
 }

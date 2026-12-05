@@ -2,8 +2,8 @@
 
 Adaptador de Kick (F2, [diseño 002](../../docs/designs/002-plataformas-kick-twitch.md)). Mantiene la
 conexión al feed en tiempo real, traduce lo que entrega a eventos del dominio y gestiona el inicio de
-sesión OAuth. Migra `events.rs`, `oauth.rs` y `realtime.rs` del prototipo (`prototypes/kick-console`,
-[WT-0.1.0_01](../../docs/walkthroughs/WT-0.1.0_01.md)).
+sesión OAuth. Reúne las capacidades migradas de `events.rs`, `oauth.rs` y `realtime.rs` del prototipo
+histórico `kick-console` ([WT-0.1.0_01](../../docs/walkthroughs/WT-0.1.0_01.md)).
 
 ## Cómo se conecta
 

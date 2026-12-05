@@ -31,13 +31,12 @@ su fase (ver `docs/roadmap.md`), no antes.
 
 El engine funciona sin interfaz: la UI es un cliente intercambiable.
 
-### Prototipo existente
+### Prototipo de Kick
 
-El código de `src/` (prototipo de consola de Kick) se conserva como
-referencia ejecutable en `prototypes/kick-console/`, fuera del workspace, y
-se migra por partes a `syon-domain` y `syon-platform-kick` en F1-F2. Se
-elimina al alcanzar paridad. El traslado se hace en F0, cuando el repositorio
-incluya su `Cargo.toml`.
+Durante la migración de F1-F2, el listener original se conservó fuera del
+workspace como referencia ejecutable. Sus capacidades se trasladaron a
+`syon-domain` y `syon-platform-kick`; la carpeta del prototipo, que ya no se
+usa, se retiró en WT-0.8.0_02 (2026-12-05).
 
 ## Alternativas consideradas
 

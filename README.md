@@ -23,9 +23,8 @@ música y overlays. Es la reconstrucción de MiniKick.
 Estado: F0, F1 y F2 (Kick y Twitch) cerradas; F3 (chat, comandos y antispam)
 implementada y probada en vivo; F4 (TTS) implementada, pendiente solo de su contraste
 de voz real en Windows y Linux. El detalle y los pendientes
-están en [docs/estado.md](docs/estado.md). El prototipo de consola de Kick
-vive en [prototypes/kick-console](prototypes/kick-console/README.md) y está
-descrito en [WT-0.1.0_01](docs/walkthroughs/WT-0.1.0_01.md).
+están en [docs/estado.md](docs/estado.md). El listener inicial de Kick se migró a
+[`syon-platform-kick`](crates/syon-platform-kick/README.md) ([WT-0.1.0_01](docs/walkthroughs/WT-0.1.0_01.md)).
 
 ## Probar desde la consola
 
@@ -140,18 +139,13 @@ hay plataformas activadas, revisa `settings.toml`; el registro está en `~/.SYON
 
 ## Comprobaciones locales
 
-```text
-cargo fmt --all --check
-cargo check --workspace --locked
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
-cargo xtask docs-check
-cargo xtask arch-check
-```
+`cargo xtask verify` ejecuta las comprobaciones del workspace con salida breve. Es el mismo comando que usa
+la CI en Windows y Linux. Para revisar dependencias, instala `cargo-deny` y `cargo-machete` y ejecuta:
 
-`./validar.sh` las ejecuta juntas y resume cada una; las ligeras van en segundo plano. Necesita `bash`, y
-`cargo-deny` y `cargo-machete` se omiten, con aviso, si no están instalados. No sustituye a la CI: no ejecuta
-el formato, clippy ni las pruebas del prototipo `kick-console`.
+```sh
+cargo deny --manifest-path Cargo.toml --all-features --log-level warn check
+cargo machete .
+```
 
 La auditoría de dependencias se describe en [docs/deps.md](docs/deps.md). Las reglas de
 arquitectura, estilo y entrega están en [AGENTS.md](AGENTS.md).

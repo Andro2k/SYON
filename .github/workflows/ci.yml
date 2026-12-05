@@ -82,8 +82,6 @@ jobs:
           fi
       # rustup >= 1.28 ya no instala solo la toolchain de rust-toolchain.toml
       - run: rustup toolchain install
-      - run: cargo fmt --all --check
-      - run: cargo fmt --check --manifest-path prototypes/kick-console/Cargo.toml
       # `prefix-key` nuevo: descarta las cachés anteriores, que pueden traer `target/sherpa-onnx-prebuilt` a medias.
       # La clave lleva la versión de sherpa-onnx para que cambiarla vuelva a compilar.
       - uses: Swatinem/rust-cache@v2
@@ -92,17 +90,8 @@ jobs:
           key: sherpa-${{ env.SHERPA_ONNX_VERSION }}
           workspaces: |
             .
-            prototypes/kick-console
           save-if: ${{ github.ref == 'refs/heads/master' }}
-      # Sin --all-targets: así las funciones de las dependencias de desarrollo no ocultan una que falte
-      # en el código de producción.
-      - run: cargo check --workspace --locked
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --locked
-      - run: cargo xtask docs-check
-      - run: cargo xtask arch-check
-      - run: cargo clippy --manifest-path prototypes/kick-console/Cargo.toml --all-targets --locked -- -D warnings
-      - run: cargo test --manifest-path prototypes/kick-console/Cargo.toml --locked
+      - run: cargo xtask verify
 
   audit:
     timeout-minutes: 20
@@ -121,5 +110,4 @@ jobs:
           tool: cargo-deny,cargo-machete
       # Mismos criterios que tenía cargo-deny-action: `--all-features` y avisos como mínimo.
       - run: cargo deny --manifest-path Cargo.toml --all-features --log-level warn check
-      - run: cargo deny --manifest-path prototypes/kick-console/Cargo.toml --all-features --log-level warn check
       - run: cargo machete .

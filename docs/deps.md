@@ -35,29 +35,10 @@ dependencia.
 | ratatui 0.30 | Interfaz interactiva de terminal (paneles, barra de estado y menú `/` de comandos) exclusivamente en el binario `syon` ([ADR-0032](adr/0032-tui-interactiva-con-ratatui-y-crossterm.md)) | REPL plano sobre `stdin`/`stdout`; `rustyline` | Pre-1.0; licencia MIT, solo en el binario |
 | crossterm 0.29 | Backend de terminal multiplataforma (modo raw, eventos de teclado y pantalla alternativa) para `ratatui`, exclusivamente en `syon` ([ADR-0032](adr/0032-tui-interactiva-con-ratatui-y-crossterm.md)) | `termion` (solo Unix) | Pre-1.0; licencia MIT, solo en el binario |
 
-## prototypes/kick-console
-
-| Dependencia | Para qué | Alternativa | Riesgo |
-|-------------|----------|-------------|--------|
-| anyhow 1 | Errores con contexto en el binario | thiserror, para errores tipados en librerías | Bajo |
-| tokio 1 (`full`) | Runtime asíncrono, canales y temporizadores | smol | Bajo; `full` activa más funciones de las necesarias, afinar al migrar |
-| reqwest 0.12 (`json`, `rustls-tls`) | Cliente HTTP de la API y del OAuth | ureq, hyper | Pre-1.0: actualizar con parche propio |
-| serde 1 (`derive`) | Estructuras serializables | — | Bajo |
-| serde_json 1 | JSON de eventos, API y tokens | — | Bajo |
-| tokio-tungstenite 0.26 (`rustls-tls-webpki-roots`) | WebSocket del feed en tiempo real | fastwebsockets | Pre-1.0 |
-| futures-util 0.3 | `SinkExt` y `StreamExt` sobre el socket | — | Pre-1.0 |
-| uuid 1 (`v4`) | Identificadores de cliente | — | Bajo |
-| chrono 0.4 (`clock`) | Hora de la salida por consola | jiff, time | RUSTSEC-2026-0543: sin mantenimiento; ignorado en `deny.toml` hasta migrar |
-| dotenvy 0.15 | Carga del `.env` | — | Pre-1.0 |
-| sha2 0.10 | Desafío PKCE S256 | — | Pre-1.0 |
-| base64 0.22 | Codificación URL-safe del PKCE | — | Pre-1.0 |
-| rand 0.9 | `state` y verificador aleatorios | — | Pre-1.0 |
-
 ## Auditoría
 
 ```text
-cargo deny --manifest-path Cargo.toml check
-cargo deny --manifest-path prototypes/kick-console/Cargo.toml check
+cargo deny --manifest-path Cargo.toml --all-features --log-level warn check
 cargo machete .
 ```
 

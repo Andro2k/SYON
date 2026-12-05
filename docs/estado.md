@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 2026-12-04. Se actualiza en el mismo parche que completa un paso del
+Última actualización: 2026-12-05. Se actualiza en el mismo parche que completa un paso del
 plan (regla 7 de [AGENTS.md](../AGENTS.md)), para que cualquier persona o IA pueda retomar
 el trabajo sin depender de una conversación.
 
@@ -8,7 +8,7 @@ el trabajo sin depender de una conversación.
 
 - **F0 y F1 cerradas** ([WT-0.1.0_02](walkthroughs/WT-0.1.0_02.md) y
   [WT-0.2.0_01](walkthroughs/WT-0.2.0_01.md)): `syon-domain`, `syon-app`, el bus de eventos, las rutas, el
-  registro en `syon-engine`, `syon-storage-toml` y `cargo xtask arch-check`. El
+  registro en `syon-engine`, `syon-storage-toml` y la verificación arquitectónica de `cargo xtask verify`. El
   [diseño 001](designs/001-nucleo-dominio-eventos.md) está implementado y la CI pasa en verde en Linux y en
   Windows. `Engine::start` lee los ajustes y aparta un archivo inválido como `settings.toml.invalid`
   ([ADR-0010](adr/0010-arranque-del-engine.md)). Todo cuelga de `~/.SYON/{config,data,cache}` en Linux y
@@ -81,7 +81,7 @@ instancia y no se reescriben. Un frente que se deja a medias pasa a «Pausado (e
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
-| Consolidar verificación local y CI; retirar `prototypes/kick-console` | En curso: diseño 015 aceptado, reservado WT-0.8.0_02 | `docs/estado.md` (solo mi fila y P58), `docs/designs/015-verificacion-y-limpieza-del-prototipo.md`, `docs/designs/README.md`, `xtask/`, `validar.sh`, `prototypes/`, `.github/workflows/ci.yml`, `Cargo.toml`, `deny.toml`, `README.md`, `AGENTS.md`, `docs/deps.md`, `docs/estado.md`, `docs/walkthroughs/WT-0.8.0_02.md` | Codex-V |
+| Consolidar verificación local y CI; retirar `prototypes/kick-console` | Hecho ([WT-0.8.0_02](walkthroughs/WT-0.8.0_02.md)) | `docs/estado.md` (solo mi fila y P58), `docs/adr/0003-arquitectura-hexagonal-workspace.md`, `docs/adr/0033-licencia-gpl-3-0-or-later.md`, `docs/designs/007-identidad-propia-de-kick.md`, `docs/designs/015-verificacion-y-limpieza-del-prototipo.md`, `docs/designs/README.md`, `crates/syon-platform-kick/README.md`, `xtask/`, `validar.sh`, `prototypes/`, `.github/workflows/ci.yml`, `Cargo.toml`, `deny.toml`, `README.md`, `AGENTS.md`, `docs/deps.md`, `docs/walkthroughs/WT-0.8.0_02.md` | Codex-V |
 | Sincronización del estado de diseños y fases | Hecho ([WT-0.5.0_04](walkthroughs/WT-0.5.0_04.md)) | `AGENTS.md`, `docs/designs/README.md`, `docs/designs/002-plataformas-kick-twitch.md`, `docs/designs/003-arranque-de-plataformas-y-binario.md`, `docs/designs/004-chat-unificado-y-envio.md`, `docs/estado.md`, `docs/walkthroughs/WT-0.5.0_04.md` | Codex-V |
 | Correcciones de referencias y estado documental | Hecho ([WT-0.5.0_05](walkthroughs/WT-0.5.0_05.md)) | `docs/00-vision.md`, `docs/designs/008-recompensas.md`, `docs/requirements/paridad.md`, `docs/estado.md`, `docs/walkthroughs/WT-0.5.0_05.md` | Codex-V |
 | Aceptar diseño 008 y registrar SQLite para recompensas | Hecho ([WT-0.5.0_06](walkthroughs/WT-0.5.0_06.md)) | `docs/designs/008-recompensas.md`, `docs/designs/README.md`, `docs/adr/0023-almacen-sqlite-para-recompensas.md`, `docs/adr/README.md`, `docs/requirements/paridad.md`, `docs/estado.md`, `docs/walkthroughs/WT-0.5.0_06.md` | Codex-V |
@@ -211,7 +211,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P55 | Contrastar en vivo lo de recompensas de [WT-0.6.0_10](walkthroughs/WT-0.6.0_10.md): `/rewards available` en Kick (tras autorizar de nuevo, porque la sesión guardada no tiene `channel:rewards:read`) y en Twitch, `#N` en `add`/`edit`/`remove`, `rewards edit` con cada opción y la hora local de `syon.log`. Los campos de las dos API salen de su documentación y de clientes de terceros | Autor | Autor | [ADR-0034](adr/0034-listado-de-recompensas-de-las-plataformas.md) |
 | P56 | `syon rewards available` fuera de la TUI: los comandos de `syon rewards` no arrancan el engine y listar exige la sesión de cada plataforma; hoy la lista solo está en `syon run` | Libre | | [ADR-0034](adr/0034-listado-de-recompensas-de-las-plataformas.md) |
 | P57 | Contrastar en vivo que la voz lee lo que escribe la cuenta autenticada: poner `read_own_messages = true` en `[tts]` de `settings.toml`, escribir en el chat de Kick y de Twitch desde esa cuenta y comprobar que se oye, y que no se oye la respuesta de un comando (`!death`) ni lo que se escribe en la consola con `@kick` | Autor | Autor | [WT-0.6.0_11](walkthroughs/WT-0.6.0_11.md), [diseño 006](designs/006-tts.md) |
-| P58 | Unificar la verificación del workspace en `cargo xtask verify`, usarla en CI y retirar `validar.sh` y el prototipo de Kick ya migrado | En curso (Codex-V) | Codex-V | [Diseño 015](designs/015-verificacion-y-limpieza-del-prototipo.md); walkthrough reservado WT-0.8.0_02 |
+| P58 | Unificar la verificación del workspace en `cargo xtask verify`, usarla en CI y retirar `validar.sh` y el prototipo de Kick ya migrado | Hecho ([WT-0.8.0_02](walkthroughs/WT-0.8.0_02.md)): seis chequeos del workspace en un comando, CI reutiliza el comando y auditoría de dependencias queda aparte | Codex-V | [Diseño 015](designs/015-verificacion-y-limpieza-del-prototipo.md) |
 
 ## Pendiente de decidir o verificar
 
@@ -234,7 +234,6 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 - Motor de TTS: el autor sustituyó Kokoro por Supertonic-3 el 2026-12-03 ([ADR-0030](adr/0030-supertonic-3-sustituye-a-kokoro.md) y [diseño 012](designs/012-tts-supertonic-3.md)). Falta oír la voz en Windows y Linux y confirmar que el español suena bien; la voz por defecto es la 5, que eligió el autor el 2026-12-04.
 - Reproducción de la voz ([ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md)): las pruebas de `syon-tts-rodio` no suenan nada porque no hay dispositivo de audio en la CI ni en el entorno de las IAs. Falta oírlo en Windows y en Linux, y confirmar la espera final de 150 ms antes de cerrar el dispositivo (si se corta la cola de la frase, subirla).
 - Interfaz: GPUI directo ([ADR-0005](adr/0005-ui-gpui-directo.md)); el spike de F9 valida los criterios.
-- `chrono` sigue en el prototipo con su aviso ignorado en `deny.toml`; se va con el prototipo.
 - Los permisos del archivo de credenciales solo los fija SYON en Unix. En Windows se comprobaron con `icacls`
   el 2026-11-29 y se restringió a mano la carpeta de datos; que SYON lo haga solo es P21.
 - [ADR-0019](adr/0019-guardado-con-esquema-mas-nuevo.md), aceptado por el autor el 2026-11-29: `save` rechaza
@@ -268,8 +267,9 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
      `cargo install` no compilan con Rust 1.91.1 (`cargo-deny` pide 1.95 y `cargo-machete` falla con
      `Path::is_empty`): con rustup, `cargo +stable install cargo-deny cargo-machete --locked` los compila con
      el toolchain estable sin tocar el del repositorio.
-4. Partir de verde: `./validar.sh` (ver el README) ejecuta las comprobaciones de AGENTS.md y las de
-   dependencias. Para entregar, repetirlo sobre un clon limpio de `origin/master` con los parches aplicados
+4. Partir de verde con `cargo xtask verify` (ver el README). Para auditar dependencias, ejecutar
+   `cargo deny --manifest-path Cargo.toml --all-features --log-level warn check` y `cargo machete .`.
+   Para entregar, repetir estas comprobaciones sobre un clon limpio de `origin/master` con los parches aplicados
    con `git am` sin `-3` y con su propio `target`, nunca compartido con otra copia.
 5. Entregar según AGENTS.md. El autor aplica los parches con otro hash, así que antes de cada tanda hay
    que hacer `git fetch` y `git reset --hard origin/master`, y la nueva tanda se numera desde `0001`, salvo
@@ -307,7 +307,7 @@ Continúa el proyecto SYON (https://github.com/Andro2k/syon), una aplicación de
 2. Lee en este orden: AGENTS.md, docs/estado.md completo y el «Plan de parches» del diseño que vayas a tocar en docs/designs/.
 3. Elige el trabajo. Si el final de este mensaje trae una tarea concreta, haz esa. Si no, toma de la tabla «Pendientes por tomar» de docs/estado.md el primero con estado «Libre» que puedas hacer sin el autor; los que dicen «Autor» o «Bloqueado» no son tuyos. Si no puedes ejecutar git ni compilar, dilo en tu primera línea y limítate a diseño, documentación o revisión, sin entregar parches sin validar.
 4. Antes de empezar, comprueba que nadie más tiene tu tarea: si otra etiqueta la tiene «En curso» o «Pausado», o un frente ajeno toca los mismos archivos, no empieces y dilo en tu primera línea. Si está libre, en tu primer parche (solo docs/estado.md, y entrégalo el primero) anota tu frente en «Frentes de trabajo» con el walkthrough que reservas y cambia el pendiente que tomas a «En curso» con tu etiqueta en «IA o persona»: la que trae el final de este mensaje (por ejemplo Claude-D) y, si no trae ninguna, <IA>-sin-etiqueta, avisándolo en tu primera línea. Solo edita tus filas y no toques los archivos de otros frentes.
-5. Entrega parches atómicos de git format-patch numerados 0001-..., con la autoría, el trailer «Agente: <tu etiqueta>» y la coautoría de AGENTS.md, validados con ./validar.sh (más cargo deny y cargo machete) y repetidos con git am sobre un clon limpio de origin/master con su propio target.
+5. Entrega parches atómicos de git format-patch numerados 0001-..., con la autoría, el trailer «Agente: <tu etiqueta>» y la coautoría de AGENTS.md, validados con `cargo xtask verify` más la auditoría de dependencias y repetidos con git am sobre un clon limpio de origin/master con su propio target.
 6. Al terminar cada paso actualiza docs/estado.md: tu pendiente pasa a «Hecho» con su walkthrough firmado (sección «Firma») y añades a la tabla los pendientes nuevos que descubras, con su estado y sin borrar los de otras IAs. Si queda un resto, ábrelo como pendiente nuevo en vez de dejar tu fila a medias.
 7. En tu mensaje final lista los parches y el hash base, las comprobaciones que pasaron con el número de pruebas, las que no pudiste ejecutar, las desviaciones del diseño y los cambios necesarios en otros crates. Si algo queda a medias, pon tu fila en «Pausado» con lo que falta y termina con un prompt de traspaso para la siguiente IA.
 ```

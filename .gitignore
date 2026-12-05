@@ -1,4 +1,4 @@
-# Rust (target/ sin ancla para cubrir también los paquetes de prototypes/)
+# Rust
 target/
 **/*.rs.bk
 

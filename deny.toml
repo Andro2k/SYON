@@ -1,15 +1,10 @@
-# Auditoría de dependencias (ADR-0004). Se ejecuta con:
-#   cargo deny --manifest-path prototypes/kick-console/Cargo.toml check
-# y, cuando el workspace tenga dependencias externas, también sobre la raíz.
+# Auditoría de dependencias (ADR-0004): cargo deny --manifest-path Cargo.toml check.
 
 [graph]
 targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
 
 [advisories]
 yanked = "deny"
-ignore = [
-    { id = "RUSTSEC-2026-0543", reason = "chrono sin mantenimiento; el prototipo solo lo usa para la hora de la consola. Se elimina con el prototipo; la hora local de la UI usará jiff (diseño 001)." },
-]
 
 [licenses]
 allow = [
@@ -27,7 +22,7 @@ allow = [
     "MPL-2.0",
 ]
 confidence-threshold = 0.9
-# El workspace raíz y el prototipo usan conjuntos de licencias distintos; la lista es común.
+# Los crates del workspace usan esta lista de licencias.
 unused-allowed-license = "allow"
 
 [licenses.private]
