@@ -1,11 +1,12 @@
 use crate::{
     AppCredentials, AppPaths, ChatHandle, EventBus, LoggingConfig, LoggingError, LoginError,
-    LoginOutcome, PlatformCredentials, PlatformStart, PlatformStartError, PlatformStartWarning,
-    TtsHandle,
+    LoginOutcome, MusicHandle, PlatformCredentials, PlatformStart, PlatformStartError,
+    PlatformStartWarning, TtsHandle,
     chat::SenderRegistry,
     commands::ChatAutomation,
     connectors::ConnectorRegistry,
     init_logging,
+    music::MusicService,
     overlay::{OverlayAlerts, OverlayRuntime},
     platforms::kick_channel,
     reward_catalog::RewardCatalogs,
@@ -42,6 +43,7 @@ pub struct Engine {
     chat_worker: Option<tokio::task::JoinHandle<()>>,
     tts: Option<TtsService>,
     rewards: RewardService,
+    music: Option<MusicService>,
     overlay: Option<OverlayRuntime>,
     // Último campo: se destruye después de detener los conectores en `Drop`.
     runtime: Runtime,
@@ -181,6 +183,25 @@ impl Engine {
             load_book(&SqliteRewardStore::new(paths.rewards_file())),
             alerts,
         );
+        let music = loaded.settings.music.enabled.then(|| {
+            log::info!("engine: música activada");
+            let chat_handle = ChatHandle::new(chat.clone(), runtime.handle().clone());
+            let mut service = MusicService::with_adapters(
+                runtime.handle(),
+                &loaded.settings.music,
+                &paths,
+                overlay.as_ref().map(OverlayRuntime::publisher),
+                &chat_handle,
+            );
+            service.read_chat(
+                runtime.handle(),
+                &bus,
+                &loaded.settings.music,
+                &loaded.settings.chat,
+                chat_handle,
+            );
+            service
+        });
         Ok(Self {
             paths,
             settings: loaded.settings,
@@ -191,9 +212,16 @@ impl Engine {
             chat_worker,
             tts,
             rewards,
+            music,
             overlay,
             runtime,
         })
+    }
+
+    /// Manejador de la música, si `[music] enabled` es verdadero: quien lo tenga puede pedir pistas,
+    /// saltarlas, pausarlas y cambiar el volumen igual que los espectadores desde el chat.
+    pub fn music(&self) -> Option<MusicHandle> {
+        self.music.as_ref().map(MusicService::handle)
     }
 
     /// Entrada al runtime asíncrono. Los adaptadores lanzan en él sus tareas; no crean runtimes

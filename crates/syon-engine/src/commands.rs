@@ -368,7 +368,7 @@ pub(crate) fn contains_any(phrases: &[String], lowered: &str) -> bool {
         .any(|phrase| lowered.contains(&phrase.to_lowercase()))
 }
 
-fn filtered(settings: &ChatSettings, message: &ChatMessage) -> bool {
+pub(crate) fn filtered(settings: &ChatSettings, message: &ChatMessage) -> bool {
     if is_ignored(&settings.ignored_users, message) {
         return true;
     }

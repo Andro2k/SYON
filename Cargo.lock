@@ -3082,6 +3082,8 @@ dependencies = [
  "rand 0.9.5",
  "syon-app",
  "syon-domain",
+ "syon-music-rodio",
+ "syon-music-youtube",
  "syon-overlay-http",
  "syon-platform-kick",
  "syon-platform-twitch",

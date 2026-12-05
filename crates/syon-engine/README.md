@@ -80,6 +80,18 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
   (`http://127.0.0.1:<puerto>`) pero nunca el token. Al soltar el engine se detienen el servidor y sus conexiones.
   `Engine::overlay_publisher()` entrega el publicador (lo usará F7 para la música), `overlay_addr()` la dirección y
   `overlay_connections()` las pantallas conectadas.
+- Música ([diseño 011](../../docs/designs/011-musica-y-playlists.md)): si `[music] enabled` es verdadero,
+  `Engine::start` crea el `MusicService` con el cliente de YouTube
+  ([`syon-music-youtube`](../syon-music-youtube/README.md)), el reproductor de `rodio` y `music.sqlite3`.
+  Un único trabajador toma las pistas de la cola de una en una, las abre, las reproduce y publica en el overlay
+  la pista que suena, con su pausa y quien la pidió. Con la actual sonando abre por adelantado la siguiente. Salta
+  una pista que no se pudo abrir o reproducir y avisa a quien la pidió. Guarda la cola y el volumen y los
+  recupera al arrancar (`persist_queue`). Un consumidor del bus atiende los comandos del chat (`sr`, `skip`,
+  `song`, `pause`, `resume`, `playlist`, `volume`, con los nombres de `[music.commands]`) con las mismas reglas
+  que la automatización del chat: sin mensajes propios ni de origen dudoso y con los filtros de `[chat]`.
+  Saltar, pausar, reanudar y cambiar el volumen son de moderadores; quien no lo es no recibe respuesta. Cada
+  petición va en su propia tarea, hasta ocho a la vez, para que la red no frene la lectura del bus.
+  `Engine::music()` entrega el `MusicHandle` para pedir, saltar y pausar desde fuera del chat.
 
 - Registro de diagnóstico ([ADR-0006](../../docs/adr/0006-registro-de-diagnostico.md)): la consola
   muestra `warn` y `syon.log` (16 MB, pasa a `syon.log.1`) el nivel de `[logging].level`, que `SYON_LOG`
@@ -123,6 +135,8 @@ Todavía no hay binario que llame a `Engine::start`; el crate `syon` se crea con
 | `LoggingConfig::from_env(&LoggingSettings, versión)` | Nivel de los ajustes y filtro de `SYON_LOG`; sus campos son públicos para quien no use el entorno |
 | `config_dir`, `data_dir`, `cache_dir`, `settings_file`, `log_file`, `credentials_file`, `rewards_file` | Accesos a las rutas resueltas |
 | `Engine::overlay_publisher()`, `overlay_addr()`, `overlay_connections()` | Publicador hacia las pantallas, dirección del servidor de overlays y pantallas conectadas; `None` o cero si no está en marcha |
+| `Engine::music()` | `MusicHandle` de la música (`None` con `[music] enabled = false`): `request`, `enqueue`, `skip`, `pause`, `resume`, `volume`, `set_volume`, `now_playing`, `positions_of`, `entry_at` y `upcoming_len` |
+| `music_file` | Ruta de `music.sqlite3` |
 | `load_or_create_overlay_token(&AppPaths, regenerar)` | Lee o crea el token de los overlays (`OverlayTokenFileError` si falla el archivo) |
 | `Engine::reload_rewards()` | Vuelve a leer las asociaciones de recompensas y las aplica sin reiniciar; hoy nadie lo llama |
 | `Engine::observe_rewards(observador)` | Fija el `RewardObserver` que recibe el evento y el `RewardOutcome` de cada canje; debe volver pronto |

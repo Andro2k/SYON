@@ -1,0 +1,912 @@
+//! La música del engine: la cola, un único trabajador que abre y reproduce las pistas de una en
+//! una y los comandos del chat que la manejan (diseño 011, secciones 6 a 9).
+//!
+//! El bus nunca espera a la red ni al sonido: el consumidor de comandos lanza cada petición en su
+//! propia tarea, y el trabajador de reproducción es quien toca el dispositivo de audio.
+
+use crate::{
+    AppPaths, ChatHandle, EventBus,
+    commands::{authorized, filtered, parse_command, plain},
+    tts::until_stopped,
+};
+use std::{
+    collections::HashMap,
+    error::Error,
+    fmt,
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::{Duration, Instant, SystemTime},
+};
+use syon_app::{
+    ChatSettings, EnqueueError, MAX_VOLUME, MinimumChatRole, MusicLimits, MusicPlayer,
+    MusicPlayerError, MusicQuery, MusicSettings, MusicState, MusicStore, NowPlaying, OverlayEvent,
+    OverlayPublisher, PlayOutcome, QueryError, QueueEntry, Requester, Track, TrackAudio,
+    TrackSource, TrackSourceError, TrackSourceFuture, VideoId, classify_music_query,
+};
+use syon_domain::{ChatRoles, Event, EventKind, Platform, Timestamp};
+use syon_music_rodio::RodioMusicPlayer;
+use syon_music_youtube::YoutubeClient;
+use syon_storage_sqlite::SqliteMusicStore;
+use tokio::{
+    runtime::Handle,
+    sync::{Notify, watch},
+    task::JoinHandle,
+};
+
+/// Cuánto tiempo vale una búsqueda guardada antes de volver a pedirla a la red.
+const SEARCH_CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+/// Cuánto lleva sonando una pista cuando se empieza a abrir la siguiente.
+const PREFETCH_DELAY: Duration = Duration::from_secs(10);
+/// Peticiones del chat que pueden estar a la vez esperando a la red.
+const MAX_IN_FLIGHT: usize = 8;
+/// Posiciones por mensaje en la respuesta de `playlist`, como en MiniKick.
+const POSITIONS_PER_MESSAGE: usize = 8;
+/// Mensajes como máximo en la respuesta de `playlist`.
+const MAX_PLAYLIST_MESSAGES: usize = 3;
+/// Caracteres máximos de un título o nombre dentro de una respuesta del chat.
+const MAX_REPLY_TEXT_CHARS: usize = 60;
+
+/// Quien avisa al chat de una plataforma de algo que ocurrió sin que nadie lo pidiera ahora, como
+/// una pista que no se pudo abrir.
+pub(crate) type Announcer = Arc<dyn Fn(Platform, String) + Send + Sync>;
+
+/// Lo que el servicio necesita del mundo exterior, cada pieza detrás de su puerto.
+pub(crate) struct MusicPorts {
+    pub(crate) source: Arc<dyn TrackSource>,
+    pub(crate) player: Arc<dyn MusicPlayer>,
+    pub(crate) store: Arc<dyn MusicStore>,
+    pub(crate) overlay: Option<Arc<dyn OverlayPublisher>>,
+    pub(crate) announce: Option<Announcer>,
+}
+
+/// Por qué no se pudo pedir una pista.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MusicError {
+    /// El texto no sirve como petición.
+    Query(QueryError),
+    /// La cola no acepta la pista.
+    Enqueue(EnqueueError),
+    /// La fuente no la encontró o no pudo darla.
+    Source(TrackSourceError),
+}
+
+impl fmt::Display for MusicError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Query(error) => error.fmt(f),
+            Self::Enqueue(error) => error.fmt(f),
+            Self::Source(error) => error.fmt(f),
+        }
+    }
+}
+
+impl Error for MusicError {}
+
+/// Una pista que entró a la cola.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Requested {
+    /// La pista.
+    pub track: Track,
+    /// Su posición entre las que esperan, desde 1.
+    pub position: usize,
+    /// No suena nada y esta es la primera: empezará enseguida.
+    pub starts_now: bool,
+}
+
+/// Una pista que suena, para responder «qué suena».
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NowPlayingInfo {
+    /// La pista y quien la pidió.
+    pub entry: QueueEntry,
+    /// Está en pausa.
+    pub paused: bool,
+}
+
+/// Estado que comparten el manejador, el trabajador y el consumidor del chat.
+struct Core {
+    source: Arc<dyn TrackSource>,
+    player: Arc<dyn MusicPlayer>,
+    store: Arc<dyn MusicStore>,
+    overlay: Option<Arc<dyn OverlayPublisher>>,
+    announce: Option<Announcer>,
+    max_track_bytes: u64,
+    persist_queue: bool,
+    prefetch_delay: Duration,
+    state: Mutex<State>,
+    /// Despierta al trabajador cuando llega una pista a una cola vacía.
+    wake: Notify,
+    /// Cada salto suma uno: el trabajador corta la pista en curso si cambió desde que la tomó.
+    skip: watch::Sender<u64>,
+    prefetched: Mutex<Option<(VideoId, TrackAudio)>>,
+    prefetch_task: Mutex<Option<JoinHandle<()>>>,
+}
+
+struct State {
+    queue: syon_app::MusicQueue,
+    volume: u8,
+}
+
+impl Core {
+    fn new(settings: &MusicSettings, ports: MusicPorts, prefetch_delay: Duration) -> Arc<Self> {
+        let mut queue = syon_app::MusicQueue::new(MusicLimits::from(settings));
+        let mut volume = settings.volume.min(MAX_VOLUME);
+        if settings.persist_queue {
+            match ports.store.load_state() {
+                Ok(saved) => {
+                    volume = saved.volume.unwrap_or(volume).min(MAX_VOLUME);
+                    let restored = queue.restore(saved.queue);
+                    if restored > 0 {
+                        log::info!("música: se recuperaron {restored} pistas de la cola guardada");
+                    }
+                }
+                Err(error) => log::warn!("música: no se pudo leer la cola guardada: {error}"),
+            }
+        }
+        let (skip, _) = watch::channel(0);
+        Arc::new(Self {
+            source: ports.source,
+            player: ports.player,
+            store: ports.store,
+            overlay: ports.overlay,
+            announce: ports.announce,
+            max_track_bytes: settings.max_track_mb.saturating_mul(1024 * 1024),
+            persist_queue: settings.persist_queue,
+            prefetch_delay,
+            state: Mutex::new(State { queue, volume }),
+            wake: Notify::new(),
+            skip,
+            prefetched: Mutex::new(None),
+            prefetch_task: Mutex::new(None),
+        })
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn now() -> Timestamp {
+        Timestamp::from(SystemTime::now())
+    }
+
+    /// Guarda el volumen y la cola (con la pista que suena la primera) si está activado.
+    fn save(&self) {
+        if !self.persist_queue {
+            return;
+        }
+        let saved = {
+            let state = self.state();
+            MusicState {
+                volume: Some(state.volume),
+                queue: state
+                    .queue
+                    .current()
+                    .into_iter()
+                    .chain(state.queue.upcoming())
+                    .cloned()
+                    .collect(),
+            }
+        };
+        if let Err(error) = self.store.save_state(&saved) {
+            log::warn!("música: no se pudo guardar la cola: {error}");
+        }
+    }
+
+    fn publish(&self, playing: Option<NowPlaying>) {
+        let Some(overlay) = &self.overlay else {
+            return;
+        };
+        if let Err(error) = overlay.publish(OverlayEvent::Music(playing)) {
+            log::debug!("música: no se pudo publicar en el overlay: {error}");
+        }
+    }
+
+    /// Lo que suena ahora, tal como lo ve el overlay.
+    fn now_playing_event(&self) -> Option<NowPlaying> {
+        let entry = self.state().queue.current().cloned()?;
+        let position = self.player.position().unwrap_or_default();
+        Some(NowPlaying {
+            title: entry.track.title.clone(),
+            artist: entry.track.artist.clone(),
+            thumbnail: entry.track.thumbnail.clone(),
+            duration_ms: millis(entry.track.duration),
+            position_ms: millis(position),
+            paused: self.player.is_paused(),
+            requester: entry.requester.map(|requester| requester.name),
+        })
+    }
+
+    /// El audio de la pista: el que ya se abrió por adelantado, si es el de esta, o uno nuevo.
+    async fn audio_for(&self, track: &Track) -> Result<TrackAudio, TrackSourceError> {
+        let early = self
+            .prefetched
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some((id, audio)) = early
+            && id == track.id
+        {
+            return Ok(audio);
+        }
+        self.source.open(track, self.max_track_bytes).await
+    }
+
+    fn stop_prefetch(&self) {
+        if let Some(task) = self
+            .prefetch_task
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take()
+        {
+            task.abort();
+        }
+    }
+
+    fn announce(&self, platform: Platform, text: String) {
+        if let Some(announce) = &self.announce {
+            announce(platform, text);
+        }
+    }
+}
+
+/// Abre la pista que sigue cuando la actual lleva un tiempo sonando, para que la pausa entre
+/// pistas no sea la de la red. Si falla no se dice nada: lo intentará el trabajador al tocarla.
+async fn prefetch_next(core: Arc<Core>) {
+    tokio::time::sleep(core.prefetch_delay).await;
+    let next = core
+        .state()
+        .queue
+        .peek_next()
+        .map(|entry| entry.track.clone());
+    let Some(track) = next else {
+        return;
+    };
+    match core.source.open(&track, core.max_track_bytes).await {
+        Ok(audio) => {
+            *core
+                .prefetched
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = Some((track.id.clone(), audio));
+        }
+        Err(error) => log::debug!("música: no se pudo abrir por adelantado: {error}"),
+    }
+}
+
+/// Fuente que nunca da nada, para cuando no se pudo crear el cliente de YouTube: la música sigue
+/// arrancando y cada petición recibe un error claro en lugar de un fallo mudo.
+struct NoSource;
+
+impl TrackSource for NoSource {
+    fn search<'a>(&'a self, _query: &'a str) -> TrackSourceFuture<'a, Track> {
+        Box::pin(async { Err(no_client()) })
+    }
+
+    fn lookup<'a>(&'a self, _id: &'a VideoId) -> TrackSourceFuture<'a, Track> {
+        Box::pin(async { Err(no_client()) })
+    }
+
+    fn open<'a>(&'a self, _track: &'a Track, _max_bytes: u64) -> TrackSourceFuture<'a, TrackAudio> {
+        Box::pin(async { Err(no_client()) })
+    }
+}
+
+fn no_client() -> TrackSourceError {
+    TrackSourceError::Unavailable("el cliente de YouTube no está disponible".into())
+}
+
+/// Por qué no sonó una pista.
+enum PlayFailure {
+    Source(TrackSourceError),
+    Player(MusicPlayerError),
+}
+
+async fn play_entry(core: &Arc<Core>, entry: &QueueEntry) -> Result<(), PlayFailure> {
+    let audio = core
+        .audio_for(&entry.track)
+        .await
+        .map_err(PlayFailure::Source)?;
+    let volume = core.state().volume;
+    core.publish(core.now_playing_event());
+    let task = tokio::spawn(prefetch_next(Arc::clone(core)));
+    *core
+        .prefetch_task
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = Some(task);
+    core.player
+        .play(&audio, volume)
+        .await
+        .map_err(PlayFailure::Player)
+}
+
+async fn run_worker(core: Arc<Core>) {
+    let mut skip = core.skip.subscribe();
+    loop {
+        // Se marca lo visto antes de tomar la pista: un salto posterior corta esta y uno anterior
+        // ya no importa.
+        drop(skip.borrow_and_update());
+        let entry = core.state().queue.start_next().cloned();
+        let Some(entry) = entry else {
+            core.publish(None);
+            core.wake.notified().await;
+            continue;
+        };
+        core.save();
+        let outcome = match until_stopped(play_entry(&core, &entry), skip.changed()).await {
+            Some(Ok(())) => PlayOutcome::Finished,
+            None => PlayOutcome::Skipped,
+            Some(Err(failure)) => {
+                report_failure(&core, &entry, &failure);
+                PlayOutcome::Failed
+            }
+        };
+        core.stop_prefetch();
+        let finished = core
+            .state()
+            .queue
+            .finish_current(outcome, Core::now())
+            .cloned();
+        if let Some(history) = finished
+            && let Err(error) = core.store.record_history(&history)
+        {
+            log::warn!("música: no se pudo guardar el historial: {error}");
+        }
+        core.save();
+    }
+}
+
+fn report_failure(core: &Core, entry: &QueueEntry, failure: &PlayFailure) {
+    let reason = match failure {
+        PlayFailure::Source(error) => error.to_string(),
+        PlayFailure::Player(error) => error.to_string(),
+    };
+    log::warn!("música: se salta una pista: {reason}");
+    if let Some(requester) = &entry.requester {
+        core.announce(
+            requester.platform,
+            format!(
+                "No pude reproducir «{}»: {}.",
+                shorten(&entry.track.title),
+                shorten(&reason)
+            ),
+        );
+    }
+}
+
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// Texto de una sola línea y acotado, para ponerlo en una respuesta del chat.
+fn shorten(text: &str) -> String {
+    plain(text).chars().take(MAX_REPLY_TEXT_CHARS).collect()
+}
+
+/// Manejador de la música. Es barato de clonar: las copias comparten la cola y el trabajador.
+#[derive(Clone)]
+pub struct MusicHandle {
+    core: Arc<Core>,
+}
+
+impl MusicHandle {
+    /// Pide una pista por búsqueda o por enlace. Con `requester` pasa por los límites de la cola;
+    /// sin él es una pista del streamer y solo exige sitio y duración conocida.
+    pub async fn request(
+        &self,
+        text: &str,
+        requester: Option<Requester>,
+    ) -> Result<Requested, MusicError> {
+        let query = classify_music_query(text).map_err(MusicError::Query)?;
+        if let Some(requester) = &requester {
+            self.core
+                .state()
+                .queue
+                .check_request(requester, Core::now())
+                .map_err(MusicError::Enqueue)?;
+        }
+        let track = self.resolve(&query).await.map_err(MusicError::Source)?;
+        self.enqueue(track, requester)
+    }
+
+    /// Encola una pista que ya se conoce, sin consultar la fuente.
+    pub fn enqueue(
+        &self,
+        track: Track,
+        requester: Option<Requester>,
+    ) -> Result<Requested, MusicError> {
+        let (position, starts_now) = {
+            let mut state = self.core.state();
+            let position = state
+                .queue
+                .enqueue(track.clone(), requester, Core::now())
+                .map_err(MusicError::Enqueue)?;
+            (position, state.queue.current().is_none() && position == 1)
+        };
+        self.core.save();
+        self.core.wake.notify_one();
+        Ok(Requested {
+            track,
+            position,
+            starts_now,
+        })
+    }
+
+    async fn resolve(&self, query: &MusicQuery) -> Result<Track, TrackSourceError> {
+        match query {
+            MusicQuery::Video(id) => self.core.source.lookup(id).await,
+            MusicQuery::Search(text) => {
+                let newer_than = Timestamp::from_unix_ms(
+                    Core::now()
+                        .as_unix_ms()
+                        .saturating_sub(i64::try_from(SEARCH_CACHE_TTL.as_millis()).unwrap_or(0)),
+                );
+                if let Ok(Some(track)) = self.core.store.cached_search(text, newer_than) {
+                    return Ok(track);
+                }
+                let track = self.core.source.search(text).await?;
+                if let Err(error) = self.core.store.cache_search(text, &track, Core::now()) {
+                    log::debug!("música: no se pudo guardar la búsqueda: {error}");
+                }
+                Ok(track)
+            }
+        }
+    }
+
+    /// Salta la pista que suena. Devuelve `false` si no suena ninguna.
+    pub fn skip(&self) -> bool {
+        let playing = self.core.state().queue.current().is_some();
+        if playing {
+            self.core.skip.send_modify(|count| *count += 1);
+        }
+        playing
+    }
+
+    /// Pausa la pista que suena. Devuelve `false` si no suena ninguna.
+    pub fn pause(&self) -> bool {
+        if self.core.state().queue.current().is_none() {
+            return false;
+        }
+        self.core.player.pause();
+        self.core.publish(self.core.now_playing_event());
+        true
+    }
+
+    /// Reanuda la pista en pausa. Devuelve `false` si no suena ninguna.
+    pub fn resume(&self) -> bool {
+        if self.core.state().queue.current().is_none() {
+            return false;
+        }
+        self.core.player.resume();
+        self.core.publish(self.core.now_playing_event());
+        true
+    }
+
+    /// El volumen actual, de 0 a 100.
+    pub fn volume(&self) -> u8 {
+        self.core.state().volume
+    }
+
+    /// Cambia el volumen (un valor mayor de 100 se lleva a 100) y lo guarda.
+    pub fn set_volume(&self, volume: u8) -> u8 {
+        let volume = volume.min(MAX_VOLUME);
+        self.core.state().volume = volume;
+        self.core.player.set_volume(volume);
+        self.core.save();
+        volume
+    }
+
+    /// La pista que suena y si está en pausa.
+    pub fn now_playing(&self) -> Option<NowPlayingInfo> {
+        let entry = self.core.state().queue.current().cloned()?;
+        Some(NowPlayingInfo {
+            entry,
+            paused: self.core.player.is_paused(),
+        })
+    }
+
+    /// Las pistas que esperan y pidió esa persona, con su posición desde 1.
+    pub fn positions_of(&self, requester: &Requester) -> Vec<(usize, Track)> {
+        let state = self.core.state();
+        state
+            .queue
+            .positions_of(requester)
+            .into_iter()
+            .filter_map(|position| {
+                let entry = state.queue.entry_at(position)?;
+                Some((position, entry.track.clone()))
+            })
+            .collect()
+    }
+
+    /// La pista que espera en esa posición, desde 1.
+    pub fn entry_at(&self, position: usize) -> Option<QueueEntry> {
+        self.core.state().queue.entry_at(position).cloned()
+    }
+
+    /// Cuántas pistas esperan, sin contar la que suena.
+    pub fn upcoming_len(&self) -> usize {
+        self.core.state().queue.upcoming_len()
+    }
+}
+
+/// La música en marcha: el manejador y las tareas que la sirven. Al soltarla, corta lo que suene.
+pub(crate) struct MusicService {
+    handle: MusicHandle,
+    tasks: Vec<JoinHandle<()>>,
+}
+
+impl MusicService {
+    /// Lanza la música con los adaptadores reales: el cliente de YouTube, el reproductor de
+    /// `rodio` y la base de datos `music.sqlite3`. Con `chat` avisa de las pistas que no pudo
+    /// abrir y responde a los comandos de los espectadores.
+    pub(crate) fn with_adapters(
+        runtime: &Handle,
+        settings: &MusicSettings,
+        paths: &AppPaths,
+        overlay: Option<Arc<dyn OverlayPublisher>>,
+        chat: &ChatHandle,
+    ) -> Self {
+        let source: Arc<dyn TrackSource> = match YoutubeClient::new() {
+            Ok(client) => Arc::new(client),
+            Err(error) => {
+                log::error!("música: no se pudo crear el cliente de YouTube: {error}");
+                Arc::new(NoSource)
+            }
+        };
+        let announcer = {
+            let (chat, runtime) = (chat.clone(), runtime.clone());
+            Arc::new(move |platform: Platform, text: String| {
+                let chat = chat.clone();
+                runtime.spawn(async move {
+                    chat.send_async(&[platform], &text).await;
+                });
+            }) as Announcer
+        };
+        Self::start(
+            runtime,
+            settings,
+            MusicPorts {
+                source,
+                player: Arc::new(RodioMusicPlayer::new()),
+                store: Arc::new(SqliteMusicStore::new(paths.music_file())),
+                overlay,
+                announce: Some(announcer),
+            },
+        )
+    }
+
+    /// Lanza el trabajador en `runtime`.
+    pub(crate) fn start(runtime: &Handle, settings: &MusicSettings, ports: MusicPorts) -> Self {
+        Self::start_with(runtime, settings, ports, PREFETCH_DELAY)
+    }
+
+    fn start_with(
+        runtime: &Handle,
+        settings: &MusicSettings,
+        ports: MusicPorts,
+        prefetch_delay: Duration,
+    ) -> Self {
+        let core = Core::new(settings, ports, prefetch_delay);
+        core.player.set_volume(core.state().volume);
+        let worker = runtime.spawn(run_worker(Arc::clone(&core)));
+        // Lo que se recuperó de la cola guardada empieza a sonar sin que nadie lo pida.
+        core.wake.notify_one();
+        Self {
+            handle: MusicHandle { core },
+            tasks: vec![worker],
+        }
+    }
+
+    pub(crate) fn handle(&self) -> MusicHandle {
+        self.handle.clone()
+    }
+
+    /// Suscribe al bus un consumidor de los comandos de música del chat (diseño 011, sección 6).
+    /// Aplica las mismas reglas que la automatización del chat; cada petición va en su propia
+    /// tarea, con un máximo a la vez, para que la red no frene la lectura del bus.
+    pub(crate) fn read_chat(
+        &mut self,
+        runtime: &Handle,
+        bus: &EventBus,
+        music: &MusicSettings,
+        chat: &ChatSettings,
+        sender: ChatHandle,
+    ) {
+        let mut receiver = bus.subscribe("music_chat", 256);
+        let handle = self.handle.clone();
+        let (music, chat) = (music.clone(), chat.clone());
+        let in_flight = Arc::new(AtomicUsize::new(0));
+        let spawner = runtime.clone();
+        self.tasks.push(runtime.spawn(async move {
+            let mut seen = Recent::default();
+            while let Some(event) = receiver.recv().await {
+                let Some(request) = music_action(&music, &chat, &event) else {
+                    continue;
+                };
+                if seen.duplicate(&request, &event, chat.duplicate_window_seconds) {
+                    continue;
+                }
+                if in_flight.fetch_add(1, Ordering::SeqCst) >= MAX_IN_FLIGHT {
+                    in_flight.fetch_sub(1, Ordering::SeqCst);
+                    log::debug!("música: demasiadas peticiones a la vez; se descarta una");
+                    continue;
+                }
+                let (handle, sender, in_flight) =
+                    (handle.clone(), sender.clone(), Arc::clone(&in_flight));
+                let (music, prefix) = (music.clone(), chat.prefix.clone());
+                spawner.spawn(async move {
+                    for text in respond(&handle, &music, &prefix, &request).await {
+                        sender.send_async(&[request.platform], &text).await;
+                    }
+                    in_flight.fetch_sub(1, Ordering::SeqCst);
+                });
+            }
+        }));
+    }
+}
+
+impl Drop for MusicService {
+    fn drop(&mut self) {
+        self.handle.core.stop_prefetch();
+        for task in &self.tasks {
+            task.abort();
+        }
+    }
+}
+
+/// Un comando de música que alguien escribió en el chat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ChatMusic {
+    platform: Platform,
+    requester: Requester,
+    roles: ChatRoles,
+    command: MusicCommand,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum MusicCommand {
+    Request(String),
+    Skip,
+    Song,
+    Pause,
+    Resume,
+    Playlist(String),
+    Volume(String),
+}
+
+/// El comando de música que contiene un evento del bus, o `None` si no es uno o no debe atenderse.
+///
+/// Un mensaje se atiende solo si es de otra persona con identidad conocida (como en la
+/// automatización del chat, un mensaje propio o de procedencia desconocida nunca se atiende), no
+/// lo detienen los filtros de `[chat]` (usuarios ignorados, frases requeridas y bloqueadas) y
+/// empieza por el prefijo seguido del nombre de uno de los comandos de `[music.commands]`.
+pub(crate) fn music_action(
+    music: &MusicSettings,
+    chat: &ChatSettings,
+    event: &Event,
+) -> Option<ChatMusic> {
+    let EventKind::Chat(message) = &event.kind else {
+        return None;
+    };
+    if !music.enabled || message.is_self != Some(false) || message.author_id.is_none() {
+        return None;
+    }
+    if filtered(chat, message) {
+        return None;
+    }
+    let (name, args) = parse_command(&chat.prefix, &message.text)?;
+    let names = &music.commands;
+    let matches = |candidate: &str| candidate.eq_ignore_ascii_case(name);
+    let args = args.to_owned();
+    let command = if matches(&names.request) {
+        MusicCommand::Request(args)
+    } else if matches(&names.skip) {
+        MusicCommand::Skip
+    } else if matches(&names.song) {
+        MusicCommand::Song
+    } else if matches(&names.pause) {
+        MusicCommand::Pause
+    } else if matches(&names.resume) {
+        MusicCommand::Resume
+    } else if matches(&names.playlist) {
+        MusicCommand::Playlist(args)
+    } else if matches(&names.volume) {
+        MusicCommand::Volume(args)
+    } else {
+        return None;
+    };
+    Some(ChatMusic {
+        platform: event.platform,
+        requester: Requester {
+            platform: event.platform,
+            author_id: message.author_id.clone(),
+            name: plain(&message.author.name),
+        },
+        roles: message.roles,
+        command,
+    })
+}
+
+/// Mensajes recientes, para no atender dos veces el mismo comando de la misma persona dentro de
+/// `duplicate_window_seconds`.
+#[derive(Default)]
+struct Recent {
+    seen: HashMap<(Platform, String, String), Instant>,
+}
+
+impl Recent {
+    fn duplicate(&mut self, request: &ChatMusic, event: &Event, window_seconds: u64) -> bool {
+        let EventKind::Chat(message) = &event.kind else {
+            return false;
+        };
+        let window = Duration::from_secs(window_seconds);
+        let now = Instant::now();
+        self.seen
+            .retain(|_, at| now.saturating_duration_since(*at) < window);
+        if window.is_zero() {
+            return false;
+        }
+        let key = (
+            request.platform,
+            request.requester.author_id.clone().unwrap_or_default(),
+            message.text.trim().to_lowercase(),
+        );
+        self.seen.insert(key, now).is_some()
+    }
+}
+
+/// Ejecuta un comando y devuelve los mensajes con que se responde, en orden. Puede no haber
+/// ninguno: un comando de moderador de alguien que no lo es no recibe respuesta, como en el resto
+/// de los comandos del chat.
+async fn respond(
+    handle: &MusicHandle,
+    music: &MusicSettings,
+    prefix: &str,
+    request: &ChatMusic,
+) -> Vec<String> {
+    let moderator = authorized(MinimumChatRole::Moderator, request.roles);
+    let who = shorten(&request.requester.name);
+    match &request.command {
+        MusicCommand::Request(text) => {
+            vec![reply_request(
+                handle.request(text, Some(request.requester.clone())).await,
+                &who,
+                music,
+                prefix,
+            )]
+        }
+        MusicCommand::Skip if moderator => vec![if handle.skip() {
+            "Pista saltada.".to_owned()
+        } else {
+            "No suena nada.".to_owned()
+        }],
+        MusicCommand::Pause if moderator => vec![if handle.pause() {
+            "Música en pausa.".to_owned()
+        } else {
+            "No suena nada.".to_owned()
+        }],
+        MusicCommand::Resume if moderator => vec![if handle.resume() {
+            "Música reanudada.".to_owned()
+        } else {
+            "No suena nada.".to_owned()
+        }],
+        MusicCommand::Song => vec![reply_song(handle.now_playing())],
+        MusicCommand::Playlist(args) => reply_playlist(handle, &request.requester, args),
+        MusicCommand::Volume(args) => {
+            let args = args.trim();
+            if args.is_empty() {
+                vec![format!("Volumen: {}%.", handle.volume())]
+            } else if !moderator {
+                Vec::new()
+            } else {
+                match args.parse::<u8>() {
+                    Ok(volume) if volume <= MAX_VOLUME => {
+                        vec![format!("Volumen: {}%.", handle.set_volume(volume))]
+                    }
+                    _ => vec![format!(
+                        "Uso: {prefix}{} [0-{MAX_VOLUME}]",
+                        music.commands.volume
+                    )],
+                }
+            }
+        }
+        MusicCommand::Skip | MusicCommand::Pause | MusicCommand::Resume => Vec::new(),
+    }
+}
+
+fn reply_request(
+    result: Result<Requested, MusicError>,
+    who: &str,
+    music: &MusicSettings,
+    prefix: &str,
+) -> String {
+    match result {
+        Ok(requested) => {
+            let title = shorten(&requested.track.title);
+            if requested.starts_now {
+                format!("{who}, suena «{title}».")
+            } else {
+                format!(
+                    "{who}, «{title}» entra a la cola en la posición {}.",
+                    requested.position
+                )
+            }
+        }
+        Err(MusicError::Query(QueryError::Empty)) => format!(
+            "Uso: {prefix}{} <canción o enlace de YouTube>",
+            music.commands.request
+        ),
+        Err(MusicError::Query(error)) => format!("{who}, {error}."),
+        Err(MusicError::Enqueue(error)) => format!("{who}, {error}."),
+        Err(MusicError::Source(TrackSourceError::NotFound)) => {
+            format!("{who}, no encontré esa pista.")
+        }
+        Err(MusicError::Source(TrackSourceError::Unavailable(reason))) => {
+            format!("{who}, esa pista no está disponible: {}.", shorten(&reason))
+        }
+        Err(MusicError::Source(_)) => {
+            format!("{who}, no pude buscar la pista ahora; prueba en un rato.")
+        }
+    }
+}
+
+fn reply_song(playing: Option<NowPlayingInfo>) -> String {
+    let Some(playing) = playing else {
+        return "No suena nada.".to_owned();
+    };
+    let track = &playing.entry.track;
+    let mut text = format!("Suena «{}»", shorten(&track.title));
+    if !track.artist.is_empty() {
+        text.push_str(&format!(" de {}", shorten(&track.artist)));
+    }
+    if let Some(requester) = &playing.entry.requester {
+        text.push_str(&format!(", pedida por {}", shorten(&requester.name)));
+    }
+    if playing.paused {
+        text.push_str(" (en pausa)");
+    }
+    text.push('.');
+    text
+}
+
+fn reply_playlist(handle: &MusicHandle, requester: &Requester, args: &str) -> Vec<String> {
+    let args = args.trim();
+    if !args.is_empty() {
+        return vec![
+            match args.parse::<usize>().ok().and_then(|n| handle.entry_at(n)) {
+                Some(entry) => {
+                    let mut text = format!("Posición {args}: «{}»", shorten(&entry.track.title));
+                    if let Some(requester) = &entry.requester {
+                        text.push_str(&format!(", pedida por {}", shorten(&requester.name)));
+                    }
+                    text.push('.');
+                    text
+                }
+                None => format!("No hay nada en la posición {}.", shorten(args)),
+            },
+        ];
+    }
+    let mine = handle.positions_of(requester);
+    if mine.is_empty() {
+        return vec!["No tienes pistas en la cola.".to_owned()];
+    }
+    let total = mine.len();
+    let shown = (POSITIONS_PER_MESSAGE * MAX_PLAYLIST_MESSAGES).min(total);
+    let mut messages: Vec<String> = mine[..shown]
+        .chunks(POSITIONS_PER_MESSAGE)
+        .map(|chunk| {
+            let items: Vec<String> = chunk
+                .iter()
+                .map(|(position, track)| format!("{position}: «{}»", shorten(&track.title)))
+                .collect();
+            format!("Tus pistas en la cola: {}.", items.join(" · "))
+        })
+        .collect();
+    if total > shown {
+        messages.push(format!("Y {} más.", total - shown));
+    }
+    messages
+}
+
+#[cfg(test)]
+mod tests;

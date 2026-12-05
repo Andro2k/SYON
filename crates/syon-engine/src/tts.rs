@@ -426,7 +426,10 @@ async fn run_worker(
 /// Espera a `work` y devuelve su resultado, o `None` si `stopped` termina antes; en ese caso `work`
 /// se suelta, lo que mata el proceso del motor y corta el sonido. Si ambos están listos gana
 /// `work`. Se escribe a mano para no depender de la función `macros` de `tokio` (`select!`).
-async fn until_stopped<T>(work: impl Future<Output = T>, stopped: impl Future) -> Option<T> {
+pub(crate) async fn until_stopped<T>(
+    work: impl Future<Output = T>,
+    stopped: impl Future,
+) -> Option<T> {
     let mut work = pin!(work);
     let mut stopped = pin!(stopped);
     poll_fn(|cx| {

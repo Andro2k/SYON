@@ -14,6 +14,7 @@ const CREDENTIALS_FILE: &str = "credentials.toml";
 const REWARDS_FILE: &str = "rewards.sqlite3";
 const OVERLAY_TOKEN_FILE: &str = "overlay-token";
 const WIDGETS_FILE: &str = "widgets.sqlite3";
+const MUSIC_FILE: &str = "music.sqlite3";
 
 /// Carpetas donde SYON guarda sus archivos: configuración, datos y caché.
 ///
@@ -111,6 +112,13 @@ impl AppPaths {
     /// muertes, marcador y chatters por día. Va aparte de las recompensas (diseño 009, sección 7).
     pub fn widgets_file(&self) -> PathBuf {
         self.data_dir.join(WIDGETS_FILE)
+    }
+
+    /// Base de datos de la música (`music.sqlite3`, en la carpeta de datos): la cola guardada, el
+    /// volumen, el historial, las búsquedas recientes y las listas de reproducción (diseño 011,
+    /// sección 8).
+    pub fn music_file(&self) -> PathBuf {
+        self.data_dir.join(MUSIC_FILE)
     }
 }
 
