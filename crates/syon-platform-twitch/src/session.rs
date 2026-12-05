@@ -71,6 +71,47 @@ impl TokenManager {
         ))
     }
 
+    /// Recupera una sesión guardada sin abrir nunca el navegador:
+    ///
+    /// - Si no hay credenciales guardadas con los permisos pedidos, devuelve `Ok(None)`.
+    /// - Si están por vencer, intenta renovarlas; si la renovación falla, devuelve `Ok(None)` y lo
+    ///   registra como aviso.
+    ///
+    /// Sirve a los comandos que solo consultan la API y no deben pedir autorización por su cuenta.
+    pub async fn try_restore(
+        oauth: OAuthClient,
+        store: Arc<dyn CredentialStore>,
+    ) -> Result<Option<(Self, Source)>, OAuthError> {
+        let Some(credentials) = store
+            .load(Platform::Twitch)?
+            .filter(|credentials| covers(credentials, oauth.scopes()))
+        else {
+            return Ok(None);
+        };
+        let (credentials, source) = if !needs_refresh(&credentials, now()) {
+            (credentials, Source::Restored)
+        } else {
+            match oauth.refresh(&credentials).await {
+                Ok(renewed) => {
+                    store.save(Platform::Twitch, &renewed)?;
+                    (renewed, Source::Refreshed)
+                }
+                Err(error) => {
+                    log::warn!("twitch: no se pudo renovar la sesión guardada ({error})");
+                    return Ok(None);
+                }
+            }
+        };
+        Ok(Some((
+            Self {
+                oauth,
+                store,
+                credentials: Mutex::new(credentials),
+            },
+            source,
+        )))
+    }
+
     /// Identificador de la aplicación de Twitch, para la cabecera `Client-Id` de la API.
     pub fn client_id(&self) -> &str {
         self.oauth.client_id()
@@ -255,5 +296,69 @@ mod tests {
 
         assert!(url_pedida);
         assert!(matches!(result, Err(OAuthError::CallbackTimeout)));
+    }
+
+    #[tokio::test]
+    async fn try_restore_con_credenciales_vigentes_las_reutiliza_sin_llamar_a_twitch_ni_guardar() {
+        let server = fake_server(vec![]).await;
+        let store = MemoryStore::with(credentials("GUARDADO", 3_600_000, &ALL));
+        let (manager, source) = TokenManager::try_restore(oauth(server.url()), store.clone())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(source, Source::Restored);
+        assert_eq!(manager.access_token().await.unwrap(), "GUARDADO");
+        assert!(server.requests().is_empty());
+        assert_eq!(store.saves(), 0);
+    }
+
+    #[tokio::test]
+    async fn try_restore_con_credenciales_vencidas_las_renueva_y_las_guarda() {
+        let server = fake_server(vec![(200, TOKEN_JSON)]).await;
+        let store = MemoryStore::with(credentials("VIEJO", -1_000, &ALL));
+        let (manager, source) = TokenManager::try_restore(oauth(server.url()), store.clone())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(source, Source::Refreshed);
+        assert_eq!(manager.access_token().await.unwrap(), "NUEVO");
+        assert_eq!(
+            store.load(Platform::Twitch).unwrap().unwrap().access_token,
+            "NUEVO"
+        );
+        assert_eq!(store.saves(), 1);
+    }
+
+    #[tokio::test]
+    async fn try_restore_sin_sesion_o_sin_todos_los_permisos_devuelve_none_sin_abrir_el_navegador()
+    {
+        let server = fake_server(vec![]).await;
+        let empty = Arc::new(MemoryStore::default());
+        assert!(
+            TokenManager::try_restore(oauth(server.url()), empty)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let partial = MemoryStore::with(credentials("A", 3_600_000, &["user:read:chat"]));
+        assert!(
+            TokenManager::try_restore(oauth(server.url()), partial.clone())
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(partial.saves(), 0);
+        assert!(server.requests().is_empty());
+    }
+
+    #[tokio::test]
+    async fn try_restore_si_la_renovacion_falla_devuelve_none_sin_guardar() {
+        let server = fake_server(vec![(400, r#"{"error":"invalid_grant"}"#)]).await;
+        let store = MemoryStore::with(credentials("VIEJO", -1_000, &ALL));
+        let restored = TokenManager::try_restore(oauth(server.url()), store.clone())
+            .await
+            .unwrap();
+        assert!(restored.is_none());
+        assert_eq!(store.saves(), 0);
     }
 }
