@@ -59,6 +59,7 @@ stateDiagram-v2
 | [0032](0032-tui-interactiva-con-ratatui-y-crossterm.md) | TUI interactiva en el binario con `ratatui` y `crossterm` | Aceptada |
 | [0033](0033-licencia-gpl-3-0-or-later.md) | SYON se publica bajo GPL-3.0-or-later | Aceptada |
 | [0034](0034-listado-de-recompensas-de-las-plataformas.md) | Listado de las recompensas de puntos de las plataformas detrás del puerto `RewardCatalog` | Aceptada |
+| [0035](0035-webhooks-salientes-con-hmac-y-reqwest.md) | Webhooks salientes con firma `hmac` y entrega propia sobre `reqwest` | Aceptada |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el
 siguiente número libre y añadir la fila a esta tabla en el mismo commit.

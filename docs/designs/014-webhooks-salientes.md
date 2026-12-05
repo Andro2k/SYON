@@ -1,6 +1,6 @@
 # Diseño 014: webhooks salientes (F8)
 
-- Estado: Propuesta
+- Estado: Aceptado por el autor el 2026-12-05, con D1 a D7 tal como se recomendaban
 - Fase: F8
 - Fecha: 2026-12-04
 - Origen: fase F8 del [roadmap](../roadmap.md). El autor dio por cerrada F6 el 2026-12-04 y pidió seguir con F8. La
@@ -244,7 +244,7 @@ alternativa es firmar con `sha2` a mano (menos código externo, más riesgo de e
   un directo movido y descartará lo efímero, que es lo previsto; el autor lo verá en el registro.
 - **Cabeceras distintas a las de MiniKick** (D1): quien migre un receptor tiene que cambiar el nombre de las tres.
 
-## 12. Decisiones del autor
+## 12. Decisiones del autor (aceptadas el 2026-12-05)
 
 | Id | Pregunta | Recomendación |
 |----|----------|---------------|
