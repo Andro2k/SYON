@@ -28,6 +28,38 @@ pub enum Command {
 pub enum MusicCommand {
     /// Buscar o abrir una pista, reproducirla y esperar a que termine.
     Play(String),
+    /// Gestionar las playlists.
+    Playlist(PlaylistCommand),
+}
+
+/// Acción de `syon music playlist`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlaylistCommand {
+    /// Mostrar las playlists o, con nombre, las pistas de una.
+    List(Option<String>),
+    /// Crear una playlist vacía.
+    Create(String),
+    /// Añadir una pista, buscada o por enlace, al final.
+    Add {
+        /// Nombre de la playlist.
+        name: String,
+        /// Búsqueda o enlace de YouTube.
+        query: String,
+    },
+    /// Quitar la pista en una posición, desde 1.
+    Remove {
+        /// Nombre de la playlist.
+        name: String,
+        /// Posición de la pista.
+        position: usize,
+    },
+    /// Encolarla y reproducirla; con `--first`, por delante de lo que espera.
+    Play {
+        /// Nombre de la playlist.
+        name: String,
+        /// `--first`.
+        first: bool,
+    },
 }
 
 /// Acción de `syon rewards`.
@@ -116,6 +148,16 @@ Uso:
   syon tts <texto>        sintetiza y reproduce una frase de prueba
   syon music play <canción o enlace de YouTube>
                           busca una pista, la reproduce y espera a que termine
+  syon music playlist list [\"<nombre>\"]
+                          muestra las playlists o, con nombre, sus pistas
+  syon music playlist create \"<nombre>\"
+                          crea una playlist vacía
+  syon music playlist add \"<nombre>\" <canción o enlace de YouTube>
+                          añade una pista al final de la playlist
+  syon music playlist remove \"<nombre>\" <posición>
+                          quita la pista en esa posición (desde 1)
+  syon music playlist play \"<nombre>\" [--first]
+                          la encola, por delante con --first, y espera a que termine
   syon rewards list       muestra las asociaciones de recompensas
   syon rewards add <kick|twitch> \"<título>\" <archivo> [--volume N] [--scale N] [--pos X,Y|--random] [--duration S]
                           añade o sustituye entera la asociación de una recompensa
@@ -160,7 +202,62 @@ pub(crate) fn parse_music(args: &[&str]) -> Result<MusicCommand, String> {
             Err("falta la canción: syon music play <canción o enlace de YouTube>".to_owned())
         }
         ["play", rest @ ..] => Ok(MusicCommand::Play(rest.join(" "))),
-        [other, ..] => Err(format!("acción desconocida: {} (usa play)", show(other))),
+        ["playlist", rest @ ..] => parse_playlist(rest).map(MusicCommand::Playlist),
+        [other, ..] => Err(format!(
+            "acción desconocida: {} (usa play o playlist)",
+            show(other)
+        )),
+    }
+}
+
+const PLAYLIST_USAGE: &str = "uso: syon music playlist <list|create|add|remove|play>";
+
+pub(crate) fn parse_playlist(args: &[&str]) -> Result<PlaylistCommand, String> {
+    match args {
+        [] => Err(format!("falta la acción: {PLAYLIST_USAGE}")),
+        ["list"] => Ok(PlaylistCommand::List(None)),
+        ["list", name] => Ok(PlaylistCommand::List(Some((*name).to_owned()))),
+        ["list", _, extra, ..] => Err(format!("argumento no reconocido: {}", show(extra))),
+        ["create", name] => Ok(PlaylistCommand::Create((*name).to_owned())),
+        ["create"] => Err("falta el nombre: syon music playlist create \"<nombre>\"".to_owned()),
+        ["create", _, extra, ..] => Err(format!("argumento no reconocido: {}", show(extra))),
+        ["add", name, query @ ..] if !query.is_empty() => Ok(PlaylistCommand::Add {
+            name: (*name).to_owned(),
+            query: query.join(" "),
+        }),
+        ["add", ..] => Err(
+            "uso: syon music playlist add \"<nombre>\" <canción o enlace de YouTube>".to_owned(),
+        ),
+        ["remove", name, position] => {
+            let position = position
+                .parse::<usize>()
+                .ok()
+                .filter(|position| *position > 0)
+                .ok_or_else(|| {
+                    format!("posición no válida: {} (un número desde 1)", show(position))
+                })?;
+            Ok(PlaylistCommand::Remove {
+                name: (*name).to_owned(),
+                position,
+            })
+        }
+        ["remove", ..] => Err("uso: syon music playlist remove \"<nombre>\" <posición>".to_owned()),
+        ["play", name] => Ok(PlaylistCommand::Play {
+            name: (*name).to_owned(),
+            first: false,
+        }),
+        ["play", name, "--first"] => Ok(PlaylistCommand::Play {
+            name: (*name).to_owned(),
+            first: true,
+        }),
+        ["play", _, extra, ..] => Err(format!("argumento no reconocido: {}", show(extra))),
+        ["play"] => {
+            Err("falta el nombre: syon music playlist play \"<nombre>\" [--first]".to_owned())
+        }
+        [other, ..] => Err(format!(
+            "acción desconocida: {} (usa list, create, add, remove o play)",
+            show(other)
+        )),
     }
 }
 
@@ -431,6 +528,70 @@ mod tests {
                 .unwrap_err()
                 .contains("acción desconocida")
         );
+    }
+
+    #[test]
+    fn music_playlist_reconoce_cada_accion() {
+        let playlist = |args: &[&str]| {
+            let mut all = vec!["music", "playlist"];
+            all.extend_from_slice(args);
+            parse(all)
+        };
+        let command = |command| Ok(Command::Music(MusicCommand::Playlist(command)));
+        assert_eq!(playlist(&["list"]), command(PlaylistCommand::List(None)));
+        assert_eq!(
+            playlist(&["list", "Mis favoritas"]),
+            command(PlaylistCommand::List(Some("Mis favoritas".into())))
+        );
+        assert_eq!(
+            playlist(&["create", "rock"]),
+            command(PlaylistCommand::Create("rock".into()))
+        );
+        assert_eq!(
+            playlist(&["add", "rock", "queen", "radio", "gaga"]),
+            command(PlaylistCommand::Add {
+                name: "rock".into(),
+                query: "queen radio gaga".into()
+            })
+        );
+        assert_eq!(
+            playlist(&["remove", "rock", "2"]),
+            command(PlaylistCommand::Remove {
+                name: "rock".into(),
+                position: 2
+            })
+        );
+        assert_eq!(
+            playlist(&["play", "rock"]),
+            command(PlaylistCommand::Play {
+                name: "rock".into(),
+                first: false
+            })
+        );
+        assert_eq!(
+            playlist(&["play", "rock", "--first"]),
+            command(PlaylistCommand::Play {
+                name: "rock".into(),
+                first: true
+            })
+        );
+    }
+
+    #[test]
+    fn music_playlist_explica_lo_que_falta_o_sobra() {
+        let error = |args: &[&str]| {
+            let mut all = vec!["music", "playlist"];
+            all.extend_from_slice(args);
+            parse(all).unwrap_err()
+        };
+        assert!(error(&[]).contains("falta la acción"));
+        assert!(error(&["create"]).contains("falta el nombre"));
+        assert!(error(&["add", "rock"]).starts_with("uso: syon music playlist add"));
+        assert!(error(&["remove", "rock", "0"]).contains("posición no válida"));
+        assert!(error(&["remove", "rock", "x"]).contains("posición no válida"));
+        assert!(error(&["remove", "rock"]).starts_with("uso: syon music playlist remove"));
+        assert!(error(&["play", "rock", "--otra"]).contains("argumento no reconocido"));
+        assert!(error(&["borrar"]).contains("acción desconocida"));
     }
 
     #[test]

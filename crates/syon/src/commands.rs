@@ -2,7 +2,7 @@
 
 use crate::{
     chat_input,
-    cli::{MusicCommand, OverlayCommand, RewardsCommand},
+    cli::{MusicCommand, OverlayCommand, PlaylistCommand, RewardsCommand},
     credentials, events,
 };
 use std::{
@@ -207,38 +207,45 @@ pub fn tts(text: &str) -> ExitCode {
     }
 }
 
-/// `syon music play <consulta>`: pide una pista como el streamer, la reproduce y espera a que
-/// termine. Sirve para probar la música sin plataformas. Si la pista no se pudo abrir o reproducir,
-/// el motivo queda en el registro y el comando termina con error.
+/// `syon music play <consulta>` y `syon music playlist …`: prueban y gestionan la música sin
+/// plataformas. Lo que suena espera a que termine; si una pista no se pudo abrir o reproducir, el
+/// motivo queda en el registro y el comando termina con error.
 pub fn music(command: MusicCommand) -> ExitCode {
+    let (engine, handle) = match start_music_engine() {
+        Ok(started) => started,
+        Err(code) => return code,
+    };
+    let runtime = engine.runtime_handle();
     match command {
-        MusicCommand::Play(query) => music_play(&query),
+        MusicCommand::Play(query) => match runtime.block_on(handle.request(&query, None)) {
+            Ok(requested) => {
+                println!("{}", music_start_line(&requested.track));
+                wait_for_music(&handle)
+            }
+            Err(error) => {
+                eprintln!("No se pudo pedir la pista: {error}.");
+                failure()
+            }
+        },
+        MusicCommand::Playlist(command) => playlist(&runtime, &handle, command),
     }
 }
 
-fn music_play(query: &str) -> ExitCode {
-    let mut engine = match start_engine() {
-        Ok(engine) => engine,
-        Err(code) => return code,
-    };
-    let Some(handle) = engine.start_music() else {
-        eprintln!("No se pudo iniciar la música.");
-        return failure();
-    };
-    let requested = match engine
-        .runtime_handle()
-        .block_on(handle.request(query, None))
-    {
-        Ok(requested) => requested,
-        Err(error) => {
-            eprintln!("No se pudo pedir la pista: {error}.");
-            return failure();
+fn start_music_engine() -> Result<(Engine, syon_engine::MusicHandle), ExitCode> {
+    let mut engine = start_engine()?;
+    match engine.start_music() {
+        Some(handle) => Ok((engine, handle)),
+        None => {
+            eprintln!("No se pudo iniciar la música.");
+            Err(failure())
         }
-    };
-    println!("{}", music_start_line(&requested.track));
-    // Mientras haya una pista sonando o esperando, el comando sigue. Tomar la siguiente pasa de
-    // «esperando» a «sonando» sin un instante intermedio, así que esta condición no se cumple antes
-    // de tiempo.
+    }
+}
+
+/// Espera a que no quede nada sonando ni esperando y devuelve el código según cómo terminó lo
+/// último. Tomar la siguiente pista pasa de «esperando» a «sonando» sin un instante intermedio, así
+/// que la espera no termina antes de tiempo.
+fn wait_for_music(handle: &syon_engine::MusicHandle) -> ExitCode {
     while handle.now_playing().is_some() || handle.upcoming_len() > 0 {
         std::thread::sleep(std::time::Duration::from_millis(250));
     }
@@ -251,15 +258,148 @@ fn music_play(query: &str) -> ExitCode {
     }
 }
 
-/// Línea de `syon music` con la pista que va a sonar.
+fn playlist(
+    runtime: &tokio::runtime::Handle,
+    handle: &syon_engine::MusicHandle,
+    command: PlaylistCommand,
+) -> ExitCode {
+    let report = |error: syon_engine::PlaylistError| {
+        eprintln!("No se pudo completar: {error}.");
+        failure()
+    };
+    match command {
+        PlaylistCommand::List(None) => match handle.playlists() {
+            Ok(all) => {
+                println!("{}", playlists_text(&all));
+                ExitCode::SUCCESS
+            }
+            Err(error) => report(error),
+        },
+        PlaylistCommand::List(Some(name)) => match handle.playlist_tracks(&name) {
+            Ok(tracks) => {
+                println!("{}", playlist_tracks_text(&name, &tracks));
+                ExitCode::SUCCESS
+            }
+            Err(error) => report(error),
+        },
+        PlaylistCommand::Create(name) => match handle.create_playlist(&name) {
+            Ok(()) => {
+                println!("Playlist «{}» creada.", name.trim());
+                ExitCode::SUCCESS
+            }
+            Err(error) => report(error),
+        },
+        PlaylistCommand::Add { name, query } => {
+            match runtime.block_on(handle.add_to_playlist(&name, &query)) {
+                Ok(track) => {
+                    println!("Añadida «{}» a «{}».", track.title, name.trim());
+                    ExitCode::SUCCESS
+                }
+                Err(error) => report(error),
+            }
+        }
+        PlaylistCommand::Remove { name, position } => {
+            match handle.remove_from_playlist(&name, position) {
+                Ok(track) => {
+                    println!("Quitada «{}» de «{}».", track.title, name.trim());
+                    ExitCode::SUCCESS
+                }
+                Err(error) => report(error),
+            }
+        }
+        PlaylistCommand::Play { name, first } => match handle.play_playlist(&name, first) {
+            Ok(played) if played.queued == 0 => {
+                eprintln!("{}", playlist_play_text(&name, played));
+                failure()
+            }
+            Ok(played) => {
+                println!("{}", playlist_play_text(&name, played));
+                wait_for_music(handle)
+            }
+            Err(error) => report(error),
+        },
+    }
+}
+
+/// `m:ss` de una duración.
+fn clock(duration: std::time::Duration) -> String {
+    let seconds = duration.as_secs();
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// Línea de `syon music play` con la pista que va a sonar.
 pub(crate) fn music_start_line(track: &syon_app::Track) -> String {
-    let seconds = track.duration.as_secs();
-    let clock = format!("{}:{:02}", seconds / 60, seconds % 60);
+    let clock = clock(track.duration);
     if track.artist.is_empty() {
         format!("Suena «{}» ({clock}).", track.title)
     } else {
         format!("Suena «{}» de {} ({clock}).", track.title, track.artist)
     }
+}
+
+/// Texto de `syon music playlist list`: una línea por playlist.
+pub(crate) fn playlists_text(all: &[syon_app::PlaylistSummary]) -> String {
+    if all.is_empty() {
+        return "No hay playlists. Crea una con: syon music playlist create \"<nombre>\""
+            .to_owned();
+    }
+    all.iter()
+        .map(|playlist| {
+            let noun = if playlist.tracks == 1 {
+                "pista"
+            } else {
+                "pistas"
+            };
+            format!("{} ({} {noun})", playlist.name, playlist.tracks)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Texto de `syon music playlist list "<nombre>"`: las pistas con su posición.
+pub(crate) fn playlist_tracks_text(name: &str, tracks: &[syon_app::Track]) -> String {
+    if tracks.is_empty() {
+        return format!("La playlist «{}» no tiene pistas.", name.trim());
+    }
+    tracks
+        .iter()
+        .enumerate()
+        .map(|(index, track)| {
+            let artist = if track.artist.is_empty() {
+                String::new()
+            } else {
+                format!(" — {}", track.artist)
+            };
+            format!(
+                "{}. {}{artist} ({})",
+                index + 1,
+                track.title,
+                clock(track.duration)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Línea de `syon music playlist play` con lo que entró a la cola.
+pub(crate) fn playlist_play_text(name: &str, played: syon_engine::PlaylistPlay) -> String {
+    let name = name.trim();
+    if played.queued == 0 {
+        return format!(
+            "No entró ninguna pista de «{name}»: la cola está llena o la playlist no tiene pistas."
+        );
+    }
+    let mut text = if played.queued == 1 {
+        format!("Encolada 1 pista de «{name}».")
+    } else {
+        format!("Encoladas {} pistas de «{name}».", played.queued)
+    };
+    match played.skipped {
+        0 => {}
+        1 => text.push_str(" 1 no entró."),
+        skipped => text.push_str(&format!(" {skipped} no entraron.")),
+    }
+    text
 }
 
 /// Línea de `run` con los comandos de música del chat, si la música está activada.
@@ -394,6 +534,59 @@ mod tests {
             music_start_line(&track),
             "Suena «Canción» de Alguien (3:05)."
         );
+    }
+
+    #[test]
+    fn el_texto_de_las_playlists_cuenta_pistas_y_dice_como_crear_la_primera() {
+        assert!(playlists_text(&[]).contains("syon music playlist create"));
+        let all = [
+            syon_app::PlaylistSummary {
+                name: "rock".into(),
+                tracks: 1,
+            },
+            syon_app::PlaylistSummary {
+                name: "pop".into(),
+                tracks: 12,
+            },
+        ];
+        assert_eq!(playlists_text(&all), "rock (1 pista)\npop (12 pistas)");
+    }
+
+    #[test]
+    fn el_texto_de_una_playlist_numera_las_pistas() {
+        let track = |title: &str, artist: &str, seconds: u64| syon_app::Track {
+            id: syon_app::VideoId::parse("dQw4w9WgXcQ").unwrap(),
+            title: title.into(),
+            artist: artist.into(),
+            duration: std::time::Duration::from_secs(seconds),
+            thumbnail: None,
+        };
+        assert_eq!(
+            playlist_tracks_text(" rock ", &[]),
+            "La playlist «rock» no tiene pistas."
+        );
+        assert_eq!(
+            playlist_tracks_text("rock", &[track("A", "Alguien", 65), track("B", "", 3600)]),
+            "1. A — Alguien (1:05)\n2. B (60:00)"
+        );
+    }
+
+    #[test]
+    fn el_texto_de_reproducir_una_playlist_dice_cuantas_entraron() {
+        let played = |queued, skipped| syon_engine::PlaylistPlay { queued, skipped };
+        assert_eq!(
+            playlist_play_text("rock", played(3, 0)),
+            "Encoladas 3 pistas de «rock»."
+        );
+        assert_eq!(
+            playlist_play_text("rock", played(2, 1)),
+            "Encoladas 2 pistas de «rock». 1 no entró."
+        );
+        assert_eq!(
+            playlist_play_text("rock", played(1, 3)),
+            "Encolada 1 pista de «rock». 3 no entraron."
+        );
+        assert!(playlist_play_text("rock", played(0, 4)).starts_with("No entró ninguna pista"));
     }
 
     #[test]
