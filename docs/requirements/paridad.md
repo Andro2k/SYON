@@ -15,7 +15,7 @@ contra su código antes de cerrar F0. Estados: `Pendiente` · `En curso` · `Hec
 | Once widgets de MiniKick: shoutout, combo de emotes, encuestas, contador de muertes, marcador, mensaje fijado, top de chatters, reloj, temporizador, cronómetro y explosión de emotes; todos ocultables | Sí | F6 | Hecho; contrastados en OBS el 2026-12-04; el shoutout sigue sin avatar, que el autor dio por cerrado (P52) ([WT-0.6.0_05](../walkthroughs/WT-0.6.0_05.md)); encuesta y mensaje fijado llegan de Kick |
 | Música: `!sr` con enlaces de YouTube, cola, historial, playlists, vista previa y caché local | Sí | F7 | Pendiente ([diseño 011](../designs/011-musica-y-playlists.md) aceptado el 2026-12-03; la vista previa es de la interfaz, F9; la caché local de audio no se hace, por decisión del autor: el audio va solo en memoria) |
 | PO token para YouTube | Sí | F7 | Pendiente (diseño 011, D5: sin PO token; se usan los clientes que YouTube sirve sin él, como Sonora, y depende del contraste en vivo) |
-| Webhooks salientes | En diseño (v1.6.9) | F8 | Pendiente |
+| Webhooks salientes | En diseño (v1.6.9) | F8 | Pendiente ([diseño 014](../designs/014-webhooks-salientes.md) propuesto el 2026-12-04, a la espera del autor; sin `cheer`, `raid`, `goal` ni `command`, que el dominio todavía no modela) |
 | Ajustes persistentes en TOML con interfaz de proveedor | Sí | F1 | Hecho (`SettingsStore` en `syon-app`, `syon-storage-toml` y `Engine::start`; incluye `[logging]`, `[kick]`, `[twitch]` y `[chat]`) |
 | Interfaz de escritorio (temas, iconos, i18n) | Sí | F9 | Pendiente |
 | Instalador y actualizador | Sí | F10 | Pendiente |
