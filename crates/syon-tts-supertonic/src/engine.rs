@@ -88,7 +88,7 @@ impl SupertonicEngine {
                     unicode_indexer: file("unicode_indexer.bin"),
                     voice_style: file("voice.bin"),
                 },
-                num_threads: 2,
+                num_threads: default_num_threads(),
                 debug: false,
                 provider: Some("cpu".to_owned()),
                 ..Default::default()
@@ -143,6 +143,20 @@ impl TtsEngine for SupertonicEngine {
             }
         })
     }
+
+    fn split_for_streaming(&self, text: &SpeechText) -> Vec<SpeechText> {
+        let clean = text.as_str().replace('\0', " ");
+        text::split_chunks(&text::spell_integers(&clean), MAX_CHUNK_CHARS)
+            .into_iter()
+            .filter_map(|chunk| SpeechText::new(&chunk).ok())
+            .collect()
+    }
+}
+
+/// Hilos de CPU para ONNX Runtime: aprovecha hasta 6 hilos cuando están disponibles.
+fn default_num_threads() -> i32 {
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get().clamp(2, 6));
+    i32::try_from(threads).unwrap_or(4)
 }
 
 /// Voz, velocidad y pasos ya validados.

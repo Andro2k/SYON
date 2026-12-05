@@ -673,7 +673,7 @@ mod tests {
     fn valida_tts_y_no_modifica_el_archivo_invalido() {
         for (content, expected) in [
             ("[tts]\nmax_chars = 0\n", "tts.max_chars"),
-            ("[tts]\nmax_chars = 501\n", "tts.max_chars"),
+            ("[tts]\nmax_chars = 2001\n", "tts.max_chars"),
             ("[tts]\nqueue_size = 0\n", "tts.queue_size"),
             ("[tts]\nqueue_size = 101\n", "tts.queue_size"),
             ("[tts]\ntimeout_seconds = 0\n", "tts.timeout_seconds"),

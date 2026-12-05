@@ -8,7 +8,7 @@ use std::{
 
 /// Longitud máxima, en caracteres, de un texto que se sintetiza. Es el tope del puerto; el ajuste
 /// `max_chars` del usuario no puede superarlo.
-pub const MAX_SPEECH_CHARS: usize = 500;
+pub const MAX_SPEECH_CHARS: usize = 2000;
 
 /// Texto ya preparado para sintetizar: sin espacios sobrantes, no vacío y de
 /// [`MAX_SPEECH_CHARS`] caracteres como máximo.
@@ -110,6 +110,12 @@ pub trait TtsEngine: Send + Sync {
     /// Sintetiza `text` en un WAV dentro de `out_dir`. Quien recibe el [`AudioClip`] borra el
     /// archivo al terminar.
     fn synthesize<'a>(&'a self, text: &'a SpeechText, out_dir: &'a Path) -> SynthFuture<'a>;
+
+    /// Divide un texto en fragmentos para sintetizarlos y reproducirlos en orden. Por defecto
+    /// devuelve el texto completo como un único fragmento.
+    fn split_for_streaming(&self, text: &SpeechText) -> Vec<SpeechText> {
+        vec![text.clone()]
+    }
 }
 
 /// Futuro en caja que devuelve [`AudioPlayer::play`] para que el trait sea un objeto.

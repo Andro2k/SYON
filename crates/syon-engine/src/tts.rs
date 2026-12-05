@@ -456,19 +456,63 @@ pub(crate) async fn until_stopped<T>(
     .await
 }
 
-/// Sintetiza y reproduce una frase. El archivo se borra al salir, también si se corta a medias.
+/// Sintetiza y reproduce una frase, fragmento a fragmento cuando el motor lo divide. Mientras
+/// suena un fragmento, sintetiza el siguiente en paralelo. Cada archivo se borra al salir.
 async fn speak_one(
     engine: &dyn TtsEngine,
     player: &dyn AudioPlayer,
     phrase: &SpeechText,
     out_dir: &Path,
 ) -> Result<(), Failure> {
-    let clip = engine
-        .synthesize(phrase, out_dir)
+    let chunks = engine.split_for_streaming(phrase);
+    if chunks.is_empty() {
+        return Err(Failure::Synthesis(TtsError::Failed(
+            "no hay nada que leer en el texto".into(),
+        )));
+    }
+    let first = engine
+        .synthesize(&chunks[0], out_dir)
         .await
         .map_err(Failure::Synthesis)?;
-    let clip = ClipFile(clip);
-    player.play(&clip.0).await.map_err(Failure::Playback)
+    let mut current = ClipFile(first);
+    for next_chunk in &chunks[1..] {
+        let play_fut = player.play(&current.0);
+        let synth_fut = engine.synthesize(next_chunk, out_dir);
+        let (play_res, synth_res) = join_two(play_fut, synth_fut).await;
+        // Envuelve el siguiente clip antes de propagar errores para no dejar archivos huérfanos.
+        let next_clip = synth_res.map(ClipFile);
+        play_res.map_err(Failure::Playback)?;
+        current = next_clip.map_err(Failure::Synthesis)?;
+    }
+    player.play(&current.0).await.map_err(Failure::Playback)
+}
+
+/// Espera a que terminen dos futuros en paralelo (sin depender de `tokio::join!`).
+async fn join_two<A, B>(first: impl Future<Output = A>, second: impl Future<Output = B>) -> (A, B) {
+    let mut first = pin!(first);
+    let mut second = pin!(second);
+    let mut out_a: Option<A> = None;
+    let mut out_b: Option<B> = None;
+    poll_fn(|cx| {
+        if out_a.is_none()
+            && let Poll::Ready(res) = first.as_mut().poll(cx)
+        {
+            out_a = Some(res);
+        }
+        if out_b.is_none()
+            && let Poll::Ready(res) = second.as_mut().poll(cx)
+        {
+            out_b = Some(res);
+        }
+        if out_a.is_some()
+            && out_b.is_some()
+            && let (Some(a), Some(b)) = (out_a.take(), out_b.take())
+        {
+            return Poll::Ready((a, b));
+        }
+        Poll::Pending
+    })
+    .await
 }
 
 fn report(failures: &mut Throttle, failure: &Failure) {
@@ -1260,5 +1304,78 @@ mod tests {
             "a   b",
             "el solapado se ignora"
         );
+    }
+
+    #[test]
+    fn reproduce_por_fragmentos_en_orden_y_borra_los_temporales() {
+        struct ChunkedEngine {
+            synthesized: Mutex<Vec<String>>,
+        }
+
+        impl TtsEngine for ChunkedEngine {
+            fn synthesize<'a>(
+                &'a self,
+                text: &'a SpeechText,
+                out_dir: &'a Path,
+            ) -> SynthFuture<'a> {
+                self.synthesized
+                    .lock()
+                    .unwrap()
+                    .push(text.as_str().to_owned());
+                let name = format!("chunk-{}.wav", self.synthesized.lock().unwrap().len());
+                let path = out_dir.join(name);
+                let _ = fs::create_dir_all(out_dir);
+                let _ = fs::write(&path, text.as_str().as_bytes());
+                Box::pin(async move { Ok(AudioClip { path }) })
+            }
+
+            fn split_for_streaming(&self, text: &SpeechText) -> Vec<SpeechText> {
+                text.as_str()
+                    .split('|')
+                    .filter_map(|part| SpeechText::new(part).ok())
+                    .collect()
+            }
+        }
+
+        struct RecordingPlayer {
+            played: Mutex<Vec<String>>,
+        }
+
+        impl AudioPlayer for RecordingPlayer {
+            fn play<'a>(&'a self, clip: &'a AudioClip) -> PlayFuture<'a> {
+                let content = fs::read_to_string(&clip.path).unwrap_or_default();
+                self.played.lock().unwrap().push(content);
+                Box::pin(async { Ok(()) })
+            }
+        }
+
+        let dir = std::env::temp_dir().join(format!("syon-tts-chunked-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let runtime = Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .unwrap();
+        let engine = Arc::new(ChunkedEngine {
+            synthesized: Mutex::new(Vec::new()),
+        });
+        let player = Arc::new(RecordingPlayer {
+            played: Mutex::new(Vec::new()),
+        });
+        let service = TtsService::start(
+            runtime.handle(),
+            4,
+            Arc::clone(&engine) as Arc<dyn TtsEngine>,
+            Arc::clone(&player) as Arc<dyn AudioPlayer>,
+            dir.clone(),
+        );
+        runtime
+            .block_on(service.handle().speak_and_wait("uno | dos | tres"))
+            .unwrap();
+        assert_eq!(*engine.synthesized.lock().unwrap(), ["uno", "dos", "tres"]);
+        assert_eq!(*player.played.lock().unwrap(), ["uno", "dos", "tres"]);
+        let remaining = fs::read_dir(&dir).map_or(0, |entries| entries.count());
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(remaining, 0);
     }
 }
