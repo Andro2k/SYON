@@ -309,6 +309,7 @@ struct TtsSection {
     enabled: bool,
     read_chat: bool,
     read_author: bool,
+    read_own_messages: bool,
     platforms: Vec<String>,
     min_role: String,
     ignored_users: Vec<UserFilterSection>,
@@ -359,6 +360,7 @@ impl From<&TtsSettings> for TtsSection {
             enabled: settings.enabled,
             read_chat: settings.read_chat,
             read_author: settings.read_author,
+            read_own_messages: settings.read_own_messages,
             platforms: settings.platforms.iter().map(platform_name).collect(),
             min_role: role_name(settings.min_role),
             ignored_users: settings
@@ -457,6 +459,7 @@ impl TryFrom<TtsSection> for TtsSettings {
             enabled: section.enabled,
             read_chat: section.read_chat,
             read_author: section.read_author,
+            read_own_messages: section.read_own_messages,
             platforms: unique,
             min_role,
             ignored_users: section

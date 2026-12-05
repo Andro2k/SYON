@@ -568,6 +568,7 @@ mod tests {
         settings.tts.enabled = true;
         settings.tts.read_chat = true;
         settings.tts.read_author = true;
+        settings.tts.read_own_messages = true;
         settings.tts.platforms = vec![Platform::Twitch];
         settings.tts.min_role = MinimumChatRole::Subscriber;
         settings.tts.ignored_users.push(ChatUserFilter {

@@ -6,6 +6,7 @@
 
 use crate::{
     EventBus,
+    chat::SenderRegistry,
     commands::{authorized, contains_any, is_ignored},
 };
 use std::{
@@ -326,13 +327,14 @@ impl TtsService {
         bus: &EventBus,
         tts: &TtsSettings,
         chat: &ChatSettings,
+        sent: SenderRegistry,
     ) {
         let mut receiver = bus.subscribe("tts_chat", 256);
         let handle = self.handle.clone();
         let (tts, chat) = (tts.clone(), chat.clone());
         self.tasks.push(runtime.spawn(async move {
             while let Some(event) = receiver.recv().await {
-                if let Some(text) = chat_speech(&tts, &chat, &event) {
+                if let Some(text) = speech_for(&tts, &chat, &event, &sent) {
                     // El texto ya pasó la limpieza: solo falla si no queda nada que leer.
                     let _ = handle.speak(&text);
                 }
@@ -479,10 +481,29 @@ fn failure_as_tts_error(failure: &Failure) -> TtsError {
 /// Máximo de caracteres del nombre del autor que se lee.
 const MAX_AUTHOR_CHARS: usize = 40;
 
+/// Como [`chat_speech`], pero además descarta el eco de lo que SYON mismo envió al chat (respuestas de
+/// comandos, shoutouts, mensajes de la consola): vuelve desde la cuenta autenticada y, con
+/// `read_own_messages`, no debe leerse como si lo hubiera escrito quien administra el canal.
+pub(crate) fn speech_for(
+    tts: &TtsSettings,
+    chat: &ChatSettings,
+    event: &Event,
+    sent: &SenderRegistry,
+) -> Option<String> {
+    if let EventKind::Chat(message) = &event.kind
+        && message.is_self == Some(true)
+        && tts.read_own_messages
+        && sent.consume_own_echo(event.platform, message)
+    {
+        return None;
+    }
+    chat_speech(tts, chat, event)
+}
+
 /// Lo que hay que leer de un evento del bus, o `None` si no se lee. Un mensaje se lee solo si:
 ///
-/// - es de otra persona (`is_self` es `Some(false)`: un mensaje propio o de procedencia desconocida
-///   nunca se lee);
+/// - es de otra persona (`is_self` es `Some(false)`) o, con `read_own_messages`, de la cuenta
+///   autenticada (`Some(true)`); uno de procedencia desconocida (`None`) nunca se lee;
 /// - su plataforma está en `[tts] platforms` (vacío admite todas), su autor alcanza `min_role` y no
 ///   está en `ignored_users`;
 /// - no contiene ninguna de las `blocked_phrases` de `[chat]` (el criterio del diseño 005);
@@ -492,8 +513,10 @@ pub(crate) fn chat_speech(tts: &TtsSettings, chat: &ChatSettings, event: &Event)
     let EventKind::Chat(message) = &event.kind else {
         return None;
     };
-    if message.is_self != Some(false) {
-        return None;
+    match message.is_self {
+        Some(false) => {}
+        Some(true) if tts.read_own_messages => {}
+        _ => return None,
     }
     if !tts.platforms.is_empty() && !tts.platforms.contains(&event.platform) {
         return None;
@@ -1015,12 +1038,110 @@ mod tests {
         let bus = EventBus::new();
         let tts = TtsSettings::default();
         let chat = ChatSettings::default();
-        f.service.read_chat(f.runtime.handle(), &bus, &tts, &chat);
+        f.service.read_chat(
+            f.runtime.handle(),
+            &bus,
+            &tts,
+            &chat,
+            SenderRegistry::default(),
+        );
         bus.publish(chat_event(Platform::Twitch, "yo", Some(true), "propio"));
         bus.publish(other("!comando"));
         bus.publish(other("🔥🔥"));
         bus.publish(other("hola"));
         f.eventually("se lee el mensaje que pasa el filtro", |f| f.played() == 1);
         assert_eq!(f.texts(), ["hola"]);
+    }
+
+    #[test]
+    fn con_read_own_messages_se_lee_lo_propio_pero_nunca_lo_desconocido() {
+        let on = tts_with(|t| t.read_own_messages = true);
+        let chat = ChatSettings::default();
+        let own = chat_event(Platform::Twitch, "yo", Some(true), "hola");
+        assert_eq!(chat_speech(&on, &chat, &own), Some("hola".to_owned()));
+        let unknown = chat_event(Platform::Twitch, "alguien", None, "hola");
+        assert_eq!(chat_speech(&on, &chat, &unknown), None);
+        assert_eq!(
+            chat_speech(&on, &chat, &other("hola")),
+            Some("hola".to_owned())
+        );
+        // Sin el ajuste, lo propio no se lee, como siempre.
+        assert_eq!(speech(&own), None);
+        // Los demás filtros valen también para lo propio.
+        let blocked = chat_with(|c| c.blocked_phrases = vec!["secreto".to_owned()]);
+        let secret = chat_event(Platform::Twitch, "yo", Some(true), "es secreto");
+        assert_eq!(chat_speech(&on, &blocked, &secret), None);
+        let command = chat_event(Platform::Twitch, "yo", Some(true), "!muertes");
+        assert_eq!(chat_speech(&on, &chat, &command), None);
+        let only_kick = tts_with(|t| {
+            t.read_own_messages = true;
+            t.platforms = vec![Platform::Kick];
+        });
+        assert_eq!(chat_speech(&only_kick, &chat, &own), None);
+    }
+
+    #[test]
+    fn lo_que_syon_envio_no_se_lee_aunque_se_lean_los_propios() {
+        let on = tts_with(|t| t.read_own_messages = true);
+        let chat = ChatSettings::default();
+        let sent = SenderRegistry::default();
+        sent.expect_echo(Platform::Twitch, "Muertes: 3", Instant::now());
+
+        let echo = chat_event(Platform::Twitch, "yo", Some(true), "Muertes: 3");
+        assert_eq!(
+            speech_for(&on, &chat, &echo, &sent),
+            None,
+            "es el eco de SYON"
+        );
+        // El eco se consume: la misma frase escrita después por quien administra el canal sí se lee.
+        assert_eq!(
+            speech_for(&on, &chat, &echo, &sent),
+            Some("Muertes: 3".to_owned())
+        );
+        let typed = chat_event(Platform::Twitch, "yo", Some(true), "hola a todos");
+        assert_eq!(
+            speech_for(&on, &chat, &typed, &sent),
+            Some("hola a todos".to_owned())
+        );
+    }
+
+    #[test]
+    fn sin_read_own_messages_el_registro_de_ecos_no_se_toca() {
+        let off = TtsSettings::default();
+        let chat = ChatSettings::default();
+        let sent = SenderRegistry::default();
+        sent.expect_echo(Platform::Twitch, "hola", Instant::now());
+        let own = chat_event(Platform::Twitch, "yo", Some(true), "hola");
+        assert_eq!(speech_for(&off, &chat, &own, &sent), None);
+        assert_eq!(sent.echoes_len(), 1, "no consumió nada");
+    }
+
+    #[test]
+    fn el_consumidor_lee_lo_que_escribe_el_dueno_y_no_el_eco_de_syon() {
+        let mut f = fixture("propios", 8);
+        let bus = EventBus::new();
+        let tts = tts_with(|t| t.read_own_messages = true);
+        let chat = ChatSettings::default();
+        let sent = SenderRegistry::default();
+        sent.expect_echo(Platform::Twitch, "respuesta de SYON", Instant::now());
+        f.service
+            .read_chat(f.runtime.handle(), &bus, &tts, &chat, sent);
+        bus.publish(chat_event(
+            Platform::Twitch,
+            "yo",
+            Some(true),
+            "respuesta de SYON",
+        ));
+        bus.publish(chat_event(
+            Platform::Twitch,
+            "yo",
+            Some(true),
+            "lo escribí yo",
+        ));
+        bus.publish(other("hola"));
+        f.eventually("se leen los dos mensajes que no son eco", |f| {
+            f.played() == 2
+        });
+        assert_eq!(f.texts(), ["lo escribí yo", "hola"]);
     }
 }

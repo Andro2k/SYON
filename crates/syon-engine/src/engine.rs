@@ -156,6 +156,7 @@ impl Engine {
                     &bus,
                     &loaded.settings.tts,
                     &loaded.settings.chat,
+                    chat.clone(),
                 );
                 log::info!("engine: la voz lee el chat que pase el filtro");
             }
@@ -259,6 +260,7 @@ impl Engine {
                 &self.bus,
                 &self.settings.tts,
                 &self.settings.chat,
+                self.chat.clone(),
             );
         }
         let handle = service.handle();

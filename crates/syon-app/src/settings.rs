@@ -119,6 +119,10 @@ pub struct TtsSettings {
     pub read_chat: bool,
     /// Antepone el nombre del autor a lo leído.
     pub read_author: bool,
+    /// Lee también lo que escribe la cuenta con la que SYON inició sesión. Lo que SYON mismo envía al chat
+    /// (respuestas de comandos, shoutouts, mensajes de la consola) no se lee nunca, y un mensaje de origen
+    /// desconocido tampoco.
+    pub read_own_messages: bool,
     /// Plataformas cuyo chat se lee; vacío permite todas.
     pub platforms: Vec<syon_domain::Platform>,
     /// Nivel mínimo del autor para que se lea su mensaje.
@@ -143,6 +147,7 @@ impl Default for TtsSettings {
             enabled: false,
             read_chat: false,
             read_author: false,
+            read_own_messages: false,
             platforms: Vec::new(),
             min_role: MinimumChatRole::Everyone,
             ignored_users: Vec::new(),
@@ -590,6 +595,7 @@ mod tests {
         assert!(!tts.enabled);
         assert!(!tts.read_chat);
         assert!(!tts.read_author);
+        assert!(!tts.read_own_messages);
         assert!(tts.platforms.is_empty());
         assert_eq!(tts.min_role, MinimumChatRole::Everyone);
         assert!(tts.ignored_users.is_empty());

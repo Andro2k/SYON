@@ -1,7 +1,35 @@
-use std::sync::{Arc, Mutex, PoisonError};
+use std::{
+    collections::VecDeque,
+    sync::{Arc, Mutex, PoisonError},
+    time::{Duration, Instant},
+};
 use syon_app::{ChatSender, ChatText, SendError, SentMessage};
-use syon_domain::Platform;
+use syon_domain::{ChatMessage, Platform};
 use tokio::runtime::Handle;
+
+/// Cuánto tiempo se espera el eco de un mensaje que SYON envió.
+const ECHO_TTL: Duration = Duration::from_secs(30);
+/// Ecos que se recuerdan a la vez; con más, se olvidan los más antiguos.
+const MAX_ECHOES: usize = 256;
+
+/// Un mensaje que SYON envió y cuyo eco aún puede llegar por el chat.
+struct Echo {
+    serial: u64,
+    platform: Platform,
+    text: String,
+    /// Identificador que dio la plataforma; `None` mientras el envío no ha terminado.
+    id: Option<String>,
+    expires: Instant,
+}
+
+/// Los mensajes que SYON envió a una plataforma por cualquier camino (respuestas de comandos, shoutouts,
+/// mensajes escritos en la consola). Vuelven al chat desde la cuenta autenticada, igual que lo que escribe
+/// quien administra el canal, y esta lista permite distinguirlos para no leerlos en voz alta.
+#[derive(Default)]
+struct EchoState {
+    next_serial: u64,
+    entries: VecDeque<Echo>,
+}
 
 /// Resultado de intentar enviar un mensaje a una plataforma.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +50,7 @@ struct SenderState {
 #[derive(Clone, Default)]
 pub(crate) struct SenderRegistry {
     state: Arc<Mutex<SenderState>>,
+    echoes: Arc<Mutex<EchoState>>,
 }
 
 impl SenderRegistry {
@@ -48,6 +77,78 @@ impl SenderRegistry {
     pub(crate) fn platforms(&self) -> Vec<Platform> {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.senders.iter().map(|s| s.platform()).collect()
+    }
+
+    /// Anota, antes de enviarlo, un mensaje que SYON va a mandar, para reconocer su eco aunque llegue antes de
+    /// que termine el envío. Devuelve el número con el que se cierra después.
+    pub(crate) fn expect_echo(&self, platform: Platform, text: &str, now: Instant) -> u64 {
+        let mut echoes = self.echoes.lock().unwrap_or_else(PoisonError::into_inner);
+        let serial = echoes.next_serial;
+        echoes.next_serial += 1;
+        echoes.entries.push_back(Echo {
+            serial,
+            platform,
+            text: text.trim().to_owned(),
+            id: None,
+            expires: now + ECHO_TTL,
+        });
+        while echoes.entries.len() > MAX_ECHOES {
+            echoes.entries.pop_front();
+        }
+        serial
+    }
+
+    /// Cierra un envío: con éxito guarda el identificador de la plataforma; si falló, olvida el mensaje porque
+    /// no habrá eco.
+    pub(crate) fn settle_echo(&self, serial: u64, outcome: &Result<SentMessage, SendError>) {
+        let mut echoes = self.echoes.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(index) = echoes.entries.iter().position(|e| e.serial == serial) else {
+            return;
+        };
+        match outcome {
+            Ok(sent) => {
+                echoes.entries[index].id = sent.id.as_ref().map(|id| id.as_str().to_owned());
+            }
+            Err(_) => {
+                echoes.entries.remove(index);
+            }
+        }
+    }
+
+    /// Si `message` es el eco de algo que SYON envió, lo consume y devuelve `true`. Con el identificador ya
+    /// conocido solo vale el identificador; el texto solo sirve mientras el identificador está pendiente y el
+    /// mensaje no es de otra persona, para no tragarse una copia que escriba un espectador.
+    pub(crate) fn consume_own_echo(&self, platform: Platform, message: &ChatMessage) -> bool {
+        self.consume_own_echo_at(platform, message, Instant::now())
+    }
+
+    fn consume_own_echo_at(&self, platform: Platform, message: &ChatMessage, now: Instant) -> bool {
+        let mut echoes = self.echoes.lock().unwrap_or_else(PoisonError::into_inner);
+        echoes.entries.retain(|echo| echo.expires > now);
+        let index = echoes.entries.iter().position(|echo| {
+            echo.platform == platform
+                && match &echo.id {
+                    Some(known) => known == message.id.as_str(),
+                    None => message.is_self != Some(false) && echo.text == message.text.trim(),
+                }
+        });
+        match index {
+            Some(index) => {
+                echoes.entries.remove(index);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Ecos recordados ahora mismo, para las pruebas.
+    #[cfg(test)]
+    pub(crate) fn echoes_len(&self) -> usize {
+        self.echoes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entries
+            .len()
     }
 
     fn snapshot(&self) -> (Vec<Arc<dyn ChatSender>>, Vec<Platform>) {
@@ -102,9 +203,15 @@ impl ChatHandle {
         }
 
         let mut pending = Vec::with_capacity(unique.len());
+        let mut serials = Vec::with_capacity(unique.len());
         for platform in unique {
             if let Some(sender) = senders.iter().find(|s| s.platform() == platform).cloned() {
                 let text_for_task = chat_text.clone();
+                serials.push((
+                    platform,
+                    self.registry
+                        .expect_echo(platform, chat_text.as_str(), Instant::now()),
+                ));
                 let task = self
                     .runtime
                     .spawn(async move { sender.send(&text_for_task).await });
@@ -127,6 +234,9 @@ impl ChatHandle {
                     ))),
                 },
             };
+            if let Some((_, serial)) = serials.iter().find(|(p, _)| *p == platform) {
+                self.registry.settle_echo(*serial, &outcome);
+            }
             results.push(SendResult { platform, outcome });
         }
         results
@@ -148,7 +258,7 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use syon_app::SendFuture;
-    use syon_domain::MessageId;
+    use syon_domain::{ChatRoles, MessageId, User};
     use tokio::runtime::Builder;
 
     struct FakeSender {
@@ -287,5 +397,123 @@ mod tests {
         });
         assert!(results[0].outcome.is_ok());
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    fn message(id: &str, is_self: Option<bool>, text: &str) -> ChatMessage {
+        ChatMessage {
+            id: MessageId::new(id),
+            author: User::new("yo"),
+            author_id: Some("1".to_owned()),
+            roles: ChatRoles::default(),
+            is_self,
+            text: text.to_owned(),
+            emotes: Vec::new(),
+            color: None,
+        }
+    }
+
+    fn sent(id: Option<&str>) -> Result<SentMessage, SendError> {
+        Ok(SentMessage {
+            id: id.map(MessageId::new),
+        })
+    }
+
+    #[test]
+    fn el_eco_se_reconoce_por_el_id_y_se_consume_una_sola_vez() {
+        let registry = SenderRegistry::default();
+        let now = Instant::now();
+        let serial = registry.expect_echo(Platform::Kick, "Muertes: 1", now);
+        registry.settle_echo(serial, &sent(Some("m-7")));
+
+        // Con el id conocido solo vale el id: el mismo texto con otro id no es el eco.
+        let same_text = message("otro", Some(true), "Muertes: 1");
+        assert!(!registry.consume_own_echo_at(Platform::Kick, &same_text, now));
+        let echo = message("m-7", Some(true), "lo que sea");
+        assert!(registry.consume_own_echo_at(Platform::Kick, &echo, now));
+        assert!(!registry.consume_own_echo_at(Platform::Kick, &echo, now));
+    }
+
+    #[test]
+    fn un_eco_que_llega_antes_de_terminar_el_envio_se_reconoce_por_el_texto() {
+        let registry = SenderRegistry::default();
+        let now = Instant::now();
+        registry.expect_echo(Platform::Twitch, "  Marcador: 1 - 0 ", now);
+        let early = message("m-1", Some(true), "Marcador: 1 - 0");
+        assert!(registry.consume_own_echo_at(Platform::Twitch, &early, now));
+    }
+
+    #[test]
+    fn el_texto_no_traga_lo_de_otra_persona_ni_lo_de_otra_plataforma() {
+        let registry = SenderRegistry::default();
+        let now = Instant::now();
+        registry.expect_echo(Platform::Kick, "hola", now);
+        let viewer = message("v-1", Some(false), "hola");
+        assert!(
+            !registry.consume_own_echo_at(Platform::Kick, &viewer, now),
+            "una copia que escribe un espectador se lee"
+        );
+        let other_platform = message("m-2", Some(true), "hola");
+        assert!(!registry.consume_own_echo_at(Platform::Twitch, &other_platform, now));
+        let own = message("m-3", Some(true), "hola");
+        assert!(registry.consume_own_echo_at(Platform::Kick, &own, now));
+    }
+
+    #[test]
+    fn un_envio_fallido_no_deja_eco_y_los_ecos_caducan() {
+        let registry = SenderRegistry::default();
+        let now = Instant::now();
+        let failed = registry.expect_echo(Platform::Kick, "no salió", now);
+        registry.settle_echo(failed, &Err(SendError::Failed("sin red".to_owned())));
+        let text = message("m-1", Some(true), "no salió");
+        assert!(!registry.consume_own_echo_at(Platform::Kick, &text, now));
+
+        registry.expect_echo(Platform::Kick, "tarde", now);
+        let late = message("m-2", Some(true), "tarde");
+        let after = now + ECHO_TTL + Duration::from_secs(1);
+        assert!(!registry.consume_own_echo_at(Platform::Kick, &late, after));
+    }
+
+    #[test]
+    fn se_recuerdan_pocos_ecos() {
+        let registry = SenderRegistry::default();
+        let now = Instant::now();
+        for n in 0..MAX_ECHOES + 10 {
+            registry.expect_echo(Platform::Kick, &format!("m{n}"), now);
+        }
+        assert_eq!(registry.echoes.lock().unwrap().entries.len(), MAX_ECHOES);
+        let oldest = message("x", Some(true), "m0");
+        assert!(!registry.consume_own_echo_at(Platform::Kick, &oldest, now));
+        let newest = message("y", Some(true), &format!("m{}", MAX_ECHOES + 9));
+        assert!(registry.consume_own_echo_at(Platform::Kick, &newest, now));
+    }
+
+    #[test]
+    fn todo_lo_que_se_envia_con_el_manejador_deja_su_eco() {
+        let runtime = Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let registry = SenderRegistry::default();
+        registry.add_sender(Arc::new(FakeSender {
+            platform: Platform::Twitch,
+            outcome: sent(Some("t-1")),
+            calls: Arc::new(AtomicUsize::new(0)),
+        }));
+        registry.add_sender(Arc::new(FakeSender {
+            platform: Platform::Kick,
+            outcome: Err(SendError::Failed("rechazado".to_owned())),
+            calls: Arc::new(AtomicUsize::new(0)),
+        }));
+        let handle = ChatHandle::new(registry.clone(), runtime.handle().clone());
+        handle.send(&[Platform::Twitch, Platform::Kick], "hola a todos");
+
+        let twitch = message("t-1", Some(true), "otro texto");
+        assert!(registry.consume_own_echo(Platform::Twitch, &twitch));
+        let kick = message("k-1", Some(true), "hola a todos");
+        assert!(
+            !registry.consume_own_echo(Platform::Kick, &kick),
+            "el envío a Kick falló: no habrá eco"
+        );
     }
 }
