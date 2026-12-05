@@ -22,6 +22,7 @@ syon-tts-rodio = { path = "crates/syon-tts-rodio" }
 syon-music-rodio = { path = "crates/syon-music-rodio" }
 syon-music-youtube = { path = "crates/syon-music-youtube" }
 syon-overlay-http = { path = "crates/syon-overlay-http" }
+syon-webhook-reqwest = { path = "crates/syon-webhook-reqwest" }
 
 # Dependencias externas (ADR-0004): cada una tiene su fila en docs/deps.md.
 tokio = { version = "1", default-features = false, features = ["sync"] }
@@ -38,6 +39,8 @@ serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 # PKCE de Kick (ADR-0014): hash SHA-256, base64 sin relleno y bytes aleatorios.
 sha2 = "0.10"
+# Firma HMAC-SHA256 de los webhooks salientes (ADR-0035), sobre el sha2 de arriba.
+hmac = "0.12"
 base64 = "0.23"
 rand = "0.10"
 # WebSocket del feed de Kick y, después, de EventSub de Twitch (ADR-0015); TLS con rustls.

@@ -1,0 +1,21 @@
+[package]
+name = "syon-webhook-reqwest"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Adaptador de los webhooks salientes de SYON: da formato a la carga, la firma con HMAC-SHA256 y la envía con reqwest"
+
+[dependencies]
+syon-app.workspace = true
+serde_json.workspace = true
+reqwest.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "net", "io-util", "time"] }
+
+[lints]
+workspace = true

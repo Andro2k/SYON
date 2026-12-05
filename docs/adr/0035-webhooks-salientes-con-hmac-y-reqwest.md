@@ -44,6 +44,9 @@ la aplicación. El árbol ya tiene `reqwest`, `serde_json`, `sha2` y `rand`. No 
 
 - Una dependencia directa nueva, `hmac`, anotada en `docs/deps.md` en el parche que la añade, y `cargo deny` y
   `cargo machete` la vigilan como al resto.
+- `hmac` 0.12 convive en el árbol con `hmac` 0.13, que ya traen `zip` y `pbkdf2` y usa `digest` 0.11. Usar 0.13 obligaría a
+  subir también `sha2` a 0.11 (hoy 0.10, ADR-0014), así que se queda en 0.12; `cargo deny` avisa de la duplicada
+  (`multiple-versions = "warn"`) hasta que `sha2` suba.
 - La firma y el formato de Discord quedan confinados en un solo crate; el engine no sabe qué es Discord.
 - Quien migre un receptor de MiniKick tiene que cambiar el nombre de las tres cabeceras.
 - Un reinicio pierde lo que esté pendiente: no hay cola en disco. Se abre un diseño si el uso real lo pide.
