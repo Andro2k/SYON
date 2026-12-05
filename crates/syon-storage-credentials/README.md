@@ -76,4 +76,26 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 | `TomlCredentialStore::path()` | Ruta del archivo de credenciales |
 | `impl CredentialStore` | `load`, `save` y `clear` según el contrato del puerto |
 
+| `TomlWebhookStore::new(ruta)` | Crea el adaptador de los destinos de webhooks para ese archivo; no toca el disco |
+| `TomlWebhookStore::path()` | Ruta del archivo de destinos |
+| `impl WebhookEndpointStore` | `load` y `save` (la lista entera) según el contrato del puerto |
+
 Dependencias: `syon-app`, `syon-domain`, `toml` y `serde` (con `derive`).
+
+## Los destinos de webhooks (`webhooks.toml`)
+
+Desde F8 ([diseño 014](../../docs/designs/014-webhooks-salientes.md), [ADR-0035](../../docs/adr/0035-webhooks-salientes-con-hmac-y-reqwest.md))
+el crate guarda también los destinos de los webhooks salientes, en `webhooks.toml` junto a `credentials.toml`. Contienen
+direcciones (la de Discord lleva su token en la ruta) y secretos de firma, por eso viven aquí y no en `settings.toml`.
+
+- Una tabla `[[webhook]]` por destino, con `id`, `name`, `url`, `events` y, opcionales, `format` (`generic` por defecto),
+  `platforms` (`kick` y `twitch` por defecto), `secret` y `enabled` (verdadero por defecto). El archivo lleva
+  `schema_version` y una cabecera que avisa de que no se comparta.
+- `load` valida cada destino y la lista entera con las reglas de `syon-app` (`validate_endpoints`): al menos un evento y
+  una plataforma, `https` y sin secreto en Discord, sin identificadores ni nombres repetidos. Un fallo nombra el destino
+  («destino 2 («Casa»): …») y **no copia la dirección ni el secreto**; el valor ajeno que cita (un evento desconocido)
+  va recortado.
+- `save` escribe la lista completa con el mismo temporal privado, sincronizado y renombrado que las credenciales, con
+  `0600` en Unix. Una lista inválida no se escribe y un archivo ilegible no se sobrescribe. Los guardados del proceso se
+  serializan junto con los de las credenciales.
+- Sin archivo, la lista está vacía. Los secretos quedan **en claro en disco**, como los tokens OAuth (ADR-0012).

@@ -214,7 +214,8 @@ alternativa es firmar con `sha2` a mano (menos código externo, más riesgo de e
    y transporte. Pruebas con un servidor local en un puerto efímero (cabeceras, firma, 2xx, 429 con `Retry-After`,
    5xx, 4xx, plazo y sin seguir redirecciones). `Cargo.lock` regenerado con `cargo check --workspace --offline`.
 4. `syon-storage-credentials`: `webhooks.toml` con permisos y escritura atómica, y su prueba de que un archivo
-   inválido se aparta como `webhooks.toml.invalid`, igual que `settings.toml` ([ADR-0010](../adr/0010-arranque-del-engine.md)).
+   ilegible es un error que nombra el destino y no copia el contenido, y que no se sobrescribe, igual que
+   `credentials.toml` ([ADR-0012](../adr/0012-almacen-de-credenciales.md)); el engine decide qué hacer con ese error.
 5. `syon-engine`: traducción de eventos, despachador, trabajador (carriles, reintentos con reloj inyectado, pausa por
    destino, concurrencia, cierre), `reload_webhooks`, arranque en `Engine::start` y redactor. Prueba de integración en
    su propio binario con un servidor local.

@@ -10,7 +10,7 @@ use syon_domain::Platform;
 
 /// Serializa los guardados de todo el proceso, igual que el almacén de ajustes: `save` y `clear`
 /// leen el archivo entero, cambian una sección y lo reescriben, y dos a la vez se pisarían.
-static WRITE_LOCK: Mutex<()> = Mutex::new(());
+pub(crate) static WRITE_LOCK: Mutex<()> = Mutex::new(());
 
 /// Guarda las credenciales en un archivo TOML cuya ruta recibe por constructor: este tipo no
 /// consulta el sistema operativo para ubicarla. En Unix el archivo queda legible solo por su dueño.
@@ -69,25 +69,7 @@ impl TomlCredentialStore {
         let mut file = self.read()?;
         file.set(platform, credentials);
         let content = format::render(&mut file).map_err(|error| self.invalid(error))?;
-        if let Some(parent) = self.path.parent().filter(|p| !p.as_os_str().is_empty()) {
-            fs::create_dir_all(parent).map_err(|error| self.io_error(error))?;
-        }
-        let temp = self.temp_path();
-        let result = write_private(&temp, &content).and_then(|()| fs::rename(&temp, &self.path));
-        if let Err(error) = result {
-            // Mejor esfuerzo: el temporal no debe quedar huérfano; el original sigue intacto.
-            let _ = fs::remove_file(&temp);
-            return Err(self.io_error(error));
-        }
-        Ok(())
-    }
-
-    /// Temporal de `update`: misma carpeta que el destino para que el `rename` no cruce de
-    /// sistema de archivos; lleva el pid para no chocar con otro proceso.
-    fn temp_path(&self) -> PathBuf {
-        let mut name = self.path.file_name().unwrap_or_default().to_os_string();
-        name.push(format!(".{}.tmp", std::process::id()));
-        self.path.with_file_name(name)
+        write_atomic(&self.path, &content).map_err(|error| self.io_error(error))
     }
 }
 
@@ -106,6 +88,24 @@ impl CredentialStore for TomlCredentialStore {
         }
         self.update(platform, None)
     }
+}
+
+/// Reescribe `path` de forma atómica: crea la carpeta si falta, escribe un temporal privado en la
+/// misma carpeta (para que el `rename` no cruce de sistema de archivos; lleva el pid para no
+/// chocar con otro proceso) y lo renombra. Si algo falla, el archivo anterior queda intacto.
+pub(crate) fn write_atomic(path: &Path, content: &str) -> io::Result<()> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)?;
+    }
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".{}.tmp", std::process::id()));
+    let temp = path.with_file_name(name);
+    let result = write_private(&temp, content).and_then(|()| fs::rename(&temp, path));
+    if result.is_err() {
+        // Mejor esfuerzo: el temporal no debe quedar huérfano.
+        let _ = fs::remove_file(&temp);
+    }
+    result
 }
 
 /// Escribe `content` en `path`, lo sincroniza a disco y, en Unix, deja el archivo legible solo
