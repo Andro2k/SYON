@@ -1,12 +1,17 @@
 use crate::{
     cli::{OverlayCommand, parse_overlay, parse_rewards},
     commands::{platform_label, urls_text},
+    events::sanitize,
     tui::{
         UiMsg,
         state::{FeedKind, TuiState},
     },
 };
-use syon_app::ConnectionStatus;
+use std::collections::HashMap;
+use syon_app::{
+    CatalogError, ConnectionStatus, PlatformReward, RewardBook, RewardKey, RewardStore,
+};
+use syon_domain::Platform;
 use syon_engine::{Engine, load_or_create_overlay_token, overlay_urls};
 use syon_storage_sqlite::SqliteRewardStore;
 use tokio::sync::mpsc;
@@ -63,20 +68,26 @@ pub const SLASH_SPECS: &[SlashSpec] = &[
         insert_text: "/rewards list",
     },
     SlashSpec {
+        name: "/rewards available",
+        usage: "/rewards available [kick|twitch]",
+        description: "Lista las recompensas de puntos que ya tiene el canal; usa #N en add, edit o remove",
+        insert_text: "/rewards available ",
+    },
+    SlashSpec {
         name: "/rewards add",
-        usage: "/rewards add <kick|twitch> \"<título>\" <archivo> [--volume N] [--scale N] [--pos X,Y|--random] [--duration S]",
+        usage: "/rewards add <kick|twitch> \"<título>\"|#N <archivo> [--volume N] [--scale N] [--pos X,Y|--random] [--duration S]",
         description: "Añade una recompensa, o sustituye entera la que ya existe, y la recarga en vivo",
         insert_text: "/rewards add ",
     },
     SlashSpec {
         name: "/rewards edit",
-        usage: "/rewards edit <kick|twitch> \"<título>\" [--media <archivo>] [--rename \"<título>\"] [--volume N] [--scale N] [--pos X,Y|--random] [--duration S|--no-duration]",
+        usage: "/rewards edit <kick|twitch> \"<título>\"|#N [--media <archivo>] [--rename \"<título>\"] [--volume N] [--scale N] [--pos X,Y|--random] [--duration S|--no-duration]",
         description: "Cambia solo lo indicado de una recompensa que ya existe y la recarga en vivo",
         insert_text: "/rewards edit ",
     },
     SlashSpec {
         name: "/rewards remove",
-        usage: "/rewards remove <kick|twitch> \"<título>\"",
+        usage: "/rewards remove <kick|twitch> \"<título>\"|#N",
         description: "Elimina una asociación de recompensa y la recarga en vivo",
         insert_text: "/rewards remove ",
     },
@@ -152,7 +163,7 @@ pub fn execute_slash(
             run_tts(engine, state, ui_tx, text);
         }
         ["/overlay", rest @ ..] => run_overlay(rest, engine, state),
-        ["/rewards", rest @ ..] => run_rewards(rest, engine, state),
+        ["/rewards", rest @ ..] => run_rewards(rest, engine, state, ui_tx),
         [other, ..] => state.push_feed(
             FeedKind::Error,
             format!("Comando desconocido: {other}. Escribe /help para ver los disponibles."),
@@ -280,7 +291,221 @@ fn run_overlay(args: &[&str], engine: &Engine, state: &mut TuiState) {
     }
 }
 
-fn run_rewards(args: &[&str], engine: &Engine, state: &mut TuiState) {
+/// `/rewards available [kick|twitch]`: pide a cada plataforma sus recompensas de puntos. La respuesta llega
+/// después como `UiMsg::PlatformRewards`.
+fn run_available(
+    args: &[&str],
+    engine: &Engine,
+    state: &mut TuiState,
+    ui_tx: &mpsc::UnboundedSender<UiMsg>,
+) {
+    let platforms = match args {
+        [] => engine.chat_platforms(),
+        [name] => match platform_from_name(name) {
+            Some(platform) => vec![platform],
+            None => {
+                state.push_feed(
+                    FeedKind::Error,
+                    format!(
+                        "plataforma desconocida: {} (usa kick o twitch)",
+                        sanitize(name)
+                    ),
+                );
+                return;
+            }
+        },
+        _ => {
+            state.push_feed(FeedKind::Warning, "Uso: /rewards available [kick|twitch]");
+            return;
+        }
+    };
+    if platforms.is_empty() {
+        state.push_feed(
+            FeedKind::Warning,
+            "No hay ninguna plataforma con sesión iniciada: no hay recompensas que consultar.",
+        );
+        return;
+    }
+    for platform in platforms {
+        state.push_feed(
+            FeedKind::System,
+            format!(
+                "Consultando las recompensas de {}…",
+                platform_label(platform)
+            ),
+        );
+        let tx = ui_tx.clone();
+        engine.list_platform_rewards(platform, move |result| {
+            let _ = tx.send(UiMsg::PlatformRewards { platform, result });
+        });
+    }
+}
+
+/// Recibe la respuesta de una plataforma: guarda la lista para los `#N` y la muestra, marcando las que ya
+/// tienen una asociación.
+pub fn show_platform_rewards(
+    engine: &Engine,
+    state: &mut TuiState,
+    platform: Platform,
+    result: Result<Vec<PlatformReward>, CatalogError>,
+) {
+    let rewards = match result {
+        Ok(rewards) => rewards,
+        Err(error) => {
+            let kind = match error {
+                CatalogError::Failed(_) => FeedKind::Error,
+                CatalogError::NotAvailable | CatalogError::MissingPermission(_) => {
+                    FeedKind::Warning
+                }
+            };
+            state.push_feed(
+                kind,
+                format!(
+                    "{}: {}",
+                    platform_label(platform),
+                    sanitize(&error.to_string())
+                ),
+            );
+            return;
+        }
+    };
+    let store = SqliteRewardStore::new(engine.paths().rewards_file());
+    let (book, _) =
+        RewardBook::from_mappings(store.load().map(|load| load.mappings).unwrap_or_default());
+    let text = available_text(platform, &rewards, |title| {
+        let key = RewardKey::new(platform, title).ok()?;
+        let mapping = book.find(&key)?;
+        mapping
+            .media()
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+    });
+    state.reward_lists.insert(platform, rewards);
+    state.push_feed(FeedKind::System, text);
+}
+
+/// Texto de `/rewards available` para una plataforma. `mapped` dice, por título, el archivo con el que ya está
+/// asociada la recompensa. Los títulos los escribe quien administra el canal, así que se limpian.
+fn available_text(
+    platform: Platform,
+    rewards: &[PlatformReward],
+    mapped: impl Fn(&str) -> Option<String>,
+) -> String {
+    let label = platform_label(platform);
+    if rewards.is_empty() {
+        return format!("{label} no tiene recompensas de puntos creadas en el canal.");
+    }
+    let name = match platform {
+        Platform::Kick => "kick",
+        Platform::Twitch => "twitch",
+    };
+    let mut text = format!("Recompensas de {label} ({}):", rewards.len());
+    for (index, reward) in rewards.iter().enumerate() {
+        let mut line = format!("  #{}  {}", index + 1, sanitize(&reward.title));
+        if let Some(cost) = reward.cost {
+            line.push_str(&format!(" — {cost} puntos"));
+        }
+        if !reward.enabled {
+            line.push_str(" (desactivada)");
+        }
+        if let Some(file) = mapped(&reward.title) {
+            line.push_str(&format!("  ✓ asociada: {}", sanitize(&file)));
+        }
+        text.push('\n');
+        text.push_str(&line);
+    }
+    text.push_str(&format!(
+        "\n  Usa #N en lugar del título: /rewards add {name} #1 <archivo> · /rewards edit {name} #1 --volume 0.5"
+    ));
+    text
+}
+
+fn platform_from_name(name: &str) -> Option<Platform> {
+    match name.to_ascii_lowercase().as_str() {
+        "kick" => Some(Platform::Kick),
+        "twitch" => Some(Platform::Twitch),
+        _ => None,
+    }
+}
+
+/// `#N` como `N`: un número entero positivo tras la almohadilla y nada más.
+fn pick_number(word: &str) -> Option<usize> {
+    let digits = word.strip_prefix('#')?;
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    // Solo hay cifras: si no cabe en un `usize` es una posición enorme, que no está en la lista.
+    Some(digits.parse().unwrap_or(usize::MAX))
+}
+
+/// Si el título de `add`, `edit` o `remove` es `#N`, lo sustituye por el título de esa recompensa en la última
+/// lista de `/rewards available` de la plataforma. Devuelve las palabras ya resueltas y el título elegido, o
+/// `None` si el comando no usa `#N`.
+fn resolve_pick(
+    args: &[&str],
+    lists: &HashMap<Platform, Vec<PlatformReward>>,
+) -> Result<Option<(Vec<String>, String)>, String> {
+    let ["add" | "edit" | "remove", platform_word, pick, ..] = args else {
+        return Ok(None);
+    };
+    let Some(number) = pick_number(pick) else {
+        return Ok(None);
+    };
+    let Some(platform) = platform_from_name(platform_word) else {
+        // La plataforma mal escrita la reporta el análisis normal del comando.
+        return Ok(None);
+    };
+    let name = platform_label(platform);
+    let list = lists.get(&platform).ok_or_else(|| {
+        format!(
+            "{pick}: primero pide la lista con /rewards available {}",
+            platform_word.to_ascii_lowercase()
+        )
+    })?;
+    let reward = number
+        .checked_sub(1)
+        .and_then(|index| list.get(index))
+        .ok_or_else(|| {
+            format!(
+                "{pick}: la última lista de {name} tiene {} recompensas",
+                list.len()
+            )
+        })?;
+    let mut words: Vec<String> = args.iter().map(|word| (*word).to_owned()).collect();
+    words[2] = reward.title.clone();
+    Ok(Some((words, reward.title.clone())))
+}
+
+fn run_rewards(
+    args: &[&str],
+    engine: &Engine,
+    state: &mut TuiState,
+    ui_tx: &mpsc::UnboundedSender<UiMsg>,
+) {
+    if let ["available", rest @ ..] = args {
+        run_available(rest, engine, state, ui_tx);
+        return;
+    }
+    let resolved = match resolve_pick(args, &state.reward_lists) {
+        Ok(resolved) => resolved,
+        Err(error) => {
+            state.push_feed(FeedKind::Error, error);
+            return;
+        }
+    };
+    let words;
+    let args = match resolved {
+        Some((resolved_words, title)) => {
+            state.push_feed(
+                FeedKind::System,
+                format!("{} = «{}»", args[2], sanitize(&title)),
+            );
+            words = resolved_words;
+            words.iter().map(String::as_str).collect::<Vec<_>>()
+        }
+        None => args.to_vec(),
+    };
+    let args = args.as_slice();
     let command = match parse_rewards(args) {
         Ok(cmd) => cmd,
         Err(error) => {
@@ -383,6 +608,7 @@ mod tests {
             rewards,
             vec![
                 "/rewards list",
+                "/rewards available",
                 "/rewards add",
                 "/rewards edit",
                 "/rewards remove"
@@ -415,5 +641,121 @@ mod tests {
     #[test]
     fn rechaza_comillas_sin_cerrar() {
         assert!(split_shell_words("/rewards add kick \"sin cerrar").is_err());
+    }
+
+    fn reward(id: &str, title: &str, cost: Option<u64>, enabled: bool) -> PlatformReward {
+        PlatformReward {
+            id: id.to_owned(),
+            title: title.to_owned(),
+            cost,
+            enabled,
+        }
+    }
+
+    fn lists() -> HashMap<Platform, Vec<PlatformReward>> {
+        HashMap::from([(
+            Platform::Kick,
+            vec![
+                reward("1", "Agua", Some(100), true),
+                reward("2", "Baile épico", Some(500), true),
+            ],
+        )])
+    }
+
+    #[test]
+    fn hash_n_se_sustituye_por_el_titulo_de_la_ultima_lista() {
+        let args = ["add", "kick", "#2", "media/b.mp4", "--volume", "0.5"];
+        let (words, title) = resolve_pick(&args, &lists()).unwrap().unwrap();
+        assert_eq!(title, "Baile épico");
+        assert_eq!(
+            words,
+            [
+                "add",
+                "kick",
+                "Baile épico",
+                "media/b.mp4",
+                "--volume",
+                "0.5"
+            ]
+        );
+        // La plataforma se reconoce sin distinguir mayúsculas, y vale para edit y remove.
+        let edit = ["edit", "KICK", "#1", "--scale", "2"];
+        assert!(resolve_pick(&edit, &lists()).unwrap().is_some());
+        let remove = ["remove", "kick", "#1"];
+        assert!(resolve_pick(&remove, &lists()).unwrap().is_some());
+    }
+
+    #[test]
+    fn lo_que_no_es_un_hash_n_valido_no_se_toca() {
+        let lists = lists();
+        for args in [
+            vec!["add", "kick", "Baile", "a.png"],
+            vec!["add", "kick", "#", "a.png"],
+            vec!["add", "kick", "#x", "a.png"],
+            vec!["add", "kick", "#1x", "a.png"],
+            vec!["add", "kick", "#-1", "a.png"],
+            vec!["list"],
+            vec!["add", "kick"],
+            vec!["add", "youtube", "#1", "a.png"],
+        ] {
+            assert_eq!(resolve_pick(&args, &lists), Ok(None), "{args:?}");
+        }
+        // Un `#N` en otra posición (el archivo) es un nombre de archivo, no una referencia.
+        assert_eq!(
+            resolve_pick(&["add", "kick", "Baile", "#2"], &lists),
+            Ok(None)
+        );
+    }
+
+    #[test]
+    fn hash_n_sin_lista_o_fuera_de_rango_explica_que_hacer() {
+        let error = resolve_pick(&["add", "twitch", "#1", "a.png"], &lists()).unwrap_err();
+        assert!(error.contains("/rewards available twitch"), "{error}");
+        for pick in ["#0", "#3", "#99999999999999999999"] {
+            let error = resolve_pick(&["add", "kick", pick, "a.png"], &lists()).unwrap_err();
+            assert!(error.contains("tiene 2 recompensas"), "{pick}: {error}");
+        }
+    }
+
+    #[test]
+    fn la_lista_numera_marca_las_asociadas_y_limpia_los_titulos() {
+        let rewards = vec![
+            reward("1", "Agua", Some(100), true),
+            reward("2", "Baile\u{1b}[31m", None, false),
+        ];
+        let text = available_text(Platform::Kick, &rewards, |title| {
+            (title == "Agua").then(|| "agua.mp4".to_owned())
+        });
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[0], "Recompensas de Kick (2):");
+        assert_eq!(lines[1], "  #1  Agua — 100 puntos  ✓ asociada: agua.mp4");
+        assert!(
+            lines[2].starts_with("  #2  Baile") && lines[2].ends_with("(desactivada)"),
+            "{}",
+            lines[2]
+        );
+        assert!(!text.contains('\u{1b}'), "sin caracteres de control");
+        assert!(lines[3].contains("/rewards add kick #1"), "{}", lines[3]);
+    }
+
+    #[test]
+    fn un_canal_sin_recompensas_lo_dice() {
+        let text = available_text(Platform::Twitch, &[], |_| None);
+        assert!(text.contains("no tiene recompensas"), "{text}");
+        assert!(!text.contains("#1"));
+    }
+
+    #[test]
+    fn el_menu_y_la_ayuda_incluyen_available_y_la_referencia_hash_n() {
+        let spec = SLASH_SPECS
+            .iter()
+            .find(|spec| spec.name == "/rewards available")
+            .unwrap();
+        assert!(spec.usage.contains("[kick|twitch]"));
+        assert_eq!(spec.insert_text, "/rewards available ");
+        for name in ["/rewards add", "/rewards edit", "/rewards remove"] {
+            let spec = SLASH_SPECS.iter().find(|spec| spec.name == name).unwrap();
+            assert!(spec.usage.contains("|#N"), "{name}: {}", spec.usage);
+        }
     }
 }

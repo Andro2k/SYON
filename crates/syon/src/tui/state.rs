@@ -1,4 +1,6 @@
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
+use syon_app::PlatformReward;
+use syon_domain::Platform;
 
 /// Máximo de líneas conservadas en el historial visual del feed.
 const MAX_FEED_ENTRIES: usize = 2000;
@@ -42,6 +44,9 @@ pub struct TuiState {
     pub history_pos: Option<usize>,
     pub autocomplete_idx: usize,
     pub should_quit: bool,
+    /// Última lista de recompensas que devolvió cada plataforma con `/rewards available`: lo que
+    /// significa `#N` en `/rewards add|edit|remove`.
+    pub reward_lists: HashMap<Platform, Vec<PlatformReward>>,
 }
 
 impl TuiState {

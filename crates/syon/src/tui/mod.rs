@@ -27,6 +27,7 @@ use std::{
     thread,
     time::Duration,
 };
+use syon_app::{CatalogError, PlatformReward};
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{Engine, PlatformStartError};
 use tokio::sync::mpsc;
@@ -43,6 +44,13 @@ pub enum UiMsg {
     Resize,
     /// Solicitud de cierre (Ctrl+C del sistema).
     Quit,
+    /// Respuesta de una plataforma a `/rewards available`.
+    PlatformRewards {
+        /// Plataforma consultada.
+        platform: Platform,
+        /// Sus recompensas de puntos, o por qué no se pudieron leer.
+        result: Result<Vec<PlatformReward>, CatalogError>,
+    },
 }
 
 /// Comprueba si entrada y salida estándar son una terminal interactiva.
@@ -264,6 +272,9 @@ fn handle_message(
         UiMsg::Key(key) => handle_key(key, engine, state, ui_tx),
         UiMsg::Resize => {}
         UiMsg::Quit => state.should_quit = true,
+        UiMsg::PlatformRewards { platform, result } => {
+            commands::show_platform_rewards(engine, state, platform, result);
+        }
     }
 }
 
