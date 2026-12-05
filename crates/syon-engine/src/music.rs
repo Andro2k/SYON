@@ -15,7 +15,7 @@ use std::{
     fmt,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::{Duration, Instant, SystemTime},
 };
@@ -47,6 +47,12 @@ const POSITIONS_PER_MESSAGE: usize = 8;
 const MAX_PLAYLIST_MESSAGES: usize = 3;
 /// Caracteres máximos de un título o nombre dentro de una respuesta del chat.
 const MAX_REPLY_TEXT_CHARS: usize = 60;
+
+/// Porcentaje del volumen con que suena la música mientras habla la voz.
+const DUCK_PERCENT: u8 = 30;
+/// Cuánto espera la música, tras callar la voz, antes de recuperar su volumen: entre dos frases
+/// seguidas no sube y baja.
+const DUCK_RELEASE: Duration = Duration::from_millis(600);
 
 /// Quien avisa al chat de una plataforma de algo que ocurrió sin que nadie lo pidiera ahora, como
 /// una pista que no se pudo abrir.
@@ -115,6 +121,8 @@ struct Core {
     persist_queue: bool,
     prefetch_delay: Duration,
     state: Mutex<State>,
+    /// La voz está hablando: la música suena más bajo (diseño 011, D4).
+    ducked: AtomicBool,
     /// Despierta al trabajador cuando llega una pista a una cola vacía.
     wake: Notify,
     /// Cada salto suma uno: el trabajador corta la pista en curso si cambió desde que la tomó.
@@ -155,11 +163,22 @@ impl Core {
             persist_queue: settings.persist_queue,
             prefetch_delay,
             state: Mutex::new(State { queue, volume }),
+            ducked: AtomicBool::new(false),
             wake: Notify::new(),
             skip,
             prefetched: Mutex::new(None),
             prefetch_task: Mutex::new(None),
         })
+    }
+
+    /// El volumen con que suena la música ahora: el elegido, o su parte baja si habla la voz.
+    fn effective_volume(&self) -> u8 {
+        let volume = self.state().volume;
+        if self.ducked.load(Ordering::SeqCst) {
+            u8::try_from(u16::from(volume) * u16::from(DUCK_PERCENT) / 100).unwrap_or(volume)
+        } else {
+            volume
+        }
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -306,7 +325,7 @@ async fn play_entry(core: &Arc<Core>, entry: &QueueEntry) -> Result<(), PlayFail
         .audio_for(&entry.track)
         .await
         .map_err(PlayFailure::Source)?;
-    let volume = core.state().volume;
+    let volume = core.effective_volume();
     core.publish(core.now_playing_event());
     let task = tokio::spawn(prefetch_next(Arc::clone(core)));
     *core
@@ -486,11 +505,18 @@ impl MusicHandle {
         self.core.state().volume
     }
 
+    /// Baja o recupera el volumen de la música porque habla la voz. El volumen elegido no cambia.
+    fn set_ducked(&self, ducked: bool) {
+        if self.core.ducked.swap(ducked, Ordering::SeqCst) != ducked {
+            self.core.player.set_volume(self.core.effective_volume());
+        }
+    }
+
     /// Cambia el volumen (un valor mayor de 100 se lleva a 100) y lo guarda.
     pub fn set_volume(&self, volume: u8) -> u8 {
         let volume = volume.min(MAX_VOLUME);
         self.core.state().volume = volume;
-        self.core.player.set_volume(volume);
+        self.core.player.set_volume(self.core.effective_volume());
         self.core.save();
         volume
     }
@@ -543,6 +569,8 @@ impl MusicHandle {
 pub(crate) struct MusicService {
     handle: MusicHandle,
     tasks: Vec<JoinHandle<()>>,
+    /// La tarea que baja el volumen mientras habla la voz, si está enlazada.
+    duck_task: Option<JoinHandle<()>>,
 }
 
 impl MusicService {
@@ -597,14 +625,48 @@ impl MusicService {
         prefetch_delay: Duration,
     ) -> Self {
         let core = Core::new(settings, ports, prefetch_delay);
-        core.player.set_volume(core.state().volume);
+        core.player.set_volume(core.effective_volume());
         let worker = runtime.spawn(run_worker(Arc::clone(&core)));
         // Lo que se recuperó de la cola guardada empieza a sonar sin que nadie lo pida.
         core.wake.notify_one();
         Self {
             handle: MusicHandle { core },
             tasks: vec![worker],
+            duck_task: None,
         }
+    }
+
+    /// Enlaza la música con la voz: mientras `speaking` valga `true` suena al 30 % de su volumen y,
+    /// al callar la voz, recupera el suyo tras una breve espera. Enlazar de nuevo sustituye al
+    /// anterior. Se engancha al hecho de que suene la voz y no a un motor concreto (diseño 011, D4).
+    pub(crate) fn duck_with(
+        &mut self,
+        runtime: &Handle,
+        speaking: watch::Receiver<bool>,
+        release: Duration,
+    ) {
+        if let Some(old) = self.duck_task.take() {
+            old.abort();
+        }
+        let handle = self.handle.clone();
+        self.duck_task = Some(runtime.spawn(async move {
+            let mut speaking = speaking;
+            while speaking.changed().await.is_ok() {
+                if *speaking.borrow_and_update() {
+                    handle.set_ducked(true);
+                } else {
+                    tokio::time::sleep(release).await;
+                    if !*speaking.borrow() {
+                        handle.set_ducked(false);
+                    }
+                }
+            }
+        }));
+    }
+
+    /// Lo mismo con la espera de liberación de siempre.
+    pub(crate) fn duck_with_voice(&mut self, runtime: &Handle, speaking: watch::Receiver<bool>) {
+        self.duck_with(runtime, speaking, DUCK_RELEASE);
     }
 
     pub(crate) fn handle(&self) -> MusicHandle {
@@ -658,7 +720,7 @@ impl MusicService {
 impl Drop for MusicService {
     fn drop(&mut self) {
         self.handle.core.stop_prefetch();
-        for task in &self.tasks {
+        for task in self.tasks.iter().chain(&self.duck_task) {
             task.abort();
         }
     }

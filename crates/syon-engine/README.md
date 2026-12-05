@@ -92,6 +92,9 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
   Saltar, pausar, reanudar y cambiar el volumen son de moderadores; quien no lo es no recibe respuesta. Cada
   petición va en su propia tarea, hasta ocho a la vez, para que la red no frene la lectura del bus.
   `Engine::music()` entrega el `MusicHandle` para pedir, saltar y pausar desde fuera del chat.
+  Si la voz y la música están activadas, la música baja al 30 % de su volumen mientras la voz habla (ducking,
+  D4) y recupera el suyo 600 ms después de que calle, para que no suba y baje entre dos frases seguidas; el
+  volumen que eligió no cambia.
 
 - Registro de diagnóstico ([ADR-0006](../../docs/adr/0006-registro-de-diagnostico.md)): la consola
   muestra `warn` y `syon.log` (16 MB, pasa a `syon.log.1`) el nivel de `[logging].level`, que `SYON_LOG`

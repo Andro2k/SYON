@@ -210,7 +210,7 @@ impl Engine {
                 &chat,
             )
         });
-        Ok(Self {
+        let mut engine = Self {
             paths,
             settings: loaded.settings,
             bus,
@@ -223,7 +223,16 @@ impl Engine {
             music,
             overlay,
             runtime,
-        })
+        };
+        engine.link_ducking();
+        Ok(engine)
+    }
+
+    /// Si la voz y la música están en marcha, la música baja su volumen mientras habla la voz.
+    fn link_ducking(&mut self) {
+        if let (Some(tts), Some(music)) = (&self.tts, &mut self.music) {
+            music.duck_with_voice(self.runtime.handle(), tts.speaking());
+        }
     }
 
     /// Manejador de la música, si `[music] enabled` es verdadero: quien lo tenga puede pedir pistas,
@@ -301,6 +310,7 @@ impl Engine {
         }
         let handle = service.handle();
         self.tts = Some(service);
+        self.link_ducking();
         Some(handle)
     }
 
@@ -323,6 +333,7 @@ impl Engine {
         );
         let handle = service.handle();
         self.music = Some(service);
+        self.link_ducking();
         Some(handle)
     }
 

@@ -107,6 +107,8 @@ struct Shared {
     /// Cada `stop` suma uno: el trabajador corta la frase en curso si el valor cambió desde que la
     /// tomó. Un `watch` no pierde el aviso aunque el trabajador no esté esperando en ese instante.
     stop: watch::Sender<u64>,
+    /// Verdadero mientras una frase se sintetiza o suena. La música lo usa para bajar su volumen.
+    speaking: watch::Sender<bool>,
     dropped: AtomicU64,
     drop_warning: Mutex<Throttle>,
 }
@@ -274,11 +276,13 @@ impl TtsService {
         out_dir: PathBuf,
     ) -> Self {
         let (stop, _) = watch::channel(0);
+        let (speaking, _) = watch::channel(false);
         let shared = Arc::new(Shared {
             queue: Mutex::new(VecDeque::new()),
             capacity: capacity.max(1),
             wake: Notify::new(),
             stop,
+            speaking,
             dropped: AtomicU64::new(0),
             drop_warning: Mutex::new(Throttle::new(DROP_WARNING_INTERVAL)),
         });
@@ -345,6 +349,11 @@ impl TtsService {
     pub(crate) fn handle(&self) -> TtsHandle {
         self.handle.clone()
     }
+
+    /// Canal que vale `true` mientras una frase se sintetiza o suena (la música baja su volumen).
+    pub(crate) fn speaking(&self) -> watch::Receiver<bool> {
+        self.handle.shared.speaking.subscribe()
+    }
 }
 
 impl Drop for TtsService {
@@ -400,7 +409,10 @@ async fn run_worker(
             continue;
         };
         let work = speak_one(engine.as_ref(), player.as_ref(), &phrase.text, &out_dir);
-        match until_stopped(work, stop.changed()).await {
+        shared.speaking.send_replace(true);
+        let outcome = until_stopped(work, stop.changed()).await;
+        shared.speaking.send_replace(false);
+        match outcome {
             Some(Ok(())) => {
                 if let Some(completion) = phrase.completion {
                     let _ = completion.send(Ok(()));
@@ -803,6 +815,19 @@ mod tests {
         f.eventually("falla B", |f| f.played() == 2);
         f.eventually("se borra el archivo de B", |f| f.files() == 0);
         assert_eq!(*f.player.played.lock().unwrap(), [true, true]);
+    }
+
+    #[test]
+    fn la_senal_de_voz_vale_verdadero_solo_mientras_se_dice_una_frase() {
+        let f = fixture("speaking", 8);
+        let speaking = f.service.speaking();
+        assert!(!*speaking.borrow());
+        let gate = f.close_gate();
+        f.service.handle().speak("A").unwrap();
+        f.eventually("la voz está hablando", |_| *speaking.borrow());
+        gate.notify_one();
+        f.eventually("suena la frase", |f| f.played() == 1);
+        f.eventually("la voz calla", |_| !*speaking.borrow());
     }
 
     #[test]

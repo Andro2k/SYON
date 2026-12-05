@@ -254,7 +254,7 @@ impl OverlayPublisher for Recorder {
 
 struct Fixture {
     runtime: Runtime,
-    _service: MusicService,
+    service: MusicService,
     handle: MusicHandle,
     source: Arc<FakeSource>,
     player: Arc<FakePlayer>,
@@ -301,7 +301,7 @@ impl Fixture {
         Self {
             runtime,
             handle: service.handle(),
-            _service: service,
+            service,
             source,
             player,
             store,
@@ -557,6 +557,65 @@ fn sin_persistencia_no_se_guarda_ni_se_recupera_la_cola() {
     first.request("mi cancion", None).unwrap();
     first.wait("suena", || first.player.plays() == 1);
     assert_eq!(*first.store.state.lock().unwrap(), MusicState::default());
+}
+
+#[test]
+fn mientras_habla_la_voz_la_musica_baja_y_despues_recupera_su_volumen() {
+    let mut f = Fixture::new(&settings());
+    let (speaking, receiver) = watch::channel(false);
+    f.service
+        .duck_with(f.runtime.handle(), receiver, Duration::from_millis(40));
+    f.request("mi cancion", None).unwrap();
+    f.wait("suena", || f.player.plays() == 1);
+    assert_eq!(f.player.volume.load(Ordering::SeqCst), 50);
+
+    speaking.send_replace(true);
+    f.wait("la música baja al 30 %", || {
+        f.player.volume.load(Ordering::SeqCst) == 15
+    });
+    assert_eq!(f.handle.volume(), 50, "el volumen elegido no cambia");
+
+    // Un cambio de volumen mientras habla la voz se aplica también al 30 %.
+    f.handle.set_volume(80);
+    assert_eq!(f.player.volume.load(Ordering::SeqCst), 24);
+    assert_eq!(f.handle.volume(), 80);
+
+    speaking.send_replace(false);
+    f.wait("la música recupera el volumen", || {
+        f.player.volume.load(Ordering::SeqCst) == 80
+    });
+}
+
+#[test]
+fn entre_dos_frases_seguidas_la_musica_no_sube_y_baja() {
+    let mut f = Fixture::new(&settings());
+    let (speaking, receiver) = watch::channel(false);
+    f.service
+        .duck_with(f.runtime.handle(), receiver, Duration::from_millis(150));
+    speaking.send_replace(true);
+    f.wait("baja", || f.player.volume.load(Ordering::SeqCst) == 15);
+    speaking.send_replace(false);
+    std::thread::sleep(Duration::from_millis(30));
+    speaking.send_replace(true);
+    std::thread::sleep(Duration::from_millis(250));
+    assert_eq!(
+        f.player.volume.load(Ordering::SeqCst),
+        15,
+        "sigue baja: la voz volvió antes de la liberación"
+    );
+}
+
+#[test]
+fn una_pista_que_empieza_mientras_habla_la_voz_suena_baja() {
+    let mut f = Fixture::new(&settings());
+    let (speaking, receiver) = watch::channel(false);
+    f.service
+        .duck_with(f.runtime.handle(), receiver, Duration::from_millis(40));
+    speaking.send_replace(true);
+    f.wait("baja", || f.player.volume.load(Ordering::SeqCst) == 15);
+    f.request("mi cancion", None).unwrap();
+    f.wait("suena", || f.player.plays() == 1);
+    assert_eq!(f.player.played.lock().unwrap()[0], 15);
 }
 
 #[test]
