@@ -20,11 +20,15 @@ syon-storage-sqlite.workspace = true
 syon-overlay-http.workspace = true
 syon-tts-supertonic.workspace = true
 syon-tts-rodio.workspace = true
+syon-webhook-reqwest.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 log.workspace = true
 env_logger.workspace = true
 jiff.workspace = true
 rand.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 
 [lints]
 workspace = true

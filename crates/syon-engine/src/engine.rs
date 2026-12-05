@@ -13,18 +13,21 @@ use crate::{
     rewards::{LogOverlay, RewardObserver, RewardService, load_book},
     settings_loading::{read_settings, recover, recover_sections},
     tts::TtsService,
+    webhooks::{WebhookService, WebhookStats, load_endpoints},
 };
 use std::{error::Error, fmt, io, net::SocketAddr, sync::Arc, time::Instant};
 use syon_app::{
     AlertOverlay, CatalogError, ChatSender, ChatSettings, ConnectionStatus, OverlayPublisher,
-    PlatformConnector, PlatformReward, RewardCatalog, Settings, TtsSettings,
+    PlatformConnector, PlatformReward, RewardCatalog, Settings, TtsSettings, WebhookEndpointStore,
+    WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
 use syon_platform_twitch as twitch;
-use syon_storage_credentials::TomlCredentialStore;
+use syon_storage_credentials::{TomlCredentialStore, TomlWebhookStore};
 use syon_storage_sqlite::SqliteRewardStore;
 use syon_storage_toml::TomlSettingsStore;
+use syon_webhook_reqwest::ReqwestWebhookSender;
 use tokio::{
     runtime::{Builder, Handle, Runtime},
     sync::watch,
@@ -50,6 +53,7 @@ pub struct Engine {
     rewards: RewardService,
     music: Option<MusicService>,
     overlay: Option<OverlayRuntime>,
+    webhooks: Option<WebhookService>,
     // Último campo: se destruye después de detener los conectores en `Drop`.
     runtime: Runtime,
 }
@@ -153,6 +157,11 @@ impl Engine {
     ///    [`LogOverlay`] (el servicio de recompensas se arranca con el overlay ya decidido). Al soltar el
     ///    engine se detienen el servidor y sus conexiones.
     ///
+    /// 6. Arranca los webhooks salientes con los destinos de `webhooks.toml` (diseño 014): un consumidor del bus
+    ///    llamado `webhooks` y una tarea por destino activo. Sin archivo no hay destinos y uno ilegible se
+    ///    avisa y se arranca sin ellos, sin tocarlo. Al soltar el engine se deja de aceptar trabajo y se
+    ///    espera hasta 1,5 s a lo que está en vuelo.
+    ///
     /// Solo puede llamarse una vez por proceso, porque el registro es global.
     pub fn start(paths: AppPaths, app_version: &str) -> Result<Self, StartError> {
         let settings_file = paths.settings_file();
@@ -219,6 +228,7 @@ impl Engine {
             load_book(&SqliteRewardStore::new(paths.rewards_file())),
             alerts,
         );
+        let webhooks = start_webhooks(runtime.handle(), &bus, &paths);
         let music = loaded.settings.music.enabled.then(|| {
             log::info!("engine: música activada");
             spawn_music(
@@ -244,6 +254,7 @@ impl Engine {
             rewards,
             music,
             overlay,
+            webhooks,
             runtime,
         };
         engine.link_ducking();
@@ -412,6 +423,31 @@ impl Engine {
             settings_file.display()
         );
         Ok(loaded.warnings)
+    }
+
+    /// Vuelve a leer `webhooks.toml` y aplica los destinos sin parar el servicio (diseño 014,
+    /// sección 6): un destino igual al anterior conserva su cola, uno cambiado empieza con una nueva y
+    /// uno quitado o desactivado deja de recibir eventos. Devuelve cuántos destinos quedan activos. Un
+    /// archivo ilegible es un error, se avisa en el registro y los destinos actuales se conservan.
+    pub fn reload_webhooks(&self) -> Result<usize, WebhookStoreError> {
+        let Some(service) = &self.webhooks else {
+            return Ok(0);
+        };
+        let endpoints = TomlWebhookStore::new(self.paths.webhooks_file())
+            .load()
+            .inspect_err(|error| {
+                log::warn!(
+                    "webhooks: no se recargaron, se conservan los destinos actuales: {error}"
+                );
+            })?;
+        service.reload(endpoints);
+        Ok(service.active_endpoints())
+    }
+
+    /// Estado de los webhooks salientes (pendientes, entregados, perdidos y descartados), o `None`
+    /// si el servicio no pudo arrancar.
+    pub fn webhook_stats(&self) -> Option<WebhookStats> {
+        self.webhooks.as_ref().map(WebhookService::stats)
     }
 
     /// Fija quién se entera del resultado de cada canje (con asociación, sin ella, archivo ausente…).
@@ -788,7 +824,25 @@ impl Drop for Engine {
         if let Some(worker) = &self.chat_worker {
             worker.abort();
         }
+        if let Some(webhooks) = &self.webhooks {
+            webhooks.stop();
+        }
     }
+}
+
+/// Arranca los webhooks salientes con los destinos de `webhooks.toml`. Nunca hace fallar `start`: sin
+/// archivo no hay destinos, uno ilegible se avisa y se arranca sin ellos sin tocarlo, y si no se puede
+/// crear el cliente HTTP se avisa y no hay webhooks.
+fn start_webhooks(handle: &Handle, bus: &EventBus, paths: &AppPaths) -> Option<WebhookService> {
+    let sender = match ReqwestWebhookSender::new() {
+        Ok(sender) => Arc::new(sender),
+        Err(error) => {
+            log::warn!("webhooks: no se pudo crear el cliente HTTP, no habrá webhooks: {error}");
+            return None;
+        }
+    };
+    let endpoints = load_endpoints(&TomlWebhookStore::new(paths.webhooks_file()));
+    Some(WebhookService::start(handle, bus, endpoints, sender))
 }
 
 /// No se pudo arrancar el engine.

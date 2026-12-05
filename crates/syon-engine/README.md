@@ -144,3 +144,15 @@ Todavía no hay binario que llame a `Engine::start`; el crate `syon` se crea con
 | `Engine::reload_rewards()` | Vuelve a leer las asociaciones de recompensas y las aplica sin reiniciar; hoy nadie lo llama |
 | `Engine::observe_rewards(observador)` | Fija el `RewardObserver` que recibe el evento y el `RewardOutcome` de cada canje; debe volver pronto |
 | `home_dir()` | Carpeta personal (`Some` solo con `from_system`); la usa el registro para ocultarla |
+- Webhooks salientes ([diseño 014](../../docs/designs/014-webhooks-salientes.md),
+  [ADR-0035](../../docs/adr/0035-webhooks-salientes-con-hmac-y-reqwest.md)): un consumidor del bus llamado
+  `webhooks` traduce cada evento (`webhook_events`) y lo entrega a los destinos de `webhooks.toml` que lo pidieron.
+  Cada destino activo tiene su tarea, con **una entrega en vuelo por destino**: un destino lento o caído no retrasa a
+  los demás. Un tope común de 1000 trabajos pendientes (en cola o esperando un reintento) descarta los efímeros (chat,
+  seguidores y música) al 80 % y los críticos al 100 %; cuatro intentos por entrega, con espera aleatoria de hasta
+  30 s o el `Retry-After` del destino con ese mismo tope. No hay cola en disco: al soltar el engine se espera hasta
+  1,5 s a lo que está en vuelo y lo pendiente se pierde, anotando cuántos eran. `Engine::reload_webhooks` aplica un
+  `webhooks.toml` nuevo sin parar el servicio (un destino igual conserva su cola) y `Engine::webhook_stats` cuenta
+  pendientes, entregados, perdidos y descartados. Nada que llegue al registro lleva la dirección, el secreto ni el
+  cuerpo: solo el nombre del destino y el tipo de evento, y el redactor aprende de los destinos cargados y oculta además
+  el token de las direcciones de webhooks de Discord.

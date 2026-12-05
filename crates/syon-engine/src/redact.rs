@@ -1,4 +1,8 @@
-use std::{borrow::Cow, path::Path};
+use std::{
+    borrow::Cow,
+    path::Path,
+    sync::{PoisonError, RwLock},
+};
 
 /// Texto que sustituye a cada secreto eliminado.
 const MASK: &str = "[REDACTADO]";
@@ -6,10 +10,29 @@ const MASK: &str = "[REDACTADO]";
 const HOME_MASK: &str = "~";
 /// Un `code` más corto (`code=404`) es un estado, no un código de autorización de OAuth.
 const MIN_AUTH_CODE_LEN: usize = 8;
+/// Un secreto literal más corto no se registra: sustituirlo estropearía líneas que no lo son.
+const MIN_LITERAL_LEN: usize = 8;
+/// Direcciones y secretos que el engine conoce de memoria (los destinos de webhooks) y que no deben
+/// salir en ninguna línea, escritos tal cual.
+static LITERAL_SECRETS: RwLock<Vec<String>> = RwLock::new(Vec::new());
 /// Claves cuyo nombre termina así guardan un secreto (`access_token`, `clientSecret`...).
 const SECRET_SUFFIXES: [&str; 8] = [
     "token", "secret", "password", "passwd", "cookie", "verifier", "api_key", "api-key",
 ];
+
+/// Enseña al redactor un secreto que conoce el engine para que lo oculte allí donde aparezca
+/// escrito tal cual. Los de menos de [`MIN_LITERAL_LEN`] caracteres se ignoran.
+pub(crate) fn register_secret(secret: &str) {
+    if secret.len() < MIN_LITERAL_LEN {
+        return;
+    }
+    let mut known = LITERAL_SECRETS
+        .write()
+        .unwrap_or_else(PoisonError::into_inner);
+    if !known.iter().any(|existing| existing == secret) {
+        known.push(secret.to_owned());
+    }
+}
 
 /// Quita de una línea de registro lo que no debe salir del equipo: valores de claves secretas
 /// (tokens, secretos, contraseñas, códigos de OAuth), credenciales `Bearer` y la carpeta personal.
@@ -49,8 +72,53 @@ impl Redactor {
                 text = Cow::Owned(replaced);
             }
         }
-        text
+        redact_webhook_tokens(redact_literals(text))
     }
+}
+
+/// Oculta los secretos registrados con [`register_secret`].
+fn redact_literals(mut text: Cow<'_, str>) -> Cow<'_, str> {
+    let known = LITERAL_SECRETS
+        .read()
+        .unwrap_or_else(PoisonError::into_inner);
+    for secret in known.iter() {
+        if text.contains(secret.as_str()) {
+            text = Cow::Owned(text.replace(secret.as_str(), MASK));
+        }
+    }
+    text
+}
+
+/// Oculta el token de una dirección de webhook de Discord (`/webhooks/<id>/<token>`), aunque no
+/// esté registrada: por si llega a una línea desde otra parte.
+fn redact_webhook_tokens(text: Cow<'_, str>) -> Cow<'_, str> {
+    const MARKER: &str = "/webhooks/";
+    if !text.contains(MARKER) {
+        return text;
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest: &str = &text;
+    let mut changed = false;
+    while let Some(position) = rest.find(MARKER) {
+        let after = position + MARKER.len();
+        out.push_str(&rest[..after]);
+        rest = &rest[after..];
+        let digits = count_while(rest.as_bytes(), 0, |b| b.is_ascii_digit());
+        if digits > 0 && rest.as_bytes().get(digits) == Some(&b'/') {
+            let start = digits + 1;
+            let token = count_while(rest.as_bytes(), start, |b| {
+                b.is_ascii_alphanumeric() || b == b'_' || b == b'-'
+            });
+            if token > 0 {
+                out.push_str(&rest[..start]);
+                out.push_str(MASK);
+                rest = &rest[start + token..];
+                changed = true;
+            }
+        }
+    }
+    out.push_str(rest);
+    if changed { Cow::Owned(out) } else { text }
 }
 
 /// Sustituye el valor de cada clave secreta y cada credencial `Bearer`.
@@ -236,6 +304,66 @@ mod tests {
 
     fn redact(line: &str) -> String {
         Redactor::new(None).redact(line).into_owned()
+    }
+
+    #[test]
+    fn oculta_el_secreto_registrado_escrito_tal_cual() {
+        register_secret("https://hooks.example.com/a/SECRETO-REGISTRADO-1");
+        register_secret("firma-registrada-xyz");
+        let line =
+            "fallo con https://hooks.example.com/a/SECRETO-REGISTRADO-1 y firma-registrada-xyz";
+        assert_eq!(redact(line), "fallo con [REDACTADO] y [REDACTADO]");
+    }
+
+    #[test]
+    fn no_registra_secretos_demasiado_cortos() {
+        register_secret("corto");
+        assert_eq!(redact("un corto cualquiera"), "un corto cualquiera");
+    }
+
+    #[test]
+    fn registrar_dos_veces_el_mismo_secreto_no_lo_duplica() {
+        register_secret("secreto-repetido-123");
+        register_secret("secreto-repetido-123");
+        let known = LITERAL_SECRETS.read().unwrap();
+        assert_eq!(
+            known
+                .iter()
+                .filter(|s| *s == "secreto-repetido-123")
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn oculta_el_token_de_un_webhook_de_discord_sin_haberlo_registrado() {
+        let line = "POST https://discord.com/api/webhooks/123456789/AbC-dEf_123 falló";
+        assert_eq!(
+            redact(line),
+            "POST https://discord.com/api/webhooks/123456789/[REDACTADO] falló"
+        );
+        let two = "a /webhooks/1/tok1 y /webhooks/22/tok-2_x fin";
+        assert_eq!(
+            redact(two),
+            "a /webhooks/1/[REDACTADO] y /webhooks/22/[REDACTADO] fin"
+        );
+    }
+
+    #[test]
+    fn deja_igual_lo_que_se_parece_a_un_webhook_pero_no_lo_es() {
+        for line in [
+            "ver /webhooks/ en la documentación",
+            "ruta /webhooks/abc/def",
+            "ruta /webhooks/123/",
+            "ruta /webhooks/123",
+            "sin nada que ocultar",
+        ] {
+            assert_eq!(redact(line), line);
+            assert!(
+                matches!(Redactor::new(None).redact(line), Cow::Borrowed(_)),
+                "{line}"
+            );
+        }
     }
 
     fn redact_with_home(line: &str, home: &str) -> String {

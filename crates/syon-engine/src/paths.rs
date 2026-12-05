@@ -12,6 +12,7 @@ const SETTINGS_FILE: &str = "settings.toml";
 const LOG_FILE: &str = "syon.log";
 const CREDENTIALS_FILE: &str = "credentials.toml";
 const REWARDS_FILE: &str = "rewards.sqlite3";
+const WEBHOOKS_FILE: &str = "webhooks.toml";
 const OVERLAY_TOKEN_FILE: &str = "overlay-token";
 const WIDGETS_FILE: &str = "widgets.sqlite3";
 const MUSIC_FILE: &str = "music.sqlite3";
@@ -102,6 +103,13 @@ impl AppPaths {
         self.data_dir.join(REWARDS_FILE)
     }
 
+    /// Archivo de los destinos de los webhooks salientes (`webhooks.toml`, en la carpeta de datos, junto a
+    /// `credentials.toml`). Lleva direcciones y secretos de firma, así que no vive en `settings.toml`
+    /// (ADR-0034).
+    pub fn webhooks_file(&self) -> PathBuf {
+        self.data_dir.join(WEBHOOKS_FILE)
+    }
+
     /// Archivo con el token de los overlays (`overlay-token`, en la carpeta de datos). Es un secreto de
     /// sesión, no una preferencia, así que no vive en `settings.toml`.
     pub fn overlay_token_file(&self) -> PathBuf {
@@ -172,6 +180,16 @@ mod tests {
         assert_eq!(
             paths.widgets_file(),
             Path::new("/raiz/data/widgets.sqlite3")
+        );
+        assert_eq!(paths.webhooks_file(), Path::new("/raiz/data/webhooks.toml"));
+    }
+
+    #[test]
+    fn los_webhooks_viven_junto_a_las_credenciales() {
+        let paths = AppPaths::under("/raiz");
+        assert_eq!(
+            paths.webhooks_file().parent(),
+            paths.credentials_file().parent()
         );
     }
 

@@ -3101,6 +3101,7 @@ dependencies = [
  "syon-storage-toml",
  "syon-tts-rodio",
  "syon-tts-supertonic",
+ "syon-webhook-reqwest",
  "tokio",
 ]
 

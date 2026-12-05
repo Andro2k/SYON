@@ -26,6 +26,8 @@ mod rewards;
 mod settings_loading;
 mod subscriber;
 mod tts;
+mod webhook_events;
+mod webhooks;
 mod widgets;
 
 pub use chat::{ChatHandle, SendResult};
@@ -44,3 +46,5 @@ pub use platforms::{
 pub use rewards::{LogOverlay, RewardObserver, RewardOutcome, RewardService};
 pub use subscriber::SubscriberStats;
 pub use tts::TtsHandle;
+pub use webhook_events::webhook_test_event;
+pub use webhooks::WebhookStats;

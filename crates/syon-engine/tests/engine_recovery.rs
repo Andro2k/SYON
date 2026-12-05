@@ -23,11 +23,14 @@ fn un_archivo_de_ajustes_invalido_se_aparta_y_el_engine_arranca_con_los_valores_
     assert_eq!(engine.settings(), &Settings::default());
     assert_eq!(engine.paths(), &paths);
     let _consumer = engine.bus().subscribe("prueba", 4);
-    // Con el consumidor de prueba, solo las recompensas y el chat del overlay (encendido por defecto): el
-    // engine no suscribe nada más.
+    // Con el consumidor de prueba, solo las recompensas, los webhooks y el chat y los widgets del overlay
+    // (encendido por defecto): el engine no suscribe nada más.
     let mut names: Vec<String> = engine.bus().stats().into_iter().map(|s| s.name).collect();
     names.sort();
-    assert_eq!(names, ["overlay_chat", "prueba", "rewards", "widgets"]);
+    assert_eq!(
+        names,
+        ["overlay_chat", "prueba", "rewards", "webhooks", "widgets"]
+    );
 
     // El archivo roto se apartó y no se guardó nada encima.
     assert!(!paths.settings_file().exists());
