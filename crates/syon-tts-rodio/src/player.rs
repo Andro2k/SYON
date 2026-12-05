@@ -84,7 +84,10 @@ async fn play_on_thread(path: PathBuf, volume: f32) -> Result<(), PlayError> {
 /// dispositivo, para que un WAV dañado no dependa de que haya audio.
 fn play_blocking(path: &Path, volume: f32, cancel: &AtomicBool) -> Result<(), PlayError> {
     let source = load(path)?;
-    let sink = DeviceSinkBuilder::open_default_sink().map_err(device_error)?;
+    let mut sink = DeviceSinkBuilder::open_default_sink().map_err(device_error)?;
+    // Al soltar el dispositivo `rodio` escribe un aviso en la salida de errores, que ensucia la TUI. Aquí se
+    // suelta a propósito al terminar de sonar la frase.
+    sink.log_on_drop(false);
     let player = Player::connect_new(sink.mixer());
     player.set_volume(volume);
     player.append(source);

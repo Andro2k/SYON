@@ -175,7 +175,10 @@ fn play_blocking(
     cancel: &AtomicBool,
 ) -> Result<(), MusicPlayerError> {
     let source = decode(bytes)?;
-    let sink = DeviceSinkBuilder::open_default_sink().map_err(device_error)?;
+    let mut sink = DeviceSinkBuilder::open_default_sink().map_err(device_error)?;
+    // Al soltar el dispositivo `rodio` escribe un aviso en la salida de errores, que ensucia la TUI. Aquí se
+    // suelta a propósito al terminar la pista.
+    sink.log_on_drop(false);
     let player = Arc::new(Player::connect_new(sink.mixer()));
     player.set_volume(volume_to_gain(volume));
     player.append(source);
