@@ -25,7 +25,7 @@ use syon_app::{
     AudioClip, AudioPlayer, ChatSettings, MAX_SPEECH_CHARS, PlayError, SpeechText, SynthFuture,
     TtsEngine, TtsError, TtsSettings,
 };
-use syon_domain::{Event, EventKind};
+use syon_domain::{ChatEmote, Event, EventKind};
 use syon_tts_rodio::RodioPlayer;
 use syon_tts_supertonic::{SupertonicEngine, is_model_complete};
 use tokio::{
@@ -545,7 +545,10 @@ pub(crate) fn chat_speech(tts: &TtsSettings, chat: &ChatSettings, event: &Event)
     if !chat.prefix.is_empty() && message.text.trim_start().starts_with(&chat.prefix) {
         return None;
     }
-    let spoken = clean(&message.text, tts.max_chars.min(MAX_SPEECH_CHARS))?;
+    let spoken = clean(
+        &without_emotes(&message.text, &message.emotes),
+        tts.max_chars.min(MAX_SPEECH_CHARS),
+    )?;
     if !tts.read_author {
         return Some(spoken);
     }
@@ -555,6 +558,35 @@ pub(crate) fn chat_speech(tts: &TtsSettings, chat: &ChatSettings, event: &Event)
         None => spoken,
     };
     Some(text.chars().take(MAX_SPEECH_CHARS).collect())
+}
+
+/// El texto sin los emotes, que no se leen (como los emojis). Cada emote se sustituye por un espacio para que
+/// no se peguen las palabras de a su lado. Los desplazamientos son bytes del texto original; uno fuera del
+/// texto, partido por la mitad de un carácter o solapado con otro se ignora en lugar de fallar.
+fn without_emotes(text: &str, emotes: &[ChatEmote]) -> String {
+    let mut spans: Vec<(usize, usize)> = emotes
+        .iter()
+        .filter(|emote| {
+            emote.start < emote.end
+                && emote.end <= text.len()
+                && text.is_char_boundary(emote.start)
+                && text.is_char_boundary(emote.end)
+        })
+        .map(|emote| (emote.start, emote.end))
+        .collect();
+    spans.sort_unstable();
+    let mut out = String::with_capacity(text.len());
+    let mut cursor = 0;
+    for (start, end) in spans {
+        if start < cursor {
+            continue;
+        }
+        out.push_str(&text[cursor..start]);
+        out.push(' ');
+        cursor = end;
+    }
+    out.push_str(&text[cursor..]);
+    out
 }
 
 /// Deja un texto listo para leerlo: una sola línea, con los enlaces como «enlace», sin guiones al
@@ -1171,5 +1203,62 @@ mod tests {
             f.played() == 2
         });
         assert_eq!(f.texts(), ["lo escribí yo", "hola"]);
+    }
+
+    fn with_emote(text: &str, emote: &str) -> Event {
+        let mut event = other(text);
+        if let EventKind::Chat(message) = &mut event.kind {
+            let start = text.find(emote).unwrap();
+            message.emotes.push(ChatEmote {
+                id: "1".to_owned(),
+                text: emote.to_owned(),
+                start,
+                end: start + emote.len(),
+            });
+        }
+        event
+    }
+
+    #[test]
+    fn los_emotes_no_se_leen_ni_las_marcas_de_kick() {
+        assert_eq!(
+            speech(&with_emote("hola Kappa amigos", "Kappa")),
+            Some("hola amigos".to_owned())
+        );
+        assert_eq!(
+            speech(&with_emote(
+                "ya llegué [emote:37226:KEKW] jaja",
+                "[emote:37226:KEKW]"
+            )),
+            Some("ya llegué jaja".to_owned())
+        );
+        // Un mensaje de solo emotes no se lee.
+        assert_eq!(speech(&with_emote("Kappa", "Kappa")), None);
+        assert_eq!(speech(&with_emote("[emote:1:Pog]", "[emote:1:Pog]")), None);
+        // Un texto con la palabra del emote pero sin la marca del emote sí se lee.
+        assert_eq!(speech(&other("Kappa")), Some("Kappa".to_owned()));
+    }
+
+    #[test]
+    fn un_emote_con_desplazamientos_invalidos_se_ignora_sin_fallar() {
+        let emote = |start, end| ChatEmote {
+            id: "1".to_owned(),
+            text: "x".to_owned(),
+            start,
+            end,
+        };
+        let text = "é Kappa";
+        assert_eq!(without_emotes(text, &[emote(1, 3)]), text, "parte la «é»");
+        assert_eq!(
+            without_emotes(text, &[emote(3, 99)]),
+            text,
+            "fuera del texto"
+        );
+        assert_eq!(without_emotes(text, &[emote(5, 3)]), text, "al revés");
+        assert_eq!(
+            without_emotes("a Kappa b", &[emote(2, 7), emote(4, 6)]),
+            "a   b",
+            "el solapado se ignora"
+        );
     }
 }
