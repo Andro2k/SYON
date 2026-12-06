@@ -100,4 +100,4 @@ Por eso la CI (o `cargo xtask verify`) tiene que dar el visto bueno antes de int
 
 ## Firma
 
-Firmado: Claude-sin-etiqueta · 2026-12-05 · base 14d4ec5 · parches 0001 a 0008 · concluido
+Firmado: Claude-D · 2026-12-05 · base 14d4ec5 · parches 0001 a 0008 · concluido

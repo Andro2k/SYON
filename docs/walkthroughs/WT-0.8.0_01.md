@@ -54,4 +54,4 @@ bibliotecas de sherpa-onnx y las herramientas de dependencias, que este entorno 
 
 ## Firma
 
-Firmado: Claude-sin-etiqueta · 2026-12-04 · base e4e8cf3 · parches 0001 a 0003 · concluido
+Firmado: Claude-D · 2026-12-04 · base e4e8cf3 · parches 0001 a 0003 · concluido
