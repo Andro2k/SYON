@@ -4,17 +4,24 @@ use crate::{
     chat_input,
     cli::{MusicCommand, OverlayCommand, PlaylistCommand, RewardsCommand},
     credentials, events,
+    rewards::available_list,
 };
 use std::{
     io::{self, Write},
     process::ExitCode,
+    sync::mpsc,
+    time::Duration,
 };
+use syon_app::{RewardBook, RewardKey, RewardStore};
 use syon_domain::Platform;
 use syon_engine::{
-    AppPaths, Engine, LoginOutcome, OverlayUrls, PlatformStartError, PlatformStartWarning,
-    load_or_create_overlay_token, overlay_urls,
+    AppPaths, CatalogStartError, Engine, LoginOutcome, OverlayUrls, PlatformStartError,
+    PlatformStartWarning, load_or_create_overlay_token, overlay_urls,
 };
 use syon_storage_sqlite::SqliteRewardStore;
+
+/// Lo que se espera la respuesta de una plataforma al listar sus recompensas.
+const CATALOG_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Versión que se muestra y que recibe el engine.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -474,6 +481,9 @@ pub fn overlay(command: OverlayCommand) -> ExitCode {
 
 /// `syon rewards list|add|remove`: gestiona `rewards.sqlite3` sin arrancar el engine ni las plataformas.
 pub fn rewards(command: RewardsCommand) -> ExitCode {
+    if let RewardsCommand::Available { platform } = command {
+        return rewards_available(platform);
+    }
     let paths = match AppPaths::from_system() {
         Ok(paths) => paths,
         Err(error) => {
@@ -489,6 +499,104 @@ pub fn rewards(command: RewardsCommand) -> ExitCode {
         &mut io::stderr().lock(),
     );
     if ok { ExitCode::SUCCESS } else { failure() }
+}
+
+/// `syon rewards available [kick|twitch]`: lista las recompensas de puntos que ya tiene el canal, con la sesión
+/// guardada y sin abrir el navegador (P56). Sin plataforma, las activadas en los ajustes. Sale con error si
+/// alguna no se pudo consultar, aunque muestre las demás.
+fn rewards_available(platform: Option<Platform>) -> ExitCode {
+    let engine = match start_engine() {
+        Ok(engine) => engine,
+        Err(code) => return code,
+    };
+    let platforms = match platform {
+        Some(platform) => vec![platform],
+        None => {
+            let settings = engine.settings();
+            [
+                (Platform::Kick, settings.kick.enabled),
+                (Platform::Twitch, settings.twitch.enabled),
+            ]
+            .into_iter()
+            .filter_map(|(platform, enabled)| enabled.then_some(platform))
+            .collect()
+        }
+    };
+    if platforms.is_empty() {
+        eprintln!("No hay plataformas activadas. Indica una: syon rewards available <kick|twitch>");
+        return failure();
+    }
+    let store = SqliteRewardStore::new(engine.paths().rewards_file());
+    let (book, _) =
+        RewardBook::from_mappings(store.load().map(|load| load.mappings).unwrap_or_default());
+    let mut all_listed = true;
+    for start in engine.start_reward_catalogs(&platforms, &credentials::all()) {
+        let platform = start.platform;
+        if let Err(error) = &start.outcome {
+            all_listed = false;
+            let missing = credentials::for_platform(platform).err();
+            eprintln!("{}", catalog_start_line(platform, error, missing.as_ref()));
+            continue;
+        }
+        let (tx, rx) = mpsc::channel();
+        engine.list_platform_rewards(platform, move |result| {
+            let _ = tx.send(result);
+        });
+        match rx.recv_timeout(CATALOG_TIMEOUT) {
+            Ok(Ok(rewards)) => {
+                let text = available_list(platform, &rewards, |title| {
+                    let key = RewardKey::new(platform, title).ok()?;
+                    let mapping = book.find(&key)?;
+                    mapping
+                        .media()
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                });
+                println!("{text}");
+            }
+            Ok(Err(error)) => {
+                all_listed = false;
+                eprintln!(
+                    "{}: {}",
+                    platform_label(platform),
+                    events::sanitize(&error.to_string())
+                );
+            }
+            Err(_) => {
+                all_listed = false;
+                eprintln!(
+                    "{}: la plataforma no respondió a tiempo.",
+                    platform_label(platform)
+                );
+            }
+        }
+    }
+    if all_listed {
+        ExitCode::SUCCESS
+    } else {
+        failure()
+    }
+}
+
+/// Línea de `stderr` de una plataforma cuyo catálogo no se pudo preparar. El engine no sabe de variables de
+/// entorno ni del nombre del comando de inicio de sesión: eso lo añade el binario.
+fn catalog_start_line(
+    platform: Platform,
+    error: &CatalogStartError,
+    missing: Option<&credentials::Missing>,
+) -> String {
+    let name = platform_label(platform);
+    match error {
+        CatalogStartError::MissingCredentials => match missing {
+            Some(missing) => format!("{name}: {error}. Detalle: {missing}."),
+            None => format!("{name}: {error}."),
+        },
+        CatalogStartError::NoSession => format!(
+            "{name}: {error}. Ejecuta `syon login {}` y vuelve a intentarlo.",
+            name.to_ascii_lowercase()
+        ),
+        CatalogStartError::Failed(detail) => format!("{name}: {}", events::sanitize(detail)),
+    }
 }
 
 #[cfg(test)]
@@ -642,5 +750,30 @@ mod tests {
         assert_eq!(lines.len(), 14);
         assert!(lines[0].starts_with("rewards"));
         assert!(lines[13].contains("/widgets/emote-explosion?token=abc"));
+    }
+
+    #[test]
+    fn la_linea_de_un_catalogo_sin_preparar_dice_que_hacer() {
+        let no_session = catalog_start_line(Platform::Kick, &CatalogStartError::NoSession, None);
+        assert!(no_session.starts_with("Kick: "), "{no_session}");
+        assert!(no_session.contains("`syon login kick`"), "{no_session}");
+
+        let missing = credentials::Missing::Absent {
+            id_variable: "SYON_TWITCH_CLIENT_ID",
+            secret_variable: "SYON_TWITCH_CLIENT_SECRET",
+        };
+        let line = catalog_start_line(
+            Platform::Twitch,
+            &CatalogStartError::MissingCredentials,
+            Some(&missing),
+        );
+        assert!(line.contains("SYON_TWITCH_CLIENT_ID"), "{line}");
+
+        let failed = catalog_start_line(
+            Platform::Twitch,
+            &CatalogStartError::Failed("fallo\u{1b}[31m".to_owned()),
+            None,
+        );
+        assert!(!failed.contains('\u{1b}'), "sin caracteres de control");
     }
 }

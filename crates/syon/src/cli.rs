@@ -78,6 +78,12 @@ pub enum RewardsCommand {
         /// Título tal como lo escribió la persona.
         title: String,
     },
+    /// Listar las recompensas de puntos que ya tiene el canal en las plataformas (P56). Sin plataforma, las
+    /// activadas en los ajustes.
+    Available {
+        /// Plataforma a consultar, si se indicó.
+        platform: Option<Platform>,
+    },
 }
 
 /// Acción de `syon overlay`.
@@ -166,6 +172,9 @@ Uso:
                           cambia solo lo indicado de una asociación que ya existe
   syon rewards remove <kick|twitch> \"<título>\"
                           quita la asociación de una recompensa
+  syon rewards available [kick|twitch]
+                          lista las recompensas de puntos que ya tiene el canal (usa la sesión guardada;
+                          sin plataforma, las activadas en los ajustes)
   syon overlay urls       muestra las direcciones de las 14 páginas de overlay, con su token
   syon overlay token --regenerate
                           crea un token nuevo; las direcciones pegadas en OBS dejan de servir
@@ -284,10 +293,11 @@ const EDIT_USAGE: &str = "uso: syon rewards edit <kick|twitch> \"<título>\" [--
 [--rename \"<título>\"] [--volume N] [--scale N] [--pos X,Y|--random] [--duration S|--no-duration] \
 (hay que indicar al menos un cambio)";
 const REMOVE_USAGE: &str = "uso: syon rewards remove <kick|twitch> \"<título>\"";
+const AVAILABLE_USAGE: &str = "uso: syon rewards available [kick|twitch]";
 
 pub(crate) fn parse_rewards(args: &[&str]) -> Result<RewardsCommand, String> {
     match args {
-        [] => Err("falta la acción: syon rewards <list|add|edit|remove>".to_owned()),
+        [] => Err("falta la acción: syon rewards <list|add|edit|remove|available>".to_owned()),
         ["list"] => Ok(RewardsCommand::List),
         ["list", extra, ..] => Err(format!("argumento no reconocido: {}", show(extra))),
         ["add", rest @ ..] => parse_add(rest).map(RewardsCommand::Add),
@@ -297,8 +307,13 @@ pub(crate) fn parse_rewards(args: &[&str]) -> Result<RewardsCommand, String> {
             title: (*title).to_owned(),
         }),
         ["remove", ..] => Err(REMOVE_USAGE.to_owned()),
+        ["available"] => Ok(RewardsCommand::Available { platform: None }),
+        ["available", platform] => Ok(RewardsCommand::Available {
+            platform: Some(parse_platform(platform)?),
+        }),
+        ["available", ..] => Err(AVAILABLE_USAGE.to_owned()),
         [other, ..] => Err(format!(
-            "acción desconocida: {} (usa list, add, edit o remove)",
+            "acción desconocida: {} (usa list, add, edit, remove o available)",
             show(other)
         )),
     }
@@ -628,6 +643,28 @@ mod tests {
         assert!(parse(["rewards"]).unwrap_err().contains("falta la acción"));
         assert!(parse(["rewards", "borrar"]).unwrap_err().contains("borrar"));
         assert!(parse(["rewards", "list", "x"]).is_err());
+        assert_eq!(
+            parse(["rewards", "available"]),
+            Ok(Command::Rewards(RewardsCommand::Available {
+                platform: None
+            }))
+        );
+        assert_eq!(
+            parse(["rewards", "available", "Twitch"]),
+            Ok(Command::Rewards(RewardsCommand::Available {
+                platform: Some(Platform::Twitch)
+            }))
+        );
+        assert!(
+            parse(["rewards", "available", "youtube"])
+                .unwrap_err()
+                .contains("youtube")
+        );
+        assert!(
+            parse(["rewards", "available", "kick", "x"])
+                .unwrap_err()
+                .contains("uso:")
+        );
         assert!(
             parse(["rewards", "remove", "kick"])
                 .unwrap_err()
@@ -863,10 +900,11 @@ mod tests {
         assert!(USAGE.contains("syon rewards edit"));
         assert!(USAGE.contains("--no-duration"));
         assert!(USAGE.contains("[--duration S]"));
+        assert!(USAGE.contains("syon rewards available [kick|twitch]"));
         assert!(
             parse(["rewards", "borrar"])
                 .unwrap_err()
-                .contains("add, edit o remove")
+                .contains("add, edit, remove o available")
         );
     }
 }

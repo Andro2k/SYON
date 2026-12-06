@@ -2,6 +2,7 @@ use crate::{
     cli::{OverlayCommand, parse_overlay, parse_rewards},
     commands::{platform_label, urls_text},
     events::sanitize,
+    rewards::available_list,
     tui::{
         UiMsg,
         state::{FeedKind, TuiState},
@@ -411,39 +412,20 @@ pub fn show_platform_rewards(
     state.push_feed(FeedKind::System, text);
 }
 
-/// Texto de `/rewards available` para una plataforma. `mapped` dice, por título, el archivo con el que ya está
-/// asociada la recompensa. Los títulos los escribe quien administra el canal, así que se limpian.
+/// Texto de `/rewards available` para una plataforma: la lista numerada (la misma de `syon rewards available`) y,
+/// si hay recompensas, cómo usar `#N` en lugar del título.
 fn available_text(
     platform: Platform,
     rewards: &[PlatformReward],
     mapped: impl Fn(&str) -> Option<String>,
 ) -> String {
-    let label = platform_label(platform);
-    if rewards.is_empty() {
-        return format!("{label} no tiene recompensas de puntos creadas en el canal.");
+    let mut text = available_list(platform, rewards, mapped);
+    if !rewards.is_empty() {
+        let name = platform_label(platform).to_ascii_lowercase();
+        text.push_str(&format!(
+            "\n  Usa #N en lugar del título: /rewards add {name} #1 <archivo> · /rewards edit {name} #1 --volume 0.5"
+        ));
     }
-    let name = match platform {
-        Platform::Kick => "kick",
-        Platform::Twitch => "twitch",
-    };
-    let mut text = format!("Recompensas de {label} ({}):", rewards.len());
-    for (index, reward) in rewards.iter().enumerate() {
-        let mut line = format!("  #{}  {}", index + 1, sanitize(&reward.title));
-        if let Some(cost) = reward.cost {
-            line.push_str(&format!(" — {cost} puntos"));
-        }
-        if !reward.enabled {
-            line.push_str(" (desactivada)");
-        }
-        if let Some(file) = mapped(&reward.title) {
-            line.push_str(&format!("  ✓ asociada: {}", sanitize(&file)));
-        }
-        text.push('\n');
-        text.push_str(&line);
-    }
-    text.push_str(&format!(
-        "\n  Usa #N en lugar del título: /rewards add {name} #1 <archivo> · /rewards edit {name} #1 --volume 0.5"
-    ));
     text
 }
 

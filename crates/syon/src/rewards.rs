@@ -8,7 +8,8 @@ use crate::{
 };
 use std::{io::Write, path::Path};
 use syon_app::{
-    MediaKind, RewardBook, RewardDisplay, RewardKey, RewardMapping, RewardPosition, RewardStore,
+    MediaKind, PlatformReward, RewardBook, RewardDisplay, RewardKey, RewardMapping, RewardPosition,
+    RewardStore,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::RewardOutcome;
@@ -25,6 +26,11 @@ pub fn execute(
         RewardsCommand::Add(add) => add_mapping(store, add, out, err),
         RewardsCommand::Edit(edit) => edit_mapping(store, edit, out, err),
         RewardsCommand::Remove { platform, title } => remove(store, platform, &title, out, err),
+        RewardsCommand::Available { .. } => {
+            // Consulta a las plataformas y necesita el engine: la resuelve `commands::rewards_available`.
+            let _ = writeln!(err, "available se ejecuta con el engine, no con el almacén");
+            false
+        }
     }
 }
 
@@ -56,6 +62,36 @@ pub fn outcome_line(event: &Event, outcome: &RewardOutcome) -> Option<String> {
             format!("  ↳ «{title}» tiene asociación, pero el overlay falló: {error}")
         }
     })
+}
+
+/// Lista de las recompensas de puntos de una plataforma, numeradas, para `/rewards available` y `syon rewards
+/// available`. `mapped` dice, por título, el archivo con el que ya está asociada la recompensa. Los títulos los
+/// escribe quien administra el canal, así que se limpian. Con el canal sin recompensas devuelve solo el aviso.
+pub(crate) fn available_list(
+    platform: Platform,
+    rewards: &[PlatformReward],
+    mapped: impl Fn(&str) -> Option<String>,
+) -> String {
+    let label = crate::commands::platform_label(platform);
+    if rewards.is_empty() {
+        return format!("{label} no tiene recompensas de puntos creadas en el canal.");
+    }
+    let mut text = format!("Recompensas de {label} ({}):", rewards.len());
+    for (index, reward) in rewards.iter().enumerate() {
+        let mut line = format!("  #{}  {}", index + 1, sanitize(&reward.title));
+        if let Some(cost) = reward.cost {
+            line.push_str(&format!(" — {cost} puntos"));
+        }
+        if !reward.enabled {
+            line.push_str(" (desactivada)");
+        }
+        if let Some(file) = mapped(&reward.title) {
+            line.push_str(&format!("  ✓ asociada: {}", sanitize(&file)));
+        }
+        text.push('\n');
+        text.push_str(&line);
+    }
+    text
 }
 
 fn platform_name(platform: Platform) -> &'static str {
