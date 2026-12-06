@@ -1,6 +1,6 @@
 # ADR-0034: Listado de las recompensas de puntos de las plataformas detrás de un puerto
 
-- Estado: Propuesta
+- Estado: Aceptada
 - Fecha: 2026-12-04
 
 ## Contexto

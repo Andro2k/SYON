@@ -1,6 +1,6 @@
 # ADR-0032: TUI interactiva en el binario con `ratatui` y `crossterm`
 
-- Estado: Propuesta
+- Estado: Aceptada
 - Fecha: 2026-12-04
 
 ## Contexto

@@ -1,6 +1,6 @@
 # Diseño 012: TTS con Supertonic-3 en lugar de Kokoro (F4)
 
-- Estado: Aceptado por el autor el 2026-12-03, junto con el [ADR-0030](../adr/0030-supertonic-3-sustituye-a-kokoro.md)
+- Estado: Implementado ([WT-0.7.0_05](../walkthroughs/WT-0.7.0_05.md); aceptado por el autor el 2026-12-03, junto con el [ADR-0030](../adr/0030-supertonic-3-sustituye-a-kokoro.md))
 - Fase: F4
 - Fecha: 2026-12-03
 - Origen: P42. Con Sherpa-ONNX 2.x Kokoro no pronuncia el español. El autor decidió el 2026-12-03 sustituirlo por

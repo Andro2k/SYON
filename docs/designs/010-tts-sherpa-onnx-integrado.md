@@ -1,6 +1,6 @@
 # Diseño 010: TTS integrado con Sherpa-ONNX y Kokoro (F4)
 
-- Estado: Aceptado
+- Estado: Implementado (la elección de Kokoro se sustituyó luego en el [diseño 012](012-tts-supertonic-3.md))
 - Fase: F4
 - Fecha: 2026-12-01
 
