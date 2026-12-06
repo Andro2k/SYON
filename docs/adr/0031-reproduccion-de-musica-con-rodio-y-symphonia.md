@@ -1,8 +1,8 @@
 # ADR-0031: Reproducción de música con `rodio` y `symphonia`, detrás del puerto `MusicPlayer`
 
-- Estado: Propuesta. El autor aceptó el [diseño 011](../designs/011-musica-y-playlists.md) (D2, que pide esta
-  decodificación) y delegó en Claude-C la fase 7, pero no ha revisado este ADR; el punto 6, que admite una licencia
-  nueva, espera su aceptación expresa
+- Estado: Aceptada por el autor el 2026-12-06 (P48), con la licencia MPL-2.0 que el punto 6 admite en `deny.toml`. Antes,
+  el autor había aceptado el [diseño 011](../designs/011-musica-y-playlists.md) (D2, que pide esta decodificación) y
+  delegado en Claude-C la fase 7
 - Fecha: 2026-12-04
 
 ## Contexto

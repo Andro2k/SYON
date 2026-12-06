@@ -55,7 +55,7 @@ stateDiagram-v2
 | [0028](0028-un-valor-invalido-descarta-solo-su-seccion.md) | Un valor inválido de `settings.toml` descarta solo su sección | Aceptada |
 | [0029](0029-cliente-propio-de-youtube-para-la-musica.md) | Cliente propio de YouTube para la música, sin yt-dlp ni navegador | Aceptada |
 | [0030](0030-supertonic-3-sustituye-a-kokoro.md) | Supertonic-3 sustituye a Kokoro como motor de TTS | Aceptada |
-| [0031](0031-reproduccion-de-musica-con-rodio-y-symphonia.md) | Reproducción de música con `rodio` y `symphonia`, detrás del puerto `MusicPlayer` | Propuesta |
+| [0031](0031-reproduccion-de-musica-con-rodio-y-symphonia.md) | Reproducción de música con `rodio` y `symphonia`, detrás del puerto `MusicPlayer` | Aceptada |
 | [0032](0032-tui-interactiva-con-ratatui-y-crossterm.md) | TUI interactiva en el binario con `ratatui` y `crossterm` | Aceptada |
 | [0033](0033-licencia-gpl-3-0-or-later.md) | SYON se publica bajo GPL-3.0-or-later | Aceptada |
 | [0034](0034-listado-de-recompensas-de-las-plataformas.md) | Listado de las recompensas de puntos de las plataformas detrás del puerto `RewardCatalog` | Aceptada |
