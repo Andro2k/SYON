@@ -1,8 +1,8 @@
-//! Los comandos `run`, `login`, `tts`, `music`, `rewards` y `overlay`. Devuelven el código de salida del proceso.
+//! Los comandos `run`, `login`, `tts`, `music`, `rewards`, `overlay` y `webhooks`. Devuelven el código de salida del proceso.
 
 use crate::{
     chat_input,
-    cli::{MusicCommand, OverlayCommand, PlaylistCommand, RewardsCommand},
+    cli::{MusicCommand, OverlayCommand, PlaylistCommand, RewardsCommand, WebhooksCommand},
     credentials, events,
     rewards::available_list,
 };
@@ -18,7 +18,9 @@ use syon_engine::{
     AppPaths, CatalogStartError, Engine, LoginOutcome, OverlayUrls, PlatformStartError,
     PlatformStartWarning, load_or_create_overlay_token, overlay_urls,
 };
+use syon_storage_credentials::TomlWebhookStore;
 use syon_storage_sqlite::SqliteRewardStore;
+use syon_webhook_reqwest::ReqwestWebhookSender;
 
 /// Lo que se espera la respuesta de una plataforma al listar sus recompensas.
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(60);
@@ -480,6 +482,42 @@ pub fn overlay(command: OverlayCommand) -> ExitCode {
 }
 
 /// `syon rewards list|add|remove`: gestiona `rewards.sqlite3` sin arrancar el engine ni las plataformas.
+/// `syon webhooks`: gestiona `webhooks.toml` sin arrancar el engine. Un `syon run` en marcha no ve los
+/// cambios hasta que se escribe `/webhooks reload`.
+pub fn webhooks(command: WebhooksCommand) -> ExitCode {
+    let paths = match AppPaths::from_system() {
+        Ok(paths) => paths,
+        Err(error) => {
+            eprintln!("No se pudieron resolver las carpetas de SYON: {error}");
+            return failure();
+        }
+    };
+    let sender = match ReqwestWebhookSender::new() {
+        Ok(sender) => sender,
+        Err(error) => {
+            eprintln!("No se pudo crear el cliente HTTP: {error}");
+            return failure();
+        }
+    };
+    let mutates = !matches!(
+        command,
+        WebhooksCommand::List | WebhooksCommand::Test { .. }
+    );
+    let store = TomlWebhookStore::new(paths.webhooks_file());
+    let ok = crate::webhooks::execute(
+        &store,
+        &sender,
+        command,
+        &mut io::stdin().lock(),
+        &mut io::stdout().lock(),
+        &mut io::stderr().lock(),
+    );
+    if ok && mutates {
+        println!("Si `syon run` está en marcha, escribe /webhooks reload para aplicar el cambio.");
+    }
+    if ok { ExitCode::SUCCESS } else { failure() }
+}
+
 pub fn rewards(command: RewardsCommand) -> ExitCode {
     if let RewardsCommand::Available { platform } = command {
         return rewards_available(platform);

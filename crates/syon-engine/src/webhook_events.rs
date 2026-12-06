@@ -7,16 +7,29 @@ use std::{fmt::Write, time::SystemTime};
 use syon_app::{WebhookEvent, WebhookEventType, WebhookPlatform, WebhookValue};
 use syon_domain::{Event, EventKind, Timestamp};
 
-/// Identificador aleatorio de 128 bits en hexadecimal (32 caracteres). El receptor lo usa para
-/// deduplicar.
-pub(crate) fn new_event_id() -> String {
-    let bytes: [u8; 16] = rand::random();
+fn hex(bytes: &[u8]) -> String {
     bytes
         .iter()
-        .fold(String::with_capacity(32), |mut out, byte| {
+        .fold(String::with_capacity(bytes.len() * 2), |mut out, byte| {
             let _ = write!(out, "{byte:02x}");
             out
         })
+}
+
+/// Identificador aleatorio de 128 bits en hexadecimal (32 caracteres). El receptor lo usa para
+/// deduplicar.
+pub(crate) fn new_event_id() -> String {
+    hex(&rand::random::<[u8; 16]>())
+}
+
+/// Identificador aleatorio de un destino de webhooks (128 bits en hexadecimal).
+pub fn new_webhook_endpoint_id() -> String {
+    new_event_id()
+}
+
+/// Secreto de firma aleatorio de 256 bits en hexadecimal (64 caracteres), para `--generate-secret`.
+pub fn generate_webhook_secret() -> String {
+    hex(&rand::random::<[u8; 32]>())
 }
 
 fn text(value: &str) -> WebhookValue {
@@ -272,6 +285,20 @@ mod tests {
                 .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
         );
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn el_secreto_generado_son_64_caracteres_hexadecimales_distintos_cada_vez() {
+        let (a, b) = (generate_webhook_secret(), generate_webhook_secret());
+        assert_eq!(a.len(), 64);
+        assert!(
+            a.bytes()
+                .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+        );
+        assert_ne!(a, b);
+        let id = new_webhook_endpoint_id();
+        assert_eq!(id.len(), 32);
+        assert_ne!(id, new_webhook_endpoint_id());
     }
 
     #[test]

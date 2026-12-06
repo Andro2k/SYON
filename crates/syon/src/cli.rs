@@ -1,5 +1,5 @@
 use std::{path::PathBuf, time::Duration};
-use syon_app::RewardPosition;
+use syon_app::{RewardPosition, WebhookEventType, WebhookFormat, WebhookPlatform};
 use syon_domain::Platform;
 
 /// Lo que la persona pidió en la línea de comandos.
@@ -17,6 +17,8 @@ pub enum Command {
     Rewards(RewardsCommand),
     /// Direcciones y token de los overlays.
     Overlay(OverlayCommand),
+    /// Gestionar los destinos de los webhooks salientes.
+    Webhooks(WebhooksCommand),
     /// Imprimir la versión.
     Version,
     /// Imprimir el uso.
@@ -84,6 +86,50 @@ pub enum RewardsCommand {
         /// Plataforma a consultar, si se indicó.
         platform: Option<Platform>,
     },
+}
+
+/// Acción de `syon webhooks`. Los destinos se eligen por su nombre o su identificador.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WebhooksCommand {
+    /// Mostrar los destinos, sin dirección ni secreto.
+    List,
+    /// Añadir un destino. La dirección se lee de la entrada estándar.
+    Add(WebhookAdd),
+    /// Quitar un destino.
+    Remove {
+        /// Nombre o identificador.
+        target: String,
+    },
+    /// Activar un destino.
+    Enable {
+        /// Nombre o identificador.
+        target: String,
+    },
+    /// Desactivar un destino sin borrarlo.
+    Disable {
+        /// Nombre o identificador.
+        target: String,
+    },
+    /// Enviar un evento de prueba a un destino.
+    Test {
+        /// Nombre o identificador.
+        target: String,
+    },
+}
+
+/// Datos de `syon webhooks add`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebhookAdd {
+    /// Nombre del destino.
+    pub name: String,
+    /// `--format`, `generic` por defecto.
+    pub format: WebhookFormat,
+    /// `--events`, al menos uno.
+    pub events: Vec<WebhookEventType>,
+    /// `--platforms`, `kick` y `twitch` por defecto.
+    pub platforms: Vec<WebhookPlatform>,
+    /// `--generate-secret`: crea un secreto de firma y lo muestra una sola vez.
+    pub generate_secret: bool,
 }
 
 /// Acción de `syon overlay`.
@@ -172,6 +218,11 @@ Uso:
                           cambia solo lo indicado de una asociación que ya existe
   syon rewards remove <kick|twitch> \"<título>\"
                           quita la asociación de una recompensa
+  syon webhooks list      muestra los destinos de webhooks, sin dirección ni secreto
+  syon webhooks add <nombre> --events <lista> [--format generic|discord] [--platforms <lista>] [--generate-secret]
+                          añade un destino; la dirección se lee de la entrada estándar, no como argumento
+  syon webhooks remove|enable|disable|test <nombre|id>
+                          quita, activa, desactiva o prueba un destino
   syon rewards available [kick|twitch]
                           lista las recompensas de puntos que ya tiene el canal (usa la sesión guardada;
                           sin plataforma, las activadas en los ajustes)
@@ -200,8 +251,150 @@ where
         ["music", rest @ ..] => parse_music(rest).map(Command::Music),
         ["rewards", rest @ ..] => parse_rewards(rest).map(Command::Rewards),
         ["overlay", rest @ ..] => parse_overlay(rest).map(Command::Overlay),
+        ["webhooks", rest @ ..] => parse_webhooks(rest).map(Command::Webhooks),
         [other, ..] => Err(format!("argumento no reconocido: {}", show(other))),
     }
+}
+
+const WEBHOOK_ADD_USAGE: &str = "uso: syon webhooks add <nombre> --events <lista> \
+[--format generic|discord] [--platforms <lista>] [--generate-secret]";
+
+/// Interpreta `list`, `add`, `remove`, `enable`, `disable` y `test`.
+pub(crate) fn parse_webhooks(args: &[&str]) -> Result<WebhooksCommand, String> {
+    let one_target = |action: &str, rest: &[&str]| match rest {
+        [target] if !target.trim().is_empty() => Ok((*target).to_owned()),
+        _ => Err(format!("uso: syon webhooks {action} <nombre|id>")),
+    };
+    match args {
+        [] => {
+            Err("falta la acción: syon webhooks <list|add|remove|enable|disable|test>".to_owned())
+        }
+        ["list"] => Ok(WebhooksCommand::List),
+        ["list", extra, ..] => Err(format!("argumento no reconocido: {}", show(extra))),
+        ["add", rest @ ..] => parse_webhook_add(rest).map(WebhooksCommand::Add),
+        ["remove", rest @ ..] => {
+            one_target("remove", rest).map(|target| WebhooksCommand::Remove { target })
+        }
+        ["enable", rest @ ..] => {
+            one_target("enable", rest).map(|target| WebhooksCommand::Enable { target })
+        }
+        ["disable", rest @ ..] => {
+            one_target("disable", rest).map(|target| WebhooksCommand::Disable { target })
+        }
+        ["test", rest @ ..] => {
+            one_target("test", rest).map(|target| WebhooksCommand::Test { target })
+        }
+        [other, ..] => Err(format!(
+            "acción desconocida: {} (usa list, add, remove, enable, disable o test)",
+            show(other)
+        )),
+    }
+}
+
+fn parse_list<T>(
+    value: &str,
+    option: &str,
+    parse: impl Fn(&str) -> Option<T>,
+    valid: &str,
+) -> Result<Vec<T>, String> {
+    let items = value
+        .split(',')
+        .map(str::trim)
+        .map(|item| {
+            parse(&item.to_ascii_lowercase())
+                .ok_or_else(|| format!("{option}: {} no es válido (usa {valid})", show(item)))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(items)
+}
+
+fn parse_webhook_add(args: &[&str]) -> Result<WebhookAdd, String> {
+    let mut name = None;
+    let mut format = WebhookFormat::Generic;
+    let mut events = None;
+    let mut platforms = None;
+    let mut generate_secret = false;
+    let mut args = args.iter();
+    while let Some(&arg) = args.next() {
+        match arg {
+            "--generate-secret" => generate_secret = true,
+            "--format" | "--events" | "--platforms" => {
+                let Some(&value) = args.next() else {
+                    return Err(format!("{arg} necesita un valor\n{WEBHOOK_ADD_USAGE}"));
+                };
+                match arg {
+                    "--format" => {
+                        format =
+                            WebhookFormat::parse(&value.to_ascii_lowercase()).ok_or_else(|| {
+                                format!(
+                                    "--format: {} no es válido (usa generic o discord)",
+                                    show(value)
+                                )
+                            })?;
+                    }
+                    "--events" => {
+                        events = Some(parse_list(
+                            value,
+                            "--events",
+                            |name| {
+                                WebhookEventType::parse(name)
+                                    .filter(|kind| *kind != WebhookEventType::Test)
+                            },
+                            &event_names(),
+                        )?);
+                    }
+                    _ => {
+                        platforms = Some(parse_list(
+                            value,
+                            "--platforms",
+                            WebhookPlatform::parse,
+                            "kick, twitch o app",
+                        )?);
+                    }
+                }
+            }
+            option if option.starts_with("--") => {
+                return Err(format!(
+                    "opción desconocida: {}\n{WEBHOOK_ADD_USAGE}",
+                    show(option)
+                ));
+            }
+            positional if name.is_none() => name = Some(positional.to_owned()),
+            extra => {
+                return Err(format!(
+                    "argumento no reconocido: {}\n{WEBHOOK_ADD_USAGE}",
+                    show(extra)
+                ));
+            }
+        }
+    }
+    let name = name
+        .filter(|name| !name.trim().is_empty())
+        .ok_or_else(|| WEBHOOK_ADD_USAGE.to_owned())?;
+    let events = events.ok_or_else(|| {
+        format!(
+            "falta --events (al menos un evento: {})\n{WEBHOOK_ADD_USAGE}",
+            event_names()
+        )
+    })?;
+    let platforms =
+        platforms.unwrap_or_else(|| vec![WebhookPlatform::Kick, WebhookPlatform::Twitch]);
+    if format == WebhookFormat::Discord && generate_secret {
+        return Err("los destinos de Discord no se firman: quita --generate-secret".to_owned());
+    }
+    Ok(WebhookAdd {
+        name,
+        format,
+        events,
+        platforms,
+        generate_secret,
+    })
+}
+
+fn event_names() -> String {
+    syon_app::SUBSCRIBABLE_WEBHOOK_EVENTS
+        .map(WebhookEventType::as_str)
+        .join(", ")
 }
 
 pub(crate) fn parse_music(args: &[&str]) -> Result<MusicCommand, String> {
@@ -906,5 +1099,159 @@ mod tests {
                 .unwrap_err()
                 .contains("add, edit, remove o available")
         );
+    }
+
+    fn webhooks(args: &[&str]) -> Result<WebhooksCommand, String> {
+        let mut all = vec!["webhooks"];
+        all.extend_from_slice(args);
+        match parse(all)? {
+            Command::Webhooks(command) => Ok(command),
+            other => panic!("no es webhooks: {other:?}"),
+        }
+    }
+
+    fn webhook_add(args: &[&str]) -> Result<WebhookAdd, String> {
+        let mut all = vec!["add"];
+        all.extend_from_slice(args);
+        match webhooks(&all)? {
+            WebhooksCommand::Add(add) => Ok(add),
+            other => panic!("no es add: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn webhooks_acciones_simples() {
+        assert_eq!(webhooks(&["list"]), Ok(WebhooksCommand::List));
+        for (word, expected) in [
+            (
+                "remove",
+                WebhooksCommand::Remove {
+                    target: "Casa".to_owned(),
+                },
+            ),
+            (
+                "enable",
+                WebhooksCommand::Enable {
+                    target: "Casa".to_owned(),
+                },
+            ),
+            (
+                "disable",
+                WebhooksCommand::Disable {
+                    target: "Casa".to_owned(),
+                },
+            ),
+            (
+                "test",
+                WebhooksCommand::Test {
+                    target: "Casa".to_owned(),
+                },
+            ),
+        ] {
+            assert_eq!(webhooks(&[word, "Casa"]), Ok(expected), "{word}");
+            assert!(
+                webhooks(&[word])
+                    .unwrap_err()
+                    .contains("uso: syon webhooks"),
+                "{word}"
+            );
+            assert!(webhooks(&[word, "a", "b"]).is_err(), "{word}");
+            assert!(webhooks(&[word, "  "]).is_err(), "{word}");
+        }
+        assert!(webhooks(&[]).unwrap_err().contains("falta la acción"));
+        assert!(webhooks(&["borrar"]).unwrap_err().contains("borrar"));
+        assert!(webhooks(&["list", "x"]).is_err());
+    }
+
+    #[test]
+    fn webhooks_add_con_lo_minimo_y_con_todas_las_opciones() {
+        let minimal = webhook_add(&["Casa", "--events", "reward"]).unwrap();
+        assert_eq!(
+            minimal,
+            WebhookAdd {
+                name: "Casa".to_owned(),
+                format: WebhookFormat::Generic,
+                events: vec![WebhookEventType::Reward],
+                platforms: vec![WebhookPlatform::Kick, WebhookPlatform::Twitch],
+                generate_secret: false,
+            }
+        );
+        let full = webhook_add(&[
+            "--generate-secret",
+            "--platforms",
+            "kick, APP",
+            "Casa",
+            "--events",
+            "chat,Follow,sub_gift",
+            "--format",
+            "GENERIC",
+        ])
+        .unwrap();
+        assert_eq!(full.name, "Casa");
+        assert_eq!(
+            full.events,
+            [
+                WebhookEventType::Chat,
+                WebhookEventType::Follow,
+                WebhookEventType::SubGift
+            ]
+        );
+        assert_eq!(
+            full.platforms,
+            [WebhookPlatform::Kick, WebhookPlatform::App]
+        );
+        assert!(full.generate_secret);
+        let discord = webhook_add(&["D", "--events", "reward", "--format", "discord"]).unwrap();
+        assert_eq!(discord.format, WebhookFormat::Discord);
+    }
+
+    #[test]
+    fn webhooks_add_rechaza_lo_mal_formado() {
+        for (args, expected) in [
+            (&["--events", "reward"][..], "uso: syon webhooks add"),
+            (&["Casa"], "falta --events"),
+            (&["Casa", "--events"], "--events necesita un valor"),
+            (&["Casa", "--events", "raid"], "raid no es válido"),
+            (&["Casa", "--events", "test"], "test no es válido"),
+            (&["Casa", "--events", "chat,"], "no es válido"),
+            (
+                &["Casa", "--events", "chat", "--format", "slack"],
+                "slack no es válido",
+            ),
+            (
+                &["Casa", "--events", "chat", "--platforms", "youtube"],
+                "youtube no es válido",
+            ),
+            (
+                &["Casa", "--events", "chat", "--url", "http://x"],
+                "opción desconocida",
+            ),
+            (
+                &["Casa", "Otra", "--events", "chat"],
+                "argumento no reconocido",
+            ),
+            (
+                &[
+                    "Casa",
+                    "--events",
+                    "chat",
+                    "--format",
+                    "discord",
+                    "--generate-secret",
+                ],
+                "no se firman",
+            ),
+        ] {
+            let error = webhook_add(args).unwrap_err();
+            assert!(error.contains(expected), "{args:?}: {error}");
+        }
+    }
+
+    #[test]
+    fn la_direccion_no_se_acepta_como_argumento() {
+        let error =
+            webhook_add(&["Casa", "--events", "chat", "https://example.com/x"]).unwrap_err();
+        assert!(error.contains("argumento no reconocido"), "{error}");
+        assert!(!USAGE.contains("--url"));
     }
 }

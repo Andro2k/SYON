@@ -1,5 +1,5 @@
 use crate::{
-    cli::{OverlayCommand, parse_overlay, parse_rewards},
+    cli::{OverlayCommand, WebhooksCommand, parse_overlay, parse_rewards, parse_webhooks},
     commands::{platform_label, urls_text},
     events::sanitize,
     rewards::available_list,
@@ -14,7 +14,9 @@ use syon_app::{
 };
 use syon_domain::Platform;
 use syon_engine::{Engine, load_or_create_overlay_token, overlay_urls};
+use syon_storage_credentials::TomlWebhookStore;
 use syon_storage_sqlite::SqliteRewardStore;
+use syon_webhook_reqwest::ReqwestWebhookSender;
 use tokio::sync::mpsc;
 
 /// Definición estática de un comando `/` para el menú de autocompletado y la ayuda.
@@ -91,6 +93,36 @@ pub const SLASH_SPECS: &[SlashSpec] = &[
         usage: "/rewards remove <kick|twitch> \"<título>\"|#N",
         description: "Elimina una asociación de recompensa y la recarga en vivo",
         insert_text: "/rewards remove ",
+    },
+    SlashSpec {
+        name: "/webhooks list",
+        usage: "/webhooks list",
+        description: "Lista los destinos de webhooks, sin dirección ni secreto",
+        insert_text: "/webhooks list",
+    },
+    SlashSpec {
+        name: "/webhooks test",
+        usage: "/webhooks test <nombre|id>",
+        description: "Envía un evento de prueba a un destino de webhooks",
+        insert_text: "/webhooks test ",
+    },
+    SlashSpec {
+        name: "/webhooks enable",
+        usage: "/webhooks enable <nombre|id>",
+        description: "Activa un destino de webhooks y lo recarga en vivo",
+        insert_text: "/webhooks enable ",
+    },
+    SlashSpec {
+        name: "/webhooks disable",
+        usage: "/webhooks disable <nombre|id>",
+        description: "Desactiva un destino de webhooks y lo recarga en vivo",
+        insert_text: "/webhooks disable ",
+    },
+    SlashSpec {
+        name: "/webhooks reload",
+        usage: "/webhooks reload",
+        description: "Relee webhooks.toml (tras `syon webhooks add` o `remove`)",
+        insert_text: "/webhooks reload",
     },
     SlashSpec {
         name: "/status",
@@ -172,6 +204,7 @@ pub fn execute_slash(
         }
         ["/overlay", rest @ ..] => run_overlay(rest, engine, state),
         ["/rewards", rest @ ..] => run_rewards(rest, engine, state, ui_tx),
+        ["/webhooks", rest @ ..] => run_webhooks(rest, engine, state, ui_tx),
         [other, ..] => state.push_feed(
             FeedKind::Error,
             format!("Comando desconocido: {other}. Escribe /help para ver los disponibles."),
@@ -548,6 +581,127 @@ fn run_rewards(
     }
 }
 
+/// `/webhooks list|test|enable|disable|reload`. Añadir y quitar destinos solo se hace con
+/// `syon webhooks add|remove` en la terminal, para que la dirección no pase por el feed ni por el
+/// historial de la TUI (diseño 014, D7).
+fn run_webhooks(
+    args: &[&str],
+    engine: &Engine,
+    state: &mut TuiState,
+    ui_tx: &mpsc::UnboundedSender<UiMsg>,
+) {
+    match args {
+        ["reload"] => {
+            match engine.reload_webhooks() {
+                Ok(active) => state.push_feed(
+                    FeedKind::Success,
+                    format!("webhooks: destinos recargados ({active} activos)."),
+                ),
+                Err(error) => state.push_feed(FeedKind::Error, format!("webhooks: {error}")),
+            }
+            return;
+        }
+        ["add" | "remove", ..] => {
+            state.push_feed(
+                FeedKind::Warning,
+                "webhooks: añadir y quitar destinos se hace en la terminal con `syon webhooks add` o `remove` (la dirección no debe pasar por aquí); después escribe /webhooks reload.",
+            );
+            return;
+        }
+        _ => {}
+    }
+    let command = match parse_webhooks(args) {
+        Ok(command) => command,
+        Err(error) => {
+            state.push_feed(FeedKind::Error, error);
+            return;
+        }
+    };
+    let store = TomlWebhookStore::new(engine.paths().webhooks_file());
+    if let WebhooksCommand::Test { target } = &command {
+        spawn_webhook_test(&store, target, engine, state, ui_tx);
+        return;
+    }
+    let sender = match ReqwestWebhookSender::new() {
+        Ok(sender) => sender,
+        Err(error) => {
+            state.push_feed(
+                FeedKind::Error,
+                format!("webhooks: no se pudo crear el cliente HTTP: {error}"),
+            );
+            return;
+        }
+    };
+    let mutates = !matches!(command, WebhooksCommand::List);
+    let mut out = Vec::new();
+    let mut err = Vec::new();
+    let ok = crate::webhooks::execute(
+        &store,
+        &sender,
+        command,
+        &mut std::io::empty(),
+        &mut out,
+        &mut err,
+    );
+    push_output(state, FeedKind::System, &out);
+    push_output(state, FeedKind::Error, &err);
+    if ok && mutates {
+        match engine.reload_webhooks() {
+            Ok(active) => state.push_feed(
+                FeedKind::Success,
+                format!("webhooks: destinos recargados en el engine vivo ({active} activos)."),
+            ),
+            Err(error) => state.push_feed(FeedKind::Error, format!("webhooks: {error}")),
+        }
+    }
+}
+
+fn push_output(state: &mut TuiState, kind: FeedKind, bytes: &[u8]) {
+    let text = String::from_utf8_lossy(bytes).trim_end().to_owned();
+    if !text.is_empty() {
+        state.push_feed(kind, text);
+    }
+}
+
+/// Lanza el envío de prueba en el runtime del engine para no bloquear la interfaz.
+fn spawn_webhook_test(
+    store: &TomlWebhookStore,
+    target: &str,
+    engine: &Engine,
+    state: &mut TuiState,
+    ui_tx: &mpsc::UnboundedSender<UiMsg>,
+) {
+    let mut err = Vec::new();
+    let Some(endpoint) = crate::webhooks::locate(store, target, &mut err) else {
+        push_output(state, FeedKind::Error, &err);
+        return;
+    };
+    let sender = match ReqwestWebhookSender::new() {
+        Ok(sender) => sender,
+        Err(error) => {
+            state.push_feed(
+                FeedKind::Error,
+                format!("webhooks: no se pudo crear el cliente HTTP: {error}"),
+            );
+            return;
+        }
+    };
+    state.push_feed(FeedKind::System, "webhooks: enviando la prueba…");
+    let tx = ui_tx.clone();
+    engine.runtime_handle().spawn(async move {
+        let report = crate::webhooks::send_test(&sender, &endpoint).await;
+        let kind = if report.ok {
+            FeedKind::Success
+        } else {
+            FeedKind::Error
+        };
+        let _ = tx.send(UiMsg::Line {
+            kind,
+            text: report.line,
+        });
+    });
+}
+
 /// Divide una línea respetando comillas dobles o simples para argumentos como títulos con espacios.
 pub fn split_shell_words(input: &str) -> Result<Vec<String>, String> {
     let mut words = Vec::new();
@@ -622,6 +776,23 @@ mod tests {
                 "/rewards edit",
                 "/rewards remove"
             ]
+        );
+
+        let webhooks: Vec<_> = matching_commands("/web").iter().map(|s| s.name).collect();
+        assert_eq!(
+            webhooks,
+            vec![
+                "/webhooks list",
+                "/webhooks test",
+                "/webhooks enable",
+                "/webhooks disable",
+                "/webhooks reload"
+            ]
+        );
+        assert!(
+            webhooks
+                .iter()
+                .all(|name| !name.contains("add") && !name.contains("remove"))
         );
 
         assert!(matching_commands("hola").is_empty());

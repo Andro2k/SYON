@@ -40,7 +40,7 @@ flowchart TB
     classDef todo fill:#f7fafc,stroke:#718096,color:#1a202c,stroke-dasharray:5 5
 ```
 
-`syon` depende de `syon-domain`, `syon-app`, `syon-engine` y, solo para `syon rewards`, de `syon-storage-sqlite`: es el único adaptador que nombra, porque esos comandos editan `rewards.sqlite3` sin arrancar el engine.
+`syon` depende de `syon-domain`, `syon-app`, `syon-engine` y, solo para `syon rewards` y `syon webhooks`, de los adaptadores `syon-storage-sqlite` (`rewards.sqlite3`), `syon-storage-credentials` (`webhooks.toml`) y `syon-webhook-reqwest` (el envío de prueba): esos comandos editan sus archivos sin arrancar el engine.
 
 Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores · naranja, engine · gris, binario · rojo, sistemas externos. Línea discontinua: relación que aún no existe o que solo implementa un puerto.
 
@@ -60,12 +60,17 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 | `syon rewards list` | Muestra las asociaciones recompensa → medio, con el aviso de las que apuntan a un archivo que no existe ([diseño 008](../../docs/designs/008-recompensas.md), sección 8) |
 | `syon rewards add <kick\|twitch> "<título>" <archivo> [--volume N] [--scale N] [--pos X,Y\|--random]` | Añade la asociación o sustituye la de la misma recompensa (el título no distingue mayúsculas ni espacios de los extremos). Guarda la ruta absoluta y avisa si el archivo no existe todavía |
 | `syon rewards remove <kick\|twitch> "<título>"` | Quita la asociación; falla si no existe |
+| `syon webhooks list` | Muestra los destinos de webhooks (nombre, formato, estado, host, eventos, plataformas y si firman), **sin dirección ni secreto** ([diseño 014](../../docs/designs/014-webhooks-salientes.md), sección 6) |
+| `syon webhooks add <nombre> --events <lista> [--format generic\|discord] [--platforms <lista>] [--generate-secret]` | Añade un destino. **La dirección se lee de la entrada estándar**, no es un argumento, para que no quede en el historial del intérprete. `--generate-secret` crea un secreto de firma de 256 bits y lo muestra una sola vez. El nombre no puede repetirse (sin distinguir mayúsculas) y avisa si la dirección usa `http` y no es de Discord |
+| `syon webhooks remove\|enable\|disable\|test <nombre\|id>` | Quita, activa o desactiva un destino, o le envía un evento `test` sin pasar por la cola (funciona aunque esté desactivado) y cuenta el estado y la latencia; sale con 1 si falla |
 | `syon --version`, `syon --help` | Versión y uso |
 
 Códigos de salida: 0 correcto, 1 fallo de arranque o sin plataformas activadas, 2 uso incorrecto.
 Los fallos de arranque salen por `stderr`, porque puede no haber registro todavía.
 
 Con `syon run`, tras la línea de cada canje la consola dice si la recompensa tenía asociación (`↳ «título» tiene asociación: alerta enviada al overlay`, sin asociación con el comando para crearla, archivo ausente o fallo del overlay). `syon rewards` no arranca el engine ni las plataformas, y `syon run` lee las asociaciones solo al arrancar: un cambio hecho con `rewards` lo aplica la siguiente ejecución de `run`. `add` y `remove` no modifican nada si `rewards.sqlite3` es ilegible o contiene asociaciones inválidas o repetidas, porque guardar reemplaza todo el contenido y las perdería; `list` las muestra como avisos y sigue.
+
+`syon webhooks` tampoco arranca el engine: un `syon run` en marcha lee `webhooks.toml` al arrancar y se entera de los cambios con `/webhooks reload` en la TUI (o al reiniciarlo). En la TUI, `/webhooks list|test|enable|disable|reload` funcionan con el engine vivo (`enable` y `disable` lo recargan solos); añadir y quitar destinos solo se hace en la terminal, para que la dirección no pase por el feed ni por el historial de la TUI. Un `webhooks.toml` ilegible hace fallar cada acción sin tocarlo, y `list` y los mensajes nunca imprimen una dirección ni un secreto.
 
 ## Credenciales de la aplicación
 

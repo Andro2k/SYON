@@ -3066,7 +3066,9 @@ dependencies = [
  "syon-app",
  "syon-domain",
  "syon-engine",
+ "syon-storage-credentials",
  "syon-storage-sqlite",
+ "syon-webhook-reqwest",
  "tokio",
 ]
 

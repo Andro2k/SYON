@@ -7,6 +7,7 @@ mod credentials;
 mod events;
 mod rewards;
 mod tui;
+mod webhooks;
 
 use cli::Command;
 use std::process::ExitCode;
@@ -26,6 +27,7 @@ fn main() -> ExitCode {
         Command::Music(command) => commands::music(command),
         Command::Rewards(command) => commands::rewards(command),
         Command::Overlay(command) => commands::overlay(command),
+        Command::Webhooks(command) => commands::webhooks(command),
         Command::Version => {
             println!("syon {}", commands::VERSION);
             ExitCode::SUCCESS
