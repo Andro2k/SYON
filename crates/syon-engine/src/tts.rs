@@ -1231,7 +1231,11 @@ mod tests {
     fn el_consumidor_lee_lo_que_escribe_el_dueno_y_no_el_eco_de_syon() {
         let mut f = fixture("propios", 8);
         let bus = EventBus::new();
-        let tts = watch::channel(tts_with(|t| t.read_own_messages = true)).1;
+        let tts = watch::channel(tts_with(|t| {
+            t.read_chat = true;
+            t.read_own_messages = true;
+        }))
+        .1;
         let chat = watch::channel(ChatSettings::default()).1;
         let sent = SenderRegistry::default();
         sent.expect_echo(Platform::Twitch, "respuesta de SYON", Instant::now());
