@@ -9,6 +9,8 @@
   audio en disco) por los términos de YouTube; esta revisión lo recoge. El autor aceptó el diseño el 2026-12-03; la
   decisión queda registrada en el [ADR-0029](../adr/0029-cliente-propio-de-youtube-para-la-musica.md) y las
   decisiones de la sección 14 se leen con lo que dice su primer párrafo.
+  Revisión del 2026-12-06: el contraste en vivo del parche 6 falló (YouTube pide sesión y PO token en todos los
+  perfiles) y el autor decidió D10, «algo como lo que tiene Sonora» ([ADR-0037](../adr/0037-motor-de-javascript-para-el-reproductor-incrustado.md)).
 
 ## 1. Objetivo y alcance
 
@@ -162,8 +164,9 @@ overlay y responde por el chat. Arranca si `[music] enabled` es verdadero, igual
 **Cómo consigue el audio `syon-music-youtube`** (en orden y con un fallo claro si ninguno sirve):
 
 1. El cliente de invitado, que devuelve URLs directas sin PO token.
-2. Solo si el primero falla y el spike lo pide: el reproductor incrustado, que devuelve URLs cifradas y exige un
-   motor de JavaScript para resolverlas (D10).
+2. Si el primero falla: el reproductor incrustado, que devuelve URLs cifradas y exige un motor de JavaScript
+   (`rquickjs`, D10 y [ADR-0037](../adr/0037-motor-de-javascript-para-el-reproductor-incrustado.md)) que
+   ejecute, del script del reproductor, solo la función de la firma y la del parámetro `n`.
 3. Nunca: el cliente con sesión ni el navegador oculto para el PO token (D5).
 
 Los nombres y versiones de esos clientes cambian cada pocas semanas y **no** se fijan en este diseño: van como
@@ -319,8 +322,9 @@ Un parche es atómico y deja el repositorio en verde por sí solo.
 9. `syon music` en el binario y el arranque desde `run`.
 10. Overlay: la publicación de `Music` y, tras P37, los campos `paused` y `requester` (sección 9).
 11. Ducking con la voz, si D4 lo incluye.
-12. Solo si el contraste lo pide: el reproductor incrustado y el motor de JavaScript para sus URLs cifradas (D10),
-    con su ADR.
+12. El reproductor incrustado y el motor de JavaScript para sus URLs cifradas (D10), con su ADR. El contraste del
+    parche 6 lo pidió (2026-12-06); hecho en [ADR-0037](../adr/0037-motor-de-javascript-para-el-reproductor-incrustado.md),
+    sin poder probarlo con YouTube real: el nuevo contraste del autor es P66.
 13. Cierre: paridad, `docs/deps.md`, estado, walkthrough y el contraste en vivo.
 
 ## 13. Criterio de salida
@@ -356,7 +360,9 @@ probablemente una bifurcación de `rodio` (pide ADR y mantenimiento). **Recomend
 memoria (a 128 kbps, unos 10 MB en 10 minutos), el tiempo hasta la primera nota es de segundos y la pista siguiente
 se abre mientras suena la actual. Hay que confirmar con una pista real, en el contraste en vivo, que la versión de
 `symphonia` de `rodio` 0.23 abre ese AAC en fMP4; Sonora lo abre sin posibilidad de buscar y empalma
-cabeceras para saltar, y aquí no hace falta buscar. No se pudo verificar en este entorno.
+cabeceras para saltar, y aquí no hace falta buscar. No se pudo verificar en este entorno. **2026-12-06:** el contraste en vivo no llegó al audio (YouTube pidió sesión
+antes), así que D2 sigue como A y sin comprobar con una pista real; pasar a la opción B (streaming progresivo,
+como Sonora) no tiene evidencia que lo pida y sería otro ADR.
 
 **D3. Un puerto nuevo para la música** (`MusicPlayer`) en vez de ampliar `AudioPlayer`. **Recomendación: nuevo.**
 
@@ -370,7 +376,9 @@ los clientes que YouTube sirve sin token y, si ninguno sirve, el chat recibe un 
 sistema en modo sin ventana, como proceso externo (contradice la elección de D1 y añade una dependencia de
 sistema); (C) esperar a F9, si el motor de la interfaz trae un webview. **Recomendación: A.** Es la pieza más
 frágil de F7: YouTube la cambia sin avisar, y lo que sirva hoy sin token puede dejar de servir mañana. Eso se sabe
-en el contraste en vivo del parche 6.
+en el contraste en vivo del parche 6. **2026-12-06:** el contraste falló con todos los perfiles de invitado
+(YouTube pide sesión, es decir, un PO token). D5 sigue en A: el reproductor incrustado de D10 es el siguiente
+intento sin token; si tampoco sirve, la opción C (un webview de F9) se reabre con P66.
 
 **D6. Comandos y permisos.** Nombres configurables en `[music.commands]` con los de la sección 6 por defecto.
 Los de control (`skip`, `pause`, `resume` y `volume`) exigen moderador por defecto. MiniKick no lo comprobaba en el
@@ -388,8 +396,9 @@ servicios es otro diseño.
 **D10. Motor de JavaScript.** Si el cliente de invitado no basta y hace falta el reproductor incrustado (sección
 5), habrá que ejecutar JavaScript dentro de SYON para resolver URLs cifradas. Opciones: `rquickjs` (QuickJS, con
 código en C que se compila, como `rusqlite` con `bundled`) o `boa_engine` (todo en Rust, más lento y más largo de
-compilar). **Recomendación: no decidirlo hasta el contraste en vivo.** Si el cliente de invitado alcanza, no se
-añade ninguno.
+compilar). **Decidido por el autor el 2026-12-06: `rquickjs`, como lo hace Sonora** (el cliente de invitado no
+bastó: YouTube pidió sesión). Qué ejecuta, con qué límites y qué queda fuera, en el
+[ADR-0037](../adr/0037-motor-de-javascript-para-el-reproductor-incrustado.md).
 
 ## 15. Riesgos y pendientes
 
