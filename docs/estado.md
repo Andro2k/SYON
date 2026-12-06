@@ -6,71 +6,24 @@ el trabajo sin depender de una conversación.
 
 ## Dónde estamos
 
-- **F0 y F1 cerradas** ([WT-0.1.0_02](walkthroughs/WT-0.1.0_02.md) y
-  [WT-0.2.0_01](walkthroughs/WT-0.2.0_01.md)): `syon-domain`, `syon-app`, el bus de eventos, las rutas, el
-  registro en `syon-engine`, `syon-storage-toml` y la verificación arquitectónica de `cargo xtask verify`. El
-  [diseño 001](designs/001-nucleo-dominio-eventos.md) está implementado y la CI pasa en verde en Linux y en
-  Windows. `Engine::start` lee los ajustes y aparta un archivo inválido como `settings.toml.invalid`
-  ([ADR-0010](adr/0010-arranque-del-engine.md)). Todo cuelga de `~/.SYON/{config,data,cache}` en Linux y
-  Windows ([ADR-0020](adr/0020-carpeta-personal-punto-syon.md), que reemplaza al ADR-0009); no hay migración
-  automática desde `%APPDATA%\SYON`, `~/.config/syon` ni `~/.local/share/syon`.
-- **F2 (plataformas) cerrada** con los diseños [002](designs/002-plataformas-kick-twitch.md) y
-  [003](designs/003-arranque-de-plataformas-y-binario.md)
-  ([WT-0.3.0_01](walkthroughs/WT-0.3.0_01.md)): el runtime asíncrono
-  ([ADR-0011](adr/0011-runtime-asincrono-del-engine.md)), `syon-storage-credentials`
-  ([ADR-0012](adr/0012-almacen-de-credenciales.md)), `syon-platform-kick`
-  ([ADR-0013](adr/0013-json-tolerante-en-adaptadores.md), [ADR-0014](adr/0014-oauth-de-kick.md) y
-  [ADR-0015](adr/0015-conexion-al-feed-de-kick.md)), `syon-platform-twitch`
-  ([ADR-0016](adr/0016-oauth-y-api-de-twitch.md) y [ADR-0017](adr/0017-conexion-a-eventsub-de-twitch.md)) y
-  el binario `syon` con `run` y `login`, con las credenciales de la aplicación incrustadas
-  ([ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md)). Contrastada en vivo el 2026-11-28:
-  sesión, conexión, chat, envío y canjes de recompensas, con Twitch en 8 de 8 suscripciones y coste 0. El autor la
-  dio por cerrada el 2026-11-29: los seguidores de Twitch y de Kick (el total) y el inicio de sesión desde cero en las dos
-  plataformas ya se vieron en vivo; las suscripciones, regalos y raids siguen sin verse y quedan como verificación en P7.
-- **F3 (chat, comandos y antispam) implementada y contrastada en vivo** el 2026-11-28 en Kick y Twitch: chat
-  unificado y envío ([diseño 004](designs/004-chat-unificado-y-envio.md)), comandos, filtros y antispam
-  ([diseño 005](designs/005-comandos-filtros-antispam.md), [WT-0.4.0_01](walkthroughs/WT-0.4.0_01.md) y
-  [WT-0.4.1_01](walkthroughs/WT-0.4.1_01.md)) e identidad propia de Kick con el id de la cuenta de la sesión
-  ([diseño 007](designs/007-identidad-propia-de-kick.md), [WT-0.4.2_04](walkthroughs/WT-0.4.2_04.md)). Las
-  correcciones que dejaron las revisiones están en [WT-0.4.2_01](walkthroughs/WT-0.4.2_01.md),
-  [WT-0.4.2_02](walkthroughs/WT-0.4.2_02.md), [WT-0.4.2_05](walkthroughs/WT-0.4.2_05.md) y
-  [WT-0.4.2_08](walkthroughs/WT-0.4.2_08.md).
-- **Revisión cruzada (P2) hecha** en dos partes ([WT-0.4.2_07](walkthroughs/WT-0.4.2_07.md) y
-  [WT-0.4.2_09](walkthroughs/WT-0.4.2_09.md)); lo que dejó abierto está en los pendientes P13 a P20.
-- **F4 (TTS) implementada, con Supertonic-3 en lugar de Kokoro:** el motor es Supertonic-3 local dentro del
-  proceso ([ADR-0030](adr/0030-supertonic-3-sustituye-a-kokoro.md) y [diseño 012](designs/012-tts-supertonic-3.md),
-  aceptados el 2026-12-03; sustituye a Kokoro, que no pronunciaba el español con Sherpa-ONNX 2.x, P42),
-  reproducción con `rodio` ([ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md)) y
-  [diseño 006](designs/006-tts.md) aceptados e implementados. Están hechos los puertos, los ajustes `[tts]` y
-  `[tts.supertonic]`, `syon-tts-supertonic` y `syon-tts-rodio`, y el engine ya tiene la cola, el trabajador y la lectura del chat
-  ([WT-0.5.0_01](walkthroughs/WT-0.5.0_01.md)); `syon tts <texto>` espera el resultado de una frase y sale
-  con código distinto de cero si falla, y `run` arranca la voz cuando está habilitada (P29,
-  [WT-0.5.0_09](walkthroughs/WT-0.5.0_09.md)). Falta oír Supertonic-3 en Windows y Linux, la licencia (P50) y el paquete de Windows (P41); la voz por defecto es la 5, que eligió el autor.
-- **F5 (recompensas) implementada salvo las miniaturas:** [diseño 008](designs/008-recompensas.md) aceptado
-  por el autor el 2026-11-30, con SQLite como almacén ([ADR-0023](adr/0023-almacen-sqlite-para-recompensas.md))
-  y `rusqlite` como biblioteca ([ADR-0024](adr/0024-biblioteca-sqlite-para-recompensas.md), P33). Están hechos el
-  modelo y los puertos, `syon-storage-sqlite` con `rewards.sqlite3`, el `RewardService` del engine, que
-  `Engine::start` arranca con un `LogOverlay` hasta que exista el overlay de F6, y `syon rewards
-  list|add|remove` (P28, [WT-0.5.0_07](walkthroughs/WT-0.5.0_07.md) y [WT-0.5.0_11](walkthroughs/WT-0.5.0_11.md)).
-  `syon run` dice por la consola si cada canje tenía asociación (P39, [WT-0.6.0_08](walkthroughs/WT-0.6.0_08.md)). Faltan el contraste en vivo (P40) y las
-  miniaturas, de F9 (P38). El diseño inicial se propuso el 2026-11-29 ([WT-0.4.2_23](walkthroughs/WT-0.4.2_23.md)).
-  Kick avisa al arrancar sin las credenciales de la aplicación (P25, [WT-0.4.2_22](walkthroughs/WT-0.4.2_22.md)).
-- **F6 (overlays): implementada** ([diseño 009](designs/009-servidor-de-overlays.md), plan por tareas en
-  `docs/superpowers/plans/2026-11-30-servidor-de-overlays.md`, cierre en [WT-0.6.0_05](walkthroughs/WT-0.6.0_05.md)):
-  servidor local Axum sobre Hyper con las catorce páginas (recompensas, chat, música y once widgets), medios por
-  identificador, WebSocket por tema y estado duradero en `widgets.sqlite3`; `syon overlay urls` y
-  `syon overlay token --regenerate`. **Cerrada** por el autor el 2026-12-04: contrastó en OBS los enlaces, el chat, los widgets y la página de recompensas (P51), y dio por cerrado el avatar del shoutout (P52, sin cambios de código: el widget sigue mostrando solo el nombre y el enlace).
-- **F7 (música): [diseño 011](designs/011-musica-y-playlists.md) aceptado** por el autor el 2026-12-03, con el
-  enfoque de Sonora (cliente propio de YouTube y audio en memoria, sin yt-dlp ni archivos en disco) y el
-  [ADR-0029](adr/0029-cliente-propio-de-youtube-para-la-musica.md) ([WT-0.7.0_03](walkthroughs/WT-0.7.0_03.md)).
-  El código es P46: **está escrito y probado con puertos falsos** ([WT-0.7.0_09](walkthroughs/WT-0.7.0_09.md)) y
-  falta el contraste en vivo con YouTube y con un dispositivo de audio (P59, parche 6), del que salen D2 y D10; el
-  motor de JavaScript (D10) se decide después de ese contraste. Licencia **GPL-3.0-or-later**
-  ([ADR-0033](adr/0033-licencia-gpl-3-0-or-later.md)), elegida por el autor el 2026-12-04. El TTS se cambia, así
-  que P41 y P42 dejan de ser lo prioritario.
-- **F8 (webhooks salientes): [diseño 014](designs/014-webhooks-salientes.md) propuesto** el 2026-12-04, sin código
-  hasta que el autor lo acepte y decida D1 a D7 (P53); el plan de siete parches es P54
-  ([WT-0.8.0_01](walkthroughs/WT-0.8.0_01.md)). Parte de lo que hace MiniKick y de los tipos de evento que el dominio ya modela.
+Estados: **Cerrada** (el autor la dio por cerrada), **Implementada** (el código está hecho; falta lo que dice la
+última columna), **En diseño** y **Pendiente**. El detalle de cada pendiente (`P#`) está en
+[«Pendientes por tomar»](#pendientes-por-tomar) y el de cada cambio, en su walkthrough.
+
+| Fase | Estado | Qué está hecho | Qué falta |
+| --- | --- | --- | --- |
+| F0 · Base del repo | Cerrada | Workspace de Cargo, CI en Linux y Windows, `rustfmt`, `clippy`, `deny.toml`, `docs-check` ([WT-0.1.0_02](walkthroughs/WT-0.1.0_02.md)) | Nada |
+| F1 · Núcleo | Cerrada | `syon-domain`, `syon-app`, bus de eventos, rutas y registro del engine, `syon-storage-toml`, `arch-check`; `Engine::start` aparta un `settings.toml` inválido ([ADR-0010](adr/0010-arranque-del-engine.md)); todo cuelga de `~/.SYON` ([ADR-0020](adr/0020-carpeta-personal-punto-syon.md)) ([diseño 001](designs/001-nucleo-dominio-eventos.md), [WT-0.2.0_01](walkthroughs/WT-0.2.0_01.md)) | Nada |
+| F2 · Plataformas | Cerrada | `syon-platform-kick`, `syon-platform-twitch`, OAuth (`syon login`), `syon run`, `syon-storage-credentials` ([diseño 002](designs/002-plataformas-kick-twitch.md), [diseño 003](designs/003-arranque-de-plataformas-y-binario.md), [WT-0.3.0_01](walkthroughs/WT-0.3.0_01.md)); contrastada en vivo el 2026-11-28 y 29: sesión, chat, envío, canjes, seguidores e inicio de sesión desde cero | Ver en vivo suscripciones, regalos y raids (P7) y el aviso de ids de Kick que no coinciden (P35) |
+| F3 · Chat y comandos | Implementada | Chat unificado y envío ([diseño 004](designs/004-chat-unificado-y-envio.md)), comandos, filtros y antispam ([diseño 005](designs/005-comandos-filtros-antispam.md), [WT-0.4.0_01](walkthroughs/WT-0.4.0_01.md), [WT-0.4.1_01](walkthroughs/WT-0.4.1_01.md)) e identidad propia de Kick ([diseño 007](designs/007-identidad-propia-de-kick.md), [WT-0.4.2_04](walkthroughs/WT-0.4.2_04.md)); contrastada en vivo el 2026-11-28; revisión cruzada hecha (P2, [WT-0.4.2_07](walkthroughs/WT-0.4.2_07.md) y [WT-0.4.2_09](walkthroughs/WT-0.4.2_09.md)) | Confirmar en vivo los roles por insignia; el filtro del chat por plataforma y renovar la identidad de Kick al cambiar de cuenta (P11) dependen de la interfaz (F9) |
+| F4 · TTS | Implementada | `syon-tts-supertonic` (Supertonic-3 local dentro del proceso, español nativo; sustituyó a Kokoro, [ADR-0030](adr/0030-supertonic-3-sustituye-a-kokoro.md) y [diseño 012](designs/012-tts-supertonic-3.md)), `syon-tts-rodio` ([ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md)), cola y trabajador, `syon tts`, `read_own_messages`, emotes sin leer y ajustes de límite, hilos y frases ([WT-0.6.0_13](walkthroughs/WT-0.6.0_13.md)); voz 5 por defecto, elegida por el autor | Oírlo en Windows y Linux, la licencia OpenRAIL-M (P50), el paquete de Windows (P41) y contrastar `read_own_messages` (P57) |
+| F5 · Recompensas | Implementada | `syon-storage-sqlite` (`rewards.sqlite3`, [ADR-0023](adr/0023-almacen-sqlite-para-recompensas.md) y [ADR-0024](adr/0024-biblioteca-sqlite-para-recompensas.md)), `RewardService`, `syon rewards list\|add\|edit\|remove\|available`, `/rewards available` y `#N` en la TUI ([ADR-0034](adr/0034-listado-de-recompensas-de-las-plataformas.md)), aviso del canje en `syon run` ([diseño 008](designs/008-recompensas.md)) | Contraste en vivo en Kick y Twitch (P40 y P55) y miniaturas de los medios (P38, diferido a F9) |
+| F6 · Overlays | Cerrada | `syon-overlay-http` (Axum, 14 páginas, WebSocket, `widgets.sqlite3`, `syon overlay`) ([diseño 009](designs/009-servidor-de-overlays.md), [WT-0.6.0_05](walkthroughs/WT-0.6.0_05.md)); contrastada en OBS el 2026-12-04 (P51) | Nada; el avatar del shoutout queda fuera por decisión del autor (P52) |
+| F7 · Música | Implementada, sin contrastar | `syon-music-youtube` (cliente propio de YouTube, sin `yt-dlp`), `syon-music-rodio`, `MusicService` con cola, comandos del chat, playlists, ducking, `syon music` y la página `music` del overlay ([diseño 011](designs/011-musica-y-playlists.md), [ADR-0029](adr/0029-cliente-propio-de-youtube-para-la-musica.md), [ADR-0031](adr/0031-reproduccion-de-musica-con-rodio-y-symphonia.md), [WT-0.7.0_09](walkthroughs/WT-0.7.0_09.md)); el cliente prueba otros perfiles de YouTube y dice el motivo real ([WT-0.7.0_10](walkthroughs/WT-0.7.0_10.md) y [WT-0.7.0_11](walkthroughs/WT-0.7.0_11.md)) | Contrastar con YouTube y audio reales (P59: ANDROID_VR pidió iniciar sesión y el servidor de audio rechazó las direcciones de iOS), aceptar el ADR-0031 (P48) y decidir D2 y D10 (motor de JavaScript) tras ese contraste |
+| F8 · Webhooks salientes | En diseño | [Diseño 014](designs/014-webhooks-salientes.md) propuesto el 2026-12-04 ([WT-0.8.0_01](walkthroughs/WT-0.8.0_01.md)) | Aceptar el diseño y decidir D1 a D7 (P53); después, el plan de siete parches (P54) |
+| F9 · Interfaz | Pendiente | Nada; la elección es GPUI directo ([ADR-0005](adr/0005-ui-gpui-directo.md)) | El spike de validación y lo que depende de la interfaz (P11, P38 y el filtro del chat) |
+| F10 · Distribución | Pendiente | Nada | Instalador y actualizador; antes de publicar, revisar los términos de YouTube, Kick y Twitch ([ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md)) |
+| Transversal | Hecho | TUI de `syon run` ([diseño 013](designs/013-cli-tui-interactiva.md), [ADR-0032](adr/0032-tui-interactiva-con-ratatui-y-crossterm.md)), `cargo xtask verify` ([diseño 015](designs/015-verificacion-y-limpieza-del-prototipo.md), [WT-0.8.0_02](walkthroughs/WT-0.8.0_02.md)), registro `syon.log` ([ADR-0006](adr/0006-registro-de-diagnostico.md)) y licencia GPL-3.0-or-later ([ADR-0033](adr/0033-licencia-gpl-3-0-or-later.md)) | Nada |
 
 ## Frentes de trabajo
 
