@@ -1,7 +1,7 @@
 use crate::{
     hosts::HostPolicy,
     parse::{AudioStream, PlayerInfo, parse_player, parse_search},
-    profiles::{API_BASE, ClientProfile, PLAYER_CLIENT, SEARCH_CLIENT, SEARCH_VIDEOS_ONLY},
+    profiles::{API_BASE, ClientProfile, PLAYER_CLIENTS, SEARCH_CLIENT, SEARCH_VIDEOS_ONLY},
 };
 use reqwest::{Client, Response, StatusCode, Url, redirect};
 use serde_json::{Value, json};
@@ -135,9 +135,45 @@ impl YoutubeClient {
             .map_err(|_| TrackSourceError::Unreadable("la respuesta no es JSON".into()))
     }
 
-    async fn player(&self, id: &VideoId) -> Result<PlayerInfo, TrackSourceError> {
+    /// Pide el reproductor de un vídeo con cada cliente de [`PLAYER_CLIENTS`], por orden, hasta que
+    /// uno dé una pista con audio. Solo se prueba otro cliente si el anterior dijo que no se puede
+    /// reproducir o respondió algo ilegible: un vídeo que no existe, uno demasiado grande o un
+    /// fallo de red no cambian con el cliente. Si ninguno sirve, el error es el del primero, que es
+    /// el más representativo, y los de todos quedan en el registro.
+    async fn player(&self, id: &VideoId) -> Result<Resolved, TrackSourceError> {
+        let mut first_error = None;
+        for profile in PLAYER_CLIENTS {
+            match self.player_with(id, profile).await {
+                Ok(info) => {
+                    return Ok(Resolved {
+                        info,
+                        user_agent: profile.user_agent,
+                    });
+                }
+                Err(
+                    error @ (TrackSourceError::NotFound
+                    | TrackSourceError::TooLarge { .. }
+                    | TrackSourceError::Network(_)),
+                ) => return Err(error),
+                Err(error) => {
+                    log::warn!(
+                        "música: el cliente {} no sirvió el audio: {error}",
+                        profile.name
+                    );
+                    first_error.get_or_insert(error);
+                }
+            }
+        }
+        Err(first_error.unwrap_or(TrackSourceError::NotFound))
+    }
+
+    async fn player_with(
+        &self,
+        id: &VideoId,
+        profile: &ClientProfile,
+    ) -> Result<PlayerInfo, TrackSourceError> {
         let body = json!({ "videoId": id.as_str(), "contentCheckOk": true, "racyCheckOk": true });
-        let response = self.post_api("player", &PLAYER_CLIENT, body).await?;
+        let response = self.post_api("player", profile, body).await?;
         parse_player(id, &response)
     }
 
@@ -147,6 +183,7 @@ impl YoutubeClient {
         &self,
         id: &VideoId,
         mut stream: AudioStream,
+        mut user_agent: &'static str,
         max_bytes: u64,
     ) -> Result<Vec<u8>, TrackSourceError> {
         let mut buffer: Vec<u8> = Vec::new();
@@ -163,7 +200,13 @@ impl YoutubeClient {
             }
             let url = self.checked_url(&stream.url)?;
             match self
-                .fetch_range(&url, offset, end, max_bytes - offset.min(max_bytes))
+                .fetch_range(
+                    &url,
+                    user_agent,
+                    offset,
+                    end,
+                    max_bytes - offset.min(max_bytes),
+                )
                 .await
             {
                 Ok(chunk) => {
@@ -197,9 +240,10 @@ impl YoutubeClient {
                 Err(ChunkError::Expired) if !renewed => {
                     renewed = true;
                     log::debug!("música: la dirección del audio caducó; se pide de nuevo");
-                    let info = self.player(id).await?;
-                    total = info.stream.content_length.or(total);
-                    stream = info.stream;
+                    let resolved = self.player(id).await?;
+                    total = resolved.info.stream.content_length.or(total);
+                    stream = resolved.info.stream;
+                    user_agent = resolved.user_agent;
                 }
                 Err(ChunkError::Expired) => {
                     return Err(TrackSourceError::Unavailable(
@@ -231,6 +275,7 @@ impl YoutubeClient {
     async fn fetch_range(
         &self,
         url: &Url,
+        user_agent: &str,
         start: u64,
         end: u64,
         room: u64,
@@ -240,7 +285,7 @@ impl YoutubeClient {
             if attempt > 0 {
                 tokio::time::sleep(self.tuning.retry_delay).await;
             }
-            match self.try_range(url, start, end, room).await {
+            match self.try_range(url, user_agent, start, end, room).await {
                 Ok(chunk) => return Ok(chunk),
                 Err(ChunkError::Retry(error)) => last = ChunkError::Failed(error),
                 Err(other) => return Err(other),
@@ -252,6 +297,7 @@ impl YoutubeClient {
     async fn try_range(
         &self,
         url: &Url,
+        user_agent: &str,
         start: u64,
         end: u64,
         room: u64,
@@ -260,7 +306,7 @@ impl YoutubeClient {
             .http
             .get(url.clone())
             .header("Range", format!("bytes={start}-{end}"))
-            .header("User-Agent", PLAYER_CLIENT.user_agent)
+            .header("User-Agent", user_agent)
             .send()
             .await
             .map_err(|error| ChunkError::Retry(TrackSourceError::Network(short(&error))))?;
@@ -310,6 +356,13 @@ impl YoutubeClient {
             whole_body,
         })
     }
+}
+
+/// La respuesta del reproductor y el cliente que la dio: las direcciones de audio se piden con el
+/// mismo `User-Agent` con que se pidieron.
+struct Resolved {
+    info: PlayerInfo,
+    user_agent: &'static str,
 }
 
 /// Un rango leído.
@@ -374,20 +427,28 @@ impl TrackSource for YoutubeClient {
     }
 
     fn lookup<'a>(&'a self, id: &'a VideoId) -> TrackSourceFuture<'a, Track> {
-        Box::pin(async move { Ok(self.player(id).await?.track) })
+        Box::pin(async move { Ok(self.player(id).await?.info.track) })
     }
 
     fn open<'a>(&'a self, track: &'a Track, max_bytes: u64) -> TrackSourceFuture<'a, TrackAudio> {
         Box::pin(async move {
-            let info = self.player(&track.id).await?;
-            if info
+            let resolved = self.player(&track.id).await?;
+            if resolved
+                .info
                 .stream
                 .content_length
                 .is_some_and(|length| length > max_bytes)
             {
                 return Err(TrackSourceError::TooLarge { max_bytes });
             }
-            let bytes = self.download(&track.id, info.stream, max_bytes).await?;
+            let bytes = self
+                .download(
+                    &track.id,
+                    resolved.info.stream,
+                    resolved.user_agent,
+                    max_bytes,
+                )
+                .await?;
             Ok(TrackAudio::new(bytes))
         })
     }
@@ -396,6 +457,7 @@ impl TrackSource for YoutubeClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::profiles::{ANDROID_VR, IOS};
     use crate::test_support::{FakeServer, Reply, Request, serve};
     use std::sync::{
         Arc,
@@ -541,7 +603,7 @@ mod tests {
         assert_eq!(found.title, "Título");
         let body: Value = serde_json::from_slice(&server.requests()[0].body).unwrap();
         assert_eq!(body["videoId"], ID);
-        assert_eq!(body["context"]["client"]["clientName"], PLAYER_CLIENT.name);
+        assert_eq!(body["context"]["client"]["clientName"], ANDROID_VR.name);
     }
 
     #[tokio::test]
@@ -827,6 +889,88 @@ mod tests {
         .await;
         let audio_in = client(&server, 100).open(&track(), 1024).await.unwrap();
         assert_eq!(audio_in.as_bytes(), audio().as_slice());
+    }
+
+    fn client_name_of(request: &Request) -> String {
+        let body: Value = serde_json::from_slice(&request.body).unwrap();
+        body["context"]["client"]["clientName"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    fn login_required(reason: Option<&str>) -> Reply {
+        let mut status = json!({ "status": "LOGIN_REQUIRED" });
+        if let Some(reason) = reason {
+            status["reason"] = json!(reason);
+        }
+        Reply::json(200, &json!({ "playabilityStatus": status }))
+    }
+
+    #[tokio::test]
+    async fn si_el_primer_cliente_exige_sesion_se_prueba_el_siguiente_y_se_usa_su_user_agent() {
+        let server = serve(|addr| {
+            let media = format!("http://{addr}/media");
+            move |request: &Request| {
+                if request.path.starts_with("/youtubei/v1/player") {
+                    if client_name_of(request) == "ANDROID_VR" {
+                        login_required(Some("Sign in to confirm you’re not a bot"))
+                    } else {
+                        Reply::json(200, &player_json(&media, Some(23)))
+                    }
+                } else {
+                    ranged(&audio(), request, true)
+                }
+            }
+        })
+        .await;
+        let audio_in = client(&server, 100).open(&track(), 1024).await.unwrap();
+        assert_eq!(audio_in.as_bytes(), audio().as_slice());
+        let requests = server.requests();
+        let clients: Vec<String> = requests
+            .iter()
+            .filter(|request| request.path.starts_with("/youtubei/v1/player"))
+            .map(client_name_of)
+            .collect();
+        assert_eq!(clients, ["ANDROID_VR", "IOS"]);
+        let media = requests
+            .iter()
+            .find(|request| request.path.starts_with("/media"))
+            .unwrap();
+        assert_eq!(media.headers["user-agent"], IOS.user_agent);
+    }
+
+    #[tokio::test]
+    async fn si_ningun_cliente_sirve_el_audio_el_error_es_el_del_primero_con_su_motivo() {
+        let server = serve(|_| |_: &Request| login_required(Some("Sign in to confirm"))).await;
+        let error = client(&server, 10).lookup(&id()).await.unwrap_err();
+        assert_eq!(
+            error,
+            TrackSourceError::Unavailable(
+                "YouTube exige iniciar sesión: Sign in to confirm".into()
+            )
+        );
+        assert_eq!(server.count("/youtubei/v1/player"), 3, "los tres clientes");
+    }
+
+    #[tokio::test]
+    async fn un_video_inexistente_o_un_fallo_de_red_no_prueban_otros_clientes() {
+        let missing = serve(|_| {
+            |_: &Request| Reply::json(200, &json!({ "playabilityStatus": { "status": "ERROR" } }))
+        })
+        .await;
+        assert_eq!(
+            client(&missing, 10).lookup(&id()).await.unwrap_err(),
+            TrackSourceError::NotFound
+        );
+        assert_eq!(missing.count("/youtubei/v1/player"), 1);
+
+        let broken = serve(|_| |_: &Request| Reply::status(500)).await;
+        assert!(matches!(
+            client(&broken, 10).lookup(&id()).await.unwrap_err(),
+            TrackSourceError::Network(_)
+        ));
+        assert_eq!(broken.count("/youtubei/v1/player"), 1);
     }
 
     #[test]

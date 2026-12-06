@@ -38,13 +38,14 @@ flowchart LR
 
 - **`search`** pide la búsqueda con el perfil de la web y toma el primer vídeo que tenga duración; un directo no la tiene
   y se salta.
-- **`lookup`** y **`open`** piden el reproductor con el perfil de cliente de invitado. `open` elige el audio AAC en MP4
+- **`lookup`** y **`open`** piden el reproductor con el primero de los clientes de `PLAYER_CLIENTS` (`profiles.rs`: ANDROID_VR, IOS y TVHTML5). Si uno responde que no se puede reproducir (por ejemplo `LOGIN_REQUIRED`) o algo ilegible, prueba el siguiente; un vídeo que no existe, uno demasiado grande o un fallo de red no cambian con el cliente y no lo prueban. Si ninguno sirve, el error es el del primero, con el motivo que da YouTube, y los de todos quedan en el registro. Las direcciones de audio se piden con el `User-Agent` del cliente que las dio. `open` elige el audio AAC en MP4
   con dirección directa y lo lee por rangos de 2 MiB, con tres intentos por rango. Si la dirección caduca (403, 404 o
   410) la pide de nuevo una vez y sigue desde donde iba.
 - El tope de bytes (`max_track_mb` de los ajustes) se aplica dos veces: sobre el tamaño anunciado, antes de descargar, y
   sobre lo que de verdad llega.
 - Las pruebas usan un servidor HTTP local y no tocan la red. **Los perfiles de `profiles.rs` no se han contrastado con
-  YouTube real**: eso lo hace el parche 6 del plan de F7, que necesita acceso a YouTube.
+  YouTube real** más allá de un primer intento del autor (2026-12-05): la búsqueda funcionó y el reproductor de
+  ANDROID_VR respondió `LOGIN_REQUIRED`. Los perfiles IOS y TVHTML5 son valores de referencia sin comprobar.
 
 ## Cuando YouTube cambia
 

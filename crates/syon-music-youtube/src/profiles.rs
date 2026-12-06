@@ -67,9 +67,9 @@ pub(crate) const SEARCH_CLIENT: ClientProfile = ClientProfile {
     extra: &[],
 };
 
-/// Cliente de invitado para pedir el audio: de los que YouTube sirve con URLs directas y sin PO
-/// token. Si deja de servirlas, el chat recibe un error claro (D5) y el cambio se hace aquí.
-pub(crate) const PLAYER_CLIENT: ClientProfile = ClientProfile {
+/// Cliente de invitado de realidad virtual: de los que YouTube servía con direcciones directas y sin
+/// PO token. Es el primero que se prueba.
+pub(crate) const ANDROID_VR: ClientProfile = ClientProfile {
     name: "ANDROID_VR",
     version: "1.65.10",
     header_id: "28",
@@ -83,17 +83,62 @@ pub(crate) const PLAYER_CLIENT: ClientProfile = ClientProfile {
     ],
 };
 
+/// Cliente de la aplicación de iOS, el segundo que se prueba.
+pub(crate) const IOS: ClientProfile = ClientProfile {
+    name: "IOS",
+    version: "20.10.4",
+    header_id: "5",
+    user_agent: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+    extra: &[
+        ("deviceMake", ExtraValue::Text("Apple")),
+        ("deviceModel", ExtraValue::Text("iPhone16,2")),
+        ("osName", ExtraValue::Text("iPhone")),
+        ("osVersion", ExtraValue::Text("18.3.2.22D82")),
+    ],
+};
+
+/// Cliente de la aplicación de televisión, el tercero que se prueba.
+pub(crate) const TV: ClientProfile = ClientProfile {
+    name: "TVHTML5",
+    version: "7.20250101.00.00",
+    header_id: "7",
+    user_agent: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+    extra: &[],
+};
+
+/// Los clientes con que se pide el audio, en orden: si uno responde que no se puede reproducir (la
+/// respuesta cambia de un cliente a otro) se prueba el siguiente. Qué cliente sirve direcciones
+/// directas lo cambia YouTube sin aviso, así que esta lista es lo primero que se retoca.
+pub(crate) const PLAYER_CLIENTS: [&ClientProfile; 3] = [&ANDROID_VR, &IOS, &TV];
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn el_contexto_lleva_nombre_version_idioma_y_los_campos_extra() {
-        let context = PLAYER_CLIENT.context();
+        let context = ANDROID_VR.context();
         assert_eq!(context["client"]["clientName"], "ANDROID_VR");
-        assert_eq!(context["client"]["clientVersion"], PLAYER_CLIENT.version);
+        assert_eq!(context["client"]["clientVersion"], ANDROID_VR.version);
         assert_eq!(context["client"]["hl"], "es");
         assert_eq!(context["client"]["androidSdkVersion"], 32);
         assert_eq!(SEARCH_CLIENT.context()["client"]["clientName"], "WEB");
+    }
+
+    #[test]
+    fn los_clientes_de_audio_se_prueban_en_orden_y_se_distinguen() {
+        let names: Vec<&str> = PLAYER_CLIENTS.iter().map(|client| client.name).collect();
+        assert_eq!(names, ["ANDROID_VR", "IOS", "TVHTML5"]);
+        let mut ids: Vec<&str> = PLAYER_CLIENTS
+            .iter()
+            .map(|client| client.header_id)
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), 3, "cada cliente tiene su propio número");
+        for client in PLAYER_CLIENTS {
+            assert!(!client.version.is_empty() && !client.user_agent.is_empty());
+            assert_eq!(client.context()["client"]["clientName"], client.name);
+        }
     }
 }

@@ -169,21 +169,23 @@ fn check_playability(status: &Value) -> Result<(), TrackSourceError> {
     match status["status"].as_str() {
         Some("OK") => Ok(()),
         Some("ERROR") => Err(TrackSourceError::NotFound),
-        Some("LOGIN_REQUIRED") => Err(TrackSourceError::Unavailable(
-            "exige iniciar sesión o es de otra edad".into(),
+        Some("LOGIN_REQUIRED") => Err(TrackSourceError::Unavailable(match reason_of(status) {
+            Some(reason) => format!("YouTube exige iniciar sesión: {reason}"),
+            None => "YouTube exige iniciar sesión".to_owned(),
+        })),
+        Some(other) => Err(TrackSourceError::Unavailable(
+            reason_of(status).unwrap_or_else(|| other.to_ascii_lowercase()),
         )),
-        Some(other) => {
-            let reason = status["reason"]
-                .as_str()
-                .and_then(clean)
-                .map(|text| text.chars().take(MAX_REASON_CHARS).collect::<String>())
-                .unwrap_or_else(|| other.to_ascii_lowercase());
-            Err(TrackSourceError::Unavailable(reason))
-        }
         None => Err(TrackSourceError::Unreadable(
             "falta el estado de reproducción".into(),
         )),
     }
+}
+
+/// El motivo que YouTube da de que no se pueda reproducir, de una línea y acotado.
+fn reason_of(status: &Value) -> Option<String> {
+    let reason = status["reason"].as_str().and_then(clean)?;
+    Some(reason.chars().take(MAX_REASON_CHARS).collect())
 }
 
 /// Elige el audio AAC en MP4 con dirección directa: el mayor bitrate que no pase del preferido o,
@@ -401,10 +403,19 @@ mod tests {
             con_estado(json!({ "status": "ERROR" })).unwrap_err(),
             TrackSourceError::NotFound
         );
-        assert!(matches!(
-            con_estado(json!({ "status": "LOGIN_REQUIRED" })),
-            Err(TrackSourceError::Unavailable(_))
-        ));
+        assert_eq!(
+            con_estado(json!({ "status": "LOGIN_REQUIRED" })).unwrap_err(),
+            TrackSourceError::Unavailable("YouTube exige iniciar sesión".into())
+        );
+        assert_eq!(
+            con_estado(json!({
+                "status": "LOGIN_REQUIRED", "reason": "Sign in to confirm\nyou’re not a bot"
+            }))
+            .unwrap_err(),
+            TrackSourceError::Unavailable(
+                "YouTube exige iniciar sesión: Sign in to confirm you’re not a bot".into()
+            )
+        );
         assert!(matches!(
             con_estado(json!({ "status": "UNPLAYABLE", "reason": "Vídeo\nno disponible" })),
             Err(TrackSourceError::Unavailable(text)) if text == "Vídeo no disponible"
