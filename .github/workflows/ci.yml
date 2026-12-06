@@ -59,7 +59,7 @@ jobs:
           fi
       - name: Caché de bibliotecas nativas de sherpa-onnx
         id: sherpa_cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/sherpa-onnx-v${{ env.SHERPA_ONNX_VERSION }}-${{ matrix.sherpa_platform }}
           key: sherpa-lib-${{ matrix.os }}-${{ env.SHERPA_ONNX_VERSION }}-${{ matrix.sherpa_sha256 }}
