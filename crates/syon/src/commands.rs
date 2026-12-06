@@ -252,7 +252,10 @@ fn wait_for_music(handle: &syon_engine::MusicHandle) -> ExitCode {
     match handle.last_outcome() {
         Some(syon_app::PlayOutcome::Finished) | None => ExitCode::SUCCESS,
         Some(_) => {
-            eprintln!("La pista no se pudo reproducir; el motivo está en el registro.");
+            match handle.last_failure() {
+                Some(reason) => eprintln!("La pista no se pudo reproducir: {reason}."),
+                None => eprintln!("La pista no se pudo reproducir; el motivo está en el registro."),
+            }
             failure()
         }
     }

@@ -458,6 +458,25 @@ fn una_pista_que_no_se_puede_abrir_se_salta_y_avisa_a_quien_la_pidio() {
 }
 
 #[test]
+fn el_motivo_del_ultimo_fallo_queda_hasta_que_empieza_otra_pista() {
+    let f = Fixture::new(&settings());
+    assert_eq!(f.handle.last_failure(), None);
+    f.source.failing_open.lock().unwrap().insert(A.to_owned());
+    f.request("mi cancion", None).unwrap();
+    f.wait("queda como fallida", || {
+        f.outcomes() == [PlayOutcome::Failed]
+    });
+    assert_eq!(
+        f.handle.last_failure().as_deref(),
+        Some("el audio de la pista no está disponible: sin audio")
+    );
+
+    f.request("otra cancion", None).unwrap();
+    f.wait("suena la segunda", || f.player.plays() == 1);
+    assert_eq!(f.handle.last_failure(), None, "la nueva pista lo borra");
+}
+
+#[test]
 fn un_error_del_reproductor_cuenta_como_fallo_y_sigue_con_lo_que_haya() {
     let f = Fixture::new(&settings());
     f.player.fail_next.store(true, Ordering::SeqCst);

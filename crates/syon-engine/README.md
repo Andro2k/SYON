@@ -138,7 +138,7 @@ Todavía no hay binario que llame a `Engine::start`; el crate `syon` se crea con
 | `LoggingConfig::from_env(&LoggingSettings, versión)` | Nivel de los ajustes y filtro de `SYON_LOG`; sus campos son públicos para quien no use el entorno |
 | `config_dir`, `data_dir`, `cache_dir`, `settings_file`, `log_file`, `credentials_file`, `rewards_file` | Accesos a las rutas resueltas |
 | `Engine::overlay_publisher()`, `overlay_addr()`, `overlay_connections()` | Publicador hacia las pantallas, dirección del servidor de overlays y pantallas conectadas; `None` o cero si no está en marcha |
-| `Engine::music()` | `MusicHandle` de la música (`None` con `[music] enabled = false`): `request`, `enqueue`, `skip`, `pause`, `resume`, `volume`, `set_volume`, `now_playing`, `positions_of`, `entry_at`, `upcoming_len`, `last_outcome` y, para las playlists, `playlists`, `playlist_tracks`, `create_playlist`, `add_to_playlist`, `remove_from_playlist` y `play_playlist` |
+| `Engine::music()` | `MusicHandle` de la música (`None` con `[music] enabled = false`): `request`, `enqueue`, `skip`, `pause`, `resume`, `volume`, `set_volume`, `now_playing`, `positions_of`, `entry_at`, `upcoming_len`, `last_outcome`, `last_failure` y, para las playlists, `playlists`, `playlist_tracks`, `create_playlist`, `add_to_playlist`, `remove_from_playlist` y `play_playlist` |
 | `music_file` | Ruta de `music.sqlite3` |
 | `load_or_create_overlay_token(&AppPaths, regenerar)` | Lee o crea el token de los overlays (`OverlayTokenFileError` si falla el archivo) |
 | `Engine::reload_rewards()` | Vuelve a leer las asociaciones de recompensas y las aplica sin reiniciar; hoy nadie lo llama |

@@ -185,6 +185,8 @@ struct Core {
     /// Cada salto suma uno: el trabajador corta la pista en curso si cambió desde que la tomó.
     skip: watch::Sender<u64>,
     prefetched: Mutex<Option<(VideoId, TrackAudio)>>,
+    /// Por qué falló la última pista que no sonó; se borra al empezar la siguiente.
+    last_failure: Mutex<Option<String>>,
     prefetch_task: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -224,6 +226,7 @@ impl Core {
             wake: Notify::new(),
             skip,
             prefetched: Mutex::new(None),
+            last_failure: Mutex::new(None),
             prefetch_task: Mutex::new(None),
         })
     }
@@ -408,6 +411,10 @@ async fn run_worker(core: Arc<Core>) {
             continue;
         };
         core.save();
+        *core
+            .last_failure
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
         let outcome = match until_stopped(play_entry(&core, &entry), skip.changed()).await {
             Some(Ok(())) => PlayOutcome::Finished,
             None => PlayOutcome::Skipped,
@@ -437,6 +444,10 @@ fn report_failure(core: &Core, entry: &QueueEntry, failure: &PlayFailure) {
         PlayFailure::Player(error) => error.to_string(),
     };
     log::warn!("música: se salta una pista: {reason}");
+    *core
+        .last_failure
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = Some(reason.clone());
     if let Some(requester) = &entry.requester {
         core.announce(
             requester.platform,
@@ -704,6 +715,15 @@ impl MusicHandle {
             .history()
             .next()
             .map(|entry| entry.outcome)
+    }
+
+    /// Por qué no sonó la última pista que falló, sin datos internos, o `None` si la última sonó.
+    pub fn last_failure(&self) -> Option<String> {
+        self.core
+            .last_failure
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Cuántas pistas esperan, sin contar la que suena.
