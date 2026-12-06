@@ -108,11 +108,23 @@ de cada crate están en `xtask/src/arch_check.rs`; un crate nuevo cuyo nombre no
 
 ## Comprobaciones
 
-Antes de entregar cualquier cambio de código:
+Antes de entregar cualquier cambio de código, **una IA** ejecuta solo lo acotado a lo que tocó, con un `-p` por cada
+crate cambiado (si el cambio no toca código, basta `docs-check`):
 
 ```text
-cargo xtask verify
+cargo fmt --all --check
+cargo clippy -p <crate> --all-targets --locked -- -D warnings
+cargo test -p <crate> --locked
+cargo xtask docs-check
+cargo xtask arch-check
 ```
+
+Si el cambio altera una API pública, añade `cargo check --workspace --locked`, que es mucho más barato que la verificación
+completa y enseña qué crates dependientes se rompen.
+
+**`cargo xtask verify` lo ejecuta el autor, no una IA.** Compila y prueba el workspace entero y gasta mucho tiempo y
+consumo. Una IA no lo lanza salvo que el autor se lo pida en el encargo; en su mensaje final y en el walkthrough lo anota
+como «no ejecutado: lo ejecuta el autor». Las personas sí lo ejecutan antes de aplicar los parches.
 
 Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `cargo deny --manifest-path Cargo.toml --all-features --log-level warn check` y `cargo machete .` (ver [docs/deps.md](docs/deps.md)). La CI ejecuta la verificación en Ubuntu y Windows y la auditoría en un job separado.
 
