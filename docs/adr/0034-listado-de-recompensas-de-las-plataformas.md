@@ -27,15 +27,18 @@ de puntos del canal, así que SYON puede ofrecerlas en una lista para elegir una
 5. La interfaz es la TUI de `syon run` ([ADR-0032](0032-tui-interactiva-con-ratatui-y-crossterm.md)):
    `/rewards available [kick|twitch]` muestra la lista numerada y `#N` sustituye al título en `add`, `edit` y
    `remove`.
+6. Fuera de la TUI, `syon rewards available [kick|twitch]` (P56) lista las mismas recompensas sin arrancar `syon
+   run`. `Engine::start_reward_catalogs` prepara solo el catálogo de cada plataforma pedida con la sesión guardada
+   (`try_restore`, que nunca abre el navegador): sin credenciales de la aplicación o sin sesión con todos los
+   permisos devuelve un error que dice qué falta, y la persona inicia sesión con `syon login`. El comando no
+   registra conectores ni emisores de chat, y comparte con la TUI el texto de la lista (`#N` solo tiene sentido
+   en la TUI, que guarda la lista entre comandos).
 
 ## Alternativas consideradas
 
 - **Pedir `channel:rewards:read` como permiso opcional**, sin obligar a autorizar de nuevo: con una sesión que ya
   cubre los permisos obligatorios, `syon login kick` la reutiliza y no hay forma de conseguir el permiso nuevo sin
   cerrar la sesión a mano. Se descartó por no tener salida para quien ya inició sesión.
-- **`syon rewards available` fuera de la TUI**: los comandos de `syon rewards` no arrancan el engine, y consultar
-  una plataforma exige su sesión y su cliente HTTP. Haría falta un engine mínimo solo para listar. Queda pendiente
-  (P56).
 - **Crear o modificar recompensas en la plataforma** (`channel:rewards:write`): fuera de alcance; SYON solo lee.
 
 ## Consecuencias
