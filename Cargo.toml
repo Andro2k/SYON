@@ -55,7 +55,7 @@ rodio = { version = "=0.23.0", default-features = false, features = ["playback",
 # Asociaciones de recompensas en rewards.sqlite3 (ADR-0023 y ADR-0024). Exacta porque es 0.x y se publicó
 # hace pocas semanas; `bundled` compila SQLite con un compilador de C, porque Windows no trae libsqlite3.
 # Solo la conoce syon-storage-sqlite.
-rusqlite = { version = "=0.42.0", default-features = false, features = ["bundled"] }
+rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled"] }
 sherpa-onnx = { version = "=2.0.3", default-features = false, features = ["shared"] }
 # Servidor local de overlays (ADR-0026 y ADR-0027): solo lo conoce syon-overlay-http. Exactas porque el
 # servidor depende de sus límites de HTTP/1 y de la actualización a WebSocket, que cambian entre versiones.
