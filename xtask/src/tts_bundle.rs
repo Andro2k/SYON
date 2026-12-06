@@ -1,5 +1,6 @@
 use sha2::{Digest, Sha256};
 use std::{
+    fmt::Write,
     fs,
     path::{Path, PathBuf},
 };
@@ -85,7 +86,7 @@ fn verify_files(root: &Path, files: Vec<ManifestFile>) -> Result<(), String> {
         if bytes.len() as u64 != file.size {
             return Err("el tamaño de un archivo TTS no coincide".to_owned());
         }
-        let actual = format!("{:x}", Sha256::digest(&bytes));
+        let actual = sha256_hex(&bytes);
         if actual != file.sha256.to_lowercase() {
             return Err("la huella SHA-256 de un archivo TTS no coincide".to_owned());
         }
@@ -93,10 +94,20 @@ fn verify_files(root: &Path, files: Vec<ManifestFile>) -> Result<(), String> {
     Ok(())
 }
 
+/// Calcula el resumen SHA-256 de `data` en hexadecimal minúscula.
+fn sha256_hex(data: &[u8]) -> String {
+    let digest = Sha256::digest(data);
+    digest
+        .iter()
+        .fold(String::with_capacity(digest.len() * 2), |mut out, byte| {
+            let _ = write!(out, "{byte:02x}");
+            out
+        })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{REQUIRED_FILES, verify_bundle};
-    use sha2::Digest;
+    use super::{REQUIRED_FILES, sha256_hex, verify_bundle};
     use std::{
         fs,
         path::PathBuf,
@@ -172,7 +183,7 @@ mod tests {
             .iter()
             .map(|path| {
                 fs::write(root.join(path), path.as_bytes()).unwrap();
-                let sha256 = format!("{:x}", sha2::Sha256::digest(path.as_bytes()));
+                let sha256 = sha256_hex(path.as_bytes());
                 format!(
                     r#"{{"path":"{path}","sha256":"{sha256}","size":{}}}"#,
                     path.len()
@@ -257,6 +268,6 @@ mod tests {
             .find(|file| file.path == super::LICENSE_FILE)
             .expect("el manifiesto lista la licencia");
         assert_eq!(entry.size, license.len() as u64);
-        assert_eq!(entry.sha256, format!("{:x}", sha2::Sha256::digest(license)));
+        assert_eq!(entry.sha256, sha256_hex(license));
     }
 }
