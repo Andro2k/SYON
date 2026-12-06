@@ -1,7 +1,7 @@
 use crate::{
-    AppCredentials, AppPaths, ChatHandle, EventBus, LoggingConfig, LoggingError, LoginError,
-    LoginOutcome, MusicHandle, PlatformCredentials, PlatformStart, PlatformStartError,
-    PlatformStartWarning, TtsHandle,
+    AppCredentials, AppPaths, CatalogStart, CatalogStartError, ChatHandle, EventBus, LoggingConfig,
+    LoggingError, LoginError, LoginOutcome, MusicHandle, PlatformCredentials, PlatformStart,
+    PlatformStartError, PlatformStartWarning, TtsHandle,
     chat::SenderRegistry,
     commands::ChatAutomation,
     connectors::ConnectorRegistry,
@@ -466,6 +466,37 @@ impl Engine {
         results
     }
 
+    /// Prepara solo el catálogo de recompensas de cada plataforma de `platforms`, sin arrancar su conector ni
+    /// su emisor de chat, para consultar las recompensas de puntos desde un comando de una sola vez (P56,
+    /// [ADR-0034](../../docs/adr/0034-listado-de-recompensas-de-las-plataformas.md)). Reutiliza o renueva la
+    /// sesión guardada y **nunca abre el navegador**: sin sesión con todos los permisos devuelve
+    /// [`CatalogStartError::NoSession`] y la persona debe iniciar sesión antes. No mira si la plataforma está
+    /// activada en los ajustes: quien llama decide cuáles pide.
+    ///
+    /// Bloquea el hilo mientras recupera la sesión, así que debe llamarse desde fuera de un runtime asíncrono.
+    /// Después se consulta con [`Engine::list_platform_rewards`].
+    pub fn start_reward_catalogs(
+        &self,
+        platforms: &[Platform],
+        credentials: &PlatformCredentials,
+    ) -> Vec<CatalogStart> {
+        platforms
+            .iter()
+            .map(|&platform| {
+                let outcome = match platform {
+                    Platform::Kick => self.restore_kick_catalog(credentials.kick.as_ref()),
+                    Platform::Twitch => self.restore_twitch_catalog(credentials.twitch.as_ref()),
+                };
+                if let Err(error) = &outcome {
+                    log::warn!(
+                        "engine: catálogo de recompensas de {platform:?} sin preparar: {error}"
+                    );
+                }
+                CatalogStart { platform, outcome }
+            })
+            .collect()
+    }
+
     /// Pide detenerse a todos los conectores registrados. Puede llamarse más de una vez.
     pub fn stop_platforms(&self) {
         self.connectors.stop_all();
@@ -634,6 +665,51 @@ impl Engine {
             Ok(sender) => self.chat.add_sender(Arc::new(sender)),
             Err(error) => log::warn!("engine: no se pudo preparar el emisor de Twitch: {error}"),
         }
+        Ok(())
+    }
+
+    /// Recupera la sesión guardada de Kick sin navegador y registra su catálogo de recompensas.
+    fn restore_kick_catalog(&self, app: Option<&AppCredentials>) -> Result<(), CatalogStartError> {
+        let app = app.ok_or(CatalogStartError::MissingCredentials)?;
+        let config = kick::KickAppConfig::new(&app.client_id, &app.client_secret);
+        let store = Arc::new(TomlCredentialStore::new(self.paths.credentials_file()));
+        let restored = self
+            .block_outside_runtime(async {
+                let oauth = kick::OAuthClient::new(config).map_err(|e| e.to_string())?;
+                kick::TokenManager::try_restore(oauth, store)
+                    .await
+                    .map_err(|e| e.to_string())
+            })
+            .and_then(|restored| restored)
+            .map_err(CatalogStartError::Failed)?;
+        let (tokens, _source) = restored.ok_or(CatalogStartError::NoSession)?;
+        let catalog = kick::KickRewardCatalog::new(Arc::new(tokens))
+            .map_err(|error| CatalogStartError::Failed(error.to_string()))?;
+        self.reward_catalogs.add(Arc::new(catalog));
+        Ok(())
+    }
+
+    /// Recupera la sesión guardada de Twitch sin navegador y registra su catálogo de recompensas.
+    fn restore_twitch_catalog(
+        &self,
+        app: Option<&AppCredentials>,
+    ) -> Result<(), CatalogStartError> {
+        let app = app.ok_or(CatalogStartError::MissingCredentials)?;
+        let config = twitch::TwitchAppConfig::new(&app.client_id, &app.client_secret);
+        let store = Arc::new(TomlCredentialStore::new(self.paths.credentials_file()));
+        let restored = self
+            .block_outside_runtime(async {
+                let oauth = twitch::OAuthClient::new(config).map_err(|e| e.to_string())?;
+                twitch::TokenManager::try_restore(oauth, store)
+                    .await
+                    .map_err(|e| e.to_string())
+            })
+            .and_then(|restored| restored)
+            .map_err(CatalogStartError::Failed)?;
+        let (tokens, _source) = restored.ok_or(CatalogStartError::NoSession)?;
+        let catalog = twitch::TwitchRewardCatalog::new(Arc::new(tokens))
+            .map_err(|error| CatalogStartError::Failed(error.to_string()))?;
+        self.reward_catalogs.add(Arc::new(catalog));
         Ok(())
     }
 

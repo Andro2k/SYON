@@ -68,6 +68,46 @@ impl fmt::Display for PlatformStartError {
 
 impl Error for PlatformStartError {}
 
+/// Resultado de preparar el catálogo de recompensas de una plataforma sin arrancar su conector
+/// (`Engine::start_reward_catalogs`).
+#[derive(Debug, PartialEq, Eq)]
+pub struct CatalogStart {
+    /// Plataforma que se intentó preparar.
+    pub platform: Platform,
+    /// `Ok` si el catálogo quedó registrado; si no, por qué no.
+    pub outcome: Result<(), CatalogStartError>,
+}
+
+/// Por qué no se pudo preparar el catálogo de recompensas de una plataforma.
+#[derive(Debug, PartialEq, Eq)]
+pub enum CatalogStartError {
+    /// Esta compilación no tiene las credenciales de la aplicación de esta plataforma.
+    MissingCredentials,
+    /// No hay una sesión guardada con todos los permisos, o no se pudo renovar. Este camino nunca abre el
+    /// navegador: la persona debe iniciar sesión antes.
+    NoSession,
+    /// No se pudo recuperar la sesión o preparar el cliente; el texto explica por qué y no lleva secretos.
+    Failed(String),
+}
+
+impl fmt::Display for CatalogStartError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::MissingCredentials => write!(
+                f,
+                "faltan las credenciales de la aplicación para esta plataforma"
+            ),
+            Self::NoSession => write!(
+                f,
+                "no hay una sesión guardada con todos los permisos (o no se pudo renovar)"
+            ),
+            Self::Failed(detail) => write!(f, "{detail}"),
+        }
+    }
+}
+
+impl Error for CatalogStartError {}
+
 /// Canal de Kick que indican los ajustes. Un nombre vacío o en blanco cuenta como ausente.
 pub(crate) fn kick_channel(settings: &KickSettings) -> Result<KickChannel, PlatformStartError> {
     let slug = settings.channel.trim();
