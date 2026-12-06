@@ -22,6 +22,9 @@ resultado. Este cambio solo registra el resultado y cierra la fase; no toca cód
 - **Documentación:** el diseño 014 corrige su referencia (P55 era P60) y anota que las constantes de D6 siguen abiertas;
   la fila de webhooks de la paridad refleja lo contrastado; `docs/estado.md` cierra F8, pasa P60 a «Hecho» por lo hecho
   y abre P63 con el resto.
+- **`AGENTS.md`:** por encargo del autor, `cargo xtask verify` pasa a ejecutarlo el autor; una IA corre solo `fmt`, `clippy` y
+  `test` de los crates que toca, más `docs-check` y `arch-check`. Cambian también los dos textos de `docs/estado.md` que
+  mandaban ejecutarlo.
 - Sin cambios en ningún crate, en F7 ni en F9.
 
 ## Parches
@@ -29,10 +32,12 @@ resultado. Este cambio solo registra el resultado y cierra la fase; no toca cód
 1. `docs(estado): reservar WT-0.8.0_04 y tomar P60`
 2. `docs(design): anotar el contraste con Discord en el diseño 014 y la paridad`
 3. `docs(walkthrough): cerrar F8 con el contraste en vivo con Discord`
+4. `docs(agents): dejar cargo xtask verify al autor`
+5. `docs(walkthrough): firmar WT-0.8.0_04 como concluido tras la verificación del autor`
 
 ## Archivos afectados
 
-`docs/estado.md`, `docs/designs/014-webhooks-salientes.md`, `docs/requirements/paridad.md` y este archivo.
+`docs/estado.md`, `docs/designs/014-webhooks-salientes.md`, `docs/requirements/paridad.md`, `AGENTS.md` y este archivo.
 
 ## Verificación ejecutada
 
@@ -40,8 +45,8 @@ resultado. Este cambio solo registra el resultado y cierra la fase; no toca cód
 - `cargo machete .` (0.10.1): sin dependencias sin usar.
 - `cargo deny --manifest-path Cargo.toml --all-features --log-level warn check` (0.22.1): advisories, bans, licenses y
   sources correctos.
-- **No ejecutado:** `cargo xtask verify` (fmt, clippy, pruebas) en un clon limpio. Los tres parches solo cambian
-  documentación y lo ejecuta el autor.
+- `cargo xtask verify`, ejecutado por el autor en su máquina tras aplicar los parches: los seis pasos (`fmt`, `check`,
+  `clippy`, `test`, `docs-check` y `arch-check`) salieron correctos. No dio el número de pruebas.
 
 ## Riesgos conocidos
 
@@ -50,4 +55,4 @@ resultado. Este cambio solo registra el resultado y cierra la fase; no toca cód
 
 ## Firma
 
-Firmado: Claude-D · 2026-12-06 · base dd74af3 · parches 0001 a 0003 · parcial: falta `cargo xtask verify`, que ejecuta el autor, y el resto del contraste, anotado en P63
+Firmado: Claude-D · 2026-12-06 · base dd74af3 · parches 0001 a 0005 · concluido
