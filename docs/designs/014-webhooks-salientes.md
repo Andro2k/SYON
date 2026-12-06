@@ -1,6 +1,6 @@
 # Diseño 014: webhooks salientes (F8)
 
-- Estado: Implementado el 2026-12-05 (aceptado por el autor ese día con D1 a D7 tal como se recomendaban); falta el contraste en vivo (P55)
+- Estado: Implementado el 2026-12-05 (aceptado por el autor ese día con D1 a D7 tal como se recomendaban); contrastado en parte con Discord el 2026-12-06 (P60); el resto del contraste en vivo y la revisión de las constantes de D6 siguen en P63
 - Fase: F8
 - Fecha: 2026-12-04
 - Origen: fase F8 del [roadmap](../roadmap.md). El autor dio por cerrada F6 el 2026-12-04 y pidió seguir con F8. La
@@ -190,6 +190,9 @@ con cualquier consumidor), lo traduce y crea un trabajo por cada destino que lo 
 Los números (1000, 80 %, 4 intentos, 30 s, 3 s y 5 s, 1,5 s) son los de MiniKick. Son constantes, no ajustes: no hay
 sección `[webhooks]` en `settings.toml`, porque el interruptor de cada destino basta (YAGNI), y se abre una si el
 contraste en vivo enseña que hace falta.
+
+El contraste del 2026-12-06 con Discord no trajo ningún dato sobre estas constantes, así que siguen siendo las de
+MiniKick y su revisión (D6) queda abierta en P63.
 
 ## 8. Enfoques y dependencias
 
