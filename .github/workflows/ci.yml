@@ -4,6 +4,9 @@ on:
   push:
     branches: [master]
   pull_request:
+  # Auditoría semanal de dependencias (solo corre el job `audit`).
+  schedule:
+    - cron: "0 9 * * 1"
   # Para relanzar la CI a mano desde la pestaña Actions sin tener que hacer un commit vacío.
   workflow_dispatch:
 
@@ -22,6 +25,7 @@ env:
 
 jobs:
   check:
+    if: github.event_name != 'schedule'
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -45,25 +49,39 @@ jobs:
       # pero `cargo test` sí y falla si no encuentra `sherpa-onnx-c-api` y `onnxruntime`. En lugar de dejar que
       # el script de compilación las deje en `target/sherpa-onnx-prebuilt`, que `rust-cache` vacía al restaurar,
       # se bajan aquí del release oficial, se verifican por SHA-256 y se indican con SHERPA_ONNX_LIB_DIR.
-      - name: Bibliotecas nativas de sherpa-onnx
+      - name: Comprobar versión de sherpa-onnx
         shell: bash
-        env:
-          SHERPA_PLATFORM: ${{ matrix.sherpa_platform }}
-          SHERPA_SHA256: ${{ matrix.sherpa_sha256 }}
         run: |
           set -euo pipefail
           if ! grep -q "sherpa-onnx = { version = \"=${SHERPA_ONNX_VERSION}\"" Cargo.toml; then
             echo "::error file=.github/workflows/ci.yml::SHERPA_ONNX_VERSION no coincide con la versión de sherpa-onnx de Cargo.toml"
             exit 1
           fi
+      - name: Caché de bibliotecas nativas de sherpa-onnx
+        id: sherpa_cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sherpa-onnx-v${{ env.SHERPA_ONNX_VERSION }}-${{ matrix.sherpa_platform }}
+          key: sherpa-lib-${{ matrix.os }}-${{ env.SHERPA_ONNX_VERSION }}-${{ matrix.sherpa_sha256 }}
+      - name: Bibliotecas nativas de sherpa-onnx
+        shell: bash
+        env:
+          SHERPA_PLATFORM: ${{ matrix.sherpa_platform }}
+          SHERPA_SHA256: ${{ matrix.sherpa_sha256 }}
+          SHERPA_CACHE_HIT: ${{ steps.sherpa_cache.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
           name="sherpa-onnx-v${SHERPA_ONNX_VERSION}-${SHERPA_PLATFORM}"
           cd "$RUNNER_TEMP"
-          curl --fail --silent --show-error --location --retry 3 --retry-delay 5 \
-            --output "${name}.tar.bz2" \
-            "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_ONNX_VERSION}/${name}.tar.bz2"
-          echo "${SHERPA_SHA256}  ${name}.tar.bz2" | sha256sum --check -
-          if ! tar -xjf "${name}.tar.bz2"; then
-            "$(command -v python3 || command -v python)" -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(".")' "${name}.tar.bz2"
+          if [ "${SHERPA_CACHE_HIT}" != "true" ]; then
+            curl --fail --silent --show-error --location --retry 3 --retry-delay 5 \
+              --output "${name}.tar.bz2" \
+              "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_ONNX_VERSION}/${name}.tar.bz2"
+            echo "${SHERPA_SHA256}  ${name}.tar.bz2" | sha256sum --check -
+            if ! tar -xjf "${name}.tar.bz2"; then
+              "$(command -v python3 || command -v python)" -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(".")' "${name}.tar.bz2"
+            fi
+            rm -f "${name}.tar.bz2"
           fi
           lib="$(pwd)/${name}/lib"
           ls -l "$lib"

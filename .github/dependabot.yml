@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    # `sherpa-onnx` se fija exacto junto con sus SHA-256 en `.github/workflows/ci.yml`.
+    ignore:
+      - dependency-name: "sherpa-onnx"
+      - dependency-name: "sherpa-onnx-sys"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(ci)"
