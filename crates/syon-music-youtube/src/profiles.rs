@@ -29,6 +29,8 @@ pub(crate) struct ClientProfile {
     pub(crate) user_agent: &'static str,
     /// Campos extra del contexto del cliente (dispositivo y sistema, si los pide).
     extra: &'static [(&'static str, ExtraValue)],
+    /// Página que embebe el reproductor, para los clientes embebidos (`thirdParty.embedUrl`).
+    embed_url: Option<&'static str>,
 }
 
 enum ExtraValue {
@@ -54,7 +56,11 @@ impl ClientProfile {
                 object.insert((*key).to_owned(), value);
             }
         }
-        json!({ "client": client })
+        let mut context = json!({ "client": client });
+        if let Some(embed_url) = self.embed_url {
+            context["thirdParty"] = json!({ "embedUrl": embed_url });
+        }
+        context
     }
 }
 
@@ -65,6 +71,7 @@ pub(crate) const SEARCH_CLIENT: ClientProfile = ClientProfile {
     header_id: "1",
     user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
     extra: &[],
+    embed_url: None,
 };
 
 /// Cliente de invitado de realidad virtual: de los que YouTube servía con direcciones directas y sin
@@ -81,9 +88,10 @@ pub(crate) const ANDROID_VR: ClientProfile = ClientProfile {
         ("osVersion", ExtraValue::Text("12L")),
         ("androidSdkVersion", ExtraValue::Number(32)),
     ],
+    embed_url: None,
 };
 
-/// Cliente de la aplicación de iOS, el segundo que se prueba.
+/// Cliente de la aplicación de iOS. Se deja el último: sus direcciones suelen exigir un PO token.
 pub(crate) const IOS: ClientProfile = ClientProfile {
     name: "IOS",
     version: "20.10.4",
@@ -95,21 +103,33 @@ pub(crate) const IOS: ClientProfile = ClientProfile {
         ("osName", ExtraValue::Text("iPhone")),
         ("osVersion", ExtraValue::Text("18.3.2.22D82")),
     ],
+    embed_url: None,
 };
 
-/// Cliente de la aplicación de televisión, el tercero que se prueba.
+/// Cliente de la aplicación de televisión.
 pub(crate) const TV: ClientProfile = ClientProfile {
     name: "TVHTML5",
     version: "7.20250101.00.00",
     header_id: "7",
     user_agent: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
     extra: &[],
+    embed_url: None,
+};
+
+/// Cliente de televisión embebido en una página de terceros.
+pub(crate) const TV_EMBEDDED: ClientProfile = ClientProfile {
+    name: "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+    version: "2.0",
+    header_id: "85",
+    user_agent: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+    extra: &[],
+    embed_url: Some("https://www.youtube.com/"),
 };
 
 /// Los clientes con que se pide el audio, en orden: si uno responde que no se puede reproducir (la
 /// respuesta cambia de un cliente a otro) se prueba el siguiente. Qué cliente sirve direcciones
 /// directas lo cambia YouTube sin aviso, así que esta lista es lo primero que se retoca.
-pub(crate) const PLAYER_CLIENTS: [&ClientProfile; 3] = [&ANDROID_VR, &IOS, &TV];
+pub(crate) const PLAYER_CLIENTS: [&ClientProfile; 4] = [&ANDROID_VR, &TV, &TV_EMBEDDED, &IOS];
 
 #[cfg(test)]
 mod tests {
@@ -123,19 +143,32 @@ mod tests {
         assert_eq!(context["client"]["hl"], "es");
         assert_eq!(context["client"]["androidSdkVersion"], 32);
         assert_eq!(SEARCH_CLIENT.context()["client"]["clientName"], "WEB");
+        assert!(ANDROID_VR.context().get("thirdParty").is_none());
+        assert_eq!(
+            TV_EMBEDDED.context()["thirdParty"]["embedUrl"],
+            "https://www.youtube.com/"
+        );
     }
 
     #[test]
     fn los_clientes_de_audio_se_prueban_en_orden_y_se_distinguen() {
         let names: Vec<&str> = PLAYER_CLIENTS.iter().map(|client| client.name).collect();
-        assert_eq!(names, ["ANDROID_VR", "IOS", "TVHTML5"]);
+        assert_eq!(
+            names,
+            [
+                "ANDROID_VR",
+                "TVHTML5",
+                "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+                "IOS"
+            ]
+        );
         let mut ids: Vec<&str> = PLAYER_CLIENTS
             .iter()
             .map(|client| client.header_id)
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 3, "cada cliente tiene su propio número");
+        assert_eq!(ids.len(), 4, "cada cliente tiene su propio número");
         for client in PLAYER_CLIENTS {
             assert!(!client.version.is_empty() && !client.user_agent.is_empty());
             assert_eq!(client.context()["client"]["clientName"], client.name);

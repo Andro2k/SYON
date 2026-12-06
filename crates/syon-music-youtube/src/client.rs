@@ -141,13 +141,19 @@ impl YoutubeClient {
     /// fallo de red no cambian con el cliente. Si ninguno sirve, el error es el del primero, que es
     /// el más representativo, y los de todos quedan en el registro.
     async fn player(&self, id: &VideoId) -> Result<Resolved, TrackSourceError> {
+        self.player_from(id, 0).await
+    }
+
+    /// Como [`Self::player`], pero empezando por el cliente número `start` de la lista.
+    async fn player_from(&self, id: &VideoId, start: usize) -> Result<Resolved, TrackSourceError> {
         let mut first_error = None;
-        for profile in PLAYER_CLIENTS {
+        for (index, profile) in PLAYER_CLIENTS.iter().enumerate().skip(start) {
             match self.player_with(id, profile).await {
                 Ok(info) => {
                     return Ok(Resolved {
                         info,
                         user_agent: profile.user_agent,
+                        client: index,
                     });
                 }
                 Err(
@@ -183,9 +189,10 @@ impl YoutubeClient {
         &self,
         id: &VideoId,
         mut stream: AudioStream,
-        mut user_agent: &'static str,
+        resolved_by: (&'static str, usize),
         max_bytes: u64,
     ) -> Result<Vec<u8>, TrackSourceError> {
+        let (mut user_agent, mut client) = resolved_by;
         let mut buffer: Vec<u8> = Vec::new();
         let mut total = stream.content_length;
         let mut renewed = false;
@@ -237,18 +244,39 @@ impl YoutubeClient {
                         break;
                     }
                 }
-                Err(ChunkError::Expired) if !renewed => {
-                    renewed = true;
-                    log::debug!("música: la dirección del audio caducó; se pide de nuevo");
-                    let resolved = self.player(id).await?;
-                    total = resolved.info.stream.content_length.or(total);
+                Err(ChunkError::Expired(status)) => {
+                    log::warn!(
+                        "música: el servidor de audio rechazó al cliente {} con {}",
+                        PLAYER_CLIENTS[client].name,
+                        status.as_u16()
+                    );
+                    let rejected = || {
+                        TrackSourceError::Unavailable(format!(
+                            "YouTube rechazó la descarga del audio ({})",
+                            status.as_u16()
+                        ))
+                    };
+                    // Un rechazo antes del primer byte no es una dirección caducada: ese cliente
+                    // no sirve y se pasa al siguiente. A mitad de descarga sí puede ser caducidad:
+                    // se renueva con el mismo cliente, una sola vez.
+                    let start = if buffer.is_empty() {
+                        client + 1
+                    } else if renewed {
+                        return Err(rejected());
+                    } else {
+                        renewed = true;
+                        client
+                    };
+                    let Ok(resolved) = self.player_from(id, start).await else {
+                        return Err(rejected());
+                    };
+                    if resolved.client != client {
+                        buffer.clear();
+                    }
+                    total = resolved.info.stream.content_length;
                     stream = resolved.info.stream;
                     user_agent = resolved.user_agent;
-                }
-                Err(ChunkError::Expired) => {
-                    return Err(TrackSourceError::Unavailable(
-                        "YouTube rechazó la descarga del audio".into(),
-                    ));
+                    client = resolved.client;
                 }
                 // El límite que se midió en el rango es lo que queda, no el máximo total.
                 Err(ChunkError::Failed(TrackSourceError::TooLarge { .. })) => {
@@ -314,7 +342,7 @@ impl YoutubeClient {
         match status {
             StatusCode::PARTIAL_CONTENT | StatusCode::OK => {}
             StatusCode::FORBIDDEN | StatusCode::NOT_FOUND | StatusCode::GONE => {
-                return Err(ChunkError::Expired);
+                return Err(ChunkError::Expired(status));
             }
             other if other.is_server_error() || other == StatusCode::TOO_MANY_REQUESTS => {
                 return Err(ChunkError::Retry(TrackSourceError::Network(format!(
@@ -363,6 +391,8 @@ impl YoutubeClient {
 struct Resolved {
     info: PlayerInfo,
     user_agent: &'static str,
+    /// Posición del cliente que la dio en [`PLAYER_CLIENTS`].
+    client: usize,
 }
 
 /// Un rango leído.
@@ -375,8 +405,8 @@ struct Chunk {
 }
 
 enum ChunkError {
-    /// La dirección caducó o ya no sirve.
-    Expired,
+    /// El servidor de audio rechazó la dirección (403, 404 o 410).
+    Expired(StatusCode),
     /// Vale la pena reintentar.
     Retry(TrackSourceError),
     /// No se puede seguir.
@@ -445,7 +475,7 @@ impl TrackSource for YoutubeClient {
                 .download(
                     &track.id,
                     resolved.info.stream,
-                    resolved.user_agent,
+                    (resolved.user_agent, resolved.client),
                     max_bytes,
                 )
                 .await?;
@@ -457,7 +487,7 @@ impl TrackSource for YoutubeClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::profiles::{ANDROID_VR, IOS};
+    use crate::profiles::{ANDROID_VR, TV};
     use crate::test_support::{FakeServer, Reply, Request, serve};
     use std::sync::{
         Arc,
@@ -760,8 +790,14 @@ mod tests {
         })
         .await;
         let error = client(&server, 10).open(&track(), 1024).await.unwrap_err();
-        assert!(matches!(error, TrackSourceError::Unavailable(text) if text.contains("rechazó")));
-        assert_eq!(server.count("/youtubei/v1/player"), 2);
+        assert!(
+            matches!(error, TrackSourceError::Unavailable(text) if text == "YouTube rechazó la descarga del audio (403)")
+        );
+        assert_eq!(
+            server.count("/youtubei/v1/player"),
+            4,
+            "uno por cada cliente de la lista"
+        );
     }
 
     #[tokio::test]
@@ -932,12 +968,70 @@ mod tests {
             .filter(|request| request.path.starts_with("/youtubei/v1/player"))
             .map(client_name_of)
             .collect();
-        assert_eq!(clients, ["ANDROID_VR", "IOS"]);
+        assert_eq!(clients, ["ANDROID_VR", "TVHTML5"]);
         let media = requests
             .iter()
             .find(|request| request.path.starts_with("/media"))
             .unwrap();
-        assert_eq!(media.headers["user-agent"], IOS.user_agent);
+        assert_eq!(media.headers["user-agent"], TV.user_agent);
+    }
+
+    #[tokio::test]
+    async fn si_el_servidor_de_audio_rechaza_al_primer_cliente_se_pasa_al_siguiente() {
+        let server = serve(|addr| {
+            move |request: &Request| {
+                if request.path.starts_with("/youtubei/v1/player") {
+                    let media = if client_name_of(request) == "ANDROID_VR" {
+                        format!("http://{addr}/rejected")
+                    } else {
+                        format!("http://{addr}/media")
+                    };
+                    Reply::json(200, &player_json(&media, Some(23)))
+                } else if request.path.starts_with("/rejected") {
+                    Reply::status(403)
+                } else {
+                    ranged(&audio(), request, true)
+                }
+            }
+        })
+        .await;
+        let audio_in = client(&server, 10).open(&track(), 1024).await.unwrap();
+        assert_eq!(audio_in.as_bytes(), audio().as_slice());
+        assert_eq!(
+            server.count("/rejected"),
+            1,
+            "un solo intento con el primero"
+        );
+        assert_eq!(server.count("/youtubei/v1/player"), 2);
+    }
+
+    #[tokio::test]
+    async fn una_caducidad_a_mitad_de_descarga_renueva_con_el_mismo_cliente_una_vez() {
+        let ranges = Arc::new(AtomicUsize::new(0));
+        let server = serve({
+            let ranges = Arc::clone(&ranges);
+            move |addr| {
+                move |request: &Request| {
+                    if request.path.starts_with("/youtubei/v1/player") {
+                        Reply::json(200, &player_json(&format!("http://{addr}/media"), Some(23)))
+                    } else if ranges.fetch_add(1, Ordering::SeqCst) == 1 {
+                        Reply::status(403)
+                    } else {
+                        ranged(&audio(), request, true)
+                    }
+                }
+            }
+        })
+        .await;
+        let audio_in = client(&server, 10).open(&track(), 1024).await.unwrap();
+        assert_eq!(audio_in.as_bytes(), audio().as_slice());
+        let names: Vec<String> = server
+            .requests()
+            .iter()
+            .filter(|request| request.path.starts_with("/youtubei/v1/player"))
+            .map(client_name_of)
+            .collect();
+        assert_eq!(names, ["ANDROID_VR", "ANDROID_VR"]);
     }
 
     #[tokio::test]
@@ -950,7 +1044,11 @@ mod tests {
                 "YouTube exige iniciar sesión: Sign in to confirm".into()
             )
         );
-        assert_eq!(server.count("/youtubei/v1/player"), 3, "los tres clientes");
+        assert_eq!(
+            server.count("/youtubei/v1/player"),
+            4,
+            "los cuatro clientes"
+        );
     }
 
     #[tokio::test]
