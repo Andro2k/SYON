@@ -20,7 +20,7 @@ Una fase se cierra solo cuando se cumple su criterio de salida.
 
 ## Decisiones pendientes
 
-- Elección definitiva de la UI: se valida en F9 (ADR-0005); GPUI Kit como forma de usar GPUI está propuesto en el [ADR-0036](adr/0036-gpui-kit-para-la-interfaz.md).
+- Elección definitiva de la UI: se valida en F9 (ADR-0005); GPUI Kit como forma de usar GPUI está aceptado, a validar con el spike, en el [ADR-0036](adr/0036-gpui-kit-para-la-interfaz.md).
 
 ## Decisiones tomadas
 

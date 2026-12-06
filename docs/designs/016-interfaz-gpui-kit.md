@@ -1,6 +1,6 @@
 # Diseño 016: interfaz de escritorio con GPUI Kit (F9)
 
-- Estado: Propuesta
+- Estado: Aceptado (el autor lo aceptó el 2026-12-06 con D1 a D9 según la recomendación; el spike sigue siendo la puerta, sección 6)
 - Fase: F9
 - Fecha: 2026-12-06
 - Origen: fase F9 del [roadmap](../roadmap.md). El autor dio por cerrada F4 el 2026-12-06 y pidió el plan de F9 con
@@ -127,7 +127,7 @@ conserva.
 Cada parche es atómico, deja `cargo xtask verify` en verde y se entrega como `git format-patch`. La cuenta es una
 estimación: las pantallas pueden agruparse o dividirse al implementarlas.
 
-1. `docs(adr)`: aceptar el ADR-0036 y el diseño 016 y decidir D1 a D9 (el autor).
+1. `docs(adr)`: aceptar el ADR-0036 y el diseño 016 y decidir D1 a D9 (el autor, 2026-12-06; hecho).
 2. `feat(ui)`: crate `syon-ui` con `gpui-kit =0.12.0`, ventana vacía y `syon ui`; fila en `docs/deps.md`, medición de
    `cargo deny`, de tiempo y de tamaño, y paquetes de sistema en la CI de Ubuntu. Si hace falta subir el toolchain o
    permitir una licencia nueva en `deny.toml`, va en un parche aparte y lo decide el autor.
@@ -136,16 +136,21 @@ estimación: las pantallas pueden agruparse o dividirse al implementarlas.
 4. `docs(walkthrough)`: resultado del spike con una tabla de criterios y **la puerta de decisión** del autor.
 5. `feat(ui)`: puente con el engine (suscriptor del bus con canal acotado, contador de eventos perdidos) y arranque y
    parada del engine; el inicio de sesión va en su hilo.
-6. `feat(ui)`: pantalla de chat con filtro por plataforma y envío (lo que F3 dejó para la interfaz).
+6. `feat(ui)`: pantalla de chat con **filtro por plataforma** y envío (lo que F3 dejó para la interfaz).
 7. `feat(engine)` y `feat(ui)`: conexiones e inicio de sesión; volver a resolver la identidad de Kick al cambiar de
-   cuenta (P11), con su prueba en el engine.
+   cuenta (**P11**), con su prueba en el engine.
 8. `feat(ui)`: ajustes, con `reload_settings` y el aviso de secciones inválidas.
-9. `feat(ui)`: recompensas con las de cada plataforma y `#N`; las miniaturas (P38) piden su propio ADR (biblioteca de
-   imágenes y `ffmpeg` para vídeo) y van en un parche aparte.
+9. `feat(ui)`: recompensas con las de cada plataforma y `#N`; las **miniaturas (P38)** piden su propio ADR (biblioteca de
+   imágenes y `ffmpeg` para vídeo) y van en un parche aparte (9b), justo después.
 10. `feat(ui)`: música (cola, playlists, volumen), voz y webhooks (destinos, prueba y estadísticas).
 11. `feat(ui)`: overlays (direcciones con token, copiar, estado) y la vista previa de D4.
 12. `feat(ui)`: temas, iconos e i18n.
 13. `docs(walkthrough)`: cierre de F9 con la paridad, `docs/estado.md` y la firma.
+
+**Lo que las fases anteriores dejaron a la interfaz**, en el orden en que entra: el filtro del chat por plataforma (F3,
+parche 6), la renovación de la identidad de Kick al cambiar de cuenta (P11, parche 7) y las miniaturas de los medios de las
+recompensas (P38, parche 9b). Quien exporte parches de este plan hace `git fetch` y `git rebase origin/master` antes de
+exportar, por si el autor aplicó mientras tanto parches de F7 o F8.
 
 ## 8. Dependencias y licencias
 
@@ -180,18 +185,19 @@ estimación: las pantallas pueden agruparse o dividirse al implementarlas.
 
 ## 11. Decisiones del autor
 
-Pendientes (P61):
+Tomadas el 2026-12-06 (P61): el autor aceptó el diseño y el [ADR-0036](../adr/0036-gpui-kit-para-la-interfaz.md) y
+decidió D1 a D9 **según la recomendación de este diseño**. Lo que cada una queda así:
 
-- **D1**: confirmar GPUI Kit (`gpui-kit =0.12.0`) como forma de usar GPUI, con el spike como puerta (ADR-0036), o volver
-  a GPUI directo.
-- **D2**: `gpui-component` completo (propuesto: es lo que ahorra más trabajo) o solo `gpui-base` con estilo propio.
-- **D3**: cómo se abre: subcomando `syon ui` (propuesto, mientras dura F9) o que `syon` sin argumentos abra la ventana.
-- **D4**: vista previa de los overlays: (a) botón «abrir en el navegador» (siempre posible), (b) aproximación dibujada con
-  componentes nativos para música y chat (propuesto: a y b) o (c) una vista web incrustada (descartada por ahora: dependencia y
-  ventana hija propias).
-- **D5**: idiomas desde el principio: solo español (propuesto) o español e inglés.
-- **D6**: tema: claro, oscuro o seguir el sistema (propuesto: seguir el sistema).
-- **D7**: guardar el tamaño de la ventana y los filtros en una sección `[ui]` de `settings.toml` (propuesto) o no
-  guardar nada.
-- **D8**: tipografía: Meslo Nerd Font incluida (criterio 4 del ADR-0005) o la del sistema.
-- **D9**: si el spike obliga a subir el toolchain de `1.91.1`, ¿se sube o se pasa a un respaldo?
+- **D1**: GPUI a través de `gpui-kit =0.12.0`, con el spike como puerta (ADR-0036).
+- **D2**: `gpui-component` completo; solo se estudia reducir sus funciones en el parche 2 del plan.
+- **D3**: `syon ui` mientras dure F9; `syon` sin argumentos no abre la ventana.
+- **D4**: vista previa de los overlays con (a) botón «abrir en el navegador» y (b) aproximación dibujada con componentes
+  nativos para música y chat; sin vista web incrustada (c).
+- **D5**: solo español al empezar; los textos van por `rust-i18n` desde el principio para añadir otro idioma sin tocar las
+  vistas.
+- **D6**: tema que sigue el sistema.
+- **D7**: tamaño de la ventana y filtros en una sección `[ui]` de `settings.toml`.
+- **D8**: Meslo Nerd Font incluida en el repositorio (criterio 4 del ADR-0005), previa revisión de su licencia (sección 8).
+- **D9**: este diseño no daba una recomendación explícita; se sigue lo que dice el plan (parche 2): si el spike obliga a
+  subir el toolchain de `1.91.1`, el cambio va en un parche aparte y el autor confirma la versión antes de aplicarlo. No se
+  pasa a un respaldo por eso solo. El spike ya lo necesita: ver P64 en [`docs/estado.md`](../estado.md).

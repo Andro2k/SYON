@@ -19,6 +19,6 @@ contra su código antes de cerrar F0. Estados: `Pendiente` · `En curso` · `Hec
 | PO token para YouTube | Sí | F7 | Pendiente (diseño 011, D5: sin PO token; se usan los clientes que YouTube sirve sin él, como Sonora, y depende del contraste en vivo) |
 | Webhooks salientes | En diseño (v1.6.9) | F8 | Hecho; contrastado con Discord el 2026-12-06 (`add --format discord` y `test`) y el resto del contraste, pendiente (P63) ([WT-0.8.0_03](../walkthroughs/WT-0.8.0_03.md), [diseño 014](../designs/014-webhooks-salientes.md)); sin `cheer`, `raid`, `goal` ni `command`, que el dominio todavía no modela |
 | Ajustes persistentes en TOML con interfaz de proveedor | Sí | F1 | Hecho (`SettingsStore` en `syon-app`, `syon-storage-toml` y `Engine::start`; incluye `[logging]`, `[kick]`, `[twitch]` y `[chat]`) |
-| Interfaz de escritorio (temas, iconos, i18n) | Sí | F9 | Pendiente ([diseño 016](../designs/016-interfaz-gpui-kit.md) y [ADR-0036](../adr/0036-gpui-kit-para-la-interfaz.md) propuestos el 2026-12-06; falta aceptarlos y hacer el spike) |
+| Interfaz de escritorio (temas, iconos, i18n) | Sí | F9 | Pendiente ([diseño 016](../designs/016-interfaz-gpui-kit.md) y [ADR-0036](../adr/0036-gpui-kit-para-la-interfaz.md) aceptados por el autor el 2026-12-06; falta hacer el spike y las pantallas) |
 | Instalador y actualizador | Sí | F10 | Pendiente |
 | Registro de diagnóstico en archivo | Sí | F1 | Hecho (`syon.log` de 16 MB con rotación, marca por arranque, redacción de secretos y registro de pánicos, [ADR-0006](../adr/0006-registro-de-diagnostico.md)) |

@@ -1,6 +1,6 @@
 # ADR-0036: Interfaz: GPUI Kit como distribución de GPUI
 
-- Estado: Propuesta
+- Estado: Aceptada (a validar con el spike de F9)
 - Fecha: 2026-12-06
 
 ## Contexto
@@ -29,7 +29,7 @@ como única dependencia. Lo que se comprobó el 2026-12-06 en crates.io y en el 
 
 La interfaz de SYON usará GPUI **a través de `gpui-kit`**, fijado exacto (`=0.12.0`, regla de «crate joven» de
 `AGENTS.md`), en un crate nuevo `syon-ui`. Es una concreción del ADR-0005, no una contradicción: sigue siendo GPUI, con
-un solo conjunto de versiones. La decisión **no es definitiva** hasta que el spike de F9 cumpla los seis criterios del
+un solo conjunto de versiones. El autor la aceptó el 2026-12-06. La decisión **no es definitiva** hasta que el spike de F9 cumpla los seis criterios del
 ADR-0005 (diseño [016](../designs/016-interfaz-gpui-kit.md)); si falla alguno de los críticos, el autor elige entre los
 respaldos del ADR-0005.
 
