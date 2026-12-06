@@ -39,7 +39,7 @@ jobs:
             sherpa_sha256: 61a0b0371b54554c65068f994c83de482e78928fa9d0b7dfb7c35a451595e7fb
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # La salida de audio de rodio usa ALSA en Linux (ADR-0022); Windows no necesita nada.
@@ -120,7 +120,7 @@ jobs:
       # descargaba entera la 1.91.1, con clippy y rust-analyzer incluidos.
       RUSTUP_TOOLCHAIN: stable
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: taiki-e/install-action@v2
