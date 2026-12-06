@@ -146,12 +146,12 @@ fn wrap_text(text: &str, max_width: usize) -> Vec<String> {
         let mut end_byte = rest.len();
         let mut last_space_byte = None;
         for (count, (idx, ch)) in rest.char_indices().enumerate() {
+            if ch.is_whitespace() {
+                last_space_byte = Some(idx);
+            }
             if count == max_width {
                 end_byte = idx;
                 break;
-            }
-            if ch.is_whitespace() {
-                last_space_byte = Some(idx);
             }
         }
         let split_at = last_space_byte.filter(|&i| i > 0).unwrap_or(end_byte);
