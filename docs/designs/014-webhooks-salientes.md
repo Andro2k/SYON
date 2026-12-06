@@ -1,6 +1,6 @@
 # Diseño 014: webhooks salientes (F8)
 
-- Estado: Aceptado por el autor el 2026-12-05, con D1 a D7 tal como se recomendaban
+- Estado: Implementado el 2026-12-05 (aceptado por el autor ese día con D1 a D7 tal como se recomendaban); falta el contraste en vivo (P55)
 - Fase: F8
 - Fecha: 2026-12-04
 - Origen: fase F8 del [roadmap](../roadmap.md). El autor dio por cerrada F6 el 2026-12-04 y pidió seguir con F8. La

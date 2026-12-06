@@ -31,13 +31,14 @@ crates/
   syon-domain/          tipos puros: eventos, usuarios, marca de tiempo (sin I/O ni async)
   syon-app/             puertos (traits) y casos de uso
   syon-storage-toml/    adaptador de ajustes sobre TOML (settings.toml, escritura atómica)
-  syon-storage-credentials/  adaptador de tokens OAuth sobre TOML (credentials.toml, permisos 0600)
+  syon-storage-credentials/  adaptador de tokens OAuth (credentials.toml) y de destinos de webhooks (webhooks.toml) sobre TOML, permisos 0600
   syon-storage-sqlite/  adaptadores SQLite: asociaciones de recompensas (rewards.sqlite3) y estado de los widgets (widgets.sqlite3)
   syon-platform-kick/   adaptador de Kick: feed en tiempo real con reconexión, traducción de eventos y OAuth
   syon-platform-twitch/ adaptador de Twitch: OAuth, API de Helix y conexión a EventSub
   syon-tts-supertonic/  adaptador de voz: Supertonic-3 integrado en el proceso con sherpa-onnx (OfflineTts), sin programa externo
   syon-tts-rodio/       adaptador de reproducción: suena el WAV de la voz con rodio
   syon-overlay-http/    adaptador del servidor local de overlays: páginas, medios y WebSocket en 127.0.0.1 (Axum sobre Hyper)
+  syon-webhook-reqwest/ adaptador de los webhooks salientes: da formato a la carga (genérica o de Discord), la firma con HMAC-SHA256 y la envía con reqwest
   syon-engine/          ensambla todo: bus, rutas, logging, runtime, conectores; corre sin interfaz
   syon/                 binario de consola: run (conecta y muestra eventos) y login; credenciales de la aplicación
 xtask/                  tareas de mantenimiento (cargo xtask)
