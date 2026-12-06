@@ -172,8 +172,9 @@ exportar, por si el autor aplicó mientras tanto parches de F7 o F8.
 
 ## 10. Riesgos y pendientes
 
-- **Versión mínima de Rust desconocida**: `gpui-kit` y `gpui-pre` no declaran `rust-version`. Con `1.91.1` puede no
-  compilar, como pasó con `cargo-deny` y `cargo-machete`. Es lo primero que mide el parche 2.
+- **Versión mínima de Rust**: `gpui-kit` y `gpui-pre` no declaran `rust-version`. Medido el 2026-12-06 en Linux
+  ([WT-0.9.0_02](../walkthroughs/WT-0.9.0_02.md)): con `1.91.1` no compila y con `1.100.1` sí; el mínimo exacto está por
+  determinar. Decidirlo es P64 (D9).
 - **API inestable**: cada subida de `gpui-kit` puede romper. Se sube a mano y de una en una.
 - **Árbol de dependencias grande**: más tiempo de compilación, más licencias que revisar y más posibilidad de avisos en
   `cargo deny`. Se mide, no se supone.
