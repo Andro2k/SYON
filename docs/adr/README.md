@@ -29,7 +29,7 @@ stateDiagram-v2
 | [0002](0002-lenguaje-rust.md) | Lenguaje: Rust | Aceptada |
 | [0003](0003-arquitectura-hexagonal-workspace.md) | Arquitectura hexagonal en un workspace de Cargo | Aceptada |
 | [0004](0004-politica-de-dependencias.md) | Política de dependencias | Aceptada |
-| [0005](0005-ui-gpui-directo.md) | Interfaz: GPUI directo desde Rust | Aceptada (a validar en F9) |
+| [0005](0005-ui-gpui-directo.md) | Interfaz: GPUI directo desde Rust | Aceptada (a validar en F9; la distribución, en el [ADR-0036](0036-gpui-kit-para-la-interfaz.md)) |
 | [0006](0006-registro-de-diagnostico.md) | Registro de diagnóstico con `log`, `env_logger` y un archivo acotado | Aceptada |
 | [0007](0007-bus-de-eventos.md) | Bus de eventos con un canal acotado por consumidor | Aceptada |
 | [0008](0008-configuracion-toml.md) | Configuración en TOML, preferencias separadas del estado y formato propio del adaptador | Aceptada |
@@ -60,6 +60,7 @@ stateDiagram-v2
 | [0033](0033-licencia-gpl-3-0-or-later.md) | SYON se publica bajo GPL-3.0-or-later | Aceptada |
 | [0034](0034-listado-de-recompensas-de-las-plataformas.md) | Listado de las recompensas de puntos de las plataformas detrás del puerto `RewardCatalog` | Aceptada |
 | [0035](0035-webhooks-salientes-con-hmac-y-reqwest.md) | Webhooks salientes con firma `hmac` y entrega propia sobre `reqwest` | Aceptada |
+| [0036](0036-gpui-kit-para-la-interfaz.md) | Interfaz: GPUI Kit como distribución de GPUI, en el crate `syon-ui` | Propuesta |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el
 siguiente número libre y añadir la fila a esta tabla en el mismo commit.

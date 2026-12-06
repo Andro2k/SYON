@@ -15,12 +15,12 @@ Una fase se cierra solo cuando se cumple su criterio de salida.
 | F6 | Servidor de overlays (alertas, chat, widgets) | Overlays visibles en OBS |
 | F7 | Música y playlists | Paridad con MiniKick |
 | F8 | Webhooks salientes | Entrega con reintentos |
-| F9 | Interfaz con GPUI (spike previo, ver ADR-0005) | Criterios del spike cumplidos |
+| F9 | Interfaz con GPUI Kit (spike previo, ver [ADR-0005](adr/0005-ui-gpui-directo.md), [ADR-0036](adr/0036-gpui-kit-para-la-interfaz.md) y [diseño 016](designs/016-interfaz-gpui-kit.md)) | Criterios del spike cumplidos |
 | F10 | Distribución: instalador y actualizador | Instalación y actualización probadas en Windows |
 
 ## Decisiones pendientes
 
-- Elección definitiva de la UI: se valida en F9 (ADR-0005).
+- Elección definitiva de la UI: se valida en F9 (ADR-0005); GPUI Kit como forma de usar GPUI está propuesto en el [ADR-0036](adr/0036-gpui-kit-para-la-interfaz.md).
 
 ## Decisiones tomadas
 

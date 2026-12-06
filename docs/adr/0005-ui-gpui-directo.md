@@ -1,6 +1,6 @@
 # ADR-0005: Interfaz: GPUI directo desde Rust
 
-- Estado: Aceptada (a validar con un spike en F9)
+- Estado: Aceptada (a validar con un spike en F9; la distribución de GPUI la concreta el [ADR-0036](0036-gpui-kit-para-la-interfaz.md))
 - Fecha: 2026-11-24
 
 ## Contexto

@@ -1,0 +1,197 @@
+# Diseño 016: interfaz de escritorio con GPUI Kit (F9)
+
+- Estado: Propuesta
+- Fase: F9
+- Fecha: 2026-12-06
+- Origen: fase F9 del [roadmap](../roadmap.md). El autor dio por cerrada F4 el 2026-12-06 y pidió el plan de F9 con
+  GPUI Kit. Parte del [ADR-0005](../adr/0005-ui-gpui-directo.md) (GPUI, a validar con un spike) y del
+  [ADR-0036](../adr/0036-gpui-kit-para-la-interfaz.md) (GPUI a través de `gpui-kit`). No se copia código de nadie.
+
+## 1. Objetivo y alcance
+
+Paridad con la fila «Interfaz de escritorio (temas, iconos, i18n)» de la [paridad](../requirements/paridad.md): una
+ventana de escritorio que es un **cliente del engine**, sin lógica de negocio, para hacer con el ratón lo que hoy se
+hace con `syon run`, `syon rewards`, `syon music`, `syon webhooks` y `settings.toml`.
+
+**Dentro:**
+
+- Chat unificado con filtro por plataforma, envío a una, a otra o a todas, y lista virtualizada.
+- Estado de las conexiones, inicio de sesión de Kick y de Twitch y renovación de la identidad de Kick al cambiar de
+  cuenta (P11).
+- Ajustes: chat, voz, música, overlays y registro, con recarga en caliente.
+- Recompensas: asociaciones, recompensas ya creadas en cada plataforma y miniaturas de los medios (P38).
+- Música: ahora suena, cola, playlists y volumen, y la vista previa que la paridad reserva a la interfaz.
+- Overlays: direcciones con su token, estado del servidor y una vista previa.
+- Webhooks salientes (F8, ya implementada): destinos, activarlos o desactivarlos, envío de prueba y estadísticas de entrega.
+- Temas, iconos y textos traducibles.
+
+**Fuera:**
+
+- Instalador y actualizador: son de F10. F9 solo comprueba que la compilación de lanzamiento arranca sin consola.
+- Móvil y web, el entorno de extensiones en JavaScript y `gpui-shell` de GPUI Kit: no se usan.
+- Quitar la TUI de `syon run` ([diseño 013](013-cli-tui-interactiva.md)): se mantiene; la interfaz es otra forma de
+  usar el mismo engine.
+
+## 2. Punto de partida en SYON
+
+- El engine corre sin interfaz y ya expone lo que una UI necesita en `Engine`: `chat_handle`, `tts`, `music`, `bus`,
+  `connection_status`, `settings`, `reload_settings`, `reload_rewards`, `list_platform_rewards`, `observe_rewards`,
+  `overlay_publisher`, `overlay_addr`, `overlay_connections`, `start_platforms`, `stop_platforms`, `login` y
+  `runtime_handle`, además de `reload_webhooks` y `webhook_stats` para los webhooks ([diseño 014](014-webhooks-salientes.md)).
+- `arch-check` ya reconoce `syon-ui` como interfaz: depende de `syon-engine` y de `syon-app`, y el binario `syon`
+  depende de `syon-ui`. No hay que tocar `xtask`.
+- La gestión de asociaciones de recompensas y de destinos de webhooks (alta, baja, validación) vive hoy en el binario
+  (`crates/syon/src/rewards.rs` y `webhooks.rs`), que sobre los puertos de `syon-app` aplica sus propias reglas. `syon-ui`
+  no puede depender del binario: si necesita las mismas reglas, hay que subirlas al engine o a `syon-app`, con su prueba y
+  en su propio parche, y que el binario las use también, para no duplicarlas.
+- El texto de cada línea del feed (`events.rs`) vive en el binario `syon` y no es reutilizable desde otro crate. La UI no
+  lo importa: dibuja los eventos de `syon-domain` (autor, color, roles y emotes del chat) con sus propios componentes.
+- `Engine::login` bloquea el hilo y devuelve un error si se llama desde una tarea asíncrona (lo prueba
+  `engine_blocking_context`): la interfaz debe llamarlo desde un hilo aparte, nunca desde el de dibujo.
+- El engine posee un runtime de `tokio`; GPUI trae el suyo para su hilo principal. Los dos se hablan por canales; la UI no
+  espera al engine ni el engine a la UI.
+
+## 3. Qué es GPUI Kit
+
+Resumido del [ADR-0036](../adr/0036-gpui-kit-para-la-interfaz.md): `gpui-kit` 0.12.0 (Apache-2.0, edición 2024) es el
+crate paraguas de Longbridge; fija el GPUI que le corresponde (`=0.3.15`, familia `gpui-pre`), añade `gpui-base`
+(comportamiento sin estilo), `gpui-component` (el sistema de interfaz con estilo) y los iconos Lucide. Es anterior a la
+1.0, no declara su versión mínima de Rust y su destino principal es el escritorio. Lo que se comprobó en su código:
+`gpui-component` incluye lista virtual, campos de texto, tablas, barra lateral, ajustes, diálogos, notificaciones, barra
+de título, tema claro y oscuro y `rust-i18n`.
+
+## 4. Arquitectura
+
+```mermaid
+flowchart LR
+    plataformas["Kick y Twitch"] --> engine["syon-engine<br/>(runtime de tokio)"]
+    engine -->|"bus de eventos"| puente["syon-ui · puente<br/>(suscriptor del bus)"]
+    puente -->|"canal acotado"| modelos["syon-ui · modelos<br/>(estado en GPUI)"]
+    modelos --> vistas["syon-ui · vistas<br/>(chat, conexiones, ajustes...)"]
+    vistas -->|"órdenes: enviar, guardar, iniciar sesión"| engine
+```
+
+Un crate nuevo, **`syon-ui`**, con cuatro capas internas (módulos, no crates; YAGNI):
+
+1. **`app`**: arranque (`gpui_kit::application()`, `gpui_kit::init`, iconos, tipografías, ventana), el único sitio que
+   nombra a GPUI Kit más allá de las vistas.
+2. **`bridge`**: el puente con el engine. Es un consumidor más del bus (el bus nunca bloquea): recibe los eventos por su
+   cola acotada, los pasa a la UI por un canal y despierta al hilo de dibujo. Si la UI va lenta, **pierde sus propios
+   eventos y los cuenta** (`SubscriberStats`), como cualquier otro consumidor; la barra de estado muestra el contador.
+3. **`models`**: el estado que dibujan las vistas, en entidades de GPUI: mensajes del chat con tope, conexiones, ajustes
+   en edición, recompensas, música y direcciones de los overlays. Solo guardan datos del engine; no deciden nada.
+4. **`views`**: una por pantalla, sin consultas ni cálculos. Reciben el modelo y emiten órdenes.
+
+Las órdenes largas (iniciar sesión, listar recompensas, guardar ajustes) corren fuera del hilo de dibujo, en el runtime
+del engine (`runtime_handle`) o en un hilo, y devuelven su resultado por el mismo canal. `Engine::login` va en un hilo
+propio por lo dicho arriba.
+
+El binario añade el subcomando `syon ui` que arranca el engine, lo entrega a `syon-ui` y abre la ventana (D3).
+
+## 5. Pantallas y de dónde sale cada dato
+
+| Pantalla | Qué muestra o hace | API del engine que usa |
+| --- | --- | --- |
+| Chat | Feed virtualizado, filtro por plataforma, envío a una o a todas | `bus` (suscriptor), `chat_handle`, `chat_platforms` |
+| Conexiones | Estado de Kick y Twitch, iniciar y cerrar sesión, identidad de Kick | `connection_status`, `login`, `start_platforms`, `stop_platforms` |
+| Ajustes | Chat, voz, música, overlays y registro, con aviso de lo inválido | `settings`, `reload_settings` |
+| Recompensas | Asociaciones, recompensas de cada plataforma (`#N`), miniaturas | `list_platform_rewards`, `reload_rewards`, `observe_rewards` |
+| Música | Ahora suena, cola, playlists, volumen y vista previa | `music` (`MusicHandle`) |
+| Overlays | Direcciones con token, copiar, estado, conexiones y vista previa | `overlay_addr`, `overlay_connections`, `overlay_urls` |
+| Voz | Probar una frase y detenerla | `tts` (`TtsHandle`) |
+| Webhooks | Destinos, activar o desactivar, enviar una prueba, estadísticas | `WebhookEndpointStore` (`syon-app`), `reload_webhooks`, `webhook_stats`, `generate_webhook_secret`, `webhook_test_event` |
+
+Lo que hoy solo se puede hacer escribiendo en `settings.toml` o con la TUI debe poder hacerse aquí; lo que la interfaz
+necesite y el engine no dé (por ejemplo, volver a resolver la identidad de Kick, P11) se pide como cambio en el engine,
+en su propio parche y con su prueba, nunca se resuelve dentro de `syon-ui`.
+
+## 6. El spike de F9
+
+Los seis criterios del ADR-0005, cómo se prueban y qué pasa si fallan. Los criterios **1, 2, 3 y 6** son críticos.
+
+| # | Criterio | Cómo se prueba | Aprobado si |
+| --- | --- | --- | --- |
+| 1 | Estabilidad de la API | `gpui-kit` fijado `=0.12.0`; compilar con `1.91.1`; `cargo tree -d` sin dos familias de GPUI; leer qué cambió entre la 0.9 y la 0.12 | Compila con el toolchain del repo (o el autor acepta subirlo) y hay una sola familia de GPUI |
+| 2 | Windows y Linux | Ventana con chat y ajustes en Windows (equipo del autor) y en Ubuntu (CI y a mano, X11 y Wayland si se puede) | Arranca y se maneja en ambos |
+| 3 | Lista virtualizada y campos de texto reales | 10 000 mensajes sintéticos con emotes y colores; escribir con acentos, pegar y movimiento de cursor | Desplaza sin tirones y el texto se edita como en cualquier aplicación |
+| 4 | Tipografías (Meslo Nerd Font) e iconos | Cargar Meslo desde el repositorio y los iconos Lucide del paquete | Se ven los símbolos de la fuente y los iconos |
+| 5 | Vista previa de overlays | Ver D4 | Una de las tres vías de D4 funciona |
+| 6 | Empaquetado | Compilación de lanzamiento: tamaño, arranque sin consola en Windows, icono `.ico` y `.png` | Arranca sin ventana de consola y el tamaño es asumible; el instalador es de F10 |
+
+Si falla un criterio crítico, el autor elige entre los respaldos del ADR-0005 (Tauri, Slint, iced, egui, Qt vía
+`cxx-qt`) **antes** de escribir más pantallas. Lo hecho hasta entonces (puente y modelos) no depende de GPUI y se
+conserva.
+
+## 7. Plan de parches (tras la aceptación)
+
+Cada parche es atómico, deja `cargo xtask verify` en verde y se entrega como `git format-patch`. La cuenta es una
+estimación: las pantallas pueden agruparse o dividirse al implementarlas.
+
+1. `docs(adr)`: aceptar el ADR-0036 y el diseño 016 y decidir D1 a D9 (el autor).
+2. `feat(ui)`: crate `syon-ui` con `gpui-kit =0.12.0`, ventana vacía y `syon ui`; fila en `docs/deps.md`, medición de
+   `cargo deny`, de tiempo y de tamaño, y paquetes de sistema en la CI de Ubuntu. Si hace falta subir el toolchain o
+   permitir una licencia nueva en `deny.toml`, va en un parche aparte y lo decide el autor.
+3. `feat(ui)`: **spike**: lista virtualizada con 10 000 mensajes sintéticos, campo de texto, Meslo y iconos (criterios 3
+   y 4) y medición de la compilación de lanzamiento (6).
+4. `docs(walkthrough)`: resultado del spike con una tabla de criterios y **la puerta de decisión** del autor.
+5. `feat(ui)`: puente con el engine (suscriptor del bus con canal acotado, contador de eventos perdidos) y arranque y
+   parada del engine; el inicio de sesión va en su hilo.
+6. `feat(ui)`: pantalla de chat con filtro por plataforma y envío (lo que F3 dejó para la interfaz).
+7. `feat(engine)` y `feat(ui)`: conexiones e inicio de sesión; volver a resolver la identidad de Kick al cambiar de
+   cuenta (P11), con su prueba en el engine.
+8. `feat(ui)`: ajustes, con `reload_settings` y el aviso de secciones inválidas.
+9. `feat(ui)`: recompensas con las de cada plataforma y `#N`; las miniaturas (P38) piden su propio ADR (biblioteca de
+   imágenes y `ffmpeg` para vídeo) y van en un parche aparte.
+10. `feat(ui)`: música (cola, playlists, volumen), voz y webhooks (destinos, prueba y estadísticas).
+11. `feat(ui)`: overlays (direcciones con token, copiar, estado) y la vista previa de D4.
+12. `feat(ui)`: temas, iconos e i18n.
+13. `docs(walkthrough)`: cierre de F9 con la paridad, `docs/estado.md` y la firma.
+
+## 8. Dependencias y licencias
+
+- Directa y nueva: `gpui-kit =0.12.0`, con un ADR (el 0035), su fila en `docs/deps.md` y `cargo deny` en verde. Se
+  empieza con las funciones por defecto y se estudia reducirlas en el parche 2 (D2); `gpui-fast` queda fuera.
+- Indirectas a vigilar: la familia `gpui-pre` (`=0.3.15`), `rust-i18n` y el árbol de captura de pantalla y desarrollo de
+  `gpui-pre`, que `cargo deny` y `cargo machete` deben dejar pasar.
+- `unsafe`: el workspace lo prohíbe en el código de SYON, no en las dependencias; `syon-ui` hereda la prohibición.
+- Tipografía Meslo Nerd Font: incluirla en el repositorio exige revisar su licencia (se cree libre, sin verificar aquí) y
+  anotarla en `docs/deps.md`.
+
+## 9. Criterio de salida
+
+- Los seis criterios del ADR-0005 cumplidos y anotados en el walkthrough del spike.
+- Cada pantalla de la sección 5 funciona contra el engine real en Windows y en Ubuntu.
+- P11 resuelto, el filtro del chat por plataforma hecho y las miniaturas (P38) hechas o descartadas por el autor.
+- `cargo xtask verify`, `cargo deny` y `cargo machete` en verde en Ubuntu y Windows.
+- La TUI y la consola siguen funcionando como hasta ahora.
+
+## 10. Riesgos y pendientes
+
+- **Versión mínima de Rust desconocida**: `gpui-kit` y `gpui-pre` no declaran `rust-version`. Con `1.91.1` puede no
+  compilar, como pasó con `cargo-deny` y `cargo-machete`. Es lo primero que mide el parche 2.
+- **API inestable**: cada subida de `gpui-kit` puede romper. Se sube a mano y de una en una.
+- **Árbol de dependencias grande**: más tiempo de compilación, más licencias que revisar y más posibilidad de avisos en
+  `cargo deny`. Se mide, no se supone.
+- **Dos ejecutores**: el de GPUI y el `tokio` del engine. Un `await` mal colocado en el hilo de dibujo congela la ventana;
+  por eso todo pasa por canales acotados.
+- **Sin vista web**: ver D4. La política de seguridad de los overlays (solo `127.0.0.1` y con token) no cambia.
+- **Verificación**: este diseño se escribió sin compilar nada de GPUI Kit en este repositorio; todo lo dicho de la
+  biblioteca sale de su documentación y de su código publicado, no de una prueba propia.
+
+## 11. Decisiones del autor
+
+Pendientes (P61):
+
+- **D1**: confirmar GPUI Kit (`gpui-kit =0.12.0`) como forma de usar GPUI, con el spike como puerta (ADR-0036), o volver
+  a GPUI directo.
+- **D2**: `gpui-component` completo (propuesto: es lo que ahorra más trabajo) o solo `gpui-base` con estilo propio.
+- **D3**: cómo se abre: subcomando `syon ui` (propuesto, mientras dura F9) o que `syon` sin argumentos abra la ventana.
+- **D4**: vista previa de los overlays: (a) botón «abrir en el navegador» (siempre posible), (b) aproximación dibujada con
+  componentes nativos para música y chat (propuesto: a y b) o (c) una vista web incrustada (descartada por ahora: dependencia y
+  ventana hija propias).
+- **D5**: idiomas desde el principio: solo español (propuesto) o español e inglés.
+- **D6**: tema: claro, oscuro o seguir el sistema (propuesto: seguir el sistema).
+- **D7**: guardar el tamaño de la ventana y los filtros en una sección `[ui]` de `settings.toml` (propuesto) o no
+  guardar nada.
+- **D8**: tipografía: Meslo Nerd Font incluida (criterio 4 del ADR-0005) o la del sistema.
+- **D9**: si el spike obliga a subir el toolchain de `1.91.1`, ¿se sube o se pasa a un respaldo?
