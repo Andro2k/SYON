@@ -41,7 +41,7 @@ sha2 = "0.10"
 base64 = "0.23"
 rand = "0.10"
 # WebSocket del feed de Kick y, después, de EventSub de Twitch (ADR-0015); TLS con rustls.
-tokio-tungstenite = { version = "0.29", features = ["rustls-tls-webpki-roots"] }
+tokio-tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 # Solo `SinkExt` y `StreamExt` para leer y escribir en el WebSocket.
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
 toml = { version = "1", default-features = false, features = ["std", "serde", "parse", "display"] }
