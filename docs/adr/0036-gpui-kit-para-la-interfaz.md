@@ -22,7 +22,7 @@ como única dependencia. Lo que se comprobó el 2026-12-06 en crates.io y en el 
   notificaciones, barra de título, temas claro y oscuro con tipografías de sistema y `rust-i18n`.
 - Es una versión anterior a la 1.0 y publica con frecuencia (de la 0.6 a la 0.12 en pocos meses; su arranque mínimo
   cambió entre la 0.6 y la 0.9). No declara `rust-version`, así que su versión mínima de Rust no consta y hay que
-  comprobarla con el toolchain del repositorio (`1.91.1`).
+  comprobarla con el toolchain del repositorio (`1.100.1`, desde P64).
 - Su destino principal es el escritorio. No trae una vista web: muestra Markdown y HTML con sus propios componentes.
 
 ## Decisión
@@ -51,9 +51,9 @@ respaldos del ADR-0005.
   la GPL-3.0-or-later de SYON ([ADR-0033](0033-licencia-gpl-3-0-or-later.md)); no es asesoría legal.
 - Cada subida de `gpui-kit` puede romper la compilación. Se sube a mano, una versión cada vez, y con el spike como
   prueba de humo.
-- El toolchain de `rust-toolchain.toml` (`1.91.1`) se queda corto: el spike midió en Linux que `gpui-kit =0.12.0` no
-  compila con él y sí con `1.100.1` ([WT-0.9.0_02](../walkthroughs/WT-0.9.0_02.md)). Subirlo es una decisión del autor (P64) y afecta a
-  toda la CI.
+- El toolchain de `rust-toolchain.toml` era `1.91.1` y se quedaba corto: el spike midió en Linux que `gpui-kit =0.12.0` no
+  compila con él y sí con `1.100.1` ([WT-0.9.0_02](../walkthroughs/WT-0.9.0_02.md)). El autor lo subió a `1.100.1` el 2026-12-06 (P64), lo que
+  afecta a toda la CI.
 - La CI de Ubuntu necesitará paquetes de sistema para GPUI (ventanas, teclado y gráficos); la lista exacta se fija en el
   spike.
 - `arch-check` ya reconoce `syon-ui` como interfaz (depende de `syon-engine` y `syon-app`, y `syon` depende de él); no

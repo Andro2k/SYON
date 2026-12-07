@@ -111,7 +111,7 @@ Los seis criterios del ADR-0005, cómo se prueban y qué pasa si fallan. Los cri
 
 | # | Criterio | Cómo se prueba | Aprobado si |
 | --- | --- | --- | --- |
-| 1 | Estabilidad de la API | `gpui-kit` fijado `=0.12.0`; compilar con `1.91.1`; `cargo tree -d` sin dos familias de GPUI; leer qué cambió entre la 0.9 y la 0.12 | Compila con el toolchain del repo (o el autor acepta subirlo) y hay una sola familia de GPUI |
+| 1 | Estabilidad de la API | `gpui-kit` fijado `=0.12.0`; compilar con el toolchain del repositorio (`1.100.1`); `cargo tree -d` sin dos familias de GPUI; leer qué cambió entre la 0.9 y la 0.12 | Compila con el toolchain del repo (o el autor acepta subirlo) y hay una sola familia de GPUI |
 | 2 | Windows y Linux | Ventana con chat y ajustes en Windows (equipo del autor) y en Ubuntu (CI y a mano, X11 y Wayland si se puede) | Arranca y se maneja en ambos |
 | 3 | Lista virtualizada y campos de texto reales | 10 000 mensajes sintéticos con emotes y colores; escribir con acentos, pegar y movimiento de cursor | Desplaza sin tirones y el texto se edita como en cualquier aplicación |
 | 4 | Tipografías (Meslo Nerd Font) e iconos | Cargar Meslo desde el repositorio y los iconos Lucide del paquete | Se ven los símbolos de la fuente y los iconos |
@@ -201,4 +201,4 @@ decidió D1 a D9 **según la recomendación de este diseño**. Lo que cada una q
 - **D8**: Meslo Nerd Font incluida en el repositorio (criterio 4 del ADR-0005), previa revisión de su licencia (sección 8).
 - **D9**: este diseño no daba una recomendación explícita; se sigue lo que dice el plan (parche 2): si el spike obliga a
   subir el toolchain de `1.91.1`, el cambio va en un parche aparte y el autor confirma la versión antes de aplicarlo. No se
-  pasa a un respaldo por eso solo. El spike ya lo necesita: ver P64 en [`docs/estado.md`](../estado.md).
+  pasa a un respaldo por eso solo. El autor lo confirmó el 2026-12-06: se sube a `1.100.1` ([WT-0.9.0_03](../walkthroughs/WT-0.9.0_03.md)).
