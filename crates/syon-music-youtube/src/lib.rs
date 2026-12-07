@@ -9,7 +9,9 @@
 
 mod client;
 mod hosts;
+mod js;
 mod parse;
+mod player_script;
 mod profiles;
 #[cfg(test)]
 mod test_support;
@@ -22,10 +24,12 @@ mod tests {
     /// debe tocar el sistema de archivos. La prueba lee los fuentes, sin su módulo de pruebas.
     #[test]
     fn el_codigo_de_produccion_no_escribe_archivos() {
-        const SOURCES: [(&str, &str); 4] = [
+        const SOURCES: [(&str, &str); 6] = [
             ("client.rs", include_str!("client.rs")),
             ("hosts.rs", include_str!("hosts.rs")),
+            ("js.rs", include_str!("js.rs")),
             ("parse.rs", include_str!("parse.rs")),
+            ("player_script.rs", include_str!("player_script.rs")),
             ("profiles.rs", include_str!("profiles.rs")),
         ];
         const FORBIDDEN: [&str; 6] = [

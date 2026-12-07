@@ -9,6 +9,19 @@ use serde_json::{Value, json};
 /// Dirección de la API interna de YouTube. El cliente solo pide a este host (`hosts.rs`).
 pub(crate) const API_BASE: &str = "https://www.youtube.com/youtubei/v1";
 
+/// Dirección del sitio de YouTube, de donde se baja el script del reproductor (D10). Es un host de
+/// la lista de `hosts.rs`.
+pub(crate) const SITE_BASE: &str = "https://www.youtube.com";
+
+/// Página que nombra el reproductor vigente: de su ruta (`…/s/player/<id>/…`) sale el identificador.
+pub(crate) const PLAYER_ID_PAGE: &str = "/iframe_api";
+
+/// Ruta del script del reproductor para un identificador de ocho caracteres hexadecimales, que
+/// `player_id_from` ya validó. Cambia cuando YouTube reorganiza sus rutas: se actualiza aquí.
+pub(crate) fn player_script_path(player_id: &str) -> String {
+    format!("/s/player/{player_id}/player_ias.vflset/en_US/base.js")
+}
+
 /// Parte fija de la miniatura de una pista: `{THUMBNAIL_BASE}/{id}/hqdefault.jpg`. Es una
 /// dirección conocida, no sale de la respuesta, y es el host que el servidor de overlays admite
 /// para las imágenes (ADR-0026).
@@ -39,6 +52,12 @@ enum ExtraValue {
 }
 
 impl ClientProfile {
+    /// Verdadero para los clientes embebidos, que devuelven la firma cifrada y piden el
+    /// `signatureTimestamp` del script del reproductor (D10).
+    pub(crate) const fn is_embedded(&self) -> bool {
+        self.embed_url.is_some()
+    }
+
     /// El objeto `context` de la petición, con idioma español y región de EE. UU.
     pub(crate) fn context(&self) -> Value {
         let mut client = json!({
@@ -144,6 +163,8 @@ mod tests {
         assert_eq!(context["client"]["androidSdkVersion"], 32);
         assert_eq!(SEARCH_CLIENT.context()["client"]["clientName"], "WEB");
         assert!(ANDROID_VR.context().get("thirdParty").is_none());
+        assert!(TV_EMBEDDED.is_embedded());
+        assert!(!ANDROID_VR.is_embedded() && !TV.is_embedded() && !IOS.is_embedded());
         assert_eq!(
             TV_EMBEDDED.context()["thirdParty"]["embedUrl"],
             "https://www.youtube.com/"

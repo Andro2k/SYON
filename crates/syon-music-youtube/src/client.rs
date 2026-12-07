@@ -1,11 +1,15 @@
 use crate::{
     hosts::HostPolicy,
     parse::{AudioStream, PlayerInfo, parse_player, parse_search},
-    profiles::{API_BASE, ClientProfile, PLAYER_CLIENTS, SEARCH_CLIENT, SEARCH_VIDEOS_ONLY},
+    player_script::{PlayerScript, ScriptStore, player_id_from},
+    profiles::{
+        API_BASE, ClientProfile, PLAYER_CLIENTS, PLAYER_ID_PAGE, SEARCH_CLIENT, SEARCH_VIDEOS_ONLY,
+        SITE_BASE, player_script_path,
+    },
 };
 use reqwest::{Client, Response, StatusCode, Url, redirect};
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 use syon_app::{Track, TrackAudio, TrackSource, TrackSourceError, TrackSourceFuture, VideoId};
 
 /// Plazo de cada petición, también de cada rango de audio.
@@ -22,6 +26,10 @@ const ATTEMPTS: u32 = 3;
 const RETRY_DELAY: Duration = Duration::from_millis(500);
 /// Tope de bytes de una respuesta de la API (JSON), que no es audio.
 const MAX_API_BYTES: u64 = 4 * 1024 * 1024;
+/// Tope de bytes de la página que nombra el reproductor vigente.
+const MAX_PAGE_BYTES: u64 = 1024 * 1024;
+/// Tope de bytes del script del reproductor (pesa unos pocos MB).
+const MAX_SCRIPT_BYTES: u64 = 12 * 1024 * 1024;
 
 /// Ajustes de la descarga que las pruebas acortan.
 #[derive(Debug, Clone, Copy)]
@@ -44,20 +52,30 @@ impl Tuning {
 pub struct YoutubeClient {
     http: Client,
     api_base: String,
+    /// Dirección del sitio, de donde salen la página del reproductor y su script.
+    site_base: String,
     policy: HostPolicy,
     tuning: Tuning,
+    /// El script del reproductor ya leído, compartido entre los clones del cliente.
+    scripts: Arc<ScriptStore>,
 }
 
 impl YoutubeClient {
     /// Crea el cliente con la política de hosts de producción.
     pub fn new() -> Result<Self, TrackSourceError> {
-        Self::build(API_BASE.to_owned(), HostPolicy::youtube(), Tuning::DEFAULT)
+        Self::build(
+            API_BASE.to_owned(),
+            SITE_BASE.to_owned(),
+            HostPolicy::youtube(),
+            Tuning::DEFAULT,
+        )
     }
 
     #[cfg(test)]
     fn for_tests(base_url: &str, port: u16, tuning: Tuning) -> Self {
         Self::build(
             format!("{base_url}/youtubei/v1"),
+            base_url.to_owned(),
             HostPolicy::with_test_server(port),
             tuning,
         )
@@ -66,6 +84,7 @@ impl YoutubeClient {
 
     fn build(
         api_base: String,
+        site_base: String,
         policy: HostPolicy,
         tuning: Tuning,
     ) -> Result<Self, TrackSourceError> {
@@ -87,8 +106,10 @@ impl YoutubeClient {
         Ok(Self {
             http,
             api_base,
+            site_base,
             policy,
             tuning,
+            scripts: Arc::new(ScriptStore::default()),
         })
     }
 
@@ -178,9 +199,125 @@ impl YoutubeClient {
         id: &VideoId,
         profile: &ClientProfile,
     ) -> Result<PlayerInfo, TrackSourceError> {
-        let body = json!({ "videoId": id.as_str(), "contentCheckOk": true, "racyCheckOk": true });
+        let mut body =
+            json!({ "videoId": id.as_str(), "contentCheckOk": true, "racyCheckOk": true });
+        // Un cliente embebido devuelve la firma cifrada: hace falta el script del reproductor,
+        // tanto para pedir con su `signatureTimestamp` como para descifrarla (D10).
+        let script = if profile.is_embedded() {
+            let script = self.script().await?;
+            if let Some(timestamp) = script.signature_timestamp() {
+                body["playbackContext"] =
+                    json!({ "contentPlaybackContext": { "signatureTimestamp": timestamp } });
+            }
+            Some(script)
+        } else {
+            None
+        };
         let response = self.post_api("player", profile, body).await?;
-        parse_player(id, &response)
+        let mut info = parse_player(id, &response, script.is_some())?;
+        if let Some(script) = script {
+            info.stream = Self::resolve_stream(info.stream, &script).await?;
+        }
+        Ok(info)
+    }
+
+    /// Descifra la firma y reescribe el parámetro `n` de una dirección de un cliente embebido,
+    /// con las dos funciones del script del reproductor. Si el script no trae la de `n`, la
+    /// dirección se queda como está: YouTube la ralentizará o la rechazará, y entonces el
+    /// cliente pasa al siguiente.
+    async fn resolve_stream(
+        mut stream: AudioStream,
+        script: &PlayerScript,
+    ) -> Result<AudioStream, TrackSourceError> {
+        if let Some(cipher) = stream.cipher.take() {
+            let signature = script.decipher(&cipher.signature).await?;
+            stream.url = with_query_param(&stream.url, &cipher.param, &signature)?;
+        }
+        if let Some(n) = query_param(&stream.url, "n") {
+            match script.transform_n(&n).await {
+                Ok(transformed) => {
+                    stream.url = with_query_param(&stream.url, "n", &transformed)?;
+                }
+                Err(error) => log::warn!("música: no se pudo reescribir el parámetro n: {error}"),
+            }
+        }
+        Ok(stream)
+    }
+
+    /// El script del reproductor vigente: el que se recuerda o, si no hay, el que se baja y se
+    /// lee. Un fallo es siempre «no disponible» para que se pruebe el cliente siguiente.
+    async fn script(&self) -> Result<Arc<PlayerScript>, TrackSourceError> {
+        let unavailable = |error: TrackSourceError| {
+            TrackSourceError::Unavailable(format!(
+                "no se pudo obtener el script del reproductor: {error}"
+            ))
+        };
+        let player_id = match self.scripts.fresh_player_id() {
+            Some(player_id) => player_id,
+            None => {
+                let page = self
+                    .get_text(
+                        &format!("{}{PLAYER_ID_PAGE}", self.site_base),
+                        MAX_PAGE_BYTES,
+                    )
+                    .await
+                    .map_err(unavailable)?;
+                let player_id = player_id_from(&page).ok_or_else(|| {
+                    TrackSourceError::Unavailable(
+                        "YouTube no dijo cuál es su reproductor actual".into(),
+                    )
+                })?;
+                self.scripts.set_player_id(player_id.clone());
+                player_id
+            }
+        };
+        if let Some(script) = self.scripts.script_of(&player_id) {
+            return Ok(script);
+        }
+        let source = self
+            .get_text(
+                &format!("{}{}", self.site_base, player_script_path(&player_id)),
+                MAX_SCRIPT_BYTES,
+            )
+            .await
+            .map_err(unavailable)?;
+        let script = tokio::task::spawn_blocking(move || PlayerScript::parse(&source))
+            .await
+            .map_err(|_| {
+                TrackSourceError::Unavailable("el motor de JavaScript se detuvo".into())
+            })?;
+        let missing = script.missing();
+        if missing.is_empty() {
+            log::info!("música: script del reproductor {player_id} leído");
+        } else {
+            log::warn!(
+                "música: del script del reproductor {player_id} no se encontró: {}",
+                missing.join(", ")
+            );
+        }
+        let script = Arc::new(script);
+        self.scripts.set_script(player_id, Arc::clone(&script));
+        Ok(script)
+    }
+
+    /// Pide una página o un script de YouTube y devuelve su texto, sin pasar de `limit` bytes.
+    async fn get_text(&self, url: &str, limit: u64) -> Result<String, TrackSourceError> {
+        let url = self.checked_url(url)?;
+        let response = self
+            .http
+            .get(url)
+            .header("User-Agent", SEARCH_CLIENT.user_agent)
+            .send()
+            .await
+            .map_err(|error| TrackSourceError::Network(short(&error)))?;
+        if !response.status().is_success() {
+            return Err(TrackSourceError::Network(format!(
+                "YouTube respondió {}",
+                response.status().as_u16()
+            )));
+        }
+        let bytes = read_limited(response, limit).await?;
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
     }
 
     /// Lee el audio entero por rangos. Si la dirección caduca (YouTube responde 403, 404 o 410)
@@ -413,6 +550,64 @@ enum ChunkError {
     Failed(TrackSourceError),
 }
 
+/// El valor, ya decodificado, del parámetro `key` de la consulta de una dirección.
+fn query_param(url: &str, key: &str) -> Option<String> {
+    Url::parse(url)
+        .ok()?
+        .query_pairs()
+        .find(|(name, _)| name == key)
+        .map(|(_, value)| value.into_owned())
+}
+
+/// La dirección con `key=value` en su consulta: reemplaza el parámetro si está y lo añade al
+/// final si no. Toca solo ese parámetro: el resto de la consulta (que YouTube firma) se deja como
+/// llegó, sin recodificarlo.
+fn with_query_param(url: &str, key: &str, value: &str) -> Result<String, TrackSourceError> {
+    let (base, fragment) = match url.split_once('#') {
+        Some((base, fragment)) => (base, Some(fragment)),
+        None => (url, None),
+    };
+    let (path, query) = base.split_once('?').unwrap_or((base, ""));
+    let encoded = percent_encode(value);
+    let mut replaced = false;
+    let mut parts: Vec<String> = query
+        .split('&')
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            if part.split('=').next() == Some(key) {
+                replaced = true;
+                format!("{key}={encoded}")
+            } else {
+                part.to_owned()
+            }
+        })
+        .collect();
+    if !replaced {
+        parts.push(format!("{key}={encoded}"));
+    }
+    let mut out = format!("{path}?{}", parts.join("&"));
+    if let Some(fragment) = fragment {
+        out.push('#');
+        out.push_str(fragment);
+    }
+    Url::parse(&out)
+        .map_err(|_| TrackSourceError::Unreadable("dirección de audio mal formada".into()))?;
+    Ok(out)
+}
+
+/// Codifica un valor de consulta: solo pasan sin cambios las letras, las cifras y `-_.~`.
+fn percent_encode(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
 /// El tamaño total de un `Content-Range: bytes 0-99/1000`; `None` si no lo dice (`*`).
 fn parse_content_range_total(value: &str) -> Option<u64> {
     value.rsplit('/').next()?.trim().parse().ok()
@@ -488,7 +683,7 @@ impl TrackSource for YoutubeClient {
 mod tests {
     use super::*;
     use crate::profiles::{ANDROID_VR, TV};
-    use crate::test_support::{FakeServer, Reply, Request, serve};
+    use crate::test_support::{FakeServer, Reply, Request, serve, serve_player_pages};
     use std::sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -781,7 +976,9 @@ mod tests {
         let server = serve(|addr| {
             let media = format!("http://{addr}/media");
             move |request: &Request| {
-                if request.path.starts_with("/youtubei/v1/player") {
+                if let Some(reply) = serve_player_pages(request) {
+                    reply
+                } else if request.path.starts_with("/youtubei/v1/player") {
                     Reply::json(200, &player_json(&media, Some(23)))
                 } else {
                     Reply::status(403)
@@ -1036,7 +1233,13 @@ mod tests {
 
     #[tokio::test]
     async fn si_ningun_cliente_sirve_el_audio_el_error_es_el_del_primero_con_su_motivo() {
-        let server = serve(|_| |_: &Request| login_required(Some("Sign in to confirm"))).await;
+        let server = serve(|_| {
+            |request: &Request| {
+                serve_player_pages(request)
+                    .unwrap_or_else(|| login_required(Some("Sign in to confirm")))
+            }
+        })
+        .await;
         let error = client(&server, 10).lookup(&id()).await.unwrap_err();
         assert_eq!(
             error,
@@ -1076,5 +1279,153 @@ mod tests {
         assert_eq!(parse_content_range_total("bytes 0-99/1000"), Some(1000));
         assert_eq!(parse_content_range_total("bytes 0-99/*"), None);
         assert_eq!(parse_content_range_total("basura"), None);
+    }
+
+    /// Servidor donde solo el cliente embebido sirve audio, con la firma cifrada y el parámetro
+    /// `n` por reescribir; el servidor de medios solo entrega si llegan ya descifrados.
+    async fn embedded_server() -> FakeServer {
+        serve(|addr| {
+            move |request: &Request| {
+                if let Some(reply) = serve_player_pages(request) {
+                    return reply;
+                }
+                if request.path.starts_with("/youtubei/v1/player") {
+                    if client_name_of(request) != "TVHTML5_SIMPLY_EMBEDDED_PLAYER" {
+                        return login_required(Some("Sign in to confirm"));
+                    }
+                    let cipher = format!(
+                        "s=abcdefgh&sp=sig&url=http%3A%2F%2F{addr}%2Fmedia%3Fid%3D1%26n%3Dabc"
+                    );
+                    let mut response = player_json("unused", Some(23));
+                    response["streamingData"]["adaptiveFormats"] = json!([{
+                        "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+                        "signatureCipher": cipher,
+                        "bitrate": 128_000,
+                        "contentLength": "23"
+                    }]);
+                    Reply::json(200, &response)
+                } else if request.path.starts_with("/media")
+                    && request.path.contains("sig=feacbd")
+                    && request.path.contains("n=cbabeta")
+                {
+                    ranged(&audio(), request, true)
+                } else {
+                    Reply::status(403)
+                }
+            }
+        })
+        .await
+    }
+
+    #[tokio::test]
+    async fn el_cliente_embebido_descifra_la_firma_y_reescribe_n_con_el_script_del_reproductor() {
+        let server = embedded_server().await;
+        let audio_in = client(&server, 100).open(&track(), 1024).await.unwrap();
+        assert_eq!(audio_in.as_bytes(), audio().as_slice());
+        let embedded = server
+            .requests()
+            .into_iter()
+            .find(|r| {
+                r.path.starts_with("/youtubei/v1/player")
+                    && client_name_of(r) == "TVHTML5_SIMPLY_EMBEDDED_PLAYER"
+            })
+            .unwrap();
+        let body: Value = serde_json::from_slice(&embedded.body).unwrap();
+        assert_eq!(
+            body["playbackContext"]["contentPlaybackContext"]["signatureTimestamp"],
+            20123
+        );
+        // Los clientes sin cifrado no piden el timestamp ni el script.
+        let first = server
+            .requests()
+            .into_iter()
+            .find(|r| r.path.starts_with("/youtubei/v1/player"))
+            .unwrap();
+        let first_body: Value = serde_json::from_slice(&first.body).unwrap();
+        assert!(first_body.get("playbackContext").is_none());
+    }
+
+    #[tokio::test]
+    async fn el_script_del_reproductor_se_pide_una_sola_vez_para_varias_pistas() {
+        let server = embedded_server().await;
+        let client = client(&server, 100);
+        client.open(&track(), 1024).await.unwrap();
+        client.open(&track(), 1024).await.unwrap();
+        assert_eq!(server.count("/iframe_api"), 1);
+        assert_eq!(server.count("/s/player/"), 1);
+    }
+
+    #[tokio::test]
+    async fn si_no_se_puede_leer_el_script_el_cliente_embebido_se_salta_y_sigue_el_siguiente() {
+        let server = serve(|_| {
+            |request: &Request| {
+                if request.path.starts_with("/iframe_api") {
+                    Reply::status(404)
+                } else {
+                    login_required(Some("Sign in to confirm"))
+                }
+            }
+        })
+        .await;
+        let error = client(&server, 10).lookup(&id()).await.unwrap_err();
+        assert_eq!(
+            error,
+            TrackSourceError::Unavailable(
+                "YouTube exige iniciar sesión: Sign in to confirm".into()
+            )
+        );
+        // ANDROID_VR, TV e IOS piden el reproductor; el embebido no llegó a pedirlo.
+        assert_eq!(server.count("/youtubei/v1/player"), 3);
+        assert_eq!(server.count("/iframe_api"), 1);
+    }
+
+    #[tokio::test]
+    async fn un_script_ilegible_se_recuerda_y_no_se_vuelve_a_pedir() {
+        let server = serve(|_| {
+            |request: &Request| {
+                if request.path.starts_with("/iframe_api") {
+                    serve_player_pages(request).unwrap()
+                } else if request.path.starts_with("/s/player/") {
+                    Reply {
+                        status: 200,
+                        headers: Vec::new(),
+                        body: b"var x=1;".to_vec(),
+                    }
+                } else {
+                    login_required(None)
+                }
+            }
+        })
+        .await;
+        let client = client(&server, 10);
+        let _ = client.lookup(&id()).await;
+        let _ = client.lookup(&id()).await;
+        assert_eq!(server.count("/s/player/"), 1);
+    }
+
+    #[test]
+    fn el_parametro_de_la_consulta_se_reemplaza_o_se_anade_sin_tocar_el_resto() {
+        assert_eq!(
+            with_query_param("https://a.googlevideo.com/v?x=1&n=old&y=%2C", "n", "new").unwrap(),
+            "https://a.googlevideo.com/v?x=1&n=new&y=%2C"
+        );
+        assert_eq!(
+            with_query_param("https://a.googlevideo.com/v?x=1", "sig", "a=b%c").unwrap(),
+            "https://a.googlevideo.com/v?x=1&sig=a%3Db%25c"
+        );
+        assert_eq!(
+            with_query_param("https://a.googlevideo.com/v", "sig", "z").unwrap(),
+            "https://a.googlevideo.com/v?sig=z"
+        );
+        assert!(with_query_param("no es una url", "n", "x").is_err());
+    }
+
+    #[test]
+    fn el_valor_de_un_parametro_sale_decodificado() {
+        assert_eq!(
+            query_param("https://a.com/v?n=a%2Bb&x=1", "n").as_deref(),
+            Some("a+b")
+        );
+        assert_eq!(query_param("https://a.com/v?x=1", "n"), None);
     }
 }

@@ -53,3 +53,17 @@ flowchart LR
 Los nombres y versiones con que el cliente se presenta están solo en `profiles.rs`. Si YouTube deja de servir direcciones
 directas de audio, el chat recibe un error claro (`TrackSourceError::Unavailable`) y no un fallo mudo; la salida
 estructural es el motor de JavaScript del [ADR-0029](../../docs/adr/0029-cliente-propio-de-youtube-para-la-musica.md).
+
+### El reproductor incrustado y el motor de JavaScript
+
+El cliente `TVHTML5_SIMPLY_EMBEDDED_PLAYER` devuelve las direcciones con la firma cifrada (`signatureCipher`) y un
+parámetro `n` por reescribir ([ADR-0037](../../docs/adr/0037-motor-de-javascript-para-el-reproductor-incrustado.md)).
+Para ese cliente, `YoutubeClient` baja la página `iframe_api` (de donde sale el identificador del reproductor) y su
+`base.js`, y `player_script.rs` busca en el texto, por su forma, `signatureTimestamp`, la función de la firma y la de `n`
+(con las definiciones que esta necesite). `js.rs` ejecuta **solo** esas dos funciones con `rquickjs`: un motor nuevo por
+llamada, sin funciones de red ni de archivos y con tope de memoria, de pila y de tiempo. El script leído se recuerda
+por identificador, incluso si faltaban piezas, y no se vuelve a pedir hasta que YouTube cambie de reproductor.
+
+**No se ha contrastado con un script ni con un YouTube reales** (P66): la extracción se prueba con scripts sintéticos.
+Si YouTube sigue pidiendo sesión o un PO token, el cliente lo dice en el error y la decisión es D5 del diseño 011.
+

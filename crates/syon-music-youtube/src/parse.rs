@@ -113,17 +113,35 @@ pub(crate) struct PlayerInfo {
     pub(crate) stream: AudioStream,
 }
 
-/// Un formato de audio con dirección directa.
+/// Un formato de audio: con dirección directa o con la firma por descifrar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AudioStream {
-    /// Dirección del audio, tal como la dio YouTube: todavía no se ha comprobado su host.
+    /// Dirección del audio, tal como la dio YouTube: todavía no se ha comprobado su host. Si
+    /// [`Self::cipher`] no es `None`, le falta la firma.
     pub(crate) url: String,
     /// Tamaño anunciado en bytes, si lo dijo.
     pub(crate) content_length: Option<u64>,
+    /// La firma que hay que descifrar con el script del reproductor y añadir a la dirección.
+    pub(crate) cipher: Option<Cipher>,
 }
 
-/// Interpreta la respuesta del reproductor para `id`.
-pub(crate) fn parse_player(id: &VideoId, response: &Value) -> Result<PlayerInfo, TrackSourceError> {
+/// La parte de un `signatureCipher` que el motor de JavaScript tiene que resolver.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Cipher {
+    /// La firma cifrada (`s`).
+    pub(crate) signature: String,
+    /// El nombre del parámetro de la dirección donde va la firma descifrada (`sp`).
+    pub(crate) param: String,
+}
+
+/// Interpreta la respuesta del reproductor para `id`. Con `allow_cipher` también se admiten los
+/// formatos con `signatureCipher`, que solo sirven si hay un script del reproductor con que
+/// descifrarlos.
+pub(crate) fn parse_player(
+    id: &VideoId,
+    response: &Value,
+    allow_cipher: bool,
+) -> Result<PlayerInfo, TrackSourceError> {
     check_playability(&response["playabilityStatus"])?;
     let details = &response["videoDetails"];
     if details["videoId"]
@@ -152,7 +170,7 @@ pub(crate) fn parse_player(id: &VideoId, response: &Value) -> Result<PlayerInfo,
         .as_str()
         .and_then(clean)
         .unwrap_or_default();
-    let stream = choose_audio(&response["streamingData"]["adaptiveFormats"])?;
+    let stream = choose_audio(&response["streamingData"]["adaptiveFormats"], allow_cipher)?;
     Ok(PlayerInfo {
         track: Track {
             thumbnail: Some(thumbnail_url(id)),
@@ -188,10 +206,9 @@ fn reason_of(status: &Value) -> Option<String> {
     Some(reason.chars().take(MAX_REASON_CHARS).collect())
 }
 
-/// Elige el audio AAC en MP4 con dirección directa: el mayor bitrate que no pase del preferido o,
-/// si todos pasan, el más ligero. Los formatos cifrados (`signatureCipher`) no se usan: pedirían
-/// un motor de JavaScript (D10).
-fn choose_audio(formats: &Value) -> Result<AudioStream, TrackSourceError> {
+/// Elige el audio AAC en MP4: el mayor bitrate que no pase del preferido o, si todos pasan, el
+/// más ligero. Los formatos con `signatureCipher` solo entran con `allow_cipher` (D10).
+fn choose_audio(formats: &Value, allow_cipher: bool) -> Result<AudioStream, TrackSourceError> {
     let formats = formats.as_array().map(Vec::as_slice).unwrap_or_default();
     let mut candidates: Vec<(u64, AudioStream)> = Vec::new();
     let mut ciphered = false;
@@ -202,9 +219,22 @@ fn choose_audio(formats: &Value) -> Result<AudioStream, TrackSourceError> {
         if !is_aac_mp4 {
             continue;
         }
-        let Some(url) = format["url"].as_str() else {
-            ciphered |= format.get("signatureCipher").is_some() || format.get("cipher").is_some();
-            continue;
+        let (url, cipher) = if let Some(url) = format["url"].as_str() {
+            (url.to_owned(), None)
+        } else {
+            let text = format["signatureCipher"]
+                .as_str()
+                .or_else(|| format["cipher"].as_str());
+            let Some(text) = text else {
+                continue;
+            };
+            match parse_cipher(text) {
+                Some((url, cipher)) if allow_cipher => (url, Some(cipher)),
+                _ => {
+                    ciphered = true;
+                    continue;
+                }
+            }
         };
         let bitrate = format["bitrate"]
             .as_u64()
@@ -217,8 +247,9 @@ fn choose_audio(formats: &Value) -> Result<AudioStream, TrackSourceError> {
         candidates.push((
             bitrate,
             AudioStream {
-                url: url.to_owned(),
+                url,
                 content_length,
+                cipher,
             },
         ));
     }
@@ -236,6 +267,33 @@ fn choose_audio(formats: &Value) -> Result<AudioStream, TrackSourceError> {
             "sin formato de audio compatible".into(),
         )),
     }
+}
+
+/// Separa un `signatureCipher` (`s=…&sp=…&url=…`, con cada valor codificado) en la dirección y la
+/// firma por descifrar. Sin `sp`, la firma va en el parámetro `signature`.
+fn parse_cipher(text: &str) -> Option<(String, Cipher)> {
+    let parsed = reqwest::Url::parse(&format!("https://cipher.invalid/?{text}")).ok()?;
+    let (mut url, mut signature, mut param) = (None, None, None);
+    for (key, value) in parsed.query_pairs() {
+        match key.as_ref() {
+            "url" => url = Some(value.into_owned()),
+            "s" => signature = Some(value.into_owned()),
+            "sp" => param = Some(value.into_owned()),
+            _ => {}
+        }
+    }
+    let param = param
+        .filter(|name| {
+            !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+        .unwrap_or_else(|| "signature".to_owned());
+    Some((
+        url.filter(|url| !url.is_empty())?,
+        Cipher {
+            signature: signature.filter(|s| !s.is_empty())?,
+            param,
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -358,7 +416,7 @@ mod tests {
             aac("https://x/medio", 128_000, Some("2048")),
             aac("https://x/alto", 256_000, Some("9999")),
         ]));
-        let info = parse_player(&id(), &response).unwrap();
+        let info = parse_player(&id(), &response, false).unwrap();
         assert_eq!(info.track.title, "Título");
         assert_eq!(info.track.duration, Duration::from_secs(212));
         assert_eq!(info.stream.url, "https://x/medio");
@@ -372,7 +430,7 @@ mod tests {
             aac("https://x/b", 256_000, None)
         ]));
         assert_eq!(
-            parse_player(&id(), &response).unwrap().stream.url,
+            parse_player(&id(), &response, false).unwrap().stream.url,
             "https://x/b"
         );
     }
@@ -382,12 +440,12 @@ mod tests {
         let cifrado = player(json!([{
             "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "signatureCipher": "s=abc&url=x", "bitrate": 128000
         }]));
-        let error = parse_player(&id(), &cifrado).unwrap_err();
+        let error = parse_player(&id(), &cifrado, false).unwrap_err();
         assert!(matches!(&error, TrackSourceError::Unavailable(text) if text.contains("cifra")));
         let solo_webm =
             player(json!([{ "mimeType": "audio/webm", "url": "https://x", "bitrate": 1 }]));
         assert!(matches!(
-            parse_player(&id(), &solo_webm),
+            parse_player(&id(), &solo_webm, false),
             Err(TrackSourceError::Unavailable(text)) if text.contains("sin formato")
         ));
     }
@@ -397,7 +455,7 @@ mod tests {
         let con_estado = |status: Value| {
             let mut response = player(json!([aac("https://x/a", 128_000, None)]));
             response["playabilityStatus"] = status;
-            parse_player(&id(), &response)
+            parse_player(&id(), &response, false)
         };
         assert_eq!(
             con_estado(json!({ "status": "ERROR" })).unwrap_err(),
@@ -431,22 +489,84 @@ mod tests {
         let mut directo = player(json!([aac("https://x/a", 128_000, None)]));
         directo["videoDetails"]["isLive"] = json!(true);
         assert!(matches!(
-            parse_player(&id(), &directo),
+            parse_player(&id(), &directo, false),
             Err(TrackSourceError::Unavailable(_))
         ));
 
         let mut sin_duracion = player(json!([aac("https://x/a", 128_000, None)]));
         sin_duracion["videoDetails"]["lengthSeconds"] = json!("0");
         assert!(matches!(
-            parse_player(&id(), &sin_duracion),
+            parse_player(&id(), &sin_duracion, false),
             Err(TrackSourceError::Unavailable(_))
         ));
 
         let mut otro = player(json!([aac("https://x/a", 128_000, None)]));
         otro["videoDetails"]["videoId"] = json!("ZZZZZZZZZZZ");
         assert!(matches!(
-            parse_player(&id(), &otro),
+            parse_player(&id(), &otro, false),
             Err(TrackSourceError::Unreadable(_))
         ));
+    }
+
+    fn ciphered(cipher: &str, bitrate: u64) -> Value {
+        json!({
+            "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"",
+            "signatureCipher": cipher,
+            "bitrate": bitrate,
+            "contentLength": "4096"
+        })
+    }
+
+    #[test]
+    fn con_cifrado_permitido_un_formato_cifrado_da_su_direccion_y_su_firma() {
+        let response = player(json!([ciphered(
+            "s=AB%3DCD&sp=sig&url=https%3A%2F%2Frr1.googlevideo.com%2Fvideoplayback%3Fid%3D1%26n%3Dxyz",
+            128_000
+        )]));
+        let stream = parse_player(&id(), &response, true).unwrap().stream;
+        assert_eq!(
+            stream.url,
+            "https://rr1.googlevideo.com/videoplayback?id=1&n=xyz"
+        );
+        assert_eq!(
+            stream.cipher,
+            Some(Cipher {
+                signature: "AB=CD".into(),
+                param: "sig".into()
+            })
+        );
+        assert_eq!(stream.content_length, Some(4096));
+    }
+
+    #[test]
+    fn sin_el_parametro_sp_la_firma_va_en_signature() {
+        let response = player(json!([ciphered("s=abc&url=https%3A%2F%2Fx%2Fv", 128_000)]));
+        let stream = parse_player(&id(), &response, true).unwrap().stream;
+        assert_eq!(stream.cipher.unwrap().param, "signature");
+    }
+
+    #[test]
+    fn con_el_cifrado_permitido_se_prefiere_el_mejor_bitrate_razonable_sea_directo_o_cifrado() {
+        let response = player(json!([
+            aac("https://x/bajo", 48_000, Some("10")),
+            ciphered("s=abc&sp=sig&url=https%3A%2F%2Fx%2Fmedio", 128_000),
+        ]));
+        let stream = parse_player(&id(), &response, true).unwrap().stream;
+        assert_eq!(stream.url, "https://x/medio");
+        assert!(stream.cipher.is_some());
+        let directo = parse_player(&id(), &response, false).unwrap().stream;
+        assert_eq!(directo.url, "https://x/bajo");
+        assert!(directo.cipher.is_none());
+    }
+
+    #[test]
+    fn un_cifrado_sin_firma_o_sin_direccion_no_sirve() {
+        for text in ["url=https%3A%2F%2Fx%2Fv", "s=abc", "s=&url=https%3A%2F%2Fx"] {
+            let response = player(json!([ciphered(text, 128_000)]));
+            assert!(
+                parse_player(&id(), &response, true).is_err(),
+                "{text} no debería servir"
+            );
+        }
     }
 }
