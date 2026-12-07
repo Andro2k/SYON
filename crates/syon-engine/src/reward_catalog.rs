@@ -23,7 +23,8 @@ impl RewardCatalogs {
         log::info!("engine: catálogo de recompensas de {platform:?} registrado");
     }
 
-    fn get(&self, platform: Platform) -> Option<Arc<dyn RewardCatalog>> {
+    /// Catálogo registrado de `platform`, si lo hay.
+    pub(crate) fn get(&self, platform: Platform) -> Option<Arc<dyn RewardCatalog>> {
         self.catalogs
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

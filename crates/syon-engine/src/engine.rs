@@ -6,6 +6,7 @@ use crate::{
     commands::ChatAutomation,
     connectors::ConnectorRegistry,
     init_logging,
+    kick_session::KickSession,
     music::MusicService,
     overlay::{OverlayAlerts, OverlayRuntime},
     platforms::kick_channel,
@@ -45,6 +46,8 @@ pub struct Engine {
     bus: EventBus,
     connectors: ConnectorRegistry,
     chat: SenderRegistry,
+    /// Presente mientras el conector de Kick esté registrado.
+    kick_session: Option<KickSession>,
     chat_settings: watch::Sender<ChatSettings>,
     tts_settings: watch::Sender<TtsSettings>,
     reward_catalogs: RewardCatalogs,
@@ -246,6 +249,7 @@ impl Engine {
             bus,
             connectors: ConnectorRegistry::default(),
             chat,
+            kick_session: None,
             chat_settings,
             tts_settings,
             reward_catalogs: RewardCatalogs::default(),
@@ -543,6 +547,10 @@ impl Engine {
     /// cambio se guarda en `credentials.toml`. `on_url` recibe el enlace de autorización solo si
     /// hace falta un inicio de sesión nuevo, y la llamada espera a que la persona autorice.
     ///
+    /// Con el conector de Kick en marcha, una sesión de Kick lista pasa a ser la de sus servicios: se vuelve a
+    /// identificar la cuenta y el emisor de chat y el catálogo de recompensas dejan los tokens de la cuenta
+    /// anterior (P11). Si la identificación falla, queda desconocida y `kick_identity` devuelve `None`.
+    ///
     /// Bloquea sobre el runtime del engine, así que debe llamarse desde fuera de él (por ejemplo,
     /// desde el hilo principal) y no desde una tarea asíncrona.
     pub fn login(
@@ -552,7 +560,12 @@ impl Engine {
         on_url: impl FnOnce(&str),
     ) -> Result<LoginOutcome, LoginError> {
         let result = match platform {
-            Platform::Kick => self.kick_login(credentials, on_url),
+            Platform::Kick => self
+                .kick_login(credentials, on_url)
+                .map(|(tokens, source)| {
+                    self.rebind_kick_session(tokens);
+                    LoginOutcome::from(source)
+                }),
             Platform::Twitch => self
                 .twitch_session(credentials, on_url)
                 .map(|(_tokens, source)| LoginOutcome::from(source)),
@@ -567,6 +580,15 @@ impl Engine {
                 Err(LoginError::Failed(detail))
             }
         }
+    }
+
+    /// Id de la cuenta de Kick que atiende el chat, o `None` mientras no se conozca: sin conector de Kick, sin
+    /// sesión, identificándose tras iniciar sesión o si la identificación falló. La pantalla de conexiones lo
+    /// muestra; el conector lo usa para reconocer los mensajes de la propia cuenta.
+    pub fn kick_identity(&self) -> Option<u64> {
+        self.kick_session
+            .as_ref()
+            .and_then(KickSession::own_user_id)
     }
 
     /// Estado de la conexión de cada plataforma registrada.
@@ -598,24 +620,19 @@ impl Engine {
             return Err(PlatformStartError::AlreadyRunning);
         }
         let channel = kick_channel(&self.settings.kick)?;
-        let slug = channel.slug.clone();
-        let own_user_id = channel.own_user_id.clone();
+        let session = KickSession::new(channel.slug.clone(), channel.own_user_id.clone());
         let sink = Arc::new(self.bus.clone());
         let connector = kick::KickConnector::start(&self.runtime.handle().clone(), channel, sink)
             .map_err(|error| PlatformStartError::Connect(error.to_string()))?;
         self.connectors.add(Box::new(connector));
-        self.register_kick_sender(app, &slug, own_user_id);
+        self.register_kick_sender(app, &session);
+        self.kick_session = Some(session);
         Ok(())
     }
 
     /// Con sesión recuperable registra el emisor y empieza a identificar la cuenta de la sesión en
     /// segundo plano; sin ella, la identidad propia de Kick queda desconocida (diseño 007).
-    fn register_kick_sender(
-        &self,
-        app: Option<&AppCredentials>,
-        slug: &str,
-        own_user_id: kick::OwnUserId,
-    ) {
+    fn register_kick_sender(&self, app: Option<&AppCredentials>, session: &KickSession) {
         let Some(app) = app else {
             self.chat.mark_logged_out(Platform::Kick);
             return;
@@ -636,27 +653,12 @@ impl Engine {
                     "engine: sesión de Kick para envío lista ({:?})",
                     LoginOutcome::from(source)
                 );
-                let tokens = Arc::new(tokens);
-                if let Err(error) = kick::resolve_own_user_id(
+                session.bind(
+                    Arc::new(tokens),
                     self.runtime.handle(),
-                    Arc::clone(&tokens),
-                    own_user_id,
-                ) {
-                    log::warn!("engine: no se pudo preparar la identidad de Kick: {error}");
-                }
-                match kick::KickRewardCatalog::new(Arc::clone(&tokens)) {
-                    Ok(catalog) => self.reward_catalogs.add(Arc::new(catalog)),
-                    Err(error) => {
-                        log::warn!("engine: no se pudo preparar el catálogo de Kick: {error}");
-                    }
-                }
-                match kick::KickChatSender::new(tokens, slug) {
-                    Ok(sender) => self.chat.add_sender(Arc::new(sender)),
-                    Err(error) => {
-                        log::warn!("engine: no se pudo preparar el emisor de Kick: {error}");
-                        self.chat.mark_logged_out(Platform::Kick);
-                    }
-                }
+                    &self.chat,
+                    &self.reward_catalogs,
+                );
             }
             Ok(None) => {
                 self.chat.mark_logged_out(Platform::Kick);
@@ -749,20 +751,37 @@ impl Engine {
         Ok(())
     }
 
-    /// Sesión de Kick lista; los errores se devuelven como texto sin tokens ni secretos.
+    /// Sesión de Kick lista, con su gestor de tokens; los errores se devuelven como texto sin tokens ni secretos.
     fn kick_login(
         &self,
         app: &AppCredentials,
         on_url: impl FnOnce(&str),
-    ) -> Result<LoginOutcome, String> {
+    ) -> Result<(Arc<kick::TokenManager>, kick::Source), String> {
         let config = kick::KickAppConfig::new(&app.client_id, &app.client_secret);
         let store = Arc::new(TomlCredentialStore::new(self.paths.credentials_file()));
         self.block_outside_runtime(async {
             let oauth = kick::OAuthClient::new(config)?;
             kick::TokenManager::start(oauth, store, on_url).await
         })?
-        .map(|(_session, source)| LoginOutcome::from(source))
+        .map(|(tokens, source)| (Arc::new(tokens), source))
         .map_err(|error| error.to_string())
+    }
+
+    /// Con el conector de Kick en marcha, pasa sus servicios a la sesión `tokens`; sin él no hay nada que
+    /// cambiar, porque `start_kick` ya recuperará la sesión guardada al arrancar.
+    fn rebind_kick_session(&self, tokens: Arc<kick::TokenManager>) {
+        let Some(session) = &self.kick_session else {
+            return;
+        };
+        log::info!(
+            "engine: sesión de Kick lista con el conector en marcha; se vuelve a identificar la cuenta y el emisor y el catálogo pasan a la sesión nueva"
+        );
+        session.bind(
+            tokens,
+            self.runtime.handle(),
+            &self.chat,
+            &self.reward_catalogs,
+        );
     }
 
     /// Sesión de Twitch lista, con su gestor de tokens, que el conector comparte.

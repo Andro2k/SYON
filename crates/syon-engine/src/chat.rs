@@ -74,6 +74,18 @@ impl SenderRegistry {
         }
     }
 
+    /// Quita el emisor de `platform`, si lo hay, y la deja sin sesión de envío. Sirve cuando la sesión que lo
+    /// respaldaba ya no es la vigente y no hay otra con la que sustituirlo.
+    pub(crate) fn clear_sender(&self, platform: Platform) {
+        let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state
+            .senders
+            .retain(|existing| existing.platform() != platform);
+        if !state.logged_out.contains(&platform) {
+            state.logged_out.push(platform);
+        }
+    }
+
     pub(crate) fn platforms(&self) -> Vec<Platform> {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.senders.iter().map(|s| s.platform()).collect()
@@ -346,6 +358,30 @@ mod tests {
             vec![SendResult {
                 platform: Platform::Kick,
                 outcome: Err(SendError::Empty),
+            }]
+        );
+    }
+
+    #[test]
+    fn clear_sender_deja_la_plataforma_sin_sesion_de_envio() {
+        let runtime = Builder::new_current_thread().build().unwrap();
+        let registry = SenderRegistry::default();
+        let calls = Arc::new(AtomicUsize::new(0));
+        registry.add_sender(Arc::new(FakeSender {
+            platform: Platform::Kick,
+            outcome: Ok(SentMessage { id: None }),
+            calls: Arc::clone(&calls),
+        }));
+        registry.clear_sender(Platform::Kick);
+        let handle = ChatHandle::new(registry, runtime.handle().clone());
+
+        let results = handle.send(&[Platform::Kick], "hola");
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            results,
+            vec![SendResult {
+                platform: Platform::Kick,
+                outcome: Err(SendError::NotLoggedIn),
             }]
         );
     }
