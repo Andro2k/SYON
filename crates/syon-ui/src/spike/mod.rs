@@ -1,5 +1,6 @@
 //! Spike de F9 (P69, criterios 3 a 6 del ADR-0005): lista virtualizada con 10 000 mensajes sintéticos, campo de texto,
-//! tipografía Meslo, iconos Lucide y apertura de la dirección de los overlays en el navegador. Es temporal: se quita al
+//! iconos Lucide y apertura de la dirección de los overlays en el navegador, solo con los componentes y las tipografías
+//! de GPUI Kit. Es temporal: se quita al
 //! decidir la puerta del spike y no forma parte de la interfaz final.
 
 use gpui_kit::component::{
@@ -10,10 +11,10 @@ use gpui_kit::component::{
     v_flex, v_virtual_list,
 };
 use gpui_kit::{
-    App, Context, Entity, Hsla, IntoElement, ParentElement, Pixels, Render, ScrollStrategy,
+    Context, Entity, Hsla, IntoElement, ParentElement, Pixels, Render, ScrollStrategy,
     SharedString, Size, Styled, Window, div, hsla, prelude::*, px, size,
 };
-use std::{borrow::Cow, path::PathBuf, rc::Rc};
+use std::rc::Rc;
 use syon_engine::Engine;
 
 /// Mensajes con los que arranca la lista.
@@ -22,10 +23,6 @@ const MESSAGES: usize = 10_000;
 const BURST: usize = 1_000;
 /// Alto fijo de cada fila: la lista virtual solo mide alturas.
 const ROW_HEIGHT: f32 = 28.0;
-/// Familia que se pide a Meslo Nerd Font (la del archivo `MesloLGSNerdFont-Regular.ttf`).
-const MESLO_FAMILY: &str = "MesloLGS Nerd Font";
-/// Archivo de la tipografía, que no está en el repositorio hasta revisar su licencia (diseño 016, sección 8).
-const MESLO_FILE: &str = "MesloLGSNerdFont-Regular.ttf";
 
 const AUTHORS: [&str; 8] = [
     "ana_dev",
@@ -108,27 +105,6 @@ fn message_row(index: usize, message: &Message) -> impl IntoElement {
         }))
 }
 
-/// Registra Meslo Nerd Font si el archivo existe (en `SYON_UI_FONT` o en `crates/syon-ui/assets/fonts`) y dice qué pasó.
-pub(crate) fn load_meslo(cx: &App) -> String {
-    let path = std::env::var_os("SYON_UI_FONT")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-                .join("assets/fonts")
-                .join(MESLO_FILE)
-        });
-    match std::fs::read(&path) {
-        Ok(bytes) => match cx.text_system().add_fonts(vec![Cow::Owned(bytes)]) {
-            Ok(()) => format!("Meslo cargada desde {}", path.display()),
-            Err(error) => format!("Meslo: no se pudo registrar ({error})"),
-        },
-        Err(_) => format!(
-            "Meslo no encontrada: pon {MESLO_FILE} en {} o apunta SYON_UI_FONT al archivo",
-            path.display()
-        ),
-    }
-}
-
 /// Vista del spike. Guarda el engine mientras la ventana siga abierta.
 pub(crate) struct SpikeView {
     _engine: Engine,
@@ -137,17 +113,11 @@ pub(crate) struct SpikeView {
     scroll: VirtualListScrollHandle,
     input: Entity<InputState>,
     sent: Option<SharedString>,
-    font_status: String,
     overlay_url: Option<String>,
 }
 
 impl SpikeView {
-    pub(crate) fn new(
-        engine: Engine,
-        font_status: String,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub(crate) fn new(engine: Engine, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let overlay_url = engine.overlay_addr().map(|addr| format!("http://{addr}/"));
         Self {
             _engine: engine,
@@ -156,7 +126,6 @@ impl SpikeView {
             scroll: VirtualListScrollHandle::new(),
             input: cx.new(|cx| InputState::new(window, cx)),
             sent: None,
-            font_status,
             overlay_url,
         }
     }
@@ -209,26 +178,16 @@ impl SpikeView {
             )))
     }
 
-    fn font_line(&self) -> impl IntoElement {
-        v_flex()
-            .gap_1()
-            .child(SharedString::from(self.font_status.clone()))
-            .child(
-                div().font_family(MESLO_FAMILY).child(
-                    "Meslo: \u{f0e7} \u{e0b0} \u{f121} \u{f09b} áéíóú ñ ¿? 0123456789 {}[]<>",
-                ),
-            )
-            .child(
-                h_flex()
-                    .gap_3()
-                    .items_center()
-                    .child(Icon::new(IconName::Search))
-                    .child(Icon::new(IconName::Bell))
-                    .child(Icon::new(IconName::Settings))
-                    .child(Icon::new(IconName::Mic))
-                    .child(Icon::new(IconName::Play))
-                    .child("Iconos Lucide del paquete"),
-            )
+    fn icon_line(&self) -> impl IntoElement {
+        h_flex()
+            .gap_3()
+            .items_center()
+            .child(Icon::new(IconName::Search))
+            .child(Icon::new(IconName::Bell))
+            .child(Icon::new(IconName::Settings))
+            .child(Icon::new(IconName::Mic))
+            .child(Icon::new(IconName::Play))
+            .child("Iconos Lucide del paquete · áéíóú ñ ¿? ¡! 😂")
     }
 
     fn composer(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -272,7 +231,7 @@ impl Render for SpikeView {
             .p_2()
             .gap_2()
             .child(self.toolbar(cx))
-            .child(self.font_line())
+            .child(self.icon_line())
             .child(
                 div().flex_1().min_h(px(0.0)).child(
                     v_virtual_list(

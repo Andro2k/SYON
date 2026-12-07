@@ -9,10 +9,9 @@ mismo engine que la TUI del binario: recibe un `Engine` ya arrancado y abre la v
 
 `syon_ui::run(engine)` abre una ventana con el título «SYON» y termina al cerrar la última ventana; el engine vive
 mientras la ventana siga abierta. Por ahora la ventana muestra el **spike de F9** (`src/spike/`, temporal): una lista
-virtualizada con 10 000 mensajes sintéticos, un campo de texto, iconos Lucide, la tipografía Meslo y un botón que abre la
-dirección de los overlays en el navegador. Para ver Meslo hay que dejar `MesloLGSNerdFont-Regular.ttf` en
-`crates/syon-ui/assets/fonts/` o apuntar la variable `SYON_UI_FONT` al archivo; el repositorio no la incluye hasta revisar
-su licencia. El puente con el bus, los modelos y las vistas llegan en los parches siguientes.
+virtualizada con 10 000 mensajes sintéticos, un campo de texto, iconos Lucide y un botón que abre la dirección de los
+overlays en el navegador; usa solo los componentes y las tipografías de GPUI Kit (sin Meslo, decisión del autor del
+2026-12-07). El puente con el bus, los modelos y las vistas llegan en los parches siguientes.
 
 ## Estructura prevista
 
