@@ -5,7 +5,9 @@ use crate::router::Destination;
 use crate::spike::SpikeView;
 use gpui_kit::component::{
     ActiveTheme, Icon, IconName, StyledExt, h_flex,
-    sidebar::{Sidebar, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuItem},
+    sidebar::{
+        Sidebar, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarToggleButton,
+    },
     v_flex,
 };
 use gpui_kit::{
@@ -33,6 +35,8 @@ const fn icon(destination: Destination) -> IconName {
 /// Vista raíz: barra lateral y contenido.
 pub(crate) struct Shell {
     destination: Destination,
+    /// Barra lateral plegada a solo iconos.
+    collapsed: bool,
     chat: Entity<SpikeView>,
 }
 
@@ -40,6 +44,7 @@ impl Shell {
     pub(crate) fn new(engine: Engine, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
             destination: Destination::Chat,
+            collapsed: false,
             chat: cx.new(|cx| SpikeView::new(engine, window, cx)),
         }
     }
@@ -66,16 +71,39 @@ impl Shell {
 
     fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = cx.theme().muted_foreground;
+        let collapsed = self.collapsed;
+        let toggle = SidebarToggleButton::new()
+            .collapsed(collapsed)
+            .accessibility_label(if collapsed {
+                "Expandir la barra lateral"
+            } else {
+                "Plegar la barra lateral"
+            })
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.collapsed = !this.collapsed;
+                cx.notify();
+            }));
         Sidebar::new("syon-sidebar")
             .w(px(SIDEBAR_WIDTH))
+            .collapsible(true)
+            .collapsed(collapsed)
             .header(
                 SidebarHeader::new().child(
-                    v_flex().child(div().font_semibold().child("SYON")).child(
-                        div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child("Panel del streamer"),
-                    ),
+                    h_flex()
+                        .w_full()
+                        .items_center()
+                        .justify_between()
+                        .when(!collapsed, |this| {
+                            this.child(
+                                v_flex().child(div().font_semibold().child("SYON")).child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .child("Panel del streamer"),
+                                ),
+                            )
+                        })
+                        .child(toggle),
                 ),
             )
             .child(self.group("En directo", &Destination::LIVE, cx))

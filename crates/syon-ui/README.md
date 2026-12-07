@@ -9,7 +9,8 @@ mismo engine que la TUI del binario: recibe un `Engine` ya arrancado y abre la v
 
 `syon_ui::run(engine)` abre una ventana con el título «SYON» y termina al cerrar la última ventana; el engine vive
 mientras la ventana siga abierta. La ventana tiene el armazón de la interfaz: una **barra lateral** de navegación
-(Chat, Conexiones, Recompensas, Música, Voz, Webhooks, Overlays y Ajustes) y un área de contenido que cambia de pantalla
+(Chat, Conexiones, Recompensas, Música, Voz, Webhooks, Overlays y Ajustes), que se pliega a solo iconos con el botón de
+la cabecera, y un área de contenido que cambia de pantalla
 según el `Destination` elegido. Por ahora solo el chat dibuja algo: es el **spike de F9** (`src/spike/`, temporal), con
 10 000 mensajes de prueba, un campo de texto, iconos Lucide y un botón que abre la dirección de los overlays en el
 navegador; las demás pantallas son un esqueleto que dice qué harán. Usa solo los componentes y las tipografías de GPUI
