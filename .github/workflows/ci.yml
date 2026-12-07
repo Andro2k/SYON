@@ -42,9 +42,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      # La salida de audio de rodio usa ALSA en Linux (ADR-0022); Windows no necesita nada.
+      # La salida de audio de rodio usa ALSA en Linux (ADR-0022); Windows no necesita nada. La interfaz con GPUI Kit
+      # (ADR-0036) pide además las bibliotecas de teclado, ventanas, tipografías y gráficos de Linux.
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev pkg-config
+        run: >-
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          libasound2-dev pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev
+          libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev libvulkan-dev
       # `syon-tts-supertonic` enlaza sherpa-onnx de forma dinámica (ADR-0025). `cargo check` y `clippy` no enlazan,
       # pero `cargo test` sí y falla si no encuentra `sherpa-onnx-c-api` y `onnxruntime`. En lugar de dejar que
       # el script de compilación las deje en `target/sherpa-onnx-prebuilt`, que `rust-cache` vacía al restaurar,

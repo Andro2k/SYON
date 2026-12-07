@@ -23,6 +23,7 @@ syon-music-rodio = { path = "crates/syon-music-rodio" }
 syon-music-youtube = { path = "crates/syon-music-youtube" }
 syon-overlay-http = { path = "crates/syon-overlay-http" }
 syon-webhook-reqwest = { path = "crates/syon-webhook-reqwest" }
+syon-ui = { path = "crates/syon-ui" }
 
 # Dependencias externas (ADR-0004): cada una tiene su fila en docs/deps.md.
 tokio = { version = "1", default-features = false, features = ["sync"] }
@@ -70,6 +71,9 @@ subtle = { version = "=2.6.1", default-features = false, features = ["std"] }
 # TUI interactiva del binario syon (ADR-0032).
 ratatui = "0.30"
 crossterm = "0.29"
+# Interfaz gráfica (ADR-0036): GPUI con su sistema de componentes, solo en syon-ui. Exacta porque es 0.x, su API cambia
+# entre versiones menores y fija la versión de GPUI que le corresponde.
+gpui-kit = "=0.12.0"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

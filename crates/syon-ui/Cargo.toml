@@ -1,0 +1,15 @@
+[package]
+name = "syon-ui"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Interfaz gráfica de SYON con GPUI Kit (ADR-0036): ventana, vistas y puente con el engine"
+
+[dependencies]
+syon-engine.workspace = true
+gpui-kit.workspace = true
+
+[lints]
+workspace = true

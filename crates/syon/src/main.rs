@@ -22,6 +22,7 @@ fn main() -> ExitCode {
     };
     match command {
         Command::Run => commands::run(),
+        Command::Ui => commands::ui(),
         Command::Login(platform) => commands::login(platform),
         Command::Tts(text) => commands::tts(&text),
         Command::Music(command) => commands::music(command),

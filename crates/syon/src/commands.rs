@@ -67,6 +67,17 @@ pub(crate) fn warning_line(
     }
 }
 
+/// `syon ui`: arranca el engine, se lo entrega a la interfaz gráfica y espera a que se cierre la ventana.
+pub fn ui() -> ExitCode {
+    match start_engine() {
+        Ok(engine) => {
+            syon_ui::run(engine);
+            ExitCode::SUCCESS
+        }
+        Err(code) => code,
+    }
+}
+
 /// `syon` / `syon run`: conecta las plataformas activadas, abre la TUI si hay terminal y espera a salir.
 pub fn run() -> ExitCode {
     let mut engine = match start_engine() {

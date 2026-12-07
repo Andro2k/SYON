@@ -13,6 +13,7 @@ syon-domain.workspace = true
 syon-engine.workspace = true
 syon-storage-credentials.workspace = true
 syon-storage-sqlite.workspace = true
+syon-ui.workspace = true
 syon-webhook-reqwest.workspace = true
 tokio = { workspace = true, features = ["rt", "signal", "sync", "time", "macros"] }
 ratatui.workspace = true

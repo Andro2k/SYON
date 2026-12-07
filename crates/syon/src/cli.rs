@@ -7,6 +7,8 @@ use syon_domain::Platform;
 pub enum Command {
     /// Arrancar las plataformas activadas y mostrar los eventos.
     Run,
+    /// Abrir la interfaz gráfica (F9).
+    Ui,
     /// Dejar lista la sesión de una plataforma.
     Login(Platform),
     /// Sintetizar y reproducir una frase de prueba.
@@ -196,6 +198,7 @@ pub struct RewardEdit {
 pub const USAGE: &str = "\
 Uso:
   syon [run]              arranca las plataformas activadas y muestra los eventos
+  syon ui                 abre la interfaz gráfica (en desarrollo)
   syon login <kick|twitch>  deja lista la sesión de la plataforma
   syon tts <texto>        sintetiza y reproduce una frase de prueba
   syon music play <canción o enlace de YouTube>
@@ -242,6 +245,7 @@ where
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         [] | ["run"] => Ok(Command::Run),
+        ["ui"] => Ok(Command::Ui),
         ["--version" | "-V"] => Ok(Command::Version),
         ["--help" | "-h" | "help"] => Ok(Command::Help),
         ["login", platform] => parse_platform(platform).map(Command::Login),
@@ -690,6 +694,12 @@ mod tests {
     fn sin_argumentos_o_con_run_se_ejecuta() {
         assert_eq!(parse::<_, &str>([]), Ok(Command::Run));
         assert_eq!(parse(["run"]), Ok(Command::Run));
+    }
+
+    #[test]
+    fn ui_abre_la_interfaz_y_no_admite_argumentos() {
+        assert_eq!(parse(["ui"]), Ok(Command::Ui));
+        assert!(parse(["ui", "extra"]).is_err());
     }
 
     #[test]
