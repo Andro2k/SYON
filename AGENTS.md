@@ -17,6 +17,8 @@ para cualquier persona o herramienta que cambie el repositorio.
 - [Registro de dependencias](docs/deps.md).
 - [Estado actual y traspaso](docs/estado.md): en qué paso está el trabajo, qué sigue y cómo
   recrear el entorno.
+- [Pendientes hechos](docs/pendientes-hechos.md): historial de los pendientes cerrados; la tabla de
+  `docs/estado.md` solo lleva los abiertos.
 
 ## Disposición de crates
 
@@ -178,8 +180,9 @@ Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `carg
     (retoma de <la anterior>)» como responsable. Las dudas sobre el contexto se resuelven en `docs/estado.md`,
     no en la conversación.
 11. Una tarea está concluida cuando sus comprobaciones finales pasaron o constan como no ejecutadas, y su
-    fila dice «Hecho» con el walkthrough. Si queda un resto, la fila pasa a «Hecho» solo por lo hecho y el resto
-    se abre como pendiente nuevo con su Id: no se dejan filas a medias. El walkthrough termina con la firma:
+    fila dice «Hecho» con el walkthrough. Una fila de «Pendientes por tomar» que pasa a «Hecho» se mueve entera a
+    `docs/pendientes-hechos.md` en el mismo parche. Si queda un resto, la fila pasa a «Hecho» solo por lo hecho y el
+    resto se abre como pendiente nuevo con su Id: no se dejan filas a medias. El walkthrough termina con la firma:
 
     ```text
     ## Firma
