@@ -7,6 +7,8 @@
 #![warn(missing_docs)]
 
 mod app;
+mod router;
+mod shell;
 mod spike;
 
 pub use app::run;

@@ -1,6 +1,7 @@
 //! Arranque de la interfaz: es el único sitio que abre la aplicación y la ventana de GPUI Kit.
 
-use crate::spike::SpikeView;
+use crate::shell::Shell;
+use gpui_kit::component::Theme;
 use gpui_kit::{
     App, AppContext as _, Bounds, SharedString, TitlebarOptions, WindowBounds, WindowOptions, px,
     size,
@@ -39,7 +40,9 @@ pub fn run(engine: Engine) {
                 ..WindowOptions::default()
             };
             if let Err(error) = gpui_kit::open_window(options, cx, |window, cx| {
-                cx.new(|cx| SpikeView::new(engine, window, cx))
+                // D6: el tema sigue al del sistema.
+                Theme::sync_system_appearance(Some(&mut *window), cx);
+                cx.new(|cx| Shell::new(engine, window, cx))
             }) {
                 eprintln!("No se pudo abrir la ventana de SYON: {error}");
                 cx.quit();
