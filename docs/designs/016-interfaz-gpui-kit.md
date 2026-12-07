@@ -131,7 +131,7 @@ estimación: las pantallas pueden agruparse o dividirse al implementarlas.
 2. `feat(ui)` (hecho, [WT-0.9.0_04](../walkthroughs/WT-0.9.0_04.md)): crate `syon-ui` con `gpui-kit =0.12.0`, ventana vacía y `syon ui`; fila en `docs/deps.md`, medición de
    `cargo deny`, de tiempo y de tamaño, y paquetes de sistema en la CI de Ubuntu. Si hace falta subir el toolchain o
    permitir una licencia nueva en `deny.toml`, va en un parche aparte y lo decide el autor.
-3. `feat(ui)`: **spike**: lista virtualizada con 10 000 mensajes sintéticos, campo de texto, Meslo y iconos (criterios 3
+3. `feat(ui)` (código hecho, [WT-0.9.0_05](../walkthroughs/WT-0.9.0_05.md); falta que el autor lo mire en pantalla): **spike**: lista virtualizada con 10 000 mensajes sintéticos, campo de texto, Meslo y iconos (criterios 3
    y 4) y medición de la compilación de lanzamiento (6).
 4. `docs(walkthrough)`: resultado del spike con una tabla de criterios y **la puerta de decisión** del autor.
 5. `feat(ui)`: puente con el engine (suscriptor del bus con canal acotado, contador de eventos perdidos) y arranque y
