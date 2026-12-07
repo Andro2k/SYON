@@ -35,19 +35,19 @@ Con una captura y el registro de `cargo run -p syon ui`:
   es ruido del propio GPUI al cerrar, sin efecto visible. Es una lectura del código, no una comprobación.
 - El aviso de DXGI sobre la depuración de DirectX es de esa máquina (falta la capa de depuración) y no afecta.
 
-**No se informó, y queda sin comprobar:** el desplazamiento y las ráfagas (tirones), escribir, pegar y mover el cursor con
-acentos, qué hace **Enviar**, si el botón de overlays estaba activo y abre el navegador, y el tamaño de la compilación de
-lanzamiento.
+Además, el autor informó después de usarlo: **no hay tirones** al desplazar la lista ni con las ráfagas, y **los acentos
+funcionan** en el campo de texto.
+
+**No se informó, y queda sin comprobar:** pegar, mover el cursor y seleccionar, deshacer, qué hace **Enviar**, si el botón
+de overlays estaba activo y abre el navegador, y el tamaño de la compilación de lanzamiento.
 
 ## Guion de lo que falta (Windows)
 
-1. **Criterio 3, lista:** desplázate con la rueda y arrastrando la barra por los 10 000 mensajes; pulsa **Final** e
-   **Inicio**; pulsa **Ráfaga +1000** unas diez veces. Anota si hay tirones, saltos o retrasos.
-2. **Criterio 3, texto:** escribe `canción, año, ñandú, ¿qué?, ÁÉÍÓÚ`; pega un texto largo con Ctrl+V; mueve el cursor con
-   las flechas, Inicio/Fin y Ctrl+flechas; selecciona con Shift; deshaz con Ctrl+Z; pulsa **Enviar**.
-3. **Criterio 5 (vía a):** con los overlays activados en `settings.toml`, el botón debe abrir el navegador en la dirección
+1. **Criterio 3, texto (resto):** pega un texto largo con Ctrl+V; mueve el cursor con las flechas, Inicio/Fin y
+   Ctrl+flechas; selecciona con Shift; deshaz con Ctrl+Z; pulsa **Enviar**. (Lista sin tirones y acentos ya vistos.)
+2. **Criterio 5 (vía a):** con los overlays activados en `settings.toml`, el botón debe abrir el navegador en la dirección
    del servidor (la raíz puede responder 404: lo que importa es que llegue). Las vías b y c de D4 no se probaron.
-4. **Criterio 6:** `cargo build --release -p syon`; anota el tamaño de `target\release\syon.exe` y el tiempo. Mientras no se
+3. **Criterio 6:** `cargo build --release -p syon`; anota el tamaño de `target\release\syon.exe` y el tiempo. Mientras no se
    fije el subsistema de Windows (F10), se abrirá también una consola.
 
 ## Estado de los criterios
@@ -55,11 +55,11 @@ lanzamiento.
 | # | Criterio | Estado |
 | --- | --- | --- |
 | 1 | Estabilidad de la API | Cumplido en Linux y en Windows (el autor compiló con 1.100.1); una sola familia de GPUI en Linux ([WT-0.9.0_02](WT-0.9.0_02.md)) |
-| 2 | Windows y Linux | Windows: arranca y dibuja la interfaz; falta manejarla (pasos 1 y 2). Ubuntu con X11 y Wayland: sin probar |
-| 3 | Lista virtualizada y texto | Dibuja bien; **falta** el desplazamiento, las ráfagas y la edición de texto (pasos 1 y 2) |
+| 2 | Windows y Linux | Windows: arranca, dibuja y se maneja la lista y el texto con acentos (el autor); falta el resto del paso 1. Ubuntu con X11 y Wayland: sin probar |
+| 3 | Lista virtualizada y texto | **Cumplido en lo visto:** sin tirones con 10 000 mensajes y ráfagas, y acentos correctos; falta pegar, cursor, selección y deshacer (paso 1) |
 | 4 | Tipografía por defecto e iconos | **Cumplido** en lo visto: iconos Lucide y texto con acentos y emoji sin cuadros; Meslo descartada por el autor |
-| 5 | Vista previa de overlays | Solo la vía a (botón); falta la observación (paso 3) |
-| 6 | Empaquetado | Falta medir (paso 4); el arranque sin consola es de F10 |
+| 5 | Vista previa de overlays | Solo la vía a (botón); falta la observación (paso 2) |
+| 6 | Empaquetado | Falta medir (paso 3); el arranque sin consola es de F10 |
 
 La **puerta de decisión** es del autor (P72): con los criterios críticos (1, 2, 3 y 6) a la vista elige seguir con GPUI
 Kit o un respaldo del ADR-0005, antes de las pantallas del parche 6 en adelante.
@@ -87,4 +87,4 @@ los ejecuta el autor. La ventana la vio el autor (captura y registro, arriba); e
 
 ## Firma
 
-Firmado: Claude-B · 2026-12-07 · base d91537d · parches 0001 y 0002 · P69 hecho por lo hecho; la observación del autor de lo que falta y la puerta de decisión son P72
+Firmado: Claude-B · 2026-12-07 · base d91537d · parches 0001 y 0002 del spike y uno más de observaciones · P69 hecho por lo hecho; lo que falta de ver y la puerta de decisión son P72
