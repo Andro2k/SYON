@@ -8,6 +8,8 @@ license.workspace = true
 description = "Interfaz gráfica de SYON con GPUI Kit (ADR-0036): ventana, vistas y puente con el engine"
 
 [dependencies]
+syon-domain.workspace = true
+syon-app.workspace = true
 syon-engine.workspace = true
 gpui-kit.workspace = true
 

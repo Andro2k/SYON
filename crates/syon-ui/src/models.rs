@@ -1,0 +1,739 @@
+//! Modelos de la interfaz: el estado que dibujan las vistas ([diseño 016](../../../docs/designs/016-interfaz-gpui-kit.md),
+//! sección 4).
+//!
+//! Solo guardan datos del engine y no deciden nada. No nombran a GPUI: se prueban sin abrir una ventana. El puente los
+//! alimenta con [`UiMessage`] y la capa de GPUI (`bridge::gpui_point`) los envuelve en una entidad.
+
+use crate::bridge::UiMessage;
+use std::{collections::VecDeque, fmt, net::SocketAddr, sync::Arc};
+use syon_app::{ConnectionStatus, PlatformReward, Settings};
+use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
+use syon_engine::{LoginOutcome, NowPlayingInfo, OverlayPage};
+
+/// Mensajes que conserva el chat: al llegar más, se descartan los más antiguos.
+pub const CHAT_CAPACITY: usize = 5_000;
+/// Canjes recientes que conserva la actividad de las recompensas.
+pub const ACTIVITY_CAPACITY: usize = 50;
+/// Plataformas que muestra la interfaz, en este orden.
+pub const PLATFORMS: [Platform; 2] = [Platform::Kick, Platform::Twitch];
+
+/// Una línea del chat, ya sin lo que la interfaz no dibuja.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatLine {
+    /// Plataforma de origen.
+    pub platform: Platform,
+    /// Identificador del mensaje; un borrado se refiere a él.
+    pub id: MessageId,
+    /// Nombre visible del autor.
+    pub author: String,
+    /// Color del nombre (`#rrggbb`), si la plataforma lo indica.
+    pub color: Option<String>,
+    /// Roles del autor en el canal.
+    pub roles: ChatRoles,
+    /// `Some(true)` si lo escribió la cuenta propia.
+    pub is_self: Option<bool>,
+    /// Texto del mensaje.
+    pub text: String,
+    /// Emotes del texto, con desplazamientos en bytes.
+    pub emotes: Vec<ChatEmote>,
+    /// Cuándo lo recibió SYON.
+    pub received_at: Timestamp,
+    /// La plataforma lo borró: se dibuja tachado o atenuado.
+    pub deleted: bool,
+}
+
+/// Qué plataformas muestra el chat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ChatFilter {
+    /// Todas.
+    #[default]
+    All,
+    /// Solo una.
+    Only(Platform),
+}
+
+impl ChatFilter {
+    /// `true` si el filtro deja pasar mensajes de `platform`.
+    pub fn admits(self, platform: Platform) -> bool {
+        match self {
+            Self::All => true,
+            Self::Only(only) => only == platform,
+        }
+    }
+}
+
+/// Resultado de enviar un mensaje a una plataforma, para mostrarlo junto al campo de texto.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatSendReport {
+    /// Plataforma destino.
+    pub platform: Platform,
+    /// `Err` lleva el motivo, en español.
+    pub outcome: Result<(), String>,
+}
+
+/// El chat unificado con su tope.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatModel {
+    lines: VecDeque<ChatLine>,
+    capacity: usize,
+    evicted: u64,
+    filter: ChatFilter,
+    last_send: Vec<ChatSendReport>,
+}
+
+impl ChatModel {
+    /// Crea un chat vacío con ese tope (mínimo 1).
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            lines: VecDeque::new(),
+            capacity: capacity.max(1),
+            evicted: 0,
+            filter: ChatFilter::All,
+            last_send: Vec::new(),
+        }
+    }
+
+    /// Aplica un evento del bus: añade un mensaje de chat o marca como borrado el que dice el evento.
+    /// Devuelve `true` si el chat cambió; el resto de eventos no lo tocan.
+    pub fn apply(&mut self, event: &Event) -> bool {
+        match &event.kind {
+            EventKind::Chat(message) => {
+                if self.lines.len() == self.capacity {
+                    self.lines.pop_front();
+                    self.evicted += 1;
+                }
+                self.lines.push_back(ChatLine {
+                    platform: event.platform,
+                    id: message.id.clone(),
+                    author: message.author.name.clone(),
+                    color: message.color.clone(),
+                    roles: message.roles,
+                    is_self: message.is_self,
+                    text: message.text.clone(),
+                    emotes: message.emotes.clone(),
+                    received_at: event.received_at,
+                    deleted: false,
+                });
+                true
+            }
+            EventKind::ChatMessageDeleted { id } => {
+                // Se borra lo reciente: buscar desde el final.
+                let line = self
+                    .lines
+                    .iter_mut()
+                    .rev()
+                    .find(|line| line.platform == event.platform && line.id == *id);
+                match line {
+                    Some(line) if !line.deleted => {
+                        line.deleted = true;
+                        true
+                    }
+                    _ => false,
+                }
+            }
+            _ => false,
+        }
+    }
+
+    /// Cambia qué plataformas se muestran.
+    pub fn set_filter(&mut self, filter: ChatFilter) {
+        self.filter = filter;
+    }
+
+    /// Filtro activo.
+    pub fn filter(&self) -> ChatFilter {
+        self.filter
+    }
+
+    /// Mensajes guardados, sin mirar el filtro.
+    pub fn len(&self) -> usize {
+        self.lines.len()
+    }
+
+    /// `true` si no hay ningún mensaje.
+    pub fn is_empty(&self) -> bool {
+        self.lines.is_empty()
+    }
+
+    /// Mensajes descartados por el tope desde que arrancó la interfaz.
+    pub fn evicted(&self) -> u64 {
+        self.evicted
+    }
+
+    /// Los mensajes que deja pasar el filtro, del más antiguo al más nuevo.
+    pub fn visible(&self) -> impl DoubleEndedIterator<Item = &ChatLine> {
+        self.lines
+            .iter()
+            .filter(|line| self.filter.admits(line.platform))
+    }
+
+    /// Cuántos mensajes deja pasar el filtro.
+    pub fn visible_len(&self) -> usize {
+        self.visible().count()
+    }
+
+    /// Guarda cómo salió el último envío.
+    pub fn set_last_send(&mut self, reports: Vec<ChatSendReport>) {
+        self.last_send = reports;
+    }
+
+    /// Cómo salió el último envío, una entrada por plataforma.
+    pub fn last_send(&self) -> &[ChatSendReport] {
+        &self.last_send
+    }
+}
+
+/// Estado del inicio de sesión de una plataforma.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum LoginState {
+    /// No se ha pedido o ya terminó sin novedad que mostrar.
+    #[default]
+    Idle,
+    /// Se está dejando lista la sesión; todavía no hace falta el navegador.
+    Working,
+    /// Hay que autorizar en el navegador con este enlace.
+    WaitingBrowser {
+        /// Enlace de autorización.
+        url: String,
+    },
+    /// La sesión quedó lista.
+    Done(LoginOutcome),
+    /// No se pudo; el texto dice por qué, sin tokens.
+    Failed(String),
+}
+
+/// Cómo fue el arranque de una plataforma activada en los ajustes.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum StartState {
+    /// Todavía no se pidió arrancarla.
+    #[default]
+    NotStarted,
+    /// Está en marcha; lleva las limitaciones que la persona debe saber.
+    Started {
+        /// Avisos del engine, en español.
+        warnings: Vec<String>,
+    },
+    /// No arrancó; el texto dice por qué.
+    Failed(String),
+}
+
+/// Una plataforma en la pantalla de conexiones.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlatformConnection {
+    /// Plataforma.
+    pub platform: Platform,
+    /// Estado de su conexión.
+    pub status: ConnectionStatus,
+    /// Estado de su inicio de sesión.
+    pub login: LoginState,
+    /// Cómo fue su arranque.
+    pub start: StartState,
+}
+
+/// Estado de las conexiones de Kick y de Twitch.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConnectionsModel {
+    entries: Vec<PlatformConnection>,
+}
+
+impl Default for ConnectionsModel {
+    fn default() -> Self {
+        let entries = PLATFORMS
+            .map(|platform| PlatformConnection {
+                platform,
+                status: ConnectionStatus::Disconnected,
+                login: LoginState::Idle,
+                start: StartState::NotStarted,
+            })
+            .to_vec();
+        Self { entries }
+    }
+}
+
+impl ConnectionsModel {
+    /// Las dos plataformas, en el orden de [`PLATFORMS`].
+    pub fn entries(&self) -> &[PlatformConnection] {
+        &self.entries
+    }
+
+    /// La entrada de `platform`.
+    pub fn get(&self, platform: Platform) -> Option<&PlatformConnection> {
+        self.entries.iter().find(|entry| entry.platform == platform)
+    }
+
+    /// Aplica el estado que informa el engine; una plataforma que no informa queda desconectada.
+    pub fn set_statuses(&mut self, statuses: &[(Platform, ConnectionStatus)]) {
+        for entry in &mut self.entries {
+            entry.status = statuses
+                .iter()
+                .find(|(platform, _)| *platform == entry.platform)
+                .map_or(ConnectionStatus::Disconnected, |(_, status)| *status);
+        }
+    }
+
+    /// Cambia el estado del inicio de sesión de `platform`.
+    pub fn set_login(&mut self, platform: Platform, login: LoginState) {
+        if let Some(entry) = self.entry_mut(platform) {
+            entry.login = login;
+        }
+    }
+
+    /// Anota cómo fue el arranque de `platform`.
+    pub fn set_start(&mut self, platform: Platform, start: StartState) {
+        if let Some(entry) = self.entry_mut(platform) {
+            entry.start = start;
+        }
+    }
+
+    fn entry_mut(&mut self, platform: Platform) -> Option<&mut PlatformConnection> {
+        self.entries
+            .iter_mut()
+            .find(|entry| entry.platform == platform)
+    }
+}
+
+/// Los ajustes tal como los ve la pantalla de ajustes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingsModel {
+    /// Ajustes activos en el engine.
+    pub settings: Settings,
+    /// Secciones inválidas que el engine descartó al recargar.
+    pub warnings: Vec<String>,
+    /// Por qué falló la última recarga, si falló; los ajustes activos se conservan.
+    pub reload_error: Option<String>,
+}
+
+impl SettingsModel {
+    /// Crea el modelo con los ajustes con los que arrancó el engine.
+    pub fn new(settings: Settings) -> Self {
+        Self {
+            settings,
+            warnings: Vec::new(),
+            reload_error: None,
+        }
+    }
+}
+
+/// Qué se sabe de las recompensas ya creadas en una plataforma.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum CatalogState {
+    /// No se ha pedido.
+    #[default]
+    Idle,
+    /// Se está consultando.
+    Loading,
+    /// La lista que dio la plataforma.
+    Loaded(Vec<PlatformReward>),
+    /// La plataforma no la dio; el texto dice por qué.
+    Failed(String),
+}
+
+/// Lo que pasó con un canje, para la actividad de las recompensas.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RewardActivity {
+    /// Plataforma del canje.
+    pub platform: Platform,
+    /// Título de la recompensa.
+    pub title: String,
+    /// Qué hizo SYON, en español.
+    pub result: String,
+}
+
+/// Recompensas: el catálogo de cada plataforma y los canjes recientes.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct RewardsModel {
+    catalogs: [CatalogState; 2],
+    activity: VecDeque<RewardActivity>,
+}
+
+impl RewardsModel {
+    /// Catálogo de `platform`.
+    pub fn catalog(&self, platform: Platform) -> &CatalogState {
+        &self.catalogs[slot(platform)]
+    }
+
+    /// Cambia el catálogo de `platform`.
+    pub fn set_catalog(&mut self, platform: Platform, state: CatalogState) {
+        self.catalogs[slot(platform)] = state;
+    }
+
+    /// Añade un canje a la actividad; con el tope, se descarta el más antiguo.
+    pub fn push_activity(&mut self, activity: RewardActivity) {
+        if self.activity.len() == ACTIVITY_CAPACITY {
+            self.activity.pop_front();
+        }
+        self.activity.push_back(activity);
+    }
+
+    /// Canjes recientes, del más antiguo al más nuevo.
+    pub fn activity(&self) -> impl DoubleEndedIterator<Item = &RewardActivity> {
+        self.activity.iter()
+    }
+}
+
+/// Posición de una plataforma en los arreglos de dos casillas.
+fn slot(platform: Platform) -> usize {
+    match platform {
+        Platform::Kick => 0,
+        Platform::Twitch => 1,
+    }
+}
+
+/// La música: lo que suena y el estado del reproductor.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MusicModel {
+    /// `false` si `[music] enabled` está apagado: no hay manejador y el resto no vale.
+    pub available: bool,
+    /// La pista que suena y si está en pausa.
+    pub now_playing: Option<NowPlayingInfo>,
+    /// Pistas que esperan, sin contar la que suena.
+    pub queued: usize,
+    /// Volumen, de 0 a 100.
+    pub volume: u8,
+    /// Por qué no sonó la última pista que falló, si falló.
+    pub failure: Option<String>,
+}
+
+/// Los overlays: dónde escucha el servidor y las direcciones de sus páginas.
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct OverlaysModel {
+    /// Valor de `[overlay] enabled`.
+    pub enabled: bool,
+    /// Dirección en la que escucha el servidor, si está en marcha.
+    pub addr: Option<SocketAddr>,
+    /// Pantallas conectadas ahora mismo.
+    pub connections: usize,
+    /// Páginas con su dirección, que lleva el token.
+    pub pages: Vec<OverlayPage>,
+}
+
+impl fmt::Debug for OverlaysModel {
+    // A mano: las direcciones de las páginas llevan el token y no deben acabar en un registro.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OverlaysModel")
+            .field("enabled", &self.enabled)
+            .field("addr", &self.addr)
+            .field("connections", &self.connections)
+            .field(
+                "pages",
+                &format_args!("{} (direcciones ocultas)", self.pages.len()),
+            )
+            .finish()
+    }
+}
+
+/// Carga del bus y de la propia interfaz: lo que la barra de estado enseña como «eventos perdidos».
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct BusLoad {
+    /// Eventos que el bus descartó porque la cola de la interfaz estaba llena.
+    pub dropped_by_bus: u64,
+    /// Eventos que el puente descartó porque la interfaz no los recogía.
+    pub dropped_by_bridge: u64,
+    /// Eventos que esperan en la cola del bus.
+    pub queued: usize,
+}
+
+impl BusLoad {
+    /// Total de eventos que la interfaz no llegó a ver.
+    pub fn lost(&self) -> u64 {
+        self.dropped_by_bus + self.dropped_by_bridge
+    }
+}
+
+/// Todo lo que dibujan las vistas.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UiState {
+    /// Chat unificado.
+    pub chat: ChatModel,
+    /// Conexiones e inicios de sesión.
+    pub connections: ConnectionsModel,
+    /// Ajustes.
+    pub settings: SettingsModel,
+    /// Recompensas.
+    pub rewards: RewardsModel,
+    /// Música.
+    pub music: MusicModel,
+    /// Overlays.
+    pub overlays: OverlaysModel,
+    /// Eventos perdidos.
+    pub bus: BusLoad,
+}
+
+impl UiState {
+    /// Estado inicial con los ajustes con los que arrancó el engine.
+    pub fn new(settings: Settings) -> Self {
+        Self {
+            chat: ChatModel::new(CHAT_CAPACITY),
+            connections: ConnectionsModel::default(),
+            settings: SettingsModel::new(settings),
+            rewards: RewardsModel::default(),
+            music: MusicModel::default(),
+            overlays: OverlaysModel::default(),
+            bus: BusLoad::default(),
+        }
+    }
+
+    /// Aplica un mensaje del puente. Devuelve `true` si algo cambió y hay que volver a dibujar.
+    pub fn apply(&mut self, message: UiMessage) -> bool {
+        match message {
+            UiMessage::Event(event) => self.apply_event(&event),
+            UiMessage::Bus(load) => replace(&mut self.bus, load),
+            UiMessage::Connections(statuses) => {
+                let before = self.connections.clone();
+                self.connections.set_statuses(&statuses);
+                self.connections != before
+            }
+            UiMessage::Login { platform, state } => {
+                self.connections.set_login(platform, state);
+                true
+            }
+            UiMessage::Started { platform, state } => {
+                self.connections.set_start(platform, state);
+                true
+            }
+            UiMessage::RewardCatalog { platform, state } => {
+                self.rewards.set_catalog(platform, state);
+                true
+            }
+            UiMessage::RewardActivity(activity) => {
+                self.rewards.push_activity(activity);
+                true
+            }
+            UiMessage::SettingsReloaded { settings, warnings } => {
+                self.settings = SettingsModel {
+                    settings: *settings,
+                    warnings,
+                    reload_error: None,
+                };
+                true
+            }
+            UiMessage::SettingsFailed(reason) => {
+                self.settings.reload_error = Some(reason);
+                true
+            }
+            UiMessage::Music(music) => replace(&mut self.music, music),
+            UiMessage::Overlays(overlays) => replace(&mut self.overlays, overlays),
+            UiMessage::ChatSent(reports) => {
+                self.chat.set_last_send(reports);
+                true
+            }
+        }
+    }
+
+    fn apply_event(&mut self, event: &Arc<Event>) -> bool {
+        self.chat.apply(event)
+    }
+}
+
+/// Sustituye `slot` por `value` y dice si eran distintos.
+fn replace<T: PartialEq>(slot: &mut T, value: T) -> bool {
+    if *slot == value {
+        false
+    } else {
+        *slot = value;
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use syon_domain::{ChatMessage, User};
+
+    fn chat_event(platform: Platform, id: &str, text: &str) -> Event {
+        Event {
+            platform,
+            received_at: Timestamp::from_unix_ms(1),
+            kind: EventKind::Chat(ChatMessage {
+                id: MessageId::new(id),
+                author: User::new("ana"),
+                author_id: None,
+                roles: ChatRoles::default(),
+                is_self: None,
+                text: text.to_owned(),
+                emotes: Vec::new(),
+                color: Some("#ff0000".to_owned()),
+            }),
+        }
+    }
+
+    fn deleted_event(platform: Platform, id: &str) -> Event {
+        Event {
+            platform,
+            received_at: Timestamp::from_unix_ms(2),
+            kind: EventKind::ChatMessageDeleted {
+                id: MessageId::new(id),
+            },
+        }
+    }
+
+    #[test]
+    fn el_chat_descarta_los_mas_antiguos_al_llegar_al_tope_y_los_cuenta() {
+        let mut chat = ChatModel::new(3);
+        for n in 0..5 {
+            assert!(chat.apply(&chat_event(Platform::Kick, &n.to_string(), "hola")));
+        }
+        assert_eq!(chat.len(), 3);
+        assert_eq!(chat.evicted(), 2);
+        let ids: Vec<_> = chat.visible().map(|line| line.id.as_str()).collect();
+        assert_eq!(ids, ["2", "3", "4"]);
+    }
+
+    #[test]
+    fn un_tope_de_cero_se_trata_como_uno() {
+        let mut chat = ChatModel::new(0);
+        chat.apply(&chat_event(Platform::Kick, "a", "uno"));
+        chat.apply(&chat_event(Platform::Kick, "b", "dos"));
+        assert_eq!(chat.len(), 1);
+        assert_eq!(chat.visible().next().unwrap().id.as_str(), "b");
+    }
+
+    #[test]
+    fn el_filtro_deja_pasar_solo_la_plataforma_elegida() {
+        let mut chat = ChatModel::new(10);
+        chat.apply(&chat_event(Platform::Kick, "k", "de kick"));
+        chat.apply(&chat_event(Platform::Twitch, "t", "de twitch"));
+        assert_eq!(chat.visible_len(), 2);
+        chat.set_filter(ChatFilter::Only(Platform::Twitch));
+        assert_eq!(chat.visible_len(), 1);
+        assert_eq!(chat.visible().next().unwrap().text, "de twitch");
+        assert_eq!(chat.len(), 2, "el filtro no borra nada");
+    }
+
+    #[test]
+    fn un_borrado_marca_el_mensaje_de_su_plataforma_y_no_el_de_otra_con_el_mismo_id() {
+        let mut chat = ChatModel::new(10);
+        chat.apply(&chat_event(Platform::Kick, "x", "kick"));
+        chat.apply(&chat_event(Platform::Twitch, "x", "twitch"));
+        assert!(chat.apply(&deleted_event(Platform::Twitch, "x")));
+        let flags: Vec<_> = chat.visible().map(|line| line.deleted).collect();
+        assert_eq!(flags, [false, true]);
+        assert!(
+            !chat.apply(&deleted_event(Platform::Twitch, "x")),
+            "ya estaba"
+        );
+        assert!(!chat.apply(&deleted_event(Platform::Kick, "no-existe")));
+    }
+
+    #[test]
+    fn un_evento_que_no_es_de_chat_no_cambia_el_chat() {
+        let mut chat = ChatModel::new(10);
+        let event = Event {
+            platform: Platform::Kick,
+            received_at: Timestamp::from_unix_ms(0),
+            kind: EventKind::StreamEnded,
+        };
+        assert!(!chat.apply(&event));
+        assert!(chat.is_empty());
+    }
+
+    #[test]
+    fn las_conexiones_empiezan_desconectadas_en_el_orden_de_la_interfaz() {
+        let connections = ConnectionsModel::default();
+        let order: Vec<_> = connections.entries().iter().map(|e| e.platform).collect();
+        assert_eq!(order, PLATFORMS);
+        assert!(
+            connections
+                .entries()
+                .iter()
+                .all(|e| e.status == ConnectionStatus::Disconnected)
+        );
+    }
+
+    #[test]
+    fn una_plataforma_que_el_engine_no_informa_queda_desconectada() {
+        let mut connections = ConnectionsModel::default();
+        connections.set_statuses(&[(Platform::Kick, ConnectionStatus::Connected)]);
+        assert_eq!(
+            connections.get(Platform::Kick).unwrap().status,
+            ConnectionStatus::Connected
+        );
+        connections.set_statuses(&[(Platform::Twitch, ConnectionStatus::Connecting)]);
+        assert_eq!(
+            connections.get(Platform::Kick).unwrap().status,
+            ConnectionStatus::Disconnected
+        );
+        assert_eq!(
+            connections.get(Platform::Twitch).unwrap().status,
+            ConnectionStatus::Connecting
+        );
+    }
+
+    #[test]
+    fn la_actividad_de_recompensas_tiene_tope() {
+        let mut rewards = RewardsModel::default();
+        for n in 0..ACTIVITY_CAPACITY + 5 {
+            rewards.push_activity(RewardActivity {
+                platform: Platform::Kick,
+                title: n.to_string(),
+                result: "alerta".to_owned(),
+            });
+        }
+        assert_eq!(rewards.activity().count(), ACTIVITY_CAPACITY);
+        assert_eq!(rewards.activity().next().unwrap().title, "5");
+    }
+
+    #[test]
+    fn el_catalogo_de_cada_plataforma_es_independiente() {
+        let mut rewards = RewardsModel::default();
+        rewards.set_catalog(Platform::Twitch, CatalogState::Loading);
+        assert_eq!(rewards.catalog(Platform::Kick), &CatalogState::Idle);
+        assert_eq!(rewards.catalog(Platform::Twitch), &CatalogState::Loading);
+    }
+
+    #[test]
+    fn el_debug_de_los_overlays_no_imprime_el_token() {
+        let overlays = OverlaysModel {
+            enabled: true,
+            addr: None,
+            connections: 0,
+            pages: vec![OverlayPage {
+                route: "chat".to_owned(),
+                url: "http://127.0.0.1:1/chat?token=SECRETO".to_owned(),
+            }],
+        };
+        let text = format!("{overlays:?}");
+        assert!(!text.contains("SECRETO"), "{text}");
+        assert!(!format!("{:?}", UiState::new(Settings::default()).overlays).contains("token"));
+    }
+
+    #[test]
+    fn apply_dice_si_hay_que_volver_a_dibujar() {
+        let mut state = UiState::new(Settings::default());
+        let load = BusLoad {
+            dropped_by_bus: 2,
+            dropped_by_bridge: 1,
+            queued: 0,
+        };
+        assert!(state.apply(UiMessage::Bus(load)));
+        assert!(!state.apply(UiMessage::Bus(load)), "igual que antes");
+        assert_eq!(state.bus.lost(), 3);
+        assert!(state.apply(UiMessage::Event(Arc::new(chat_event(
+            Platform::Kick,
+            "a",
+            "hola"
+        )))));
+        assert!(!state.apply(UiMessage::Event(Arc::new(Event {
+            platform: Platform::Kick,
+            received_at: Timestamp::from_unix_ms(0),
+            kind: EventKind::StreamEnded,
+        }))));
+    }
+
+    #[test]
+    fn recargar_los_ajustes_guarda_los_avisos_y_un_fallo_conserva_los_activos() {
+        let mut state = UiState::new(Settings::default());
+        state.apply(UiMessage::SettingsReloaded {
+            settings: Box::default(),
+            warnings: vec!["[tts] inválida".to_owned()],
+        });
+        assert_eq!(state.settings.warnings, ["[tts] inválida"]);
+        state.apply(UiMessage::SettingsFailed("sintaxis".to_owned()));
+        assert_eq!(state.settings.reload_error.as_deref(), Some("sintaxis"));
+        assert_eq!(
+            state.settings.warnings.len(),
+            1,
+            "los ajustes activos se conservan"
+        );
+    }
+}
