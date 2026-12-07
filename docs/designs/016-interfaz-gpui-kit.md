@@ -88,6 +88,19 @@ propio por lo dicho arriba.
 
 El binario añade el subcomando `syon ui` que arranca el engine, lo entrega a `syon-ui` y abre la ventana (D3).
 
+### Estructura de la ventana (referencia: Sonora)
+
+El autor pidió el 2026-12-07 que la ventana se parezca a la de [Sonora](https://github.com/sonorahq/sonora). De Sonora se
+toman solo ideas, como dice `AGENTS.md`, y solo de su documentación pública y de las descripciones de sus cambios, no de
+su código: una barra de título, una **barra lateral** de navegación por grupos, un **área de contenido** que cambia de
+pantalla según un destino (un `enum` con historial de navegación) y una **barra inferior** con el estado de la
+reproducción. En SYON:
+
+- **Hecho (P73):** barra lateral con tres grupos («En directo»: Chat y Conexiones; «Contenido»: Recompensas, Música, Voz,
+  Webhooks y Overlays; «Aplicación»: Ajustes), destinos como `enum` (`router.rs`) y esqueletos de pantalla.
+- **Pendiente (P74):** historial con atrás y adelante, campo de filtro en la barra de título, barra inferior de estado
+  (música sonando y plataformas conectadas, con datos del puente de P70) y la barra lateral plegable.
+
 ## 5. Pantallas y de dónde sale cada dato
 
 | Pantalla | Qué muestra o hace | API del engine que usa |
