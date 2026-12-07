@@ -1,0 +1,353 @@
+//! Pantalla de Conexiones: estado de Kick y de Twitch, inicio de sesión y arranque o parada de las plataformas.
+//!
+//! La lógica de qué texto, qué color y qué botón corresponde a cada estado está en funciones puras al principio del
+//! archivo, para probarla sin GPUI.
+
+use crate::{
+    bridge::EngineBridge,
+    models::{LoginState, PlatformConnection, StartState, UiState},
+};
+use gpui_kit::component::{
+    ActiveTheme, Disableable, StyledExt,
+    button::{Button, ButtonVariants},
+    h_flex,
+    tag::Tag,
+    v_flex,
+};
+use gpui_kit::{
+    Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
+    Window, div, px,
+};
+use std::rc::Rc;
+use syon_app::ConnectionStatus;
+use syon_domain::Platform;
+use syon_engine::{AppCredentials, LoginOutcome, PlatformCredentials};
+
+/// Color de la etiqueta de estado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tone {
+    /// Conectada.
+    Good,
+    /// En camino: conectando o reintentando.
+    Pending,
+    /// Sin conexión.
+    Idle,
+}
+
+/// Nombre de la plataforma en la interfaz.
+const fn platform_name(platform: Platform) -> &'static str {
+    match platform {
+        Platform::Kick => "Kick",
+        Platform::Twitch => "Twitch",
+    }
+}
+
+/// Texto y color de la etiqueta de la conexión.
+fn status_label(status: ConnectionStatus) -> (String, Tone) {
+    match status {
+        ConnectionStatus::Disconnected => ("Desconectada".to_owned(), Tone::Idle),
+        ConnectionStatus::Connecting => ("Conectando…".to_owned(), Tone::Pending),
+        ConnectionStatus::Connected => ("Conectada".to_owned(), Tone::Good),
+        ConnectionStatus::Reconnecting { attempt } => {
+            (format!("Reconectando (intento {attempt})…"), Tone::Pending)
+        }
+    }
+}
+
+/// Una línea que dice cómo va el inicio de sesión.
+fn login_label(login: &LoginState) -> String {
+    match login {
+        LoginState::Idle => "Sin iniciar desde esta ventana".to_owned(),
+        LoginState::Working => "Preparando la sesión…".to_owned(),
+        LoginState::WaitingBrowser { .. } => "Esperando que autorices en el navegador…".to_owned(),
+        LoginState::Done(LoginOutcome::Restored) => {
+            "Sesión lista (la guardada sigue vigente)".to_owned()
+        }
+        LoginState::Done(LoginOutcome::Refreshed) => {
+            "Sesión lista (se renovó la guardada)".to_owned()
+        }
+        LoginState::Done(LoginOutcome::NewLogin) => {
+            "Sesión lista (inicio de sesión nuevo)".to_owned()
+        }
+        LoginState::Failed(reason) => format!("No se pudo iniciar sesión: {reason}"),
+    }
+}
+
+/// `true` mientras un inicio de sesión sigue en marcha: no se lanza otro encima.
+const fn login_in_progress(login: &LoginState) -> bool {
+    matches!(
+        login,
+        LoginState::Working | LoginState::WaitingBrowser { .. }
+    )
+}
+
+/// Enlace que hay que abrir en el navegador, si el inicio de sesión lo espera.
+fn browser_url(login: &LoginState) -> Option<&str> {
+    match login {
+        LoginState::WaitingBrowser { url } => Some(url),
+        _ => None,
+    }
+}
+
+/// Líneas de aviso o de error del arranque de la plataforma.
+fn start_lines(start: &StartState) -> Vec<String> {
+    match start {
+        StartState::NotStarted => Vec::new(),
+        StartState::Started { warnings } => warnings.clone(),
+        StartState::Failed(reason) => vec![format!("No arrancó: {reason}")],
+    }
+}
+
+/// `true` si alguna plataforma ya conectó o está intentándolo: entonces se ofrece detener y no conectar.
+fn any_running(entries: &[PlatformConnection]) -> bool {
+    entries
+        .iter()
+        .any(|entry| entry.status != ConnectionStatus::Disconnected)
+}
+
+/// Vista de la pantalla de Conexiones.
+pub(crate) struct ConnectionsView {
+    state: Entity<UiState>,
+    bridge: Rc<EngineBridge>,
+    credentials: PlatformCredentials,
+    /// Por qué no se pudo lanzar la última orden (por ejemplo, no se creó el hilo).
+    error: Option<String>,
+    _observe: Subscription,
+}
+
+impl ConnectionsView {
+    pub(crate) fn new(
+        state: Entity<UiState>,
+        bridge: Rc<EngineBridge>,
+        credentials: PlatformCredentials,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let observe = cx.observe(&state, |_, _, cx| cx.notify());
+        Self {
+            state,
+            bridge,
+            credentials,
+            error: None,
+            _observe: observe,
+        }
+    }
+
+    fn credentials_of(&self, platform: Platform) -> Option<AppCredentials> {
+        match platform {
+            Platform::Kick => self.credentials.kick.clone(),
+            Platform::Twitch => self.credentials.twitch.clone(),
+        }
+    }
+
+    /// Anota el fallo de lanzar una orden, o borra el anterior si salió bien.
+    fn note(&mut self, result: std::io::Result<()>) {
+        self.error = result
+            .err()
+            .map(|error| format!("No se pudo lanzar la orden: {error}"));
+    }
+
+    fn platform_card(
+        &self,
+        entry: &PlatformConnection,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let platform = entry.platform;
+        let name = platform_name(platform);
+        let (label, tone) = status_label(entry.status);
+        let tag = match tone {
+            Tone::Good => Tag::success(),
+            Tone::Pending => Tag::warning(),
+            Tone::Idle => Tag::secondary(),
+        }
+        .child(label);
+        let muted = cx.theme().muted_foreground;
+        let has_credentials = self.credentials_of(platform).is_some();
+        let busy = login_in_progress(&entry.login);
+
+        let mut card = v_flex()
+            .gap_2()
+            .p_4()
+            .rounded_lg()
+            .border_1()
+            .border_color(cx.theme().border)
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .child(div().text_lg().font_semibold().child(name))
+                    .child(tag),
+            )
+            .child(
+                div()
+                    .text_sm()
+                    .child(SharedString::from(login_label(&entry.login))),
+            );
+
+        for line in start_lines(&entry.start) {
+            card = card.child(
+                div()
+                    .text_sm()
+                    .text_color(muted)
+                    .child(SharedString::from(line)),
+            );
+        }
+        if !has_credentials {
+            card = card.child(div().text_sm().text_color(muted).child(
+                "Esta compilación no trae las credenciales de la aplicación: define las variables de entorno SYON_*.",
+            ));
+        }
+
+        let mut actions = h_flex().gap_2().child(
+            Button::new(SharedString::from(format!("login-{name}")))
+                .label("Iniciar sesión")
+                .disabled(!has_credentials || busy)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(credentials) = this.credentials_of(platform) {
+                        let result = this.bridge.login(platform, credentials);
+                        this.note(result);
+                        cx.notify();
+                    }
+                })),
+        );
+        if let Some(url) = browser_url(&entry.login) {
+            let url = url.to_owned();
+            actions = actions.child(
+                Button::new(SharedString::from(format!("browser-{name}")))
+                    .label("Abrir en el navegador")
+                    .primary()
+                    .on_click(cx.listener(move |_, _, _, cx| cx.open_url(&url))),
+            );
+        }
+        card.child(actions)
+    }
+}
+
+impl Render for ConnectionsView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let entries = self.state.read(cx).connections.entries().to_vec();
+        let running = any_running(&entries);
+        let muted = cx.theme().muted_foreground;
+
+        let controls = h_flex()
+            .gap_2()
+            .child(
+                Button::new("start-platforms")
+                    .label("Conectar plataformas")
+                    .primary()
+                    .disabled(running)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let result = this.bridge.start_platforms(this.credentials.clone());
+                        this.note(result);
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("stop-platforms")
+                    .label("Detener")
+                    .disabled(!running)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let result = this.bridge.stop_platforms();
+                        this.note(result);
+                        cx.notify();
+                    })),
+            );
+
+        let mut screen = v_flex()
+            .size_full()
+            .p_6()
+            .gap_4()
+            .child(div().text_xl().font_semibold().child("Conexiones"))
+            .child(
+                div()
+                    .text_color(muted)
+                    .child("Inicia sesión en cada plataforma y conéctalas; se conectan las activadas en los ajustes."),
+            )
+            .child(controls);
+        if let Some(error) = &self.error {
+            screen = screen.child(
+                div()
+                    .text_sm()
+                    .text_color(cx.theme().danger)
+                    .child(SharedString::from(error.clone())),
+            );
+        }
+        for entry in &entries {
+            screen = screen.child(self.platform_card(entry, cx));
+        }
+        div().size_full().max_w(px(720.0)).child(screen)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cada_estado_de_conexion_tiene_su_texto_y_su_color() {
+        assert_eq!(
+            status_label(ConnectionStatus::Disconnected),
+            ("Desconectada".to_owned(), Tone::Idle)
+        );
+        assert_eq!(status_label(ConnectionStatus::Connected).1, Tone::Good);
+        assert_eq!(status_label(ConnectionStatus::Connecting).1, Tone::Pending);
+        let (text, tone) = status_label(ConnectionStatus::Reconnecting { attempt: 3 });
+        assert!(text.contains('3'), "{text}");
+        assert_eq!(tone, Tone::Pending);
+    }
+
+    #[test]
+    fn solo_se_lanza_un_inicio_de_sesion_a_la_vez() {
+        assert!(!login_in_progress(&LoginState::Idle));
+        assert!(login_in_progress(&LoginState::Working));
+        assert!(login_in_progress(&LoginState::WaitingBrowser {
+            url: "https://x.test".to_owned()
+        }));
+        assert!(!login_in_progress(&LoginState::Done(
+            LoginOutcome::NewLogin
+        )));
+        assert!(!login_in_progress(&LoginState::Failed("x".to_owned())));
+    }
+
+    #[test]
+    fn el_enlace_del_navegador_solo_esta_mientras_se_espera() {
+        let waiting = LoginState::WaitingBrowser {
+            url: "https://x.test/auth".to_owned(),
+        };
+        assert_eq!(browser_url(&waiting), Some("https://x.test/auth"));
+        assert_eq!(browser_url(&LoginState::Working), None);
+        assert_eq!(browser_url(&LoginState::Done(LoginOutcome::Restored)), None);
+    }
+
+    #[test]
+    fn un_inicio_de_sesion_fallido_dice_el_motivo() {
+        let text = login_label(&LoginState::Failed("el navegador no respondió".to_owned()));
+        assert!(text.contains("el navegador no respondió"), "{text}");
+    }
+
+    #[test]
+    fn el_arranque_muestra_avisos_y_fallos() {
+        assert!(start_lines(&StartState::NotStarted).is_empty());
+        let warnings = StartState::Started {
+            warnings: vec!["sin emotes".to_owned()],
+        };
+        assert_eq!(start_lines(&warnings), ["sin emotes"]);
+        let failed = start_lines(&StartState::Failed("sin red".to_owned()));
+        assert_eq!(failed.len(), 1);
+        assert!(failed[0].contains("sin red"));
+    }
+
+    #[test]
+    fn detener_se_ofrece_si_alguna_plataforma_esta_en_marcha() {
+        let entry = |status| PlatformConnection {
+            platform: Platform::Kick,
+            status,
+            login: LoginState::Idle,
+            start: StartState::NotStarted,
+        };
+        assert!(!any_running(&[entry(ConnectionStatus::Disconnected)]));
+        assert!(any_running(&[
+            entry(ConnectionStatus::Disconnected),
+            entry(ConnectionStatus::Reconnecting { attempt: 1 })
+        ]));
+    }
+}

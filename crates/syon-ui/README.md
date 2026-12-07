@@ -7,7 +7,7 @@ mismo engine que la TUI del binario: recibe un `Engine` ya arrancado y abre la v
 
 ## Estado
 
-`syon_ui::run(engine)` abre una ventana con el título «SYON» y termina al cerrar la última ventana; el engine vive
+`syon_ui::run(engine, credentials)` abre una ventana con el título «SYON» y termina al cerrar la última ventana; el engine vive
 mientras la ventana siga abierta. La ventana tiene el armazón de la interfaz: una **barra lateral** de navegación
 (Chat, Conexiones, Recompensas, Música, Voz, Webhooks, Overlays y Ajustes), que se pliega a solo iconos con el botón de
 la cabecera, y un área de contenido que cambia de pantalla

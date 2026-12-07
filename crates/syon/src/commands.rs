@@ -71,7 +71,7 @@ pub(crate) fn warning_line(
 pub fn ui() -> ExitCode {
     match start_engine() {
         Ok(engine) => {
-            syon_ui::run(engine);
+            syon_ui::run(engine, credentials::all());
             ExitCode::SUCCESS
         }
         Err(code) => code,

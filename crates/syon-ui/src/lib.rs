@@ -13,5 +13,6 @@ pub mod models;
 mod router;
 mod shell;
 mod spike;
+mod views;
 
 pub use app::run;

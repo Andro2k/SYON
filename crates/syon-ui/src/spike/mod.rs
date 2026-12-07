@@ -15,7 +15,6 @@ use gpui_kit::{
     SharedString, Size, Styled, Window, div, hsla, prelude::*, px, size,
 };
 use std::rc::Rc;
-use syon_engine::Engine;
 
 /// Mensajes con los que arranca la lista.
 const MESSAGES: usize = 10_000;
@@ -105,9 +104,8 @@ fn message_row(index: usize, message: &Message) -> impl IntoElement {
         }))
 }
 
-/// Vista del spike. Guarda el engine mientras la ventana siga abierta.
+/// Vista del spike.
 pub(crate) struct SpikeView {
-    _engine: Engine,
     messages: Rc<Vec<Message>>,
     sizes: Rc<Vec<Size<Pixels>>>,
     scroll: VirtualListScrollHandle,
@@ -117,10 +115,12 @@ pub(crate) struct SpikeView {
 }
 
 impl SpikeView {
-    pub(crate) fn new(engine: Engine, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let overlay_url = engine.overlay_addr().map(|addr| format!("http://{addr}/"));
+    pub(crate) fn new(
+        overlay_url: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         Self {
-            _engine: engine,
             messages: Rc::new((0..MESSAGES).map(synthetic).collect()),
             sizes: Rc::new(vec![row_size(); MESSAGES]),
             scroll: VirtualListScrollHandle::new(),
