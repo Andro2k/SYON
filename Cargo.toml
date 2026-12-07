@@ -67,6 +67,8 @@ axum = { version = "=0.8.9", default-features = false, features = ["http1", "que
 hyper = { version = "=1.13.0", default-features = false, features = ["http1", "server"] }
 hyper-util = { version = "=0.1.21", default-features = false, features = ["http1", "server", "service", "tokio"] }
 # Comparación del token de los overlays en tiempo constante (ADR-0027).
+# Icono del ejecutable en Windows (ADR-0038): solo lo usa el build.rs de syon; ya entraba por gpui-kit.
+embed-resource = "=3.0.12"
 subtle = { version = "=2.6.1", default-features = false, features = ["std"] }
 # TUI interactiva del binario syon (ADR-0032).
 ratatui = "0.30"

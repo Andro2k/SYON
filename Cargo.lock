@@ -7842,6 +7842,7 @@ name = "syon"
 version = "0.1.0"
 dependencies = [
  "crossterm",
+ "embed-resource",
  "ratatui",
  "syon-app",
  "syon-domain",

@@ -10,4 +10,19 @@ fn main() {
     ] {
         println!("cargo:rerun-if-env-changed={name}");
     }
+    embed_icon();
 }
+
+/// Incrusta `assets/icon.ico` como recurso 1 del ejecutable: es el que GPUI usa para el icono de la ventana y de la
+/// barra de tareas, y el que Windows enseña en el Explorador. Solo hace algo al compilar en Windows.
+#[cfg(windows)]
+fn embed_icon() {
+    println!("cargo:rerun-if-changed=assets/icon.ico");
+    println!("cargo:rerun-if-changed=syon.rc");
+    embed_resource::compile("syon.rc", embed_resource::NONE)
+        .manifest_optional()
+        .expect("no se pudo incrustar el icono del ejecutable");
+}
+
+#[cfg(not(windows))]
+fn embed_icon() {}

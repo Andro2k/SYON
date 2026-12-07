@@ -62,6 +62,7 @@ stateDiagram-v2
 | [0035](0035-webhooks-salientes-con-hmac-y-reqwest.md) | Webhooks salientes con firma `hmac` y entrega propia sobre `reqwest` | Aceptada |
 | [0036](0036-gpui-kit-para-la-interfaz.md) | Interfaz: GPUI Kit como distribución de GPUI, en el crate `syon-ui` | Aceptada (a validar con el spike de F9) |
 | [0037](0037-motor-de-javascript-para-el-reproductor-incrustado.md) | Motor de JavaScript (`rquickjs`) para el reproductor incrustado de YouTube | Aceptada |
+| [0038](0038-icono-del-ejecutable-en-windows.md) | Icono del ejecutable en Windows con `embed-resource` | Propuesta |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el
 siguiente número libre y añadir la fila a esta tabla en el mismo commit.
