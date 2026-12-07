@@ -99,7 +99,8 @@ reproducción. En SYON:
 - **Hecho (P73):** barra lateral con tres grupos («En directo»: Chat y Conexiones; «Contenido»: Recompensas, Música, Voz,
   Webhooks y Overlays; «Aplicación»: Ajustes), destinos como `enum` (`router.rs`) y esqueletos de pantalla.
 - **Pendiente (P74):** historial con atrás y adelante, campo de filtro en la barra de título, barra inferior de estado
-  (música sonando y plataformas conectadas, con datos del puente de P70) y la barra lateral plegable.
+  (música sonando y plataformas conectadas, con datos del puente de P70). La barra lateral plegable, con el botón en la
+  cabecera, ya está hecha.
 
 ## 5. Pantallas y de dónde sale cada dato
 

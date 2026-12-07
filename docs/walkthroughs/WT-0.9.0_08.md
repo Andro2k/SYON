@@ -22,6 +22,12 @@ Base: `8d54712`.
 **Sobre Sonora:** se leyeron su README y descripciones públicas de sus cambios y de su organización (barra de título,
 barra lateral, contenido por destinos y barra de reproducción). No se abrió ni se tomó código suyo, como pide `AGENTS.md`.
 
+## Ajuste posterior: barra lateral plegable
+
+El autor lo vio y pidió el botón de plegar de la cabecera, como en el ejemplo de la documentación de GPUI Kit. La cabecera
+lleva ahora el `SidebarToggleButton`: plegada, la barra queda a solo iconos y oculta el título; el estado vive en el
+armazón y no se guarda entre ejecuciones. No se vio en pantalla.
+
 ## Archivos afectados
 
 `crates/syon-ui/src/{app,lib,router,shell}.rs`, `crates/syon-ui/README.md`, `docs/designs/016-interfaz-gpui-kit.md`,
