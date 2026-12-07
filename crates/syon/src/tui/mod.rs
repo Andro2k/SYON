@@ -343,12 +343,11 @@ fn handle_key(
                 submit_input(engine, state, ui_tx);
             }
         }
-        KeyCode::Char(ch) => {
+        KeyCode::Char(ch)
             if !key.modifiers.contains(KeyModifiers::CONTROL)
-                && !key.modifiers.contains(KeyModifiers::ALT)
-            {
-                state.insert_char(ch);
-            }
+                && !key.modifiers.contains(KeyModifiers::ALT) =>
+        {
+            state.insert_char(ch);
         }
         _ => {}
     }

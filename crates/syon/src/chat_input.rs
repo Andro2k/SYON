@@ -19,10 +19,7 @@ pub struct ParsedLine<'a> {
 pub fn parse_line(line: &str) -> Option<ParsedLine<'_>> {
     let mut rest = line.trim();
     let mut platforms = Vec::new();
-    loop {
-        let Some((token, after)) = split_first_word(rest) else {
-            break;
-        };
+    while let Some((token, after)) = split_first_word(rest) {
         let platform = if token.eq_ignore_ascii_case("@kick") {
             Some(Platform::Kick)
         } else if token.eq_ignore_ascii_case("@twitch") {
