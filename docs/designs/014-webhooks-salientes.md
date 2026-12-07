@@ -1,6 +1,6 @@
 # Diseño 014: webhooks salientes (F8)
 
-- Estado: Implementado el 2026-12-05 (aceptado por el autor ese día con D1 a D7 tal como se recomendaban); contrastado en parte con Discord el 2026-12-06 (P60); el resto del contraste en vivo y la revisión de las constantes de D6 siguen en P63
+- Estado: Implementado el 2026-12-05 (aceptado por el autor ese día con D1 a D7 tal como se recomendaban); contrastado con Discord y con un receptor propio el 2026-12-06 (P60 y P63); el resto del contraste en vivo está en P68
 - Fase: F8
 - Fecha: 2026-12-04
 - Origen: fase F8 del [roadmap](../roadmap.md). El autor dio por cerrada F6 el 2026-12-04 y pidió seguir con F8. La
@@ -191,8 +191,10 @@ Los números (1000, 80 %, 4 intentos, 30 s, 3 s y 5 s, 1,5 s) son los de MiniKic
 sección `[webhooks]` en `settings.toml`, porque el interruptor de cada destino basta (YAGNI), y se abre una si el
 contraste en vivo enseña que hace falta.
 
-El contraste del 2026-12-06 con Discord no trajo ningún dato sobre estas constantes, así que siguen siendo las de
-MiniKick y su revisión (D6) queda abierta en P63.
+El contraste del 2026-12-06 con un receptor propio no pide cambiarlas: con dos fallos seguidos (`--fail 2`) el evento llegó
+al tercer intento, con el mismo id, tras esperas de unos 0,6 s y 2,3 s, dentro de lo previsto (aleatoria entre cero y
+`min(30 s, 2^fallos)`). En vivo no se ejercitaron el descarte tras 4 intentos ni el límite de 1000 pendientes, que cubren
+las pruebas del engine; el descarte se mira en P68. Siguen siendo las de MiniKick y sin sección `[webhooks]`.
 
 ## 8. Enfoques y dependencias
 
