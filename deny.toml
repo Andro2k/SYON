@@ -20,6 +20,9 @@ allow = [
     "bzip2-1.0.6",
     # symphonia, que decodifica el AAC de la música (ADR-0031): copyleft débil, por archivo.
     "MPL-2.0",
+    # gpui-kit (ADR-0036): `0BSD` en enum-iterator y `BSL-1.0` en xxhash-rust; las dos son permisivas.
+    "0BSD",
+    "BSL-1.0",
 ]
 confidence-threshold = 0.9
 # Los crates del workspace usan esta lista de licencias.
