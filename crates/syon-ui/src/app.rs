@@ -1,11 +1,17 @@
 //! Arranque de la interfaz: es el único sitio que abre la aplicación y la ventana de GPUI Kit.
 
 use crate::spike::SpikeView;
-use gpui_kit::{App, AppContext as _, SharedString, TitlebarOptions, WindowOptions};
+use gpui_kit::{
+    App, AppContext as _, Bounds, SharedString, TitlebarOptions, WindowBounds, WindowOptions, px,
+    size,
+};
 use syon_engine::Engine;
 
-/// Título de la ventana principal.
 const WINDOW_TITLE: &str = "SYON";
+const INITIAL_WIDTH: f32 = 1200.0;
+const INITIAL_HEIGHT: f32 = 800.0;
+const MIN_WIDTH: f32 = 800.0;
+const MIN_HEIGHT: f32 = 600.0;
 
 /// Abre la ventana de SYON con el engine dado y no vuelve hasta que se cierra la última ventana.
 pub fn run(engine: Engine) {
@@ -20,6 +26,12 @@ pub fn run(engine: Engine) {
             })
             .detach();
             let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                    None,
+                    size(px(INITIAL_WIDTH), px(INITIAL_HEIGHT)),
+                    cx,
+                ))),
+                window_min_size: Some(size(px(MIN_WIDTH), px(MIN_HEIGHT))),
                 titlebar: Some(TitlebarOptions {
                     title: Some(SharedString::from(WINDOW_TITLE)),
                     ..TitlebarOptions::default()
