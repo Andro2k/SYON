@@ -7,5 +7,6 @@
 #![warn(missing_docs)]
 
 mod app;
+mod spike;
 
 pub use app::run;
