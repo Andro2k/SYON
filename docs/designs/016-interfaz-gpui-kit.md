@@ -114,7 +114,7 @@ Los seis criterios del ADR-0005, cómo se prueban y qué pasa si fallan. Los cri
 | 1 | Estabilidad de la API | `gpui-kit` fijado `=0.12.0`; compilar con el toolchain del repositorio (`1.100.1`); `cargo tree -d` sin dos familias de GPUI; leer qué cambió entre la 0.9 y la 0.12 | Compila con el toolchain del repo (o el autor acepta subirlo) y hay una sola familia de GPUI |
 | 2 | Windows y Linux | Ventana con chat y ajustes en Windows (equipo del autor) y en Ubuntu (CI y a mano, X11 y Wayland si se puede) | Arranca y se maneja en ambos |
 | 3 | Lista virtualizada y campos de texto reales | 10 000 mensajes sintéticos con emotes y colores; escribir con acentos, pegar y movimiento de cursor | Desplaza sin tirones y el texto se edita como en cualquier aplicación |
-| 4 | Tipografías (Meslo Nerd Font) e iconos | Cargar Meslo desde el repositorio y los iconos Lucide del paquete | Se ven los símbolos de la fuente y los iconos |
+| 4 | Tipografía por defecto e iconos | Los iconos Lucide del paquete y la tipografía de GPUI Kit con acentos y emoji (el autor descartó Meslo el 2026-12-07) | Se ven los iconos y el texto en español sin cuadros |
 | 5 | Vista previa de overlays | Ver D4 | Una de las tres vías de D4 funciona |
 | 6 | Empaquetado | Compilación de lanzamiento: tamaño, arranque sin consola en Windows, icono `.ico` y `.png` | Arranca sin ventana de consola y el tamaño es asumible; el instalador es de F10 |
 
@@ -131,7 +131,7 @@ estimación: las pantallas pueden agruparse o dividirse al implementarlas.
 2. `feat(ui)` (hecho, [WT-0.9.0_04](../walkthroughs/WT-0.9.0_04.md)): crate `syon-ui` con `gpui-kit =0.12.0`, ventana vacía y `syon ui`; fila en `docs/deps.md`, medición de
    `cargo deny`, de tiempo y de tamaño, y paquetes de sistema en la CI de Ubuntu. Si hace falta subir el toolchain o
    permitir una licencia nueva en `deny.toml`, va en un parche aparte y lo decide el autor.
-3. `feat(ui)` (código hecho, [WT-0.9.0_05](../walkthroughs/WT-0.9.0_05.md); falta que el autor lo mire en pantalla): **spike**: lista virtualizada con 10 000 mensajes sintéticos, campo de texto, Meslo y iconos (criterios 3
+3. `feat(ui)` (código hecho, [WT-0.9.0_05](../walkthroughs/WT-0.9.0_05.md); falta lo que el autor aún no ha mirado, P72): **spike**: lista virtualizada con 10 000 mensajes sintéticos, campo de texto e iconos (criterios 3
    y 4) y medición de la compilación de lanzamiento (6).
 4. `docs(walkthrough)`: resultado del spike con una tabla de criterios y **la puerta de decisión** del autor.
 5. `feat(ui)`: puente con el engine (suscriptor del bus con canal acotado, contador de eventos perdidos) y arranque y
@@ -159,8 +159,8 @@ exportar, por si el autor aplicó mientras tanto parches de F7 o F8.
 - Indirectas a vigilar: la familia `gpui-pre` (`=0.3.15`), `rust-i18n` y el árbol de captura de pantalla y desarrollo de
   `gpui-pre`, que `cargo deny` y `cargo machete` deben dejar pasar.
 - `unsafe`: el workspace lo prohíbe en el código de SYON, no en las dependencias; `syon-ui` hereda la prohibición.
-- Tipografía Meslo Nerd Font: incluirla en el repositorio exige revisar su licencia (se cree libre, sin verificar aquí) y
-  anotarla en `docs/deps.md`.
+- Tipografía: solo la de GPUI Kit. Meslo Nerd Font queda fuera por decisión del autor (2026-12-07); si se retoma, su
+  inclusión exige revisar su licencia y anotarla en `docs/deps.md`.
 
 ## 9. Criterio de salida
 
@@ -198,7 +198,9 @@ decidió D1 a D9 **según la recomendación de este diseño**. Lo que cada una q
   vistas.
 - **D6**: tema que sigue el sistema.
 - **D7**: tamaño de la ventana y filtros en una sección `[ui]` de `settings.toml`.
-- **D8**: Meslo Nerd Font incluida en el repositorio (criterio 4 del ADR-0005), previa revisión de su licencia (sección 8).
+- **D8**: la recomendación era incluir Meslo Nerd Font en el repositorio; el 2026-12-07, tras probar el spike, el autor la
+  cambió: **sin Meslo por ahora**, solo los componentes y las tipografías de GPUI Kit. El criterio 4 del ADR-0005 se juzga
+  con los iconos y la tipografía por defecto.
 - **D9**: este diseño no daba una recomendación explícita; se sigue lo que dice el plan (parche 2): si el spike obliga a
   subir el toolchain de `1.91.1`, el cambio va en un parche aparte y el autor confirma la versión antes de aplicarlo. No se
   pasa a un respaldo por eso solo. El autor lo confirmó el 2026-12-06: se sube a `1.100.1` ([WT-0.9.0_03](../walkthroughs/WT-0.9.0_03.md)).
