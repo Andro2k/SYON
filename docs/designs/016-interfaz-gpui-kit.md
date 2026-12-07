@@ -128,7 +128,7 @@ Cada parche es atómico, deja `cargo xtask verify` en verde y se entrega como `g
 estimación: las pantallas pueden agruparse o dividirse al implementarlas.
 
 1. `docs(adr)`: aceptar el ADR-0036 y el diseño 016 y decidir D1 a D9 (el autor, 2026-12-06; hecho).
-2. `feat(ui)`: crate `syon-ui` con `gpui-kit =0.12.0`, ventana vacía y `syon ui`; fila en `docs/deps.md`, medición de
+2. `feat(ui)` (hecho, [WT-0.9.0_04](../walkthroughs/WT-0.9.0_04.md)): crate `syon-ui` con `gpui-kit =0.12.0`, ventana vacía y `syon ui`; fila en `docs/deps.md`, medición de
    `cargo deny`, de tiempo y de tamaño, y paquetes de sistema en la CI de Ubuntu. Si hace falta subir el toolchain o
    permitir una licencia nueva en `deny.toml`, va en un parche aparte y lo decide el autor.
 3. `feat(ui)`: **spike**: lista virtualizada con 10 000 mensajes sintéticos, campo de texto, Meslo y iconos (criterios 3
