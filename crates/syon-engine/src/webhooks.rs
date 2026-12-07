@@ -113,7 +113,7 @@ impl Shared {
             WebhookLane::Ephemeral => EPHEMERAL_LIMIT,
         };
         self.pending
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |pending| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |pending| {
                 (pending < limit).then_some(pending + 1)
             })
             .is_ok()

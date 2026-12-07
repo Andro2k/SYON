@@ -184,14 +184,15 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 2. Leer [AGENTS.md](../AGENTS.md), este archivo completo y el diseño de tu frente en `docs/designs/` (su
    sección «Plan de parches»). Si no te dieron una tarea concreta, elige un pendiente «Libre» de «Pendientes
    por tomar». Si el repositorio contradice lo que te dijeron, manda el repositorio.
-3. Recrear el entorno si falta Rust 1.91.1:
+3. Recrear el entorno si falta Rust 1.100.1:
    - Con rustup: `rustup toolchain install` (lee `rust-toolchain.toml`).
-   - En Ubuntu sin rustup: `apt-get install -y cargo-1.91 rustc-1.91 rust-1.91-clippy rustfmt-1.91
-     build-essential pkg-config libasound2-dev` (esta última, para el audio de `rodio`; si apt no la encuentra, `apt-get update` antes) y `export PATH=/usr/lib/rust-1.91/bin:$PATH`.
+   - En Ubuntu sin rustup: `apt` ya no trae esta versión. Instalar `build-essential pkg-config libasound2-dev` (la última,
+     para el audio de `rodio`; si apt no la encuentra, `apt-get update` antes) y el toolchain con `micromamba` desde
+     conda-forge (`micromamba create -p <ruta> -c conda-forge rust=1.100.1`) y `export PATH=<ruta>/bin:$PATH`.
    - `cargo-deny` (verificado con 0.22.1 y 0.22.2) y `cargo-machete` (verificado con 0.10.1): binarios de
      las versiones publicadas en GitHub de EmbarkStudios/cargo-deny y bnjbvr/cargo-machete. Con
-     `cargo install` no compilan con Rust 1.91.1 (`cargo-deny` pide 1.95 y `cargo-machete` falla con
-     `Path::is_empty`): con rustup, `cargo +stable install cargo-deny cargo-machete --locked` los compila con
+     `cargo install` no compilaban con Rust 1.91.1 (`cargo-deny` pedía 1.95 y `cargo-machete` fallaba con
+     `Path::is_empty`); con 1.100.1 deberían compilar, sin comprobar: con rustup, `cargo +stable install cargo-deny cargo-machete --locked` los compila con
      el toolchain estable sin tocar el del repositorio.
 4. Partir de verde con las comprobaciones acotadas de [AGENTS.md](../AGENTS.md) (`cargo xtask verify` lo ejecuta el
    autor y una IA no lo lanza; ver el README). Para auditar dependencias, ejecutar

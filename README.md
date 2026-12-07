@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/Andro2k/syon/actions/workflows/ci.yml"><img src="https://github.com/Andro2k/syon/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/Rust-1.91.1-dea584?logo=rust&logoColor=white" alt="Rust 1.91.1">
+  <img src="https://img.shields.io/badge/Rust-1.100.1-dea584?logo=rust&logoColor=white" alt="Rust 1.100.1">
   <img src="https://img.shields.io/badge/plataformas-Kick%20%7C%20Twitch-6b46c1" alt="Kick y Twitch">
 </p>
 
@@ -30,7 +30,7 @@ están en [docs/estado.md](docs/estado.md). El listener inicial de Kick se migr�
 
 ### Requisitos
 
-- Rust y Cargo 1.91.1. `rustup` instala la versión indicada por `rust-toolchain.toml` con
+- Rust y Cargo 1.100.1. `rustup` instala la versión indicada por `rust-toolchain.toml` con
   `rustup toolchain install`.
 - En Linux, las bibliotecas de desarrollo de ALSA y `pkg-config`, que necesita el adaptador de audio:
   `sudo apt-get install build-essential pkg-config libasound2-dev` (en Ubuntu, ejecuta antes

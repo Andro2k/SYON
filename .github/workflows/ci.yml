@@ -117,7 +117,7 @@ jobs:
     env:
       # cargo-deny y cargo-machete solo leen los metadatos de Cargo y no necesitan la toolchain fijada en
       # rust-toolchain.toml. Sin esto, cada invocación (dos contenedores de cargo-deny-action y machete)
-      # descargaba entera la 1.91.1, con clippy y rust-analyzer incluidos.
+      # descargaba entera la versión fijada, con clippy y rust-analyzer incluidos.
       RUSTUP_TOOLCHAIN: stable
     steps:
       - uses: actions/checkout@v7
