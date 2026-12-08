@@ -69,6 +69,13 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
             if let Err(error) = gpui_kit::open_window(options, cx, |window, cx| {
                 // D6: el tema sigue al del sistema.
                 Theme::sync_system_appearance(Some(&mut *window), cx);
+                // En Linux el tema real llega después de abrir la ventana, desde el portal del escritorio; sin observarlo
+                // se queda en claro. También sigue los cambios hechos con la aplicación en marcha.
+                window
+                    .observe_window_appearance(|window, cx| {
+                        Theme::sync_system_appearance(Some(window), cx);
+                    })
+                    .detach();
                 window.on_window_should_close(cx, confirm_exit);
                 cx.new(|cx| Shell::new(wiring, window, cx))
             }) {
