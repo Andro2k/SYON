@@ -11,13 +11,13 @@ mismo engine que la TUI del binario: recibe un `Engine` ya arrancado y abre la v
 mientras la ventana siga abierta. La ventana tiene el armazón de la interfaz: un **riel de iconos** a la izquierda (Chat, Conexiones, Recompensas,
 Música, Voz, Webhooks y Overlays, con Ajustes abajo) que se despliega con el botón de la cabecera de la página, y la
 página, dentro de un marco, con miga de pan (SYON, grupo y pantalla), título y subtítulo; el contenido cambia según el
-`Destination` elegido. Dibujan algo el **chat** (componente `Message` de GPUI Kit con avatar, cabecera, contenido y pie, filtro por plataforma y envío) y **Conexiones**; las demás pantallas son un esqueleto que dice qué harán. Al cerrar la ventana se pide confirmación con un aviso con icono. Usa solo los componentes y las tipografías de GPUI
+`Destination` elegido. Dibujan algo el **chat** (componente `Message` de GPUI Kit con avatar, cabecera, contenido y pie, filtro por plataforma y envío) y **Conexiones**; las demás pantallas son un esqueleto que dice qué harán. Al cerrar la ventana se pide confirmación con un aviso con icono. Todos los textos salen de `locales/es.yml` con `rust-i18n` ([ADR-0039](../../docs/adr/0039-textos-de-la-interfaz-con-rust-i18n.md)); para añadir un idioma se crea `locales/<idioma>.yml`. Usa solo los componentes y las tipografías de GPUI
 Kit (sin Meslo, decisión del autor del 2026-12-07) y el tema del sistema. El puente con el bus, los modelos y las pantallas
 reales llegan en los parches siguientes.
 
 ## Estructura prevista
 
-Capas internas, como módulos y no como crates: `app` (arranque, el único sitio que abre la aplicación), `router` (los
+Capas internas, como módulos y no como crates: `app` (arranque, el único sitio que abre la aplicación), `i18n` (idioma activo y prueba de claves), `router` (los
 `Destination`, lógica pura), `shell` (barra lateral y contenido), `bridge`
 (consumidor del bus con cola acotada), `models` (el estado que se dibuja) y `views` (una por pantalla).
 
