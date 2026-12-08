@@ -11,9 +11,7 @@ mismo engine que la TUI del binario: recibe un `Engine` ya arrancado y abre la v
 mientras la ventana siga abierta. La ventana tiene el armazón de la interfaz: un **riel de iconos** a la izquierda (Chat, Conexiones, Recompensas,
 Música, Voz, Webhooks y Overlays, con Ajustes abajo) que se despliega con el botón de la cabecera de la página, y la
 página, dentro de un marco, con miga de pan (SYON, grupo y pantalla), título y subtítulo; el contenido cambia según el
-`Destination` elegido. Por ahora solo el chat dibuja algo: es el **spike de F9** (`src/spike/`, temporal), con
-10 000 mensajes de prueba, un campo de texto, iconos Lucide y un botón que abre la dirección de los overlays en el
-navegador; las demás pantallas son un esqueleto que dice qué harán. Usa solo los componentes y las tipografías de GPUI
+`Destination` elegido. Dibujan algo el **chat** (componente `Message` de GPUI Kit con avatar, cabecera, contenido y pie, filtro por plataforma y envío) y **Conexiones**; las demás pantallas son un esqueleto que dice qué harán. Al cerrar la ventana se pide confirmación con un aviso con icono. Usa solo los componentes y las tipografías de GPUI
 Kit (sin Meslo, decisión del autor del 2026-12-07) y el tema del sistema. El puente con el bus, los modelos y las pantallas
 reales llegan en los parches siguientes.
 
