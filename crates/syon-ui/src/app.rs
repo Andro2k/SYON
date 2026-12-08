@@ -9,8 +9,8 @@ use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Theme, WindowExt as _, button::ButtonVariant,
 };
 use gpui_kit::{
-    App, AppContext as _, Bounds, SharedString, Styled as _, TitlebarOptions, Window,
-    WindowBounds, WindowOptions, px, size,
+    App, AppContext as _, Bounds, SharedString, Styled as _, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, px, size,
 };
 use std::{rc::Rc, sync::Arc};
 use syon_engine::{Engine, PlatformCredentials};

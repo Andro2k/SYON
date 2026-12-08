@@ -9,9 +9,7 @@ use crate::{
     views::{chat::ChatView, connections::ConnectionsView},
 };
 use gpui_kit::component::{
-    ActiveTheme, Icon, IconName, Selectable, StyledExt,
-    button::{Button, ButtonVariants},
-    h_flex,
+    ActiveTheme, Icon, IconName, StyledExt, h_flex,
     sidebar::{
         Sidebar, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuItem,
         SidebarToggleButton,
@@ -114,7 +112,6 @@ impl Shell {
 
     fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let collapsed = self.collapsed;
-        let settings = Destination::Settings;
         Sidebar::new("syon-sidebar")
             .w(px(SIDEBAR_WIDTH))
             .collapsible(true)
@@ -132,15 +129,11 @@ impl Shell {
             )
             .child(self.group("En directo", &Destination::LIVE, cx))
             .child(self.group("Contenido", &Destination::CONTENT, cx))
+            // Ajustes es un elemento de menú más, como los de arriba: así su icono queda en la misma columna del
+            // riel (plegado) y se ve igual de activo (desplegado).
             .footer(
-                SidebarFooter::new().child(
-                    Button::new("settings")
-                        .ghost()
-                        .icon(icon(settings))
-                        .when(!collapsed, |this| this.label(settings.title()))
-                        .selected(self.destination == settings)
-                        .on_click(cx.listener(move |this, _, _, cx| this.select(settings, cx))),
-                ),
+                SidebarFooter::new()
+                    .child(SidebarMenu::new().child(self.item(Destination::Settings, cx))),
             )
     }
 
