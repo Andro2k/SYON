@@ -11,8 +11,8 @@ use crate::{
 use gpui_kit::component::{
     ActiveTheme, Collapsible, Icon, IconName, StyledExt, h_flex,
     sidebar::{
-        Sidebar, SidebarFooter, SidebarGroup, SidebarHeader, SidebarItem, SidebarMenu,
-        SidebarMenuItem, SidebarToggleButton,
+        Sidebar, SidebarGroup, SidebarHeader, SidebarItem, SidebarMenu, SidebarMenuItem,
+        SidebarToggleButton,
     },
     v_flex,
 };
@@ -136,7 +136,9 @@ impl Shell {
             )
             .child(self.group("En directo", &Destination::LIVE, cx))
             .child(self.group("Contenido", &Destination::CONTENT, cx))
-            .footer(SidebarFooter::new().child(settings))
+            // Sin `SidebarFooter`: ese componente dibuja su propio recuadro con relleno y resalte, y deja el icono
+            // descentrado respecto a los de arriba. El `Sidebar` ya da al pie el mismo relleno que a los grupos.
+            .footer(div().w_full().child(settings))
     }
 
     /// Botón de plegar, divisor y miga de pan: SYON, el grupo y la pantalla.
