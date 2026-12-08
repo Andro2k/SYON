@@ -32,8 +32,6 @@ impl Destination {
         Self::Webhooks,
         Self::Overlays,
     ];
-    /// Pantallas del grupo «Aplicación», en orden.
-    pub(crate) const APP: [Self; 1] = [Self::Settings];
 
     /// Título de la pantalla, también etiqueta de la barra lateral.
     pub(crate) const fn title(self) -> &'static str {
