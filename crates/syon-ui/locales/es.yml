@@ -35,3 +35,22 @@ shell:
   expand_sidebar: Desplegar la barra lateral
   collapse_sidebar: Plegar la barra lateral
   coming_soon: Próximamente
+
+# Pantalla de Chat.
+chat:
+  target_all: "Enviar a: todas las plataformas"
+  target_one: "Enviar a: %{platform}"
+  both_platforms: "Ambas plataformas"
+  send: "Enviar"
+  choose_platform: "Elegir a qué plataforma enviar"
+  placeholder: "Escribe un mensaje…"
+  jump_to_latest: "Ir al último mensaje"
+  deleted_by_platform: "La plataforma borró este mensaje"
+  role_broadcaster: "Streamer"
+  role_moderator: "Moderador"
+  role_vip: "VIP"
+  role_subscriber: "Suscriptor"
+  count: "%{shown} mensajes"
+  count_with_evicted: "%{shown} mensajes · %{evicted} antiguos descartados"
+  send_failed: "No se pudo lanzar el envío: %{error}"
+  not_sent_to: "No se envió a %{platform}: %{reason}"
