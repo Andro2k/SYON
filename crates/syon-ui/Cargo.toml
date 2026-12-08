@@ -12,6 +12,7 @@ syon-domain.workspace = true
 syon-app.workspace = true
 syon-engine.workspace = true
 gpui-kit.workspace = true
+rust-i18n.workspace = true
 
 [lints]
 workspace = true

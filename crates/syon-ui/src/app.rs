@@ -28,6 +28,7 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx: &mut App| {
             gpui_kit::init(cx);
+            crate::i18n::init();
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();

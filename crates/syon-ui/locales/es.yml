@@ -1,0 +1,5 @@
+_version: 1
+
+# Textos de la interfaz en español (ADR-0039). Las claves se agrupan por pantalla y se piden con `t!("grupo.clave")`.
+app:
+  name: SYON
