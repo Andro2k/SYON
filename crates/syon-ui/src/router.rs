@@ -78,11 +78,13 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
+    const APP: [Destination; 1] = [Destination::Settings];
+
     fn all() -> Vec<Destination> {
         Destination::LIVE
             .into_iter()
             .chain(Destination::CONTENT)
-            .chain(Destination::APP)
+            .chain(APP)
             .collect()
     }
 
@@ -101,7 +103,7 @@ mod tests {
                 .iter()
                 .all(|d| d.group() == "Contenido")
         );
-        assert!(Destination::APP.iter().all(|d| d.group() == "Aplicación"));
+        assert!(APP.iter().all(|d| d.group() == "Aplicación"));
     }
 
     #[test]

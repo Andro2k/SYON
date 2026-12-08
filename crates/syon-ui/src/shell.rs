@@ -144,9 +144,9 @@ impl Shell {
                             this.justify_start().label(Destination::Settings.title())
                         })
                         .selected(self.destination == Destination::Settings)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.select(Destination::Settings, cx)
-                        })),
+                        .on_click(
+                            cx.listener(|this, _, _, cx| this.select(Destination::Settings, cx)),
+                        ),
                 ),
             )
     }
