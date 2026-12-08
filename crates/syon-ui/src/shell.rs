@@ -9,12 +9,10 @@ use crate::{
     views::{chat::ChatView, connections::ConnectionsView},
 };
 use gpui_kit::component::{
-    ActiveTheme, Icon, IconName, Selectable, Sizable, StyledExt,
-    button::{Button, ButtonVariants},
-    h_flex,
+    ActiveTheme, Collapsible, Icon, IconName, StyledExt, h_flex,
     sidebar::{
-        Sidebar, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuItem,
-        SidebarToggleButton,
+        Sidebar, SidebarFooter, SidebarGroup, SidebarHeader, SidebarItem, SidebarMenu,
+        SidebarMenuItem, SidebarToggleButton,
     },
     v_flex,
 };
@@ -112,8 +110,15 @@ impl Shell {
         SidebarGroup::new(label).child(SidebarMenu::new().children(items))
     }
 
-    fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn sidebar(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let collapsed = self.collapsed;
+        // Ajustes es un elemento de menú igual a los de arriba, con el mismo aspecto, la misma alineación a la izquierda y
+        // la misma columna de iconos al plegar; solo va en el pie.
+        let settings = SidebarMenu::new()
+            .child(self.item(Destination::Settings, cx))
+            .collapsed(collapsed)
+            .render("settings-menu", window, cx)
+            .into_any_element();
         Sidebar::new("syon-sidebar")
             .w(px(SIDEBAR_WIDTH))
             .collapsible(true)
@@ -131,24 +136,7 @@ impl Shell {
             )
             .child(self.group("En directo", &Destination::LIVE, cx))
             .child(self.group("Contenido", &Destination::CONTENT, cx))
-            // Ajustes es un elemento de menú más, como los de arriba: así su icono queda en la misma columna del
-            // riel (plegado) y se ve igual de activo (desplegado).
-            .footer(
-                SidebarFooter::new().child(
-                    Button::new("settings")
-                        .ghost()
-                        .small()
-                        .w_full()
-                        .icon(icon(Destination::Settings))
-                        .when(!collapsed, |this| {
-                            this.justify_start().label(Destination::Settings.title())
-                        })
-                        .selected(self.destination == Destination::Settings)
-                        .on_click(
-                            cx.listener(|this, _, _, cx| this.select(Destination::Settings, cx)),
-                        ),
-                ),
-            )
+            .footer(SidebarFooter::new().child(settings))
     }
 
     /// Botón de plegar, divisor y miga de pan: SYON, el grupo y la pantalla.
@@ -224,7 +212,7 @@ impl Shell {
 }
 
 impl Render for Shell {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let border = cx.theme().border;
         let content = match self.destination {
             Destination::Chat => div()
@@ -237,7 +225,7 @@ impl Render for Shell {
                 .into_any_element(),
             other => self.skeleton(other, cx).into_any_element(),
         };
-        h_flex().size_full().child(self.sidebar(cx)).child(
+        h_flex().size_full().child(self.sidebar(window, cx)).child(
             v_flex().flex_1().min_w(px(0.0)).h_full().p_2().child(
                 v_flex()
                     .size_full()
