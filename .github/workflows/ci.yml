@@ -19,6 +19,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
   # Versión de sherpa-onnx de las bibliotecas nativas que se enlazan (la `=x.y.z` de Cargo.toml). Si se cambia,
   # hay que cambiar también los SHA-256 de la matriz del job `check`.
   SHERPA_ONNX_VERSION: "2.0.3"

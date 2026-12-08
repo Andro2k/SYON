@@ -6,17 +6,25 @@ use std::{
 };
 
 /// Ejecuta las comprobaciones principales del workspace, en orden y sin ruido de éxito.
-pub fn run(root: &Path) -> ExitCode {
+pub fn run(root: &Path, jobs: Option<&str>) -> ExitCode {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let steps = cargo_steps();
     let total = steps.len() + 2;
 
     for (index, step) in steps.iter().enumerate() {
-        let output = match Command::new(&cargo)
-            .args(step.args)
-            .current_dir(root)
-            .output()
-        {
+        println!(
+            "verify [{}/{}]: ejecutando {}...",
+            index + 1,
+            total,
+            step.name
+        );
+        let mut command = Command::new(&cargo);
+        command.args(step.args).current_dir(root);
+        if let Some(count) = jobs {
+            command.env("CARGO_BUILD_JOBS", count);
+        }
+
+        let output = match command.output() {
             Ok(output) => output,
             Err(error) => {
                 eprintln!(
@@ -84,15 +92,11 @@ pub fn run(root: &Path) -> ExitCode {
 }
 
 /// Comandos Cargo que deben completarse antes de los chequeos documentales y arquitectónicos.
-fn cargo_steps() -> [CargoStep; 4] {
+fn cargo_steps() -> [CargoStep; 3] {
     [
         CargoStep {
             name: "fmt",
             args: &["fmt", "--all", "--check"],
-        },
-        CargoStep {
-            name: "check",
-            args: &["check", "--workspace", "--locked"],
         },
         CargoStep {
             name: "clippy",
@@ -147,7 +151,6 @@ mod tests {
             actual,
             [
                 ("fmt", vec!["fmt", "--all", "--check"]),
-                ("check", vec!["check", "--workspace", "--locked"]),
                 (
                     "clippy",
                     vec![
@@ -183,7 +186,7 @@ mod tests {
 
     #[test]
     fn command_description_contains_the_full_cargo_command() {
-        let clippy = &cargo_steps()[2];
+        let clippy = &cargo_steps()[1];
 
         assert_eq!(
             cargo_command(clippy),

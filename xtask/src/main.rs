@@ -73,5 +73,10 @@ fn run_bundle_tts() -> ExitCode {
 
 fn run_verify() -> ExitCode {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
-    verify::run(&root)
+    let args: Vec<String> = env::args().skip(2).collect();
+    let jobs = args
+        .windows(2)
+        .find(|pair| pair[0] == "--jobs")
+        .map(|pair| pair[1].as_str());
+    verify::run(&root, jobs)
 }
