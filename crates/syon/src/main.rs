@@ -1,5 +1,7 @@
 //! Binario de SYON. Es el único sitio que toca el entorno y la consola; la lógica está en el engine.
 
+#![windows_subsystem = "windows"]
+
 mod chat_input;
 mod cli;
 mod commands;
@@ -13,7 +15,12 @@ use cli::Command;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    let command = match cli::parse(std::env::args().skip(1)) {
+    let mut args = std::env::args().skip(1).peekable();
+    if args.peek().is_none() {
+        return commands::ui();
+    }
+
+    let command = match cli::parse(args) {
         Ok(command) => command,
         Err(message) => {
             eprintln!("{message}\n\n{}", cli::USAGE);

@@ -9,7 +9,9 @@ use crate::{
     views::{chat::ChatView, connections::ConnectionsView},
 };
 use gpui_kit::component::{
-    ActiveTheme, Icon, IconName, StyledExt, h_flex,
+    ActiveTheme, Icon, IconName, Selectable, Sizable, StyledExt,
+    button::{Button, ButtonVariants},
+    h_flex,
     sidebar::{
         Sidebar, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuItem,
         SidebarToggleButton,
@@ -132,8 +134,20 @@ impl Shell {
             // Ajustes es un elemento de menú más, como los de arriba: así su icono queda en la misma columna del
             // riel (plegado) y se ve igual de activo (desplegado).
             .footer(
-                SidebarFooter::new()
-                    .child(SidebarMenu::new().child(self.item(Destination::Settings, cx))),
+                SidebarFooter::new().child(
+                    Button::new("settings")
+                        .ghost()
+                        .small()
+                        .w_full()
+                        .icon(icon(Destination::Settings))
+                        .when(!collapsed, |this| {
+                            this.justify_start().label(Destination::Settings.title())
+                        })
+                        .selected(self.destination == Destination::Settings)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.select(Destination::Settings, cx)
+                        })),
+                ),
             )
     }
 
