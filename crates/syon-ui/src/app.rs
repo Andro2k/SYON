@@ -1,5 +1,6 @@
 //! Arranque de la interfaz: es el único sitio que abre la aplicación y la ventana de GPUI Kit.
 
+use crate::i18n::t;
 use crate::{
     bridge::{EngineBridge, Signal, gpui_point},
     models::UiState,
@@ -12,7 +13,6 @@ use gpui_kit::{
     App, AppContext as _, Bounds, SharedString, Styled as _, TitlebarOptions, Window, WindowBounds,
     WindowOptions, px, size,
 };
-use rust_i18n::t;
 use std::{rc::Rc, sync::Arc};
 use syon_engine::{Engine, PlatformCredentials};
 
@@ -97,12 +97,12 @@ pub(crate) fn confirm_exit(window: &mut Window, cx: &mut App) -> bool {
                         .size_8()
                         .text_color(cx.theme().warning),
                 )
-                .title(t!("app.quit_title").into_owned())
-                .description(t!("app.quit_description").into_owned())
+                .title(t!("app-quit-title"))
+                .description(t!("app-quit-description"))
                 .confirm()
-                .ok_text(t!("app.quit_confirm").into_owned())
+                .ok_text(t!("app-quit-confirm"))
                 .ok_variant(ButtonVariant::Danger)
-                .cancel_text(t!("app.quit_cancel").into_owned())
+                .cancel_text(t!("app-quit-cancel"))
                 .on_ok(|_, window, _| {
                     window.remove_window();
                     true

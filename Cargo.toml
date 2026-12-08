@@ -76,9 +76,9 @@ crossterm = "0.29"
 # Interfaz gráfica (ADR-0036): GPUI con su sistema de componentes, solo en syon-ui. Exacta porque es 0.x, su API cambia
 # entre versiones menores y fija la versión de GPUI que le corresponde.
 gpui-kit = "=0.12.0"
-# Textos de la interfaz (ADR-0039): solo en syon-ui. Exacta porque es la versión que ya resuelve gpui-kit y así no entra
-# una segunda copia al árbol.
-rust-i18n = "=4.2.4"
+# Textos de la interfaz con Fluent (ADR-0040): solo en syon-ui.
+fluent-bundle = "0.16"
+unic-langid = "0.9"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

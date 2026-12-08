@@ -17,11 +17,11 @@
 //! - Las órdenes largas (iniciar sesión, arrancar plataformas, enviar chat) corren en hilos propios: `Engine::login`
 //!   y `ChatHandle::send` bloquean y fallan si se llaman desde una tarea asíncrona o desde el hilo de dibujo.
 
+use crate::i18n::t;
 use crate::models::{
     BusLoad, CatalogState, ChatSendReport, LoginState, MusicModel, OverlaysModel, RewardActivity,
     StartState,
 };
-use rust_i18n::t;
 use std::{
     future::Future,
     io,
@@ -349,9 +349,7 @@ pub fn spawn_login(
     if let Err(error) = &spawned {
         sender.send(UiMessage::Login {
             platform,
-            state: LoginState::Failed(
-                t!("bridge.login_thread_failed", error = error.to_string()).into_owned(),
-            ),
+            state: LoginState::Failed(t!("bridge-login-thread-failed", error = error.to_string())),
         });
     }
     spawned
@@ -388,16 +386,15 @@ struct Snapshots {
 fn describe_outcome(outcome: &RewardOutcome) -> Option<String> {
     Some(match outcome {
         RewardOutcome::Ignored => return None,
-        RewardOutcome::BlankTitle => t!("bridge.reward.blank_title").into_owned(),
-        RewardOutcome::NoMapping => t!("bridge.reward.no_mapping").into_owned(),
+        RewardOutcome::BlankTitle => t!("bridge-reward-blank-title"),
+        RewardOutcome::NoMapping => t!("bridge-reward-no-mapping"),
         RewardOutcome::MissingFile(path) => t!(
-            "bridge.reward.missing_file",
+            "bridge-reward-missing-file",
             path = path.display().to_string()
-        )
-        .into_owned(),
-        RewardOutcome::Shown => t!("bridge.reward.shown").into_owned(),
+        ),
+        RewardOutcome::Shown => t!("bridge-reward-shown"),
         RewardOutcome::OverlayFailed(error) => {
-            t!("bridge.reward.overlay_failed", error = error.to_string()).into_owned()
+            t!("bridge-reward-overlay-failed", error = error.to_string())
         }
     })
 }

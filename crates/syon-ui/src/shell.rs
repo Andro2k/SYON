@@ -2,6 +2,7 @@
 //! página, y el contenido dentro de un marco con miga de pan, título y subtítulo. Las pantallas que aún no existen
 //! muestran un esqueleto con lo que harán.
 
+use crate::i18n::t;
 use crate::{
     app::{WINDOW_TITLE, confirm_exit},
     bridge::EngineBridge,
@@ -21,7 +22,6 @@ use gpui_kit::{
     Context, Decorations, Entity, IntoElement, ParentElement, Render, Styled, Task, Window, div,
     prelude::*, px,
 };
-use rust_i18n::t;
 use std::rc::Rc;
 use syon_engine::PlatformCredentials;
 
@@ -177,9 +177,9 @@ impl Shell {
                 SidebarToggleButton::new()
                     .collapsed(collapsed)
                     .accessibility_label(if collapsed {
-                        t!("shell.expand_sidebar").into_owned()
+                        t!("shell-expand-sidebar")
                     } else {
-                        t!("shell.collapse_sidebar").into_owned()
+                        t!("shell-collapse-sidebar")
                     })
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.collapsed = !this.collapsed;
@@ -229,11 +229,7 @@ impl Shell {
             .justify_center()
             .gap_2()
             .child(Icon::new(icon(destination)).size_8().text_color(muted))
-            .child(
-                div()
-                    .text_color(muted)
-                    .child(t!("shell.coming_soon").into_owned()),
-            )
+            .child(div().text_color(muted).child(t!("shell-coming-soon")))
     }
 }
 

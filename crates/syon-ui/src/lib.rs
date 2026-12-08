@@ -16,7 +16,3 @@ mod shell;
 mod views;
 
 pub use app::run;
-
-// Textos de la interfaz (ADR-0039): `locales/<idioma>.yml`, con el español como respaldo. Tiene que estar en la raíz del
-// crate para que `t!` lo encuentre desde cualquier módulo.
-rust_i18n::i18n!("locales", fallback = "es");

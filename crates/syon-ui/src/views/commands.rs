@@ -1,6 +1,7 @@
 //! Pantalla de Comandos: lista, alta, edición, activación y borrado de los comandos de chat. La vista arma la lista
 //! nueva y se la entrega al engine, que la valida, la guarda y la aplica.
 
+use crate::i18n::t;
 use crate::{
     bridge::EngineBridge,
     models::{PLATFORMS, UiState},
@@ -19,7 +20,6 @@ use gpui_kit::{
     App, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
     Window, div, prelude::*, px,
 };
-use rust_i18n::t;
 use std::rc::Rc;
 use syon_app::{ChatCommand, MinimumChatRole, check_commands};
 use syon_domain::Platform;
@@ -34,13 +34,12 @@ const ROLES: [MinimumChatRole; 5] = [
 
 fn role_label(role: MinimumChatRole) -> String {
     match role {
-        MinimumChatRole::Everyone => t!("commands.everyone"),
-        MinimumChatRole::Subscriber => t!("chat.role_subscriber"),
-        MinimumChatRole::Vip => t!("chat.role_vip"),
-        MinimumChatRole::Moderator => t!("chat.role_moderator"),
-        MinimumChatRole::Broadcaster => t!("chat.role_broadcaster"),
+        MinimumChatRole::Everyone => t!("commands-everyone"),
+        MinimumChatRole::Subscriber => t!("chat-role-subscriber"),
+        MinimumChatRole::Vip => t!("chat-role-vip"),
+        MinimumChatRole::Moderator => t!("chat-role-moderator"),
+        MinimumChatRole::Broadcaster => t!("chat-role-broadcaster"),
     }
-    .into_owned()
 }
 
 const fn platform_label(platform: Platform) -> &'static str {
@@ -117,11 +116,10 @@ impl CommandsView {
         let (state, bridge) = (self.state.clone(), Rc::clone(&self.bridge));
         let form = cx.new(|cx| CommandForm::new(state, bridge, index, command, window, cx));
         let title = if index.is_some() {
-            t!("commands.edit_title")
+            t!("commands-edit-title")
         } else {
-            t!("commands.new")
-        }
-        .into_owned();
+            t!("commands-new")
+        };
         window.open_dialog(cx, move |dialog, _, _| {
             dialog
                 .title(title.clone())
@@ -152,12 +150,12 @@ impl CommandsView {
         window.open_alert_dialog(cx, move |alert, _, _| {
             let (view, name) = (view.clone(), name.clone());
             alert
-                .title(t!("commands.delete_title", name = name.as_str()).into_owned())
-                .description(t!("commands.delete_description").into_owned())
+                .title(t!("commands-delete-title", name = name.as_str()))
+                .description(t!("commands-delete-description"))
                 .confirm()
-                .ok_text(t!("commands.delete").into_owned())
+                .ok_text(t!("commands-delete"))
                 .ok_variant(ButtonVariant::Danger)
-                .cancel_text(t!("commands.cancel").into_owned())
+                .cancel_text(t!("commands-cancel"))
                 .on_ok(move |_, _, cx| {
                     view.update(cx, |this, cx| {
                         let mut commands = current(&this.state, cx);
@@ -210,7 +208,7 @@ impl CommandsView {
             .child(
                 Button::new(("command-edit", index))
                     .small()
-                    .label(t!("commands.edit").into_owned())
+                    .label(t!("commands-edit"))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.open_form(Some(index), window, cx);
                     })),
@@ -219,7 +217,7 @@ impl CommandsView {
                 Button::new(("command-delete", index))
                     .small()
                     .ghost()
-                    .label(t!("commands.delete").into_owned())
+                    .label(t!("commands-delete"))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.confirm_delete(index, window, cx);
                     })),
@@ -252,14 +250,14 @@ impl Render for CommandsView {
                     .child(
                         Button::new("command-new")
                             .primary()
-                            .label(t!("commands.new").into_owned())
+                            .label(t!("commands-new"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_form(None, window, cx);
                             })),
                     )
                     .child(
                         Button::new("command-rules")
-                            .label(t!("rules.title").into_owned())
+                            .label(t!("rules-title"))
                             .selected(self.rules.is_some())
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.toggle_rules(window, cx);
@@ -271,11 +269,7 @@ impl Render for CommandsView {
                 this.child(div().text_color(danger).child(error))
             })
             .when(commands.is_empty(), |this| {
-                this.child(
-                    div()
-                        .text_color(muted)
-                        .child(t!("commands.empty").into_owned()),
-                )
+                this.child(div().text_color(muted).child(t!("commands-empty")))
             })
             .children(rows)
     }
@@ -415,17 +409,17 @@ impl Render for CommandForm {
         }
         v_flex()
             .gap_2()
-            .child(label(t!("commands.name").into_owned()))
+            .child(label(t!("commands-name")))
             .child(Input::new(&self.name))
-            .child(label(t!("commands.aliases").into_owned()))
+            .child(label(t!("commands-aliases")))
             .child(Input::new(&self.aliases))
-            .child(label(t!("commands.response").into_owned()))
+            .child(label(t!("commands-response")))
             .child(Input::new(&self.response))
-            .child(label(t!("commands.role").into_owned()))
+            .child(label(t!("commands-role")))
             .child(roles)
-            .child(label(t!("commands.origin").into_owned()))
+            .child(label(t!("commands-origin")))
             .child(self.platforms(true, cx))
-            .child(label(t!("commands.destination").into_owned()))
+            .child(label(t!("commands-destination")))
             .child(self.platforms(false, cx))
             .when_some(self.error.clone(), |this, error| {
                 this.child(div().text_color(danger).child(error))
@@ -436,13 +430,13 @@ impl Render for CommandForm {
                     .gap_2()
                     .child(
                         Button::new("command-cancel")
-                            .label(t!("commands.cancel").into_owned())
+                            .label(t!("commands-cancel"))
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
                     .child(
                         Button::new("command-save")
                             .primary()
-                            .label(t!("commands.save").into_owned())
+                            .label(t!("commands-save"))
                             .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
                     ),
             )

@@ -6,6 +6,7 @@
 //! mantiene el número de filas del scroller al día con el modelo. Esa cuenta, el color del autor y a quién se envía
 //! están en funciones puras al principio del archivo para probarlas sin GPUI.
 
+use crate::i18n::t;
 use crate::{
     bridge::EngineBridge,
     models::{ChatFilter, ChatLine, PLATFORMS, UiState},
@@ -26,7 +27,6 @@ use gpui_kit::{
     App, Context, Entity, Hsla, IntoElement, ParentElement, Render, Role, SharedString, Styled,
     Subscription, Window, div, prelude::*, px, rgb,
 };
-use rust_i18n::t;
 use std::rc::Rc;
 use syon_domain::{ChatRoles, Platform};
 
@@ -49,9 +49,9 @@ fn send_targets(filter: ChatFilter) -> Vec<Platform> {
 /// Qué muestra la etiqueta de destino junto al campo de texto.
 fn target_label(filter: ChatFilter) -> String {
     match filter {
-        ChatFilter::All => t!("chat.target_all").into_owned(),
+        ChatFilter::All => t!("chat-target-all"),
         ChatFilter::Only(platform) => {
-            t!("chat.target_one", platform = platform_label(platform)).into_owned()
+            t!("chat-target-one", platform = platform_label(platform))
         }
     }
 }
@@ -60,7 +60,7 @@ fn target_label(filter: ChatFilter) -> String {
 /// lista y el destino del envío son lo mismo, así que elegir una opción cambia ambas cosas.
 fn send_choices() -> [(String, ChatFilter); 3] {
     [
-        (t!("chat.both_platforms").into_owned(), ChatFilter::All),
+        (t!("chat-both-platforms"), ChatFilter::All),
         (
             platform_label(Platform::Kick).to_owned(),
             ChatFilter::Only(Platform::Kick),
@@ -84,13 +84,13 @@ fn parse_hex_color(text: &str) -> Option<u32> {
 /// Roles del autor, en español y de mayor a menor peso.
 fn role_labels(roles: ChatRoles) -> Vec<String> {
     [
-        (roles.broadcaster, t!("chat.role_broadcaster")),
-        (roles.moderator, t!("chat.role_moderator")),
-        (roles.vip, t!("chat.role_vip")),
-        (roles.subscriber, t!("chat.role_subscriber")),
+        (roles.broadcaster, t!("chat-role-broadcaster")),
+        (roles.moderator, t!("chat-role-moderator")),
+        (roles.vip, t!("chat-role-vip")),
+        (roles.subscriber, t!("chat-role-subscriber")),
     ]
     .into_iter()
-    .filter_map(|(has, label)| has.then(|| label.into_owned()))
+    .filter_map(|(has, label)| has.then_some(label))
     .collect()
 }
 
@@ -190,8 +190,7 @@ fn chat_row(index: usize, line: &ChatLine, cx: &App) -> impl IntoElement {
         .header(header)
         .content(MessageContent::new().bubble(Bubble::new().with_variant(variant).child(text)));
     if line.deleted {
-        message =
-            message.footer(MessageFooter::new().child(t!("chat.deleted_by_platform").into_owned()));
+        message = message.footer(MessageFooter::new().child(t!("chat-deleted-by-platform")));
     }
     message
 }
@@ -219,8 +218,7 @@ impl ChatView {
     ) -> Self {
         let synced = Self::snapshot(&state, cx);
         let scroller = cx.new(|cx| MessageScrollerState::new(synced.len, cx));
-        let input = cx
-            .new(|cx| InputState::new(window, cx).placeholder(t!("chat.placeholder").into_owned()));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("chat-placeholder")));
         let observe = cx.observe(&state, |this, _, cx| {
             this.sync(cx);
             cx.notify();
@@ -287,7 +285,7 @@ impl ChatView {
             .bridge
             .send_chat(send_targets(filter), text.to_string())
             .err()
-            .map(|error| t!("chat.send_failed", error = error.to_string()).into_owned());
+            .map(|error| t!("chat-send-failed", error = error.to_string()));
         self.input
             .update(cx, |input, cx| input.set_value("", window, cx));
         cx.notify();
@@ -299,9 +297,9 @@ impl ChatView {
         let shown = chat.visible_len();
         let evicted = chat.evicted();
         let count = if evicted > 0 {
-            t!("chat.count_with_evicted", shown = shown, evicted = evicted).into_owned()
+            t!("chat-count-with-evicted", shown = shown, evicted = evicted)
         } else {
-            t!("chat.count", shown = shown).into_owned()
+            t!("chat-count", count = shown)
         };
         h_flex().px_3().pb_2().gap_2().items_center().child(
             div()
@@ -324,11 +322,10 @@ impl ChatView {
             .filter_map(|report| {
                 report.outcome.as_ref().err().map(|reason| {
                     t!(
-                        "chat.not_sent_to",
+                        "chat-not-sent-to",
                         platform = platform_label(report.platform),
                         reason = reason.to_string()
                     )
-                    .into_owned()
                 })
             })
             .chain(self.error.clone())
@@ -348,13 +345,13 @@ impl ChatView {
                             .button(
                                 Button::new("send-now")
                                     .icon(IconName::ArrowRight)
-                                    .label(t!("chat.send").into_owned())
+                                    .label(t!("chat-send"))
                                     .on_click(
                                         cx.listener(|this, _, window, cx| this.send(window, cx)),
                                     ),
                             )
                             .primary()
-                            .menu_accessibility_label(t!("chat.choose_platform").into_owned())
+                            .menu_accessibility_label(t!("chat-choose-platform"))
                             .dropdown_menu(move |menu, _, _| {
                                 send_choices()
                                     .into_iter()
@@ -401,7 +398,7 @@ impl Render for ChatView {
                     None => div().into_any_element(),
                 },
             )
-            .with_jump_button_label(t!("chat.jump_to_latest").into_owned());
+            .with_jump_button_label(t!("chat-jump-to-latest"));
         v_flex()
             .size_full()
             .child(self.toolbar(cx))

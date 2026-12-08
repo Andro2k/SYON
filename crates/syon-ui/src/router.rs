@@ -1,6 +1,6 @@
 //! Destinos de la interfaz: qué pantalla se ve en el área de contenido. Es lógica pura, sin GPUI, para poder probarla.
 
-use rust_i18n::t;
+use crate::i18n::t;
 
 /// Pantalla que se muestra a la derecha de la barra lateral.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -40,51 +40,48 @@ impl Destination {
 
     /// Título de la pantalla, también etiqueta de la barra lateral.
     pub(crate) fn title(self) -> String {
-        let text = match self {
-            Self::Chat => t!("nav.chat"),
-            Self::Connections => t!("nav.connections"),
-            Self::Commands => t!("nav.commands"),
-            Self::Rewards => t!("nav.rewards"),
-            Self::Music => t!("nav.music"),
-            Self::Voice => t!("nav.voice"),
-            Self::Webhooks => t!("nav.webhooks"),
-            Self::Overlays => t!("nav.overlays"),
-            Self::Settings => t!("nav.settings"),
-        };
-        text.into_owned()
+        match self {
+            Self::Chat => t!("nav-chat"),
+            Self::Connections => t!("nav-connections"),
+            Self::Commands => t!("nav-commands"),
+            Self::Rewards => t!("nav-rewards"),
+            Self::Music => t!("nav-music"),
+            Self::Voice => t!("nav-voice"),
+            Self::Webhooks => t!("nav-webhooks"),
+            Self::Overlays => t!("nav-overlays"),
+            Self::Settings => t!("nav-settings"),
+        }
     }
 
     /// Nombre del grupo de la barra lateral al que pertenece, para la miga de pan.
     pub(crate) fn group(self) -> String {
-        let text = match self {
-            Self::Chat | Self::Connections => t!("group.live"),
+        match self {
+            Self::Chat | Self::Connections => t!("group-live"),
             Self::Commands
             | Self::Rewards
             | Self::Music
             | Self::Voice
             | Self::Webhooks
             | Self::Overlays => {
-                t!("group.content")
+                t!("group-content")
             }
-            Self::Settings => t!("group.app"),
-        };
-        text.into_owned()
+            Self::Settings => t!("group-app"),
+        }
     }
 
     /// Qué hará la pantalla cuando esté hecha; se muestra mientras es un esqueleto.
     pub(crate) fn blurb(self) -> String {
-        let text = match self {
-            Self::Chat => t!("blurb.chat"),
-            Self::Connections => t!("blurb.connections"),
-            Self::Commands => t!("blurb.commands"),
-            Self::Rewards => t!("blurb.rewards"),
-            Self::Music => t!("blurb.music"),
-            Self::Voice => t!("blurb.voice"),
-            Self::Webhooks => t!("blurb.webhooks"),
-            Self::Overlays => t!("blurb.overlays"),
-            Self::Settings => t!("blurb.settings"),
-        };
-        text.into_owned()
+        match self {
+            Self::Chat => t!("blurb-chat"),
+            Self::Connections => t!("blurb-connections"),
+            Self::Commands => t!("blurb-commands"),
+            Self::Rewards => t!("blurb-rewards"),
+            Self::Music => t!("blurb-music"),
+            Self::Voice => t!("blurb-voice"),
+            Self::Webhooks => t!("blurb-webhooks"),
+            Self::Overlays => t!("blurb-overlays"),
+            Self::Settings => t!("blurb-settings"),
+        }
     }
 }
 

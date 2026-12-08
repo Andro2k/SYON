@@ -1,6 +1,7 @@
 //! Reglas generales del chat: prefijo, tiempos de espera y filtros. El engine valida y guarda; aquí solo se convierte
 //! el texto de los campos.
 
+use crate::i18n::t;
 use crate::{bridge::EngineBridge, models::UiState};
 use gpui_kit::component::{
     ActiveTheme, StyledExt,
@@ -13,7 +14,6 @@ use gpui_kit::{
     Context, Entity, IntoElement, ParentElement, Render, Styled, Subscription, Window, div,
     prelude::*,
 };
-use rust_i18n::t;
 use std::rc::Rc;
 use syon_app::{ChatSettings, ChatUserFilter};
 
@@ -99,7 +99,7 @@ impl ChatRulesForm {
         let seconds: Result<Vec<u64>, _> = text[1..5].iter().map(|value| value.parse()).collect();
         let Ok(&[command, response, interval, duplicate]) = seconds.as_deref() else {
             self.sent = None;
-            self.error = Some(t!("rules.not_number").into_owned());
+            self.error = Some(t!("rules-not-number"));
             cx.notify();
             return;
         };
@@ -138,19 +138,19 @@ impl Render for ChatRulesForm {
                 }
         });
         let labels = [
-            t!("rules.prefix"),
-            t!("rules.command_cooldown"),
-            t!("rules.response_cooldown"),
-            t!("rules.platform_interval"),
-            t!("rules.duplicate_window"),
-            t!("rules.ignored"),
-            t!("rules.required"),
-            t!("rules.blocked"),
+            t!("rules-prefix"),
+            t!("rules-command-cooldown"),
+            t!("rules-response-cooldown"),
+            t!("rules-platform-interval"),
+            t!("rules-duplicate-window"),
+            t!("rules-ignored"),
+            t!("rules-required"),
+            t!("rules-blocked"),
         ];
         let rows = labels.into_iter().zip(&self.fields).map(|(label, field)| {
             v_flex()
                 .gap_1()
-                .child(div().text_sm().font_semibold().child(label.into_owned()))
+                .child(div().text_sm().font_semibold().child(label))
                 .child(Input::new(field))
         });
         v_flex()
@@ -171,15 +171,11 @@ impl Render for ChatRulesForm {
                     .child(
                         Button::new("rules-save")
                             .primary()
-                            .label(t!("rules.save").into_owned())
+                            .label(t!("rules-save"))
                             .on_click(cx.listener(|this, _, _, cx| this.submit(cx))),
                     )
                     .when(saved, |this| {
-                        this.child(
-                            div()
-                                .text_color(muted)
-                                .child(t!("rules.saved").into_owned()),
-                        )
+                        this.child(div().text_color(muted).child(t!("rules-saved")))
                     }),
             )
     }
