@@ -2,8 +2,10 @@
 //! página, y el contenido dentro de un marco con miga de pan, título y subtítulo. Las pantallas que aún no existen
 //! muestran un esqueleto con lo que harán; el chat es, por ahora, la vista del spike con datos de prueba.
 
-use crate::router::Destination;
-use crate::spike::SpikeView;
+use crate::{
+    bridge::EngineBridge, models::UiState, router::Destination, spike::SpikeView,
+    views::connections::ConnectionsView,
+};
 use gpui_kit::component::{
     ActiveTheme, Icon, IconName, Selectable, StyledExt,
     button::{Button, ButtonVariants},
@@ -15,9 +17,10 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, prelude::*, px,
+    Context, Entity, IntoElement, ParentElement, Render, Styled, Task, Window, div, prelude::*, px,
 };
-use syon_engine::Engine;
+use std::rc::Rc;
+use syon_engine::PlatformCredentials;
 
 /// Ancho de la barra lateral desplegada.
 const SIDEBAR_WIDTH: f32 = 220.0;
@@ -36,20 +39,51 @@ const fn icon(destination: Destination) -> IconName {
     }
 }
 
+/// Lo que `app` entrega a la ventana: el puente con el engine y los modelos que dibujan las pantallas.
+pub(crate) struct Wiring {
+    /// Puente con el engine; mientras viva la ventana, vive el engine.
+    pub(crate) bridge: Rc<EngineBridge>,
+    /// Modelos de todas las pantallas.
+    pub(crate) state: Entity<UiState>,
+    /// Tarea que pasa los mensajes del puente a los modelos; soltarla la cancela.
+    pub(crate) pump: Task<()>,
+    /// Credenciales de la aplicación de cada plataforma.
+    pub(crate) credentials: PlatformCredentials,
+    /// Dirección de los overlays para el botón del spike.
+    pub(crate) overlay_url: Option<String>,
+}
+
 /// Vista raíz: barra lateral y página.
 pub(crate) struct Shell {
     destination: Destination,
     /// Barra lateral plegada a solo iconos; empieza así, como un riel.
     collapsed: bool,
     chat: Entity<SpikeView>,
+    connections: Entity<ConnectionsView>,
+    _bridge: Rc<EngineBridge>,
+    _pump: Task<()>,
 }
 
 impl Shell {
-    pub(crate) fn new(engine: Engine, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(wiring: Wiring, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let Wiring {
+            bridge,
+            state,
+            pump,
+            credentials,
+            overlay_url,
+        } = wiring;
+        let connections = {
+            let bridge = Rc::clone(&bridge);
+            cx.new(|cx| ConnectionsView::new(state, bridge, credentials, cx))
+        };
         Self {
             destination: Destination::Chat,
             collapsed: true,
-            chat: cx.new(|cx| SpikeView::new(engine, window, cx)),
+            chat: cx.new(|cx| SpikeView::new(overlay_url, window, cx)),
+            connections,
+            _bridge: bridge,
+            _pump: pump,
         }
     }
 
@@ -186,6 +220,10 @@ impl Render for Shell {
             Destination::Chat => div()
                 .size_full()
                 .child(self.chat.clone())
+                .into_any_element(),
+            Destination::Connections => div()
+                .size_full()
+                .child(self.connections.clone())
                 .into_any_element(),
             other => self.skeleton(other, cx).into_any_element(),
         };

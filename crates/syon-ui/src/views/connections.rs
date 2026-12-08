@@ -226,7 +226,6 @@ impl Render for ConnectionsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let entries = self.state.read(cx).connections.entries().to_vec();
         let running = any_running(&entries);
-        let muted = cx.theme().muted_foreground;
 
         let controls = h_flex()
             .gap_2()
@@ -252,17 +251,7 @@ impl Render for ConnectionsView {
                     })),
             );
 
-        let mut screen = v_flex()
-            .size_full()
-            .p_6()
-            .gap_4()
-            .child(div().text_xl().font_semibold().child("Conexiones"))
-            .child(
-                div()
-                    .text_color(muted)
-                    .child("Inicia sesión en cada plataforma y conéctalas; se conectan las activadas en los ajustes."),
-            )
-            .child(controls);
+        let mut screen = v_flex().size_full().px_4().pb_4().gap_4().child(controls);
         if let Some(error) = &self.error {
             screen = screen.child(
                 div()
