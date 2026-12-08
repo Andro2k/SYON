@@ -5,10 +5,12 @@ use crate::{
     models::UiState,
     shell::{Shell, Wiring},
 };
-use gpui_kit::component::Theme;
+use gpui_kit::component::{
+    ActiveTheme as _, Icon, IconName, Theme, WindowExt as _, button::ButtonVariant,
+};
 use gpui_kit::{
-    App, AppContext as _, Bounds, SharedString, TitlebarOptions, WindowBounds, WindowOptions,
-    px, size,
+    App, AppContext as _, Bounds, SharedString, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, px, size,
 };
 use std::{rc::Rc, sync::Arc};
 use syon_engine::{Engine, PlatformCredentials};
@@ -65,10 +67,40 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
             if let Err(error) = gpui_kit::open_window(options, cx, |window, cx| {
                 // D6: el tema sigue al del sistema.
                 Theme::sync_system_appearance(Some(&mut *window), cx);
+                window.on_window_should_close(cx, confirm_exit);
                 cx.new(|cx| Shell::new(wiring, window, cx))
             }) {
                 eprintln!("No se pudo abrir la ventana de SYON: {error}");
                 cx.quit();
             }
         });
+}
+
+/// Se llama cuando se pide cerrar la ventana: abre un aviso con icono y devuelve `false` para que la ventana siga
+/// abierta. Solo al confirmar se cierra, y al cerrarse la última ventana termina la aplicación.
+fn confirm_exit(window: &mut Window, cx: &mut App) -> bool {
+    // Pedir cerrar con el aviso ya abierto no apila otro.
+    if !window.has_active_dialog(cx) {
+        window.open_alert_dialog(cx, |alert, _, cx| {
+            alert
+                .icon(
+                    Icon::new(IconName::TriangleAlert)
+                        .size_8()
+                        .text_color(cx.theme().warning),
+                )
+                .title("¿Salir de SYON?")
+                .description(
+                    "Al cerrar la ventana se desconectan Kick y Twitch y se detienen los overlays, la música y la voz.",
+                )
+                .confirm()
+                .ok_text("Salir")
+                .ok_variant(ButtonVariant::Danger)
+                .cancel_text("Quedarme")
+                .on_ok(|_, window, _| {
+                    window.remove_window();
+                    true
+                })
+        });
+    }
+    false
 }
