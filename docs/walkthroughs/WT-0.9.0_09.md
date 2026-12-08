@@ -1,58 +1,44 @@
-# WT-0.9.0_09: pantalla de conexiones y puente conectado a la ventana (parche 7 del plan, parte de la interfaz)
+# WT-0.9.0_09: ruido conocido de GPUI fuera de la consola (P75)
 
 ## Contexto
 
-Con el puente y los modelos hechos ([WT-0.9.0_06](WT-0.9.0_06.md)) y el armazón de la ventana
-([WT-0.9.0_08](WT-0.9.0_08.md)), el autor pidió el 2026-12-07 seguir con las conexiones. Es la parte de interfaz del
-parche 7 del [diseño 016](../designs/016-interfaz-gpui-kit.md); la del engine (volver a resolver la identidad de Kick
-al cambiar de cuenta, P11) sigue siendo P71. Se hizo antes de la puerta del spike (P72) por petición del autor. Base:
-`a8f5784`.
+Al abrir y cerrar `syon ui` en Windows, la consola mostraba cada vez el mismo ruido, que el autor volvió a ver el
+2026-12-07: ocho errores «El identificador de la ventana no es válido» (`0x80070578` y `0x80040102`, uno de ellos con
+«failed to get window placement») al cerrar, y al abrir un error `0x887A002D` («falta un componente del SDK») con un aviso
+de DXGI sobre la depuración de DirectX. Salen también con la ventana vacía ([WT-0.9.0_04](WT-0.9.0_04.md)), así que no los
+causa la interfaz de SYON; vienen de `gpui-pre-windows` 0.3.15, fijada por `gpui-kit =0.12.0`, y no se pueden arreglar sin
+parchear GPUI. Base: `ba8ddc1`.
 
 ## Cambios
 
-- `crates/syon-ui/src/app.rs`: crea el `EngineBridge` con una `Signal`, el `UiState` y la tarea de
-  `bridge::gpui_point::attach`, y se lo entrega a la ventana en un `Wiring`. `run` pasa a recibir
-  `PlatformCredentials`.
-- `crates/syon-ui/src/shell.rs`: guarda el puente y la tarea mientras viva la ventana (al soltarse se detienen los
-  hilos del puente y se libera el engine) y dibuja la pantalla de Conexiones en lugar del esqueleto.
-- `crates/syon-ui/src/spike/mod.rs`: `SpikeView::new` recibe la dirección de los overlays en lugar del engine, que ahora
-  guarda el puente.
-- `crates/syon-ui/src/views/` (nuevo): `connections.rs` con la vista. Por plataforma: etiqueta de estado (desconectada,
-  conectando, conectada, reconectando con el intento), línea del inicio de sesión, avisos o error del arranque, botón
-  **Iniciar sesión** (deshabilitado sin credenciales o con otro inicio en marcha) y, mientras se espera, **Abrir en el
-  navegador**. Arriba, **Conectar plataformas** y **Detener**. Los textos, colores y habilitaciones son funciones puras
-  con seis pruebas.
-- `crates/syon/src/commands.rs`: `syon ui` pasa `credentials::all()` a `syon_ui::run`.
-- `crates/syon-ui/README.md`: la firma de `run`.
+- `crates/syon-engine/src/logging.rs`: `DualLogger` deja de enviar a la consola, y solo a la consola, los registros que
+  cumplen `is_known_console_noise`: un **error sin objetivo** (GPUI lo registra así) cuyo texto lleve alguno de los códigos
+  `0x80070578`, `0x80040102` o `0x887A002D`, o el **aviso** del módulo `gpui_windows::directx_devices` sobre la interfaz
+  de depuración de DXGI. La lista es corta y exacta a propósito: un error de SYON con el mismo código, otro error sin
+  objetivo u otro aviso de DirectX siguen saliendo.
+- **El archivo `syon.log` no cambia:** conserva todo, para quien necesite diagnosticar.
+- ADR-0006: una línea que anota la excepción.
+- Dos pruebas: el ruido conocido se omite y lo que se le parece no.
 
 ## Archivos afectados
 
-`crates/syon-ui/src/{app,shell,lib}.rs`, `crates/syon-ui/src/spike/mod.rs`, `crates/syon-ui/src/views/{mod,connections}.rs`,
-`crates/syon-ui/README.md`, `crates/syon/src/commands.rs`, `docs/estado.md`.
+`crates/syon-engine/src/logging.rs`, `docs/adr/0006-registro-de-diagnostico.md`, `docs/estado.md`,
+`docs/pendientes-hechos.md` y `docs/walkthroughs/WT-0.9.0_09.md` (nuevo).
 
 ## Verificación
 
-Ejecutado (Linux, Rust 1.100.1): `cargo fmt --all`, `cargo clippy -p syon-ui -p syon --all-targets --locked -- -D warnings`
-en verde.
-
-**No ejecutado:** las pruebas (las ejecuta el autor), `xtask docs-check`, `arch-check`, `deny`, `machete` y `xtask verify`.
-**Nunca probada con una ventana:** los botones, la apertura del navegador, el cierre y la parada del puente al cerrar la
-ventana. Es lo primero que debe mirar el autor.
-
-## Decisiones y desviaciones
-
-- `start_platforms` del engine arranca **todas** las plataformas activadas, así que hay un solo botón de conectar y no
-  uno por plataforma. `syon ui` no conecta nada al abrir (como hasta ahora): la persona lo pide aquí.
-- La pantalla no muestra la identidad de Kick: el engine no la expone y pedirla es P71.
-- Las credenciales las resuelve el binario y se pasan a `run`; `syon-ui` no lee el entorno.
-- El enlace de autorización no se escribe en pantalla, solo se abre con el botón.
+Con Rust 1.100.1 en Linux: `cargo fmt --all`, `cargo clippy -p syon-engine --all-targets --locked -- -D warnings`,
+`cargo xtask docs-check` y `cargo xtask arch-check` pasan. Las dos pruebas nuevas se compilaron pero **no se ejecutaron**
+(`cargo xtask verify` lo ejecuta el autor), y no se comprobó en Windows que la consola quede limpia.
 
 ## Riesgos conocidos
 
-- Tras `Detener`, el estado de Twitch y de Kick vuelve a «Desconectada» por el sondeo de 250 ms, no al instante.
-- Un inicio de sesión largo retiene el cerrojo de lectura del engine; un «Conectar» pedido durante ese tiempo espera.
-- El estado «Sesión lista» no se borra al cerrar sesión: no hay botón de cerrar sesión (el engine no lo ofrece todavía).
+- Los códigos son los que salieron en la máquina del autor; si otra versión de Windows o de GPUI usa otros, volverán a
+  salir (y siguen en el archivo). Basta añadirlos a `GPUI_WINDOWS_NOISE_CODES`.
+- El motor conoce ahora nombres de GPUI (`gpui_windows`). Es una excepción pequeña y documentada; si crece, conviene moverla a
+  una lista configurable.
+- No se oculta el aviso de que no hay capa de depuración de DirectX cuando sí falla algo real: solo ese mensaje exacto.
 
 ## Firma
 
-Firmado: Claude-C · 2026-12-07 · base a8f5784 · parche 7 (interfaz) hecho por lo hecho; sin probar con ventana; la identidad de Kick (P71) sigue abierta
+Firmado: Claude-B · 2026-12-07 · base ba8ddc1 · parches 0001 a 0003 · P75 hecho; falta que el autor lo vea en Windows

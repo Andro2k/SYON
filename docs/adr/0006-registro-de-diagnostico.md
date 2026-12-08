@@ -20,6 +20,8 @@ escritor de archivo propio.
    ejecuciones y cada arranque escribe una línea de marca. Son valores iniciales.
 3. Dos filtros: la consola muestra `warn`; el archivo usa `[logging].level` y la variable
    `SYON_LOG` lo reemplaza.
+   Excepción: la consola omite un ruido conocido y exacto de GPUI en Windows (ver
+   [WT-0.9.0_09](../walkthroughs/WT-0.9.0_09.md)); el archivo lo conserva.
 4. Toda línea pasa por `redact`, que elimina tokens, secretos, códigos de OAuth y la carpeta
    personal. Es una red de seguridad: la regla sigue siendo no registrar secretos.
 5. Un hook de pánico escribe el mensaje, el hilo y el backtrace en el log.
