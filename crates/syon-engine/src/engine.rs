@@ -417,10 +417,7 @@ impl Engine {
 
     /// Parte del archivo tal como está en disco y no escribe nada si no se puede leer, si tiene secciones inválidas
     /// (guardarlo las cambiaría por sus valores por defecto) o si el resultado no sería válido.
-    fn save_chat(
-        &mut self,
-        edit: impl FnOnce(&mut ChatSettings),
-    ) -> Result<Vec<String>, String> {
+    fn save_chat(&mut self, edit: impl FnOnce(&mut ChatSettings)) -> Result<Vec<String>, String> {
         let store = TomlSettingsStore::new(self.paths.settings_file());
         let load = store.load().map_err(|error| error.to_string())?;
         if !load.warnings.is_empty() {
