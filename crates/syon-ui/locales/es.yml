@@ -1,5 +1,37 @@
 _version: 1
 
 # Textos de la interfaz en español (ADR-0039). Las claves se agrupan por pantalla y se piden con `t!("grupo.clave")`.
+# Ventana y aviso al cerrarla.
 app:
-  name: SYON
+  quit_title: "¿Salir de SYON?"
+  quit_description: "Al cerrar la ventana se desconectan Kick y Twitch y se detienen los overlays, la música y la voz."
+  quit_confirm: "Salir"
+  quit_cancel: "Quedarme"
+
+# Barra lateral y cabecera de la página.
+nav:
+  chat: Chat
+  connections: Conexiones
+  rewards: Recompensas
+  music: Música
+  voice: Voz
+  webhooks: Webhooks
+  overlays: Overlays
+  settings: Ajustes
+group:
+  live: En directo
+  content: Contenido
+  app: Aplicación
+blurb:
+  chat: Chat unificado de Kick y Twitch con filtro por plataforma.
+  connections: Inicio de sesión y estado de cada plataforma.
+  rewards: Recompensas de cada plataforma con su medio y su número.
+  music: Cola, playlists y volumen.
+  voice: Motor de voz, voces y prueba de síntesis.
+  webhooks: Destinos, prueba y estadísticas de los webhooks.
+  overlays: Direcciones con token para OBS, copiar y estado.
+  settings: Ajustes del canal, del chat, del registro y de la interfaz.
+shell:
+  expand_sidebar: Desplegar la barra lateral
+  collapse_sidebar: Plegar la barra lateral
+  coming_soon: Próximamente

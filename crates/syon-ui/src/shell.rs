@@ -19,6 +19,7 @@ use gpui_kit::component::{
 use gpui_kit::{
     Context, Entity, IntoElement, ParentElement, Render, Styled, Task, Window, div, prelude::*, px,
 };
+use rust_i18n::t;
 use std::rc::Rc;
 use syon_engine::PlatformCredentials;
 
@@ -102,7 +103,7 @@ impl Shell {
 
     fn group(
         &self,
-        label: &'static str,
+        label: String,
         destinations: &[Destination],
         cx: &mut Context<Self>,
     ) -> SidebarGroup<SidebarMenu> {
@@ -134,8 +135,8 @@ impl Shell {
                         }),
                 ),
             )
-            .child(self.group("En directo", &Destination::LIVE, cx))
-            .child(self.group("Contenido", &Destination::CONTENT, cx))
+            .child(self.group(Destination::Chat.group(), &Destination::LIVE, cx))
+            .child(self.group(Destination::Rewards.group(), &Destination::CONTENT, cx))
             // Sin `SidebarFooter`: ese componente dibuja su propio recuadro con relleno y resalte, y deja el icono
             // descentrado respecto a los de arriba. El `Sidebar` ya da al pie el mismo relleno que a los grupos.
             .footer(div().w_full().child(settings))
@@ -157,9 +158,9 @@ impl Shell {
                 SidebarToggleButton::new()
                     .collapsed(collapsed)
                     .accessibility_label(if collapsed {
-                        "Desplegar la barra lateral"
+                        t!("shell.expand_sidebar").into_owned()
                     } else {
-                        "Plegar la barra lateral"
+                        t!("shell.collapse_sidebar").into_owned()
                     })
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.collapsed = !this.collapsed;
@@ -209,7 +210,11 @@ impl Shell {
             .justify_center()
             .gap_2()
             .child(Icon::new(icon(destination)).size_8().text_color(muted))
-            .child(div().text_color(muted).child("Próximamente"))
+            .child(
+                div()
+                    .text_color(muted)
+                    .child(t!("shell.coming_soon").into_owned()),
+            )
     }
 }
 

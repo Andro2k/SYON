@@ -12,6 +12,7 @@ use gpui_kit::{
     App, AppContext as _, Bounds, SharedString, Styled as _, TitlebarOptions, Window, WindowBounds,
     WindowOptions, px, size,
 };
+use rust_i18n::t;
 use std::{rc::Rc, sync::Arc};
 use syon_engine::{Engine, PlatformCredentials};
 
@@ -89,14 +90,12 @@ fn confirm_exit(window: &mut Window, cx: &mut App) -> bool {
                         .size_8()
                         .text_color(cx.theme().warning),
                 )
-                .title("¿Salir de SYON?")
-                .description(
-                    "Al cerrar la ventana se desconectan Kick y Twitch y se detienen los overlays, la música y la voz.",
-                )
+                .title(t!("app.quit_title").into_owned())
+                .description(t!("app.quit_description").into_owned())
                 .confirm()
-                .ok_text("Salir")
+                .ok_text(t!("app.quit_confirm").into_owned())
                 .ok_variant(ButtonVariant::Danger)
-                .cancel_text("Quedarme")
+                .cancel_text(t!("app.quit_cancel").into_owned())
                 .on_ok(|_, window, _| {
                     window.remove_window();
                     true
