@@ -11,7 +11,7 @@ use crate::{
     models::{ChatFilter, ChatLine, PLATFORMS, UiState},
 };
 use gpui_kit::component::{
-    ActiveTheme, IconName, Sizable as _, StyledExt,
+    ActiveTheme, IconName, StyledExt,
     avatar::Avatar,
     bubble::{Bubble, BubbleVariant},
     button::{Button, ButtonVariants},
@@ -356,7 +356,7 @@ impl ChatView {
                     .child(
                         Button::new("send")
                             .primary()
-                            .icon(IconName::Send)
+                            .icon(IconName::ArrowRight)
                             .label("Enviar")
                             .on_click(cx.listener(|this, _, window, cx| this.send(window, cx))),
                     ),
