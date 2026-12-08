@@ -49,6 +49,17 @@ impl Destination {
         }
     }
 
+    /// Nombre del grupo de la barra lateral al que pertenece, para la miga de pan.
+    pub(crate) const fn group(self) -> &'static str {
+        match self {
+            Self::Chat | Self::Connections => "En directo",
+            Self::Rewards | Self::Music | Self::Voice | Self::Webhooks | Self::Overlays => {
+                "Contenido"
+            }
+            Self::Settings => "Aplicación",
+        }
+    }
+
     /// Qué hará la pantalla cuando esté hecha; se muestra mientras es un esqueleto.
     pub(crate) const fn blurb(self) -> &'static str {
         match self {
@@ -82,6 +93,17 @@ mod tests {
         let all = all();
         assert_eq!(all.len(), 8);
         assert_eq!(all.iter().collect::<HashSet<_>>().len(), all.len());
+    }
+
+    #[test]
+    fn cada_destino_dice_el_grupo_en_que_esta() {
+        assert!(Destination::LIVE.iter().all(|d| d.group() == "En directo"));
+        assert!(
+            Destination::CONTENT
+                .iter()
+                .all(|d| d.group() == "Contenido")
+        );
+        assert!(Destination::APP.iter().all(|d| d.group() == "Aplicación"));
     }
 
     #[test]

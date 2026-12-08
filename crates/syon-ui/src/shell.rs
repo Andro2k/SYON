@@ -1,24 +1,25 @@
-//! El armazón de la ventana: barra lateral de navegación y área de contenido. Las pantallas que aún no existen
+//! El armazón de la ventana: un riel de iconos a la izquierda que se despliega con el botón de la cabecera de la
+//! página, y el contenido dentro de un marco con miga de pan, título y subtítulo. Las pantallas que aún no existen
 //! muestran un esqueleto con lo que harán; el chat es, por ahora, la vista del spike con datos de prueba.
 
-use crate::{
-    bridge::EngineBridge, models::UiState, router::Destination, spike::SpikeView,
-    views::connections::ConnectionsView,
-};
+use crate::router::Destination;
+use crate::spike::SpikeView;
 use gpui_kit::component::{
-    ActiveTheme, Icon, IconName, StyledExt, h_flex,
+    ActiveTheme, Icon, IconName, Selectable, StyledExt,
+    button::{Button, ButtonVariants},
+    h_flex,
     sidebar::{
-        Sidebar, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarToggleButton,
+        Sidebar, SidebarFooter, SidebarGroup, SidebarHeader, SidebarMenu, SidebarMenuItem,
+        SidebarToggleButton,
     },
     v_flex,
 };
 use gpui_kit::{
-    Context, Entity, IntoElement, ParentElement, Render, Styled, Task, Window, div, prelude::*, px,
+    Context, Entity, IntoElement, ParentElement, Render, Styled, Window, div, prelude::*, px,
 };
-use std::rc::Rc;
-use syon_engine::PlatformCredentials;
+use syon_engine::Engine;
 
-/// Ancho de la barra lateral.
+/// Ancho de la barra lateral desplegada.
 const SIDEBAR_WIDTH: f32 = 220.0;
 
 /// Icono de cada destino en la barra lateral.
@@ -31,66 +32,37 @@ const fn icon(destination: Destination) -> IconName {
         Destination::Voice => IconName::Mic,
         Destination::Webhooks => IconName::ExternalLink,
         Destination::Overlays => IconName::LayoutDashboard,
-        Destination::Settings => IconName::Settings,
+        Destination::Settings => IconName::CircleUser,
     }
 }
 
-/// Lo que `app` entrega a la ventana: el puente con el engine y los modelos que dibujan las pantallas.
-pub(crate) struct Wiring {
-    /// Puente con el engine; mientras viva la ventana, vive el engine.
-    pub(crate) bridge: Rc<EngineBridge>,
-    /// Modelos de todas las pantallas.
-    pub(crate) state: Entity<UiState>,
-    /// Tarea que pasa los mensajes del puente a los modelos; soltarla la cancela.
-    pub(crate) pump: Task<()>,
-    /// Credenciales de la aplicación de cada plataforma.
-    pub(crate) credentials: PlatformCredentials,
-    /// Dirección de los overlays para el botón del spike.
-    pub(crate) overlay_url: Option<String>,
-}
-
-/// Vista raíz: barra lateral y contenido.
+/// Vista raíz: barra lateral y página.
 pub(crate) struct Shell {
     destination: Destination,
-    /// Barra lateral plegada a solo iconos.
+    /// Barra lateral plegada a solo iconos; empieza así, como un riel.
     collapsed: bool,
     chat: Entity<SpikeView>,
-    connections: Entity<ConnectionsView>,
-    _bridge: Rc<EngineBridge>,
-    _pump: Task<()>,
 }
 
 impl Shell {
-    pub(crate) fn new(wiring: Wiring, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let Wiring {
-            bridge,
-            state,
-            pump,
-            credentials,
-            overlay_url,
-        } = wiring;
-        let connections = {
-            let bridge = Rc::clone(&bridge);
-            cx.new(|cx| ConnectionsView::new(state, bridge, credentials, cx))
-        };
+    pub(crate) fn new(engine: Engine, window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self {
             destination: Destination::Chat,
-            collapsed: false,
-            chat: cx.new(|cx| SpikeView::new(overlay_url, window, cx)),
-            connections,
-            _bridge: bridge,
-            _pump: pump,
+            collapsed: true,
+            chat: cx.new(|cx| SpikeView::new(engine, window, cx)),
         }
+    }
+
+    fn select(&mut self, destination: Destination, cx: &mut Context<Self>) {
+        self.destination = destination;
+        cx.notify();
     }
 
     fn item(&self, destination: Destination, cx: &mut Context<Self>) -> SidebarMenuItem {
         SidebarMenuItem::new(destination.title())
             .icon(icon(destination))
             .active(self.destination == destination)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.destination = destination;
-                cx.notify();
-            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.select(destination, cx)))
     }
 
     fn group(
@@ -104,19 +76,8 @@ impl Shell {
     }
 
     fn sidebar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
         let collapsed = self.collapsed;
-        let toggle = SidebarToggleButton::new()
-            .collapsed(collapsed)
-            .accessibility_label(if collapsed {
-                "Expandir la barra lateral"
-            } else {
-                "Plegar la barra lateral"
-            })
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.collapsed = !this.collapsed;
-                cx.notify();
-            }));
+        let settings = Destination::Settings;
         Sidebar::new("syon-sidebar")
             .w(px(SIDEBAR_WIDTH))
             .collapsible(true)
@@ -124,25 +85,86 @@ impl Shell {
             .header(
                 SidebarHeader::new().child(
                     h_flex()
-                        .w_full()
+                        .gap_2()
                         .items_center()
-                        .justify_between()
+                        .child(Icon::new(IconName::GalleryVerticalEnd))
                         .when(!collapsed, |this| {
-                            this.child(
-                                v_flex().child(div().font_semibold().child("SYON")).child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(muted)
-                                        .child("Panel del streamer"),
-                                ),
-                            )
-                        })
-                        .child(toggle),
+                            this.child(div().font_semibold().child("SYON"))
+                        }),
                 ),
             )
             .child(self.group("En directo", &Destination::LIVE, cx))
             .child(self.group("Contenido", &Destination::CONTENT, cx))
-            .child(self.group("Aplicación", &Destination::APP, cx))
+            .footer(
+                SidebarFooter::new().child(
+                    Button::new("settings")
+                        .ghost()
+                        .icon(icon(settings))
+                        .when(!collapsed, |this| this.label(settings.title()))
+                        .selected(self.destination == settings)
+                        .on_click(cx.listener(move |this, _, _, cx| this.select(settings, cx))),
+                ),
+            )
+    }
+
+    /// Botón de plegar, divisor y miga de pan: SYON, el grupo y la pantalla.
+    fn page_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let (muted, border, foreground) = (theme.muted_foreground, theme.border, theme.foreground);
+        let destination = self.destination;
+        let collapsed = self.collapsed;
+        let separator = || Icon::new(IconName::ChevronRight).size_3().text_color(muted);
+        h_flex()
+            .px_3()
+            .py_2()
+            .gap_2()
+            .items_center()
+            .child(
+                SidebarToggleButton::new()
+                    .collapsed(collapsed)
+                    .accessibility_label(if collapsed {
+                        "Desplegar la barra lateral"
+                    } else {
+                        "Plegar la barra lateral"
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.collapsed = !this.collapsed;
+                        cx.notify();
+                    })),
+            )
+            .child(div().w(px(1.0)).h(px(16.0)).bg(border))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .text_sm()
+                    .child(div().text_color(muted).child("SYON"))
+                    .child(separator())
+                    .child(div().text_color(muted).child(destination.group()))
+                    .child(separator())
+                    .child(div().text_color(foreground).child(destination.title())),
+            )
+    }
+
+    /// Título grande y subtítulo de la pantalla.
+    fn page_title(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        v_flex()
+            .px_4()
+            .pb_3()
+            .gap_1()
+            .child(
+                div()
+                    .text_2xl()
+                    .font_semibold()
+                    .child(self.destination.title()),
+            )
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(muted)
+                    .child(self.destination.blurb()),
+            )
     }
 
     fn skeleton(&self, destination: Destination, cx: &mut Context<Self>) -> impl IntoElement {
@@ -153,28 +175,32 @@ impl Shell {
             .justify_center()
             .gap_2()
             .child(Icon::new(icon(destination)).size_8().text_color(muted))
-            .child(div().text_xl().font_semibold().child(destination.title()))
-            .child(div().text_color(muted).child(destination.blurb()))
-            .child(div().text_xs().text_color(muted).child("Próximamente"))
+            .child(div().text_color(muted).child("Próximamente"))
     }
 }
 
 impl Render for Shell {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let border = cx.theme().border;
         let content = match self.destination {
             Destination::Chat => div()
                 .size_full()
                 .child(self.chat.clone())
                 .into_any_element(),
-            Destination::Connections => div()
-                .size_full()
-                .child(self.connections.clone())
-                .into_any_element(),
             other => self.skeleton(other, cx).into_any_element(),
         };
-        h_flex()
-            .size_full()
-            .child(self.sidebar(cx))
-            .child(div().flex_1().min_w(px(0.0)).h_full().child(content))
+        h_flex().size_full().child(self.sidebar(cx)).child(
+            v_flex().flex_1().min_w(px(0.0)).h_full().p_2().child(
+                v_flex()
+                    .size_full()
+                    .border_1()
+                    .border_color(border)
+                    .rounded_lg()
+                    .overflow_hidden()
+                    .child(self.page_bar(cx))
+                    .child(self.page_title(cx))
+                    .child(div().flex_1().min_h(px(0.0)).child(content)),
+            ),
+        )
     }
 }
