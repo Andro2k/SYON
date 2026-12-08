@@ -14,9 +14,10 @@ use gpui_kit::component::{
     ActiveTheme, IconName, StyledExt,
     avatar::Avatar,
     bubble::{Bubble, BubbleVariant},
-    button::{Button, ButtonVariants},
+    button::{Button, ButtonVariants, DropdownButton},
     h_flex,
     input::{Input, InputEvent, InputState},
+    menu::PopupMenuItem,
     message::{Message, MessageAlignment, MessageContent, MessageFooter, MessageHeader},
     message_scroller::{MessageScroller, MessageScrollerState},
     v_flex,
@@ -50,6 +51,16 @@ fn target_label(filter: ChatFilter) -> String {
         ChatFilter::All => "Enviar a: todas las plataformas".to_owned(),
         ChatFilter::Only(platform) => format!("Enviar a: {}", platform_label(platform)),
     }
+}
+
+/// Opciones del desplegable del botón de enviar, en orden: el texto de cada una y el filtro que fija. El filtro de la
+/// lista y el destino del envío son lo mismo, así que elegir una opción cambia ambas cosas.
+fn send_choices() -> [(&'static str, ChatFilter); 3] {
+    [
+        ("Ambas plataformas", ChatFilter::All),
+        ("Kick", ChatFilter::Only(Platform::Kick)),
+        ("Twitch", ChatFilter::Only(Platform::Twitch)),
+    ]
 }
 
 /// Color `#rrggbb` de la plataforma como número `0xrrggbb`; `None` si no tiene ese formato.
@@ -253,13 +264,6 @@ impl ChatView {
         }
     }
 
-    fn set_filter(&mut self, filter: ChatFilter, cx: &mut Context<Self>) {
-        self.state.update(cx, |state, cx| {
-            state.chat.set_filter(filter);
-            cx.notify();
-        });
-    }
-
     /// Envía lo escrito a las plataformas del filtro y vacía el campo. El resultado de cada una llega después al
     /// modelo y se dibuja bajo el campo.
     fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -278,23 +282,6 @@ impl ChatView {
         cx.notify();
     }
 
-    fn filter_button(
-        &self,
-        id: &'static str,
-        label: &'static str,
-        filter: ChatFilter,
-        cx: &mut Context<Self>,
-    ) -> Button {
-        let button = Button::new(id)
-            .label(label)
-            .on_click(cx.listener(move |this, _, _, cx| this.set_filter(filter, cx)));
-        if self.state.read(cx).chat.filter() == filter {
-            button.primary()
-        } else {
-            button.outline()
-        }
-    }
-
     fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = cx.theme().muted_foreground;
         let chat = &self.state.read(cx).chat;
@@ -304,32 +291,21 @@ impl ChatView {
         if evicted > 0 {
             count.push_str(&format!(" · {evicted} antiguos descartados"));
         }
-        h_flex()
-            .px_3()
-            .pb_2()
-            .gap_2()
-            .items_center()
-            .child(self.filter_button("filter-all", "Todas", ChatFilter::All, cx))
-            .child(self.filter_button("filter-kick", "Kick", ChatFilter::Only(Platform::Kick), cx))
-            .child(self.filter_button(
-                "filter-twitch",
-                "Twitch",
-                ChatFilter::Only(Platform::Twitch),
-                cx,
-            ))
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(muted)
-                    .child(SharedString::from(count)),
-            )
+        h_flex().px_3().pb_2().gap_2().items_center().child(
+            div()
+                .text_sm()
+                .text_color(muted)
+                .child(SharedString::from(count)),
+        )
     }
 
     fn composer(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let (muted, danger, border) = (theme.muted_foreground, theme.danger, theme.border);
         let chat = &self.state.read(cx).chat;
-        let target = target_label(chat.filter());
+        let current = chat.filter();
+        let target = target_label(current);
+        let state = self.state.clone();
         let failures: Vec<String> = chat
             .last_send()
             .iter()
@@ -354,11 +330,34 @@ impl ChatView {
                     .items_center()
                     .child(div().flex_1().child(Input::new(&self.input)))
                     .child(
-                        Button::new("send")
+                        DropdownButton::new("send")
+                            .button(
+                                Button::new("send-now")
+                                    .icon(IconName::ArrowRight)
+                                    .label("Enviar")
+                                    .on_click(
+                                        cx.listener(|this, _, window, cx| this.send(window, cx)),
+                                    ),
+                            )
                             .primary()
-                            .icon(IconName::ArrowRight)
-                            .label("Enviar")
-                            .on_click(cx.listener(|this, _, window, cx| this.send(window, cx))),
+                            .menu_accessibility_label("Elegir a qué plataforma enviar")
+                            .dropdown_menu(move |menu, _, _| {
+                                send_choices()
+                                    .into_iter()
+                                    .fold(menu, |menu, (label, filter)| {
+                                        let state = state.clone();
+                                        menu.item(
+                                            PopupMenuItem::new(label)
+                                                .checked(current == filter)
+                                                .on_click(move |_, _, cx| {
+                                                    state.update(cx, |state, cx| {
+                                                        state.chat.set_filter(filter);
+                                                        cx.notify();
+                                                    });
+                                                }),
+                                        )
+                                    })
+                            }),
                     ),
             )
             .child(
@@ -407,6 +406,15 @@ mod tests {
             len,
             evicted,
         }
+    }
+
+    #[test]
+    fn las_opciones_de_envio_cubren_ambas_y_cada_plataforma() {
+        let choices = send_choices();
+        assert_eq!(choices[0].1, ChatFilter::All);
+        assert_eq!(send_targets(choices[0].1), PLATFORMS.to_vec());
+        assert_eq!(send_targets(choices[1].1), vec![Platform::Kick]);
+        assert_eq!(send_targets(choices[2].1), vec![Platform::Twitch]);
     }
 
     #[test]
