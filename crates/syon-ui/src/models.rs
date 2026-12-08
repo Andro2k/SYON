@@ -17,6 +17,14 @@ pub const ACTIVITY_CAPACITY: usize = 50;
 /// Plataformas que muestra la interfaz, en este orden.
 pub const PLATFORMS: [Platform; 2] = [Platform::Kick, Platform::Twitch];
 
+/// Posición de la plataforma en [`PLATFORMS`].
+const fn platform_slot(platform: Platform) -> usize {
+    match platform {
+        Platform::Kick => 0,
+        Platform::Twitch => 1,
+    }
+}
+
 /// Una línea del chat, ya sin lo que la interfaz no dibuja.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChatLine {
@@ -77,6 +85,8 @@ pub struct ChatModel {
     lines: VecDeque<ChatLine>,
     capacity: usize,
     evicted: u64,
+    /// Descartados por el tope, por plataforma (en el orden de [`PLATFORMS`]).
+    evicted_by: [u64; PLATFORMS.len()],
     filter: ChatFilter,
     last_send: Vec<ChatSendReport>,
 }
@@ -88,6 +98,7 @@ impl ChatModel {
             lines: VecDeque::new(),
             capacity: capacity.max(1),
             evicted: 0,
+            evicted_by: [0; PLATFORMS.len()],
             filter: ChatFilter::All,
             last_send: Vec::new(),
         }
@@ -98,9 +109,11 @@ impl ChatModel {
     pub fn apply(&mut self, event: &Event) -> bool {
         match &event.kind {
             EventKind::Chat(message) => {
-                if self.lines.len() == self.capacity {
-                    self.lines.pop_front();
+                if self.lines.len() == self.capacity
+                    && let Some(oldest) = self.lines.pop_front()
+                {
                     self.evicted += 1;
+                    self.evicted_by[platform_slot(oldest.platform)] += 1;
                 }
                 self.lines.push_back(ChatLine {
                     platform: event.platform,
@@ -158,6 +171,24 @@ impl ChatModel {
     /// Mensajes descartados por el tope desde que arrancó la interfaz.
     pub fn evicted(&self) -> u64 {
         self.evicted
+    }
+
+    /// Mensajes descartados por el tope que el filtro actual habría mostrado. La lista del chat lo compara entre
+    /// dos actualizaciones para saber cuántas filas salieron por arriba.
+    pub fn evicted_visible(&self) -> u64 {
+        PLATFORMS
+            .iter()
+            .filter(|platform| self.filter.admits(**platform))
+            .map(|platform| self.evicted_by[platform_slot(*platform)])
+            .sum()
+    }
+
+    /// El mensaje número `index` entre los que deja pasar el filtro (0 es el más antiguo).
+    pub fn visible_at(&self, index: usize) -> Option<&ChatLine> {
+        match self.filter {
+            ChatFilter::All => self.lines.get(index),
+            ChatFilter::Only(_) => self.visible().nth(index),
+        }
     }
 
     /// Los mensajes que deja pasar el filtro, del más antiguo al más nuevo.
@@ -565,6 +596,35 @@ mod tests {
                 id: MessageId::new(id),
             },
         }
+    }
+
+    #[test]
+    fn evicted_visible_cuenta_solo_lo_que_el_filtro_mostraba() {
+        let mut chat = ChatModel::new(2);
+        chat.apply(&chat_event(Platform::Kick, "a", "uno"));
+        chat.apply(&chat_event(Platform::Twitch, "b", "dos"));
+        // Entran dos más: salen la de Kick y la de Twitch.
+        chat.apply(&chat_event(Platform::Twitch, "c", "tres"));
+        chat.apply(&chat_event(Platform::Twitch, "d", "cuatro"));
+        assert_eq!(chat.evicted(), 2);
+        assert_eq!(chat.evicted_visible(), 2, "con todas, salen las dos");
+        chat.set_filter(ChatFilter::Only(Platform::Kick));
+        assert_eq!(chat.evicted_visible(), 1);
+        chat.set_filter(ChatFilter::Only(Platform::Twitch));
+        assert_eq!(chat.evicted_visible(), 1);
+    }
+
+    #[test]
+    fn visible_at_numera_los_mensajes_que_deja_pasar_el_filtro() {
+        let mut chat = ChatModel::new(10);
+        chat.apply(&chat_event(Platform::Kick, "a", "uno"));
+        chat.apply(&chat_event(Platform::Twitch, "b", "dos"));
+        chat.apply(&chat_event(Platform::Kick, "c", "tres"));
+        assert_eq!(chat.visible_at(1).unwrap().id.as_str(), "b");
+        assert!(chat.visible_at(3).is_none());
+        chat.set_filter(ChatFilter::Only(Platform::Kick));
+        assert_eq!(chat.visible_at(1).unwrap().id.as_str(), "c");
+        assert!(chat.visible_at(2).is_none());
     }
 
     #[test]

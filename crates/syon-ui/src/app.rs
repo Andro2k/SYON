@@ -7,8 +7,8 @@ use crate::{
 };
 use gpui_kit::component::Theme;
 use gpui_kit::{
-    App, AppContext as _, Bounds, SharedString, TitlebarOptions, WindowBounds, WindowOptions, px,
-    size,
+    App, AppContext as _, Bounds, SharedString, TitlebarOptions, WindowBounds, WindowOptions,
+    px, size,
 };
 use std::{rc::Rc, sync::Arc};
 use syon_engine::{Engine, PlatformCredentials};
@@ -32,7 +32,6 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
                 }
             })
             .detach();
-            let overlay_url = engine.overlay_addr().map(|addr| format!("http://{addr}/"));
             let signal = Arc::new(Signal::new());
             let (bridge, receiver, settings) = match EngineBridge::start(engine, signal.clone()) {
                 Ok(started) => started,
@@ -49,7 +48,6 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
                 state,
                 pump,
                 credentials,
-                overlay_url,
             };
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(

@@ -1,10 +1,12 @@
 //! El armazón de la ventana: un riel de iconos a la izquierda que se despliega con el botón de la cabecera de la
 //! página, y el contenido dentro de un marco con miga de pan, título y subtítulo. Las pantallas que aún no existen
-//! muestran un esqueleto con lo que harán; el chat es, por ahora, la vista del spike con datos de prueba.
+//! muestran un esqueleto con lo que harán.
 
 use crate::{
-    bridge::EngineBridge, models::UiState, router::Destination, spike::SpikeView,
-    views::connections::ConnectionsView,
+    bridge::EngineBridge,
+    models::UiState,
+    router::Destination,
+    views::{chat::ChatView, connections::ConnectionsView},
 };
 use gpui_kit::component::{
     ActiveTheme, Icon, IconName, Selectable, StyledExt,
@@ -49,8 +51,6 @@ pub(crate) struct Wiring {
     pub(crate) pump: Task<()>,
     /// Credenciales de la aplicación de cada plataforma.
     pub(crate) credentials: PlatformCredentials,
-    /// Dirección de los overlays para el botón del spike.
-    pub(crate) overlay_url: Option<String>,
 }
 
 /// Vista raíz: barra lateral y página.
@@ -58,7 +58,7 @@ pub(crate) struct Shell {
     destination: Destination,
     /// Barra lateral plegada a solo iconos; empieza así, como un riel.
     collapsed: bool,
-    chat: Entity<SpikeView>,
+    chat: Entity<ChatView>,
     connections: Entity<ConnectionsView>,
     _bridge: Rc<EngineBridge>,
     _pump: Task<()>,
@@ -71,8 +71,11 @@ impl Shell {
             state,
             pump,
             credentials,
-            overlay_url,
         } = wiring;
+        let chat = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| ChatView::new(state, bridge, window, cx))
+        };
         let connections = {
             let bridge = Rc::clone(&bridge);
             cx.new(|cx| ConnectionsView::new(state, bridge, credentials, cx))
@@ -80,7 +83,7 @@ impl Shell {
         Self {
             destination: Destination::Chat,
             collapsed: true,
-            chat: cx.new(|cx| SpikeView::new(overlay_url, window, cx)),
+            chat,
             connections,
             _bridge: bridge,
             _pump: pump,
