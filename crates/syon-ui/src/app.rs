@@ -16,7 +16,7 @@ use rust_i18n::t;
 use std::{rc::Rc, sync::Arc};
 use syon_engine::{Engine, PlatformCredentials};
 
-const WINDOW_TITLE: &str = "SYON";
+pub(crate) const WINDOW_TITLE: &str = "SYON";
 const INITIAL_WIDTH: f32 = 1200.0;
 const INITIAL_HEIGHT: f32 = 800.0;
 const MIN_WIDTH: f32 = 800.0;
@@ -80,7 +80,7 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
 
 /// Se llama cuando se pide cerrar la ventana: abre un aviso con icono y devuelve `false` para que la ventana siga
 /// abierta. Solo al confirmar se cierra, y al cerrarse la última ventana termina la aplicación.
-fn confirm_exit(window: &mut Window, cx: &mut App) -> bool {
+pub(crate) fn confirm_exit(window: &mut Window, cx: &mut App) -> bool {
     // Pedir cerrar con el aviso ya abierto no apila otro.
     if !window.has_active_dialog(cx) {
         window.open_alert_dialog(cx, |alert, _, cx| {

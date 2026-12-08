@@ -3,13 +3,14 @@
 //! muestran un esqueleto con lo que harán.
 
 use crate::{
+    app::{WINDOW_TITLE, confirm_exit},
     bridge::EngineBridge,
     models::UiState,
     router::Destination,
     views::{chat::ChatView, connections::ConnectionsView},
 };
 use gpui_kit::component::{
-    ActiveTheme, Collapsible, Icon, IconName, StyledExt, h_flex,
+    ActiveTheme, Collapsible, Icon, IconName, StyledExt, TitleBar, h_flex,
     sidebar::{
         Sidebar, SidebarGroup, SidebarHeader, SidebarItem, SidebarMenu, SidebarMenuItem,
         SidebarToggleButton,
@@ -17,7 +18,8 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    Context, Entity, IntoElement, ParentElement, Render, Styled, Task, Window, div, prelude::*, px,
+    Context, Decorations, Entity, IntoElement, ParentElement, Render, Styled, Task, Window, div,
+    prelude::*, px,
 };
 use rust_i18n::t;
 use std::rc::Rc;
@@ -25,6 +27,16 @@ use syon_engine::PlatformCredentials;
 
 /// Ancho de la barra lateral desplegada.
 const SIDEBAR_WIDTH: f32 = 220.0;
+
+/// Barra de título propia, para cuando el sistema no pone la suya (GNOME sobre Wayland). Su botón de cerrar pasa por
+/// el mismo aviso que el cierre del sistema; sin `on_close_window` cerraría la ventana sin preguntar.
+fn title_bar() -> TitleBar {
+    TitleBar::new()
+        .on_close_window(|_, window, cx| {
+            confirm_exit(window, cx);
+        })
+        .child(div().text_sm().font_semibold().child(WINDOW_TITLE))
+}
 
 /// Icono de cada destino en la barra lateral.
 const fn icon(destination: Destination) -> IconName {
@@ -232,7 +244,7 @@ impl Render for Shell {
                 .into_any_element(),
             other => self.skeleton(other, cx).into_any_element(),
         };
-        h_flex().size_full().child(self.sidebar(window, cx)).child(
+        let body = h_flex().size_full().child(self.sidebar(window, cx)).child(
             v_flex().flex_1().min_w(px(0.0)).h_full().p_2().child(
                 v_flex()
                     .size_full()
@@ -244,6 +256,12 @@ impl Render for Shell {
                     .child(self.page_title(cx))
                     .child(div().flex_1().min_h(px(0.0)).child(content)),
             ),
-        )
+        );
+        // Windows, macOS y los compositores con decoración de servidor ya dibujan su propia barra.
+        let client_decorated = matches!(window.window_decorations(), Decorations::Client { .. });
+        v_flex()
+            .size_full()
+            .when(client_decorated, |this| this.child(title_bar()))
+            .child(div().flex_1().min_h(px(0.0)).child(body))
     }
 }
