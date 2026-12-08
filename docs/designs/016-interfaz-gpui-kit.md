@@ -96,11 +96,12 @@ su código: una barra de título, una **barra lateral** de navegación por grupo
 pantalla según un destino (un `enum` con historial de navegación) y una **barra inferior** con el estado de la
 reproducción. En SYON:
 
-- **Hecho (P73):** barra lateral con tres grupos («En directo»: Chat y Conexiones; «Contenido»: Recompensas, Música, Voz,
-  Webhooks y Overlays; «Aplicación»: Ajustes), destinos como `enum` (`router.rs`) y esqueletos de pantalla.
+- **Hecho (P73 y P76):** barra lateral como riel de iconos con dos grupos («En directo»: Chat y Conexiones; «Contenido»:
+  Recompensas, Música, Voz, Webhooks y Overlays) y Ajustes abajo, que se despliega con el botón de la cabecera de la
+  página; página con miga de pan, título y subtítulo dentro de un marco; destinos como `enum` (`router.rs`) y esqueletos de
+  pantalla.
 - **Pendiente (P74):** historial con atrás y adelante, campo de filtro en la barra de título, barra inferior de estado
-  (música sonando y plataformas conectadas, con datos del puente de P70). La barra lateral plegable, con el botón en la
-  cabecera, ya está hecha.
+  (música sonando y plataformas conectadas, con datos del puente de P70). 
 
 ## 5. Pantallas y de dónde sale cada dato
 
