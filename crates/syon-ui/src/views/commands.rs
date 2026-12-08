@@ -279,9 +279,8 @@ impl CommandForm {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mut field = |value: String| {
-            cx.new(|cx| InputState::new(window, cx).default_value(value))
-        };
+        let mut field =
+            |value: String| cx.new(|cx| InputState::new(window, cx).default_value(value));
         let name = field(command.as_ref().map(|c| c.name.clone()).unwrap_or_default());
         let aliases = field(
             command
