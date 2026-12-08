@@ -171,13 +171,43 @@ impl Log for DualLogger {
     }
 
     fn log(&self, record: &Record<'_>) {
-        self.console.log(record);
+        if !is_known_console_noise(record) {
+            self.console.log(record);
+        }
         self.file.log(record);
     }
 
     fn flush(&self) {
         self.console.flush();
         self.file.flush();
+    }
+}
+
+/// Códigos de Windows (`HRESULT`) con los que GPUI registra, sin objetivo propio, fallos que no afectan a la aplicación:
+/// consultas a una ventana que el sistema ya destruyó al cerrarla (`0x80070578` y `0x80040102`) y la falta del componente
+/// de depuración de DirectX (`0x887A002D`).
+const GPUI_WINDOWS_NOISE_CODES: [&str; 3] = ["0x80070578", "0x80040102", "0x887A002D"];
+/// Módulo con el que GPUI avisa de que no hay capa de depuración de DirectX.
+const GPUI_DIRECTX_TARGET: &str = "gpui_windows::directx_devices";
+/// Parte del texto de ese aviso, que es siempre el mismo.
+const GPUI_DIRECTX_NOTICE: &str = "DXGI debug interface";
+
+/// Dice si un registro es ruido conocido de GPUI en Windows que no merece salir en la consola. Solo la consola lo omite:
+/// el archivo `syon.log` lo conserva para quien necesite diagnosticar. Es una lista corta y exacta: otro error, aunque venga
+/// de GPUI, sigue saliendo.
+fn is_known_console_noise(record: &Record<'_>) -> bool {
+    let message = record.args().to_string();
+    match record.level() {
+        Level::Error => {
+            record.target().is_empty()
+                && GPUI_WINDOWS_NOISE_CODES
+                    .iter()
+                    .any(|code| message.contains(code))
+        }
+        Level::Warn => {
+            record.target() == GPUI_DIRECTX_TARGET && message.contains(GPUI_DIRECTX_NOTICE)
+        }
+        _ => false,
     }
 }
 
@@ -300,6 +330,57 @@ mod tests {
                 .args(format_args!("{message}"))
                 .build(),
         );
+    }
+
+    fn noise(level: Level, target: &str, message: &str) -> bool {
+        is_known_console_noise(
+            &Record::builder()
+                .level(level)
+                .target(target)
+                .args(format_args!("{message}"))
+                .build(),
+        )
+    }
+
+    #[test]
+    fn el_ruido_de_gpui_al_cerrar_la_ventana_no_sale_en_la_consola() {
+        assert!(noise(
+            Level::Error,
+            "",
+            "El identificador de la ventana no es válido. (0x80070578)"
+        ));
+        assert!(noise(
+            Level::Error,
+            "",
+            "failed to get window placement: Identificador de ventana no válido (0x80040102)"
+        ));
+        assert!(noise(
+            Level::Error,
+            "",
+            "La aplicación solicitó una operación que depende de un componente de SDK que falta (0x887A002D)"
+        ));
+        assert!(noise(
+            Level::Warn,
+            GPUI_DIRECTX_TARGET,
+            "Failed to get DXGI debug interface. DirectX debugging features will be disabled."
+        ));
+    }
+
+    #[test]
+    fn lo_que_no_es_ese_ruido_sigue_saliendo() {
+        // Un error de SYON con el mismo código, otro error sin objetivo y otro aviso del mismo módulo.
+        assert!(!noise(Level::Error, "syon_engine", "falló (0x80070578)"));
+        assert!(!noise(
+            Level::Error,
+            "",
+            "no se pudo crear el dispositivo (0x887A0005)"
+        ));
+        assert!(!noise(
+            Level::Warn,
+            GPUI_DIRECTX_TARGET,
+            "otro aviso de DirectX"
+        ));
+        assert!(!noise(Level::Info, "", "ventana (0x80070578)"));
     }
 
     #[test]
