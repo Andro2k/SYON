@@ -35,7 +35,7 @@ const fn icon(destination: Destination) -> IconName {
         Destination::Voice => IconName::Mic,
         Destination::Webhooks => IconName::ExternalLink,
         Destination::Overlays => IconName::LayoutDashboard,
-        Destination::Settings => IconName::CircleUser,
+        Destination::Settings => IconName::Settings,
     }
 }
 
