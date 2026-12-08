@@ -21,6 +21,7 @@ use crate::models::{
     BusLoad, CatalogState, ChatSendReport, LoginState, MusicModel, OverlaysModel, RewardActivity,
     StartState,
 };
+use rust_i18n::t;
 use std::{
     future::Future,
     io,
@@ -348,9 +349,9 @@ pub fn spawn_login(
     if let Err(error) = &spawned {
         sender.send(UiMessage::Login {
             platform,
-            state: LoginState::Failed(format!(
-                "no se pudo crear el hilo del inicio de sesión: {error}"
-            )),
+            state: LoginState::Failed(
+                t!("bridge.login_thread_failed", error = error.to_string()).into_owned(),
+            ),
         });
     }
     spawned
@@ -387,13 +388,17 @@ struct Snapshots {
 fn describe_outcome(outcome: &RewardOutcome) -> Option<String> {
     Some(match outcome {
         RewardOutcome::Ignored => return None,
-        RewardOutcome::BlankTitle => "el canje no traía título".to_owned(),
-        RewardOutcome::NoMapping => "sin medio asociado".to_owned(),
-        RewardOutcome::MissingFile(path) => {
-            format!("el archivo asociado no existe: {}", path.display())
+        RewardOutcome::BlankTitle => t!("bridge.reward.blank_title").into_owned(),
+        RewardOutcome::NoMapping => t!("bridge.reward.no_mapping").into_owned(),
+        RewardOutcome::MissingFile(path) => t!(
+            "bridge.reward.missing_file",
+            path = path.display().to_string()
+        )
+        .into_owned(),
+        RewardOutcome::Shown => t!("bridge.reward.shown").into_owned(),
+        RewardOutcome::OverlayFailed(error) => {
+            t!("bridge.reward.overlay_failed", error = error.to_string()).into_owned()
         }
-        RewardOutcome::Shown => "alerta enviada al overlay".to_owned(),
-        RewardOutcome::OverlayFailed(error) => format!("el overlay no pudo mostrarla: {error}"),
     })
 }
 

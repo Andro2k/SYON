@@ -54,3 +54,37 @@ chat:
   count_with_evicted: "%{shown} mensajes · %{evicted} antiguos descartados"
   send_failed: "No se pudo lanzar el envío: %{error}"
   not_sent_to: "No se envió a %{platform}: %{reason}"
+
+# Pantalla de Conexiones.
+connections:
+  status:
+    disconnected: "Desconectada"
+    connecting: "Conectando…"
+    connected: "Conectada"
+    reconnecting: "Reconectando (intento %{attempt})…"
+  login:
+    idle: "Sin iniciar desde esta ventana"
+    working: "Preparando la sesión…"
+    waiting_browser: "Esperando que autorices en el navegador…"
+    restored: "Sesión lista (la guardada sigue vigente)"
+    refreshed: "Sesión lista (se renovó la guardada)"
+    new_login: "Sesión lista (inicio de sesión nuevo)"
+    failed: "No se pudo iniciar sesión: %{reason}"
+  start_failed: "No arrancó: %{reason}"
+  command_failed: "No se pudo lanzar la orden: %{error}"
+  no_credentials: "Esta compilación no trae las credenciales de la aplicación: define las variables de entorno SYON_*."
+  actions:
+    log_in: "Iniciar sesión"
+    open_browser: "Abrir en el navegador"
+    connect: "Conectar plataformas"
+    stop: "Detener"
+
+# Mensajes del puente con el engine que llegan a las pantallas.
+bridge:
+  login_thread_failed: "no se pudo crear el hilo del inicio de sesión: %{error}"
+  reward:
+    blank_title: "el canje no traía título"
+    no_mapping: "sin medio asociado"
+    missing_file: "el archivo asociado no existe: %{path}"
+    shown: "alerta enviada al overlay"
+    overlay_failed: "el overlay no pudo mostrarla: %{error}"

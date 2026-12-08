@@ -18,6 +18,7 @@ use gpui_kit::{
     Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
     Window, div, px,
 };
+use rust_i18n::t;
 use std::rc::Rc;
 use syon_app::ConnectionStatus;
 use syon_domain::Platform;
@@ -45,31 +46,36 @@ const fn platform_name(platform: Platform) -> &'static str {
 /// Texto y color de la etiqueta de la conexión.
 fn status_label(status: ConnectionStatus) -> (String, Tone) {
     match status {
-        ConnectionStatus::Disconnected => ("Desconectada".to_owned(), Tone::Idle),
-        ConnectionStatus::Connecting => ("Conectando…".to_owned(), Tone::Pending),
-        ConnectionStatus::Connected => ("Conectada".to_owned(), Tone::Good),
-        ConnectionStatus::Reconnecting { attempt } => {
-            (format!("Reconectando (intento {attempt})…"), Tone::Pending)
+        ConnectionStatus::Disconnected => (
+            t!("connections.status.disconnected").into_owned(),
+            Tone::Idle,
+        ),
+        ConnectionStatus::Connecting => (
+            t!("connections.status.connecting").into_owned(),
+            Tone::Pending,
+        ),
+        ConnectionStatus::Connected => {
+            (t!("connections.status.connected").into_owned(), Tone::Good)
         }
+        ConnectionStatus::Reconnecting { attempt } => (
+            t!("connections.status.reconnecting", attempt = attempt).into_owned(),
+            Tone::Pending,
+        ),
     }
 }
 
 /// Una línea que dice cómo va el inicio de sesión.
 fn login_label(login: &LoginState) -> String {
     match login {
-        LoginState::Idle => "Sin iniciar desde esta ventana".to_owned(),
-        LoginState::Working => "Preparando la sesión…".to_owned(),
-        LoginState::WaitingBrowser { .. } => "Esperando que autorices en el navegador…".to_owned(),
-        LoginState::Done(LoginOutcome::Restored) => {
-            "Sesión lista (la guardada sigue vigente)".to_owned()
+        LoginState::Idle => t!("connections.login.idle").into_owned(),
+        LoginState::Working => t!("connections.login.working").into_owned(),
+        LoginState::WaitingBrowser { .. } => t!("connections.login.waiting_browser").into_owned(),
+        LoginState::Done(LoginOutcome::Restored) => t!("connections.login.restored").into_owned(),
+        LoginState::Done(LoginOutcome::Refreshed) => t!("connections.login.refreshed").into_owned(),
+        LoginState::Done(LoginOutcome::NewLogin) => t!("connections.login.new_login").into_owned(),
+        LoginState::Failed(reason) => {
+            t!("connections.login.failed", reason = reason.as_str()).into_owned()
         }
-        LoginState::Done(LoginOutcome::Refreshed) => {
-            "Sesión lista (se renovó la guardada)".to_owned()
-        }
-        LoginState::Done(LoginOutcome::NewLogin) => {
-            "Sesión lista (inicio de sesión nuevo)".to_owned()
-        }
-        LoginState::Failed(reason) => format!("No se pudo iniciar sesión: {reason}"),
     }
 }
 
@@ -94,7 +100,9 @@ fn start_lines(start: &StartState) -> Vec<String> {
     match start {
         StartState::NotStarted => Vec::new(),
         StartState::Started { warnings } => warnings.clone(),
-        StartState::Failed(reason) => vec![format!("No arrancó: {reason}")],
+        StartState::Failed(reason) => {
+            vec![t!("connections.start_failed", reason = reason.as_str()).into_owned()]
+        }
     }
 }
 
@@ -143,7 +151,7 @@ impl ConnectionsView {
     fn note(&mut self, result: std::io::Result<()>) {
         self.error = result
             .err()
-            .map(|error| format!("No se pudo lanzar la orden: {error}"));
+            .map(|error| t!("connections.command_failed", error = error.to_string()).into_owned());
     }
 
     fn platform_card(
@@ -192,14 +200,17 @@ impl ConnectionsView {
             );
         }
         if !has_credentials {
-            card = card.child(div().text_sm().text_color(muted).child(
-                "Esta compilación no trae las credenciales de la aplicación: define las variables de entorno SYON_*.",
-            ));
+            card = card.child(
+                div()
+                    .text_sm()
+                    .text_color(muted)
+                    .child(t!("connections.no_credentials").into_owned()),
+            );
         }
 
         let mut actions = h_flex().gap_2().child(
             Button::new(SharedString::from(format!("login-{name}")))
-                .label("Iniciar sesión")
+                .label(t!("connections.actions.log_in").into_owned())
                 .disabled(!has_credentials || busy)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(credentials) = this.credentials_of(platform) {
@@ -213,7 +224,7 @@ impl ConnectionsView {
             let url = url.to_owned();
             actions = actions.child(
                 Button::new(SharedString::from(format!("browser-{name}")))
-                    .label("Abrir en el navegador")
+                    .label(t!("connections.actions.open_browser").into_owned())
                     .primary()
                     .on_click(cx.listener(move |_, _, _, cx| cx.open_url(&url))),
             );
@@ -231,7 +242,7 @@ impl Render for ConnectionsView {
             .gap_2()
             .child(
                 Button::new("start-platforms")
-                    .label("Conectar plataformas")
+                    .label(t!("connections.actions.connect").into_owned())
                     .primary()
                     .disabled(running)
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -242,7 +253,7 @@ impl Render for ConnectionsView {
             )
             .child(
                 Button::new("stop-platforms")
-                    .label("Detener")
+                    .label(t!("connections.actions.stop").into_owned())
                     .disabled(!running)
                     .on_click(cx.listener(|this, _, _, cx| {
                         let result = this.bridge.stop_platforms();
