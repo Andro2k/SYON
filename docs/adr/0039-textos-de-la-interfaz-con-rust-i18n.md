@@ -1,6 +1,6 @@
 # ADR-0039: Textos de la interfaz con `rust-i18n`, español primero
 
-- Estado: Propuesta (la acepta el autor)
+- Estado: Reemplazada por [ADR-0040](0040-textos-de-la-interfaz-con-fluent.md): `rust-i18n` no tiene plurales
 - Fecha: 2026-12-08
 
 ## Contexto

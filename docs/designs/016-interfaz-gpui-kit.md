@@ -210,8 +210,8 @@ decidió D1 a D9 **según la recomendación de este diseño**. Lo que cada una q
 - **D3**: `syon ui` mientras dure F9; `syon` sin argumentos no abre la ventana.
 - **D4**: vista previa de los overlays con (a) botón «abrir en el navegador» y (b) aproximación dibujada con componentes
   nativos para música y chat; sin vista web incrustada (c).
-- **D5**: solo español al empezar; los textos van por `rust-i18n` desde el principio para añadir otro idioma sin tocar las
-  vistas.
+- **D5**: solo español al empezar; los textos van por Fluent (`.ftl`, [ADR-0040](../adr/0040-textos-de-la-interfaz-con-fluent.md))
+  desde el principio para añadir otro idioma sin tocar las vistas. Antes iban por `rust-i18n` (ADR-0039, reemplazado).
 - **D6**: tema que sigue el sistema.
 - **D7**: tamaño de la ventana y filtros en una sección `[ui]` de `settings.toml`.
 - **D8**: la recomendación era incluir Meslo Nerd Font en el repositorio; el 2026-12-07, tras probar el spike, el autor la
