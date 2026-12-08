@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use syon_app::{
     ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel, LoggingSettings,
     MAX_SPEECH_CHARS, MinimumChatRole, MusicSettings, OverlaySettings, Settings, SettingsLoad,
-    TtsAudioSettings, TtsSettings, TtsSupertonicSettings, TwitchSettings,
+    TtsAudioSettings, TtsSettings, TtsSupertonicSettings, TwitchSettings, check_command,
 };
 use syon_domain::Platform;
 use toml::{Table, Value};
@@ -213,33 +213,13 @@ impl TryFrom<ChatSection> for ChatSettings {
         let mut seen = std::collections::HashSet::new();
         let mut commands = Vec::new();
         for command in section.commands {
-            if command.name.trim().is_empty() || command.name.chars().count() > 64 {
-                return Err(
-                    "chat.commands.name: no puede estar vacío ni superar 64 caracteres".into(),
-                );
-            }
-            if command.response.trim().is_empty() || command.response.chars().count() > 500 {
-                return Err(format!(
-                    "chat.commands.{}: respuesta vacía o demasiado larga",
-                    command.name
-                ));
-            }
-            let mut names = vec![command.name.clone()];
-            names.extend(command.aliases.iter().cloned());
-            for name in &names {
-                if name.trim().is_empty() || name.chars().count() > 64 {
-                    return Err("chat.commands.aliases: nombre vacío o demasiado largo".into());
-                }
-                if name.chars().any(char::is_whitespace) || name.starts_with(&section.prefix) {
-                    return Err(format!(
-                        "chat.commands: {name:?} no puede tener espacios ni empezar por el prefijo {:?}: nunca se activaría",
-                        section.prefix
-                    ));
-                }
-                if !seen.insert(name.to_lowercase()) {
-                    return Err(format!("chat.commands: nombre o alias duplicado: {name}"));
-                }
-            }
+            check_command(
+                &section.prefix,
+                &command.name,
+                &command.aliases,
+                &command.response,
+                &mut seen,
+            )?;
             let mut platforms = Vec::new();
             for platform in &command.platforms {
                 let parsed = match platform.as_str() {

@@ -18,9 +18,9 @@ use crate::{
 };
 use std::{error::Error, fmt, io, net::SocketAddr, sync::Arc, time::Instant};
 use syon_app::{
-    AlertOverlay, CatalogError, ChatSender, ChatSettings, ConnectionStatus, OverlayPublisher,
-    PlatformConnector, PlatformReward, RewardCatalog, Settings, TtsSettings, WebhookEndpointStore,
-    WebhookStoreError,
+    AlertOverlay, CatalogError, ChatCommand, ChatSender, ChatSettings, ConnectionStatus,
+    OverlayPublisher, PlatformConnector, PlatformReward, RewardCatalog, Settings,
+    SettingsStore as _, TtsSettings, WebhookEndpointStore, WebhookStoreError, check_commands,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -399,6 +399,25 @@ impl Engine {
         self.rewards.reload(load_book(&SqliteRewardStore::new(
             self.paths.rewards_file(),
         )));
+    }
+
+    /// Sustituye los comandos de chat en `settings.toml` y los aplica al vuelo. Parte del archivo tal como está en
+    /// disco y no escribe nada si no se puede leer, si tiene secciones inválidas (guardarlo las cambiaría por sus
+    /// valores por defecto) o si algún comando no cumple las reglas.
+    pub fn save_commands(&mut self, commands: Vec<ChatCommand>) -> Result<Vec<String>, String> {
+        let store = TomlSettingsStore::new(self.paths.settings_file());
+        let load = store.load().map_err(|error| error.to_string())?;
+        if !load.warnings.is_empty() {
+            return Err(format!(
+                "no se guardó: corrige antes settings.toml ({})",
+                load.warnings.join("; ")
+            ));
+        }
+        let mut settings = load.settings;
+        check_commands(&settings.chat.prefix, &commands)?;
+        settings.chat.commands = commands;
+        store.save(&settings).map_err(|error| error.to_string())?;
+        self.reload_settings()
     }
 
     /// Vuelve a leer `settings.toml` y aplica al vuelo los comandos y filtros de chat, las reglas de

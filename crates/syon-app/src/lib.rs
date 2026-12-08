@@ -5,6 +5,7 @@
 
 mod backoff;
 mod chat_sender;
+mod command_rules;
 mod credential_store;
 mod event_sink;
 mod music;
@@ -23,6 +24,7 @@ mod widgets;
 
 pub use backoff::{Backoff, STABLE_AFTER};
 pub use chat_sender::{ChatSender, ChatText, MAX_CHAT_LENGTH, SendError, SendFuture, SentMessage};
+pub use command_rules::{check_command, check_commands};
 pub use credential_store::{CredentialError, CredentialStore, Credentials};
 pub use event_sink::EventSink;
 pub use music::{
