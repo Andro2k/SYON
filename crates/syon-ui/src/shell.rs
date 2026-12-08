@@ -7,7 +7,7 @@ use crate::{
     bridge::EngineBridge,
     models::UiState,
     router::Destination,
-    views::{chat::ChatView, connections::ConnectionsView},
+    views::{chat::ChatView, commands::CommandsView, connections::ConnectionsView},
 };
 use gpui_kit::component::{
     ActiveTheme, Collapsible, Icon, IconName, StyledExt, TitleBar, h_flex,
@@ -43,6 +43,7 @@ const fn icon(destination: Destination) -> IconName {
     match destination {
         Destination::Chat => IconName::Inbox,
         Destination::Connections => IconName::Network,
+        Destination::Commands => IconName::SquareTerminal,
         Destination::Rewards => IconName::Heart,
         Destination::Music => IconName::Play,
         Destination::Voice => IconName::Mic,
@@ -71,6 +72,7 @@ pub(crate) struct Shell {
     collapsed: bool,
     chat: Entity<ChatView>,
     connections: Entity<ConnectionsView>,
+    commands: Entity<CommandsView>,
     _bridge: Rc<EngineBridge>,
     _pump: Task<()>,
 }
@@ -87,6 +89,10 @@ impl Shell {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| ChatView::new(state, bridge, window, cx))
         };
+        let commands = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| CommandsView::new(state, bridge, cx))
+        };
         let connections = {
             let bridge = Rc::clone(&bridge);
             cx.new(|cx| ConnectionsView::new(state, bridge, credentials, cx))
@@ -96,6 +102,7 @@ impl Shell {
             collapsed: true,
             chat,
             connections,
+            commands,
             _bridge: bridge,
             _pump: pump,
         }
@@ -148,7 +155,7 @@ impl Shell {
                 ),
             )
             .child(self.group(Destination::Chat.group(), &Destination::LIVE, cx))
-            .child(self.group(Destination::Rewards.group(), &Destination::CONTENT, cx))
+            .child(self.group(Destination::Commands.group(), &Destination::CONTENT, cx))
             // Sin `SidebarFooter`: ese componente dibuja su propio recuadro con relleno y resalte, y deja el icono
             // descentrado respecto a los de arriba. El `Sidebar` ya da al pie el mismo relleno que a los grupos.
             .footer(div().w_full().child(settings))
@@ -241,6 +248,10 @@ impl Render for Shell {
             Destination::Connections => div()
                 .size_full()
                 .child(self.connections.clone())
+                .into_any_element(),
+            Destination::Commands => div()
+                .size_full()
+                .child(self.commands.clone())
                 .into_any_element(),
             other => self.skeleton(other, cx).into_any_element(),
         };

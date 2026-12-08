@@ -111,6 +111,7 @@ reproducción. En SYON:
 | Conexiones | Estado de Kick y Twitch, iniciar y cerrar sesión, identidad de Kick | `connection_status`, `login`, `start_platforms`, `stop_platforms` |
 | Ajustes | Chat, voz, música, overlays y registro, con aviso de lo inválido | `settings`, `reload_settings` |
 | Recompensas | Asociaciones, recompensas de cada plataforma (`#N`), miniaturas | `list_platform_rewards`, `reload_rewards`, `observe_rewards` |
+| Comandos | Alta, edición, activación y borrado de comandos de chat | `save_commands` |
 | Música | Ahora suena, cola, playlists, volumen y vista previa | `music` (`MusicHandle`) |
 | Overlays | Direcciones con token, copiar, estado, conexiones y vista previa | `overlay_addr`, `overlay_connections`, `overlay_urls` |
 | Voz | Probar una frase y detenerla | `tts` (`TtsHandle`) |

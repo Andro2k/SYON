@@ -9,6 +9,8 @@ pub(crate) enum Destination {
     Chat,
     /// Plataformas conectadas y sus cuentas.
     Connections,
+    /// Comandos de chat.
+    Commands,
     /// Recompensas del canal.
     Rewards,
     /// Música: cola, playlists y volumen.
@@ -27,7 +29,8 @@ impl Destination {
     /// Pantallas del grupo «En directo» de la barra lateral, en orden.
     pub(crate) const LIVE: [Self; 2] = [Self::Chat, Self::Connections];
     /// Pantallas del grupo «Contenido», en orden.
-    pub(crate) const CONTENT: [Self; 5] = [
+    pub(crate) const CONTENT: [Self; 6] = [
+        Self::Commands,
         Self::Rewards,
         Self::Music,
         Self::Voice,
@@ -40,6 +43,7 @@ impl Destination {
         let text = match self {
             Self::Chat => t!("nav.chat"),
             Self::Connections => t!("nav.connections"),
+            Self::Commands => t!("nav.commands"),
             Self::Rewards => t!("nav.rewards"),
             Self::Music => t!("nav.music"),
             Self::Voice => t!("nav.voice"),
@@ -54,7 +58,12 @@ impl Destination {
     pub(crate) fn group(self) -> String {
         let text = match self {
             Self::Chat | Self::Connections => t!("group.live"),
-            Self::Rewards | Self::Music | Self::Voice | Self::Webhooks | Self::Overlays => {
+            Self::Commands
+            | Self::Rewards
+            | Self::Music
+            | Self::Voice
+            | Self::Webhooks
+            | Self::Overlays => {
                 t!("group.content")
             }
             Self::Settings => t!("group.app"),
@@ -67,6 +76,7 @@ impl Destination {
         let text = match self {
             Self::Chat => t!("blurb.chat"),
             Self::Connections => t!("blurb.connections"),
+            Self::Commands => t!("blurb.commands"),
             Self::Rewards => t!("blurb.rewards"),
             Self::Music => t!("blurb.music"),
             Self::Voice => t!("blurb.voice"),

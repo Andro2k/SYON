@@ -12,6 +12,7 @@ app:
 nav:
   chat: Chat
   connections: Conexiones
+  commands: Comandos
   rewards: Recompensas
   music: Música
   voice: Voz
@@ -25,6 +26,7 @@ group:
 blurb:
   chat: Chat unificado de Kick y Twitch con filtro por plataforma.
   connections: Inicio de sesión y estado de cada plataforma.
+  commands: Respuestas automáticas del chat.
   rewards: Recompensas de cada plataforma con su medio y su número.
   music: Cola, playlists y volumen.
   voice: Motor de voz, voces y prueba de síntesis.
@@ -88,3 +90,22 @@ bridge:
     missing_file: "el archivo asociado no existe: %{path}"
     shown: "alerta enviada al overlay"
     overlay_failed: "el overlay no pudo mostrarla: %{error}"
+
+# Pantalla de comandos.
+commands:
+  new: "Nuevo comando"
+  edit_title: "Editar comando"
+  empty: "Todavía no hay comandos."
+  edit: "Editar"
+  delete: "Borrar"
+  delete_title: "¿Borrar el comando %{name}?"
+  delete_description: "Se quitará de settings.toml."
+  name: "Nombre (sin prefijo)"
+  aliases: "Alias, separados por comas"
+  response: "Respuesta"
+  role: "Quién puede usarlo"
+  everyone: "Todos"
+  origin: "Se activa desde (ninguna marcada: todas)"
+  destination: "Responde en (ninguna marcada: donde se pidió)"
+  save: "Guardar"
+  cancel: "Cancelar"
