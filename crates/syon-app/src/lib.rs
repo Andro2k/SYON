@@ -15,6 +15,7 @@ mod music_source;
 mod music_store;
 mod overlay;
 mod platform_connector;
+mod reward_admin;
 mod reward_catalog;
 mod rewards;
 mod settings;
@@ -44,6 +45,10 @@ pub use overlay::{
     NowPlaying, OverlayChatLine, OverlayEvent, OverlayPublisher, OverlayToken, OverlayTokenError,
 };
 pub use platform_connector::{ConnectionStatus, PlatformConnector};
+pub use reward_admin::{
+    Added, AdminError, AdminNote, DurationChange, Edited, MappingEdit, NewMapping, add_mapping,
+    edit_mapping, load_editable, remove_mapping,
+};
 pub use reward_catalog::{
     CatalogError, CatalogFuture, PlatformReward, RewardCatalog, sort_rewards,
 };
