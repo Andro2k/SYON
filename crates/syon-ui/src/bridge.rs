@@ -35,7 +35,7 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
-use syon_app::{ChatCommand, ConnectionStatus, Settings};
+use syon_app::{ChatCommand, ChatSettings, ConnectionStatus, Settings};
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
     AppCredentials, Engine, LoginError, LoginOutcome, MusicHandle, OverlayPage,
@@ -575,9 +575,22 @@ impl EngineBridge {
 
     /// Guarda los comandos de chat y avisa `SettingsReloaded` o `SettingsFailed`.
     pub fn save_commands(&self, commands: Vec<ChatCommand>) -> io::Result<()> {
-        self.spawn_task("comandos", |engine, sender| {
+        self.save_settings("comandos", |engine| engine.save_commands(commands))
+    }
+
+    /// Guarda las reglas generales del chat y avisa igual que [`Self::save_commands`].
+    pub fn save_chat_rules(&self, rules: ChatSettings) -> io::Result<()> {
+        self.save_settings("reglas", |engine| engine.save_chat_rules(rules))
+    }
+
+    fn save_settings(
+        &self,
+        name: &str,
+        save: impl FnOnce(&mut Engine) -> Result<Vec<String>, String> + Send + 'static,
+    ) -> io::Result<()> {
+        self.spawn_task(name, move |engine, sender| {
             let mut guard = engine.write().unwrap_or_else(PoisonError::into_inner);
-            let message = match guard.save_commands(commands) {
+            let message = match save(&mut guard) {
                 Ok(warnings) => UiMessage::SettingsReloaded {
                     settings: Box::new(guard.settings().clone()),
                     warnings,

@@ -36,6 +36,7 @@ instancia y no se reescriben. Un frente que se deja a medias pasa a «Pausado (e
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Interfaz (F9): reglas generales del chat (prefijo, tiempos y filtros) en la pantalla de comandos, a petición del autor | Hecho ([WT-0.9.0_16](walkthroughs/WT-0.9.0_16.md)): sin compilar ni probar, lo verifica el autor | `syon-storage-toml/src/store.rs`, `syon-engine/src/engine.rs`, `crates/syon-ui/` | Claude-B |
 | Interfaz (F9): pantalla de comandos de chat y guardado desde el engine, a petición del autor | Hecho ([WT-0.9.0_15](walkthroughs/WT-0.9.0_15.md)): sin compilar ni probar, lo verifica el autor | `crates/syon-app/` (`command_rules.rs`), `syon-storage-toml/src/format.rs`, `syon-engine/src/engine.rs`, `crates/syon-ui/` | Claude-B |
 | Interfaz (F9): en Linux la ventana salía en tema claro con el sistema en oscuro, a petición del autor | Hecho ([WT-0.9.0_14](walkthroughs/WT-0.9.0_14.md)): sin compilar ni probar, lo verifica el autor | `crates/syon-ui/src/app.rs` | Claude-B |
 | Interfaz (F9): la ventana no tenía barra de título ni botones en Linux sin decoración de servidor, a petición del autor | Hecho ([WT-0.9.0_13](walkthroughs/WT-0.9.0_13.md)): sin compilar ni probar, lo verifica el autor | `crates/syon-ui/src/shell.rs` y `app.rs` | Claude-B |

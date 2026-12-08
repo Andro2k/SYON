@@ -20,7 +20,7 @@ use std::{error::Error, fmt, io, net::SocketAddr, sync::Arc, time::Instant};
 use syon_app::{
     AlertOverlay, CatalogError, ChatCommand, ChatSender, ChatSettings, ConnectionStatus,
     OverlayPublisher, PlatformConnector, PlatformReward, RewardCatalog, Settings,
-    SettingsStore as _, TtsSettings, WebhookEndpointStore, WebhookStoreError, check_commands,
+    SettingsStore as _, TtsSettings, WebhookEndpointStore, WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -401,10 +401,26 @@ impl Engine {
         )));
     }
 
-    /// Sustituye los comandos de chat en `settings.toml` y los aplica al vuelo. Parte del archivo tal como está en
-    /// disco y no escribe nada si no se puede leer, si tiene secciones inválidas (guardarlo las cambiaría por sus
-    /// valores por defecto) o si algún comando no cumple las reglas.
+    /// Sustituye los comandos de chat en `settings.toml` y los aplica al vuelo.
     pub fn save_commands(&mut self, commands: Vec<ChatCommand>) -> Result<Vec<String>, String> {
+        self.save_chat(|chat| chat.commands = commands)
+    }
+
+    /// Sustituye las reglas generales del chat (prefijo, tiempos y filtros); los comandos de `rules` se ignoran y se
+    /// conservan los del archivo.
+    pub fn save_chat_rules(&mut self, rules: ChatSettings) -> Result<Vec<String>, String> {
+        self.save_chat(|chat| {
+            let commands = std::mem::take(&mut chat.commands);
+            *chat = ChatSettings { commands, ..rules };
+        })
+    }
+
+    /// Parte del archivo tal como está en disco y no escribe nada si no se puede leer, si tiene secciones inválidas
+    /// (guardarlo las cambiaría por sus valores por defecto) o si el resultado no sería válido.
+    fn save_chat(
+        &mut self,
+        edit: impl FnOnce(&mut ChatSettings),
+    ) -> Result<Vec<String>, String> {
         let store = TomlSettingsStore::new(self.paths.settings_file());
         let load = store.load().map_err(|error| error.to_string())?;
         if !load.warnings.is_empty() {
@@ -414,8 +430,8 @@ impl Engine {
             ));
         }
         let mut settings = load.settings;
-        check_commands(&settings.chat.prefix, &commands)?;
-        settings.chat.commands = commands;
+        edit(&mut settings.chat);
+        TomlSettingsStore::check(&settings)?;
         store.save(&settings).map_err(|error| error.to_string())?;
         self.reload_settings()
     }

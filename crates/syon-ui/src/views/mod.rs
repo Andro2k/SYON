@@ -2,5 +2,6 @@
 //! espera al engine.
 
 pub(crate) mod chat;
+pub(crate) mod chat_rules;
 pub(crate) mod commands;
 pub(crate) mod connections;

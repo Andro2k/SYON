@@ -54,6 +54,18 @@ impl TomlSettingsStore {
         }
     }
 
+    /// Comprueba que `settings` se podría volver a leer sin descartar ninguna sección, sin tocar el disco. Quien
+    /// guarda cambios del usuario lo llama antes para no escribir valores que la lectura rechazaría.
+    pub fn check(settings: &Settings) -> Result<(), String> {
+        let content = format::render(settings).map_err(|error| error.to_string())?;
+        let warnings = format::parse(&content)?.warnings;
+        if warnings.is_empty() {
+            Ok(())
+        } else {
+            Err(warnings.join("; "))
+        }
+    }
+
     /// Rechaza el guardado si el archivo en disco, o los ajustes recibidos, son de un esquema más
     /// nuevo que `SCHEMA_VERSION` (ADR-0019). Reescribirlo borraría las claves que esta versión no
     /// conoce. Un archivo ausente o ilegible no bloquea: `load` ya lo trata aparte.
@@ -186,6 +198,14 @@ mod tests {
         assert!(text.contains(&format!("schema_version = {SCHEMA_VERSION}")));
         assert!(text.contains("[logging]"));
         assert!(text.contains("level = \"debug\""));
+    }
+
+    #[test]
+    fn check_rechaza_lo_que_la_lectura_descartaria() {
+        let mut settings = Settings::default();
+        assert!(TomlSettingsStore::check(&settings).is_ok());
+        settings.chat.command_cooldown_seconds = 0;
+        assert!(TomlSettingsStore::check(&settings).is_err());
     }
 
     #[test]

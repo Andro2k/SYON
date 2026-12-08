@@ -4,6 +4,7 @@
 use crate::{
     bridge::EngineBridge,
     models::{PLATFORMS, UiState},
+    views::chat_rules::ChatRulesForm,
 };
 use gpui_kit::component::{
     ActiveTheme, Selectable as _, Sizable as _, StyledExt, WindowExt as _,
@@ -81,6 +82,8 @@ pub(crate) struct CommandsView {
     bridge: Rc<EngineBridge>,
     /// Por qué no se pudo lanzar el último guardado.
     error: Option<String>,
+    /// Formulario de reglas generales, mientras está abierto.
+    rules: Option<Entity<ChatRulesForm>>,
     _observe: Subscription,
 }
 
@@ -95,6 +98,7 @@ impl CommandsView {
             state,
             bridge,
             error: None,
+            rules: None,
             _observe: observe,
         }
     }
@@ -124,6 +128,17 @@ impl CommandsView {
                 .width(px(520.0))
                 .child(form.clone())
         });
+    }
+
+    fn toggle_rules(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.rules = match self.rules {
+            Some(_) => None,
+            None => {
+                let (state, bridge) = (self.state.clone(), Rc::clone(&self.bridge));
+                Some(cx.new(|cx| ChatRulesForm::new(state, bridge, window, cx)))
+            }
+        };
+        cx.notify();
     }
 
     fn confirm_delete(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -232,15 +247,26 @@ impl Render for CommandsView {
             .pb_4()
             .gap_2()
             .child(
-                h_flex().child(
-                    Button::new("command-new")
-                        .primary()
-                        .label(t!("commands.new").into_owned())
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_form(None, window, cx);
-                        })),
-                ),
+                h_flex()
+                    .gap_2()
+                    .child(
+                        Button::new("command-new")
+                            .primary()
+                            .label(t!("commands.new").into_owned())
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_form(None, window, cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("command-rules")
+                            .label(t!("rules.title").into_owned())
+                            .selected(self.rules.is_some())
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.toggle_rules(window, cx);
+                            })),
+                    ),
             )
+            .children(self.rules.clone())
             .when_some(error, |this, error| {
                 this.child(div().text_color(danger).child(error))
             })

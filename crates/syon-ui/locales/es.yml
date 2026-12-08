@@ -109,3 +109,18 @@ commands:
   destination: "Responde en (ninguna marcada: donde se pidió)"
   save: "Guardar"
   cancel: "Cancelar"
+
+# Reglas generales del chat, dentro de la pantalla de comandos.
+rules:
+  title: "Reglas generales"
+  prefix: "Prefijo (1 a 4 caracteres)"
+  command_cooldown: "Espera por usuario y comando, en segundos"
+  response_cooldown: "Espera entre respuestas iguales, en segundos"
+  platform_interval: "Intervalo mínimo entre respuestas, en segundos"
+  duplicate_window: "Ventana para descartar mensajes repetidos, en segundos"
+  ignored: "Usuarios ignorados, separados por comas"
+  required: "Frases obligatorias, separadas por |"
+  blocked: "Frases bloqueadas, separadas por |"
+  not_number: "Los tiempos deben ser números enteros."
+  save: "Guardar reglas"
+  saved: "Reglas guardadas."
