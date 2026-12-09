@@ -1,5 +1,5 @@
 //! Idiomas que trae la interfaz. Hoy solo el español (D5 del diseño 016); añadir otro es añadir una variante aquí y
-//! la carpeta `locales/<id>/`.
+//! la carpeta `assets/i18n/<id>/`.
 
 use unic_langid::LanguageIdentifier;
 
@@ -21,7 +21,7 @@ impl Language {
     /// Todos los idiomas, en el orden de las variantes.
     pub(crate) const ALL: [Self; 1] = [Self::Spanish];
 
-    /// Nombre de su carpeta en `locales/`.
+    /// Nombre de su carpeta en `assets/i18n/`.
     pub(crate) const fn id(self) -> &'static str {
         match self {
             Self::Spanish => "es",

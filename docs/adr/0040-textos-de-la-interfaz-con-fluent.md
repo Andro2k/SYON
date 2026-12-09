@@ -4,6 +4,8 @@
 - Fecha: 2026-12-08
 - Reemplaza a: [ADR-0039](0039-textos-de-la-interfaz-con-rust-i18n.md)
 
+> Nota: [ADR-0041](0041-recursos-de-la-aplicacion-en-assets.md) movió los recursos a `assets/`; las rutas de este documento son las anteriores.
+
 ## Contexto
 
 El [ADR-0039](0039-textos-de-la-interfaz-con-rust-i18n.md) puso los textos de la interfaz en `rust-i18n`. Al usarlo apareció

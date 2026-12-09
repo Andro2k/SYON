@@ -3,6 +3,8 @@
 - Estado: Propuesta (la acepta el autor)
 - Fecha: 2026-12-07
 
+> Nota: [ADR-0041](0041-recursos-de-la-aplicacion-en-assets.md) movió los recursos a `assets/`; las rutas de este documento son las anteriores.
+
 ## Contexto
 
 El autor pidió poner el icono de la aplicación (`.github/images/Icono App 1024.png`). En Windows el icono de la ventana,

@@ -15,6 +15,7 @@ para cualquier persona o herramienta que cambie el repositorio.
 - [Diseños](docs/designs/README.md): se escriben antes del código de cada fase.
 - [Walkthroughs](docs/walkthroughs/): cierre documentado de cada cambio.
 - [Registro de dependencias](docs/deps.md).
+- [Recursos](assets/README.md): textos, iconos, fuentes y temas de la aplicación.
 - [Estado actual y traspaso](docs/estado.md): en qué paso está el trabajo, qué sigue y cómo
   recrear el entorno.
 - [Pendientes hechos](docs/pendientes-hechos.md): historial de los pendientes cerrados; la tabla de

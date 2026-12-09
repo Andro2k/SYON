@@ -1,5 +1,5 @@
 //! Textos de la interfaz con Fluent (ADR-0040), con la misma forma que el crate `i18n` de Sonora: los textos viven en
-//! `locales/<idioma>/<pantalla>.ftl`, se incrustan al compilar, y `t!` (la clave y, si hace falta, argumentos con nombre) busca la clave en el
+//! `assets/i18n/<idioma>/<pantalla>.ftl`, se incrustan al compilar, y `t!` (la clave y, si hace falta, argumentos con nombre) busca la clave en el
 //! idioma activo y, si falta, en el español. Los plurales y los números los resuelve Fluent con selectores
 //! (`{ $count -> [one] ... *[other] ... }`).
 //!

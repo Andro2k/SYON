@@ -1,2 +1,2 @@
 // Icono del ejecutable: GPUI busca el recurso 1 para el icono de la ventana y de la barra de tareas.
-1 ICON "assets/icon.ico"
+1 ICON "../../assets/icons/syon.ico"

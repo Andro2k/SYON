@@ -65,6 +65,7 @@ stateDiagram-v2
 | [0038](0038-icono-del-ejecutable-en-windows.md) | Icono del ejecutable en Windows con `embed-resource` | Propuesta |
 | [0039](0039-textos-de-la-interfaz-con-rust-i18n.md) | Textos de la interfaz con `rust-i18n`, español primero | Reemplazada por ADR-0040 |
 | [0040](0040-textos-de-la-interfaz-con-fluent.md) | Textos de la interfaz con Fluent, como Sonora | Propuesta |
+| [0041](0041-recursos-de-la-aplicacion-en-assets.md) | Recursos de la aplicación en `assets/`, en la raíz | Aceptada |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el
 siguiente número libre y añadir la fila a esta tabla en el mismo commit.
