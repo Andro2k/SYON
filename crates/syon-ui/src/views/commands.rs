@@ -2,6 +2,7 @@
 //! nueva y se la entrega al engine, que la valida, la guarda y la aplica.
 
 use crate::i18n::t;
+use crate::press::pressable;
 use crate::{
     bridge::EngineBridge,
     models::{PLATFORMS, UiState},
@@ -205,15 +206,17 @@ impl CommandsView {
                         }
                     })),
             )
-            .child(
+            .child(pressable(
+                ("press-command-edit", index),
                 Button::new(("command-edit", index))
                     .small()
                     .label(t!("commands-edit"))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.open_form(Some(index), window, cx);
                     })),
-            )
-            .child(
+            ))
+            .child(pressable(
+                ("press-command-delete", index),
                 Button::new(("command-delete", index))
                     .small()
                     .ghost()
@@ -221,7 +224,7 @@ impl CommandsView {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.confirm_delete(index, window, cx);
                     })),
-            )
+            ))
     }
 }
 
@@ -247,22 +250,24 @@ impl Render for CommandsView {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(
+                    .child(pressable(
+                        "press-command-new",
                         Button::new("command-new")
                             .primary()
                             .label(t!("commands-new"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_form(None, window, cx);
                             })),
-                    )
-                    .child(
+                    ))
+                    .child(pressable(
+                        "press-command-rules",
                         Button::new("command-rules")
                             .label(t!("rules-title"))
                             .selected(self.rules.is_some())
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.toggle_rules(window, cx);
                             })),
-                    ),
+                    )),
             )
             .children(self.rules.clone())
             .when_some(error, |this, error| {
@@ -396,7 +401,8 @@ impl Render for CommandForm {
         let label = |text: String| div().text_sm().font_semibold().child(text);
         let mut roles = h_flex().gap_1().flex_wrap();
         for (index, role) in ROLES.into_iter().enumerate() {
-            roles = roles.child(
+            roles = roles.child(pressable(
+                ("press-command-role", index),
                 Button::new(("command-role", index))
                     .small()
                     .label(role_label(role))
@@ -405,7 +411,7 @@ impl Render for CommandForm {
                         this.role = role;
                         cx.notify();
                     })),
-            );
+            ));
         }
         v_flex()
             .gap_2()
@@ -428,17 +434,19 @@ impl Render for CommandForm {
                 h_flex()
                     .justify_end()
                     .gap_2()
-                    .child(
+                    .child(pressable(
+                        "press-command-cancel",
                         Button::new("command-cancel")
                             .label(t!("commands-cancel"))
                             .on_click(|_, window, cx| window.close_dialog(cx)),
-                    )
-                    .child(
+                    ))
+                    .child(pressable(
+                        "press-command-save",
                         Button::new("command-save")
                             .primary()
                             .label(t!("commands-save"))
                             .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
-                    ),
+                    )),
             )
     }
 }

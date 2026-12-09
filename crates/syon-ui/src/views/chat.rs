@@ -7,6 +7,7 @@
 //! están en funciones puras al principio del archivo para probarlas sin GPUI.
 
 use crate::i18n::t;
+use crate::press::pressable;
 use crate::{
     bridge::EngineBridge,
     models::{ChatFilter, ChatLine, PLATFORMS, UiState},
@@ -340,7 +341,8 @@ impl ChatView {
                     .gap_2()
                     .items_center()
                     .child(div().flex_1().child(Input::new(&self.input)))
-                    .child(
+                    .child(pressable(
+                        "press-send",
                         DropdownButton::new("send")
                             .button(
                                 Button::new("send-now")
@@ -369,7 +371,7 @@ impl ChatView {
                                         )
                                     })
                             }),
-                    ),
+                    )),
             )
             .child(
                 div()

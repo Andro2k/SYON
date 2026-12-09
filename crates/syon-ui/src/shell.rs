@@ -3,6 +3,7 @@
 //! muestran un esqueleto con lo que harán.
 
 use crate::i18n::t;
+use crate::press::pressable;
 use crate::{
     app::{WINDOW_TITLE, confirm_exit},
     bridge::EngineBridge,
@@ -173,7 +174,8 @@ impl Shell {
             .py_2()
             .gap_2()
             .items_center()
-            .child(
+            .child(pressable(
+                "press-sidebar-toggle",
                 SidebarToggleButton::new()
                     .collapsed(collapsed)
                     .accessibility_label(if collapsed {
@@ -185,7 +187,7 @@ impl Shell {
                         this.collapsed = !this.collapsed;
                         cx.notify();
                     })),
-            )
+            ))
             .child(div().w(px(1.0)).h(px(16.0)).bg(border))
             .child(
                 h_flex()

@@ -15,6 +15,9 @@ página, dentro de un marco, con miga de pan (SYON, grupo y pantalla), título y
 Kit (sin Meslo, decisión del autor del 2026-12-07) y el tema del sistema. El puente con el bus, los modelos y las pantallas
 reales llegan en los parches siguientes.
 
+Los botones propios se envuelven con `press::pressable`, que los hunde y atenúa mientras se pulsan; un botón nuevo se
+añade igual, con un id distinto.
+
 ## Estructura prevista
 
 Capas internas, como módulos y no como crates: `app` (arranque, el único sitio que abre la aplicación), `i18n` (textos con Fluent, idioma activo y prueba de claves), `router` (los

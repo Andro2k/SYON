@@ -11,6 +11,7 @@ mod app;
 pub mod bridge;
 mod i18n;
 pub mod models;
+mod press;
 mod router;
 mod shell;
 mod views;

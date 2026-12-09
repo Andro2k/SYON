@@ -2,6 +2,7 @@
 //! el texto de los campos.
 
 use crate::i18n::t;
+use crate::press::pressable;
 use crate::{bridge::EngineBridge, models::UiState};
 use gpui_kit::component::{
     ActiveTheme, StyledExt,
@@ -168,12 +169,13 @@ impl Render for ChatRulesForm {
                 h_flex()
                     .gap_3()
                     .items_center()
-                    .child(
+                    .child(pressable(
+                        "press-rules-save",
                         Button::new("rules-save")
                             .primary()
                             .label(t!("rules-save"))
                             .on_click(cx.listener(|this, _, _, cx| this.submit(cx))),
-                    )
+                    ))
                     .when(saved, |this| {
                         this.child(div().text_color(muted).child(t!("rules-saved")))
                     }),

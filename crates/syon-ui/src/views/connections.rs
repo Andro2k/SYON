@@ -4,6 +4,7 @@
 //! archivo, para probarla sin GPUI.
 
 use crate::i18n::t;
+use crate::press::pressable;
 use crate::{
     bridge::EngineBridge,
     models::{LoginState, PlatformConnection, StartState, UiState},
@@ -200,7 +201,8 @@ impl ConnectionsView {
             );
         }
 
-        let mut actions = h_flex().gap_2().child(
+        let mut actions = h_flex().gap_2().child(pressable(
+            SharedString::from(format!("press-login-{name}")),
             Button::new(SharedString::from(format!("login-{name}")))
                 .label(t!("connections-actions-log-in"))
                 .disabled(!has_credentials || busy)
@@ -211,15 +213,16 @@ impl ConnectionsView {
                         cx.notify();
                     }
                 })),
-        );
+        ));
         if let Some(url) = browser_url(&entry.login) {
             let url = url.to_owned();
-            actions = actions.child(
+            actions = actions.child(pressable(
+                SharedString::from(format!("press-browser-{name}")),
                 Button::new(SharedString::from(format!("browser-{name}")))
                     .label(t!("connections-actions-open-browser"))
                     .primary()
                     .on_click(cx.listener(move |_, _, _, cx| cx.open_url(&url))),
-            );
+            ));
         }
         card.child(actions)
     }
@@ -232,7 +235,8 @@ impl Render for ConnectionsView {
 
         let controls = h_flex()
             .gap_2()
-            .child(
+            .child(pressable(
+                "press-start-platforms",
                 Button::new("start-platforms")
                     .label(t!("connections-actions-connect"))
                     .primary()
@@ -242,8 +246,9 @@ impl Render for ConnectionsView {
                         this.note(result);
                         cx.notify();
                     })),
-            )
-            .child(
+            ))
+            .child(pressable(
+                "press-stop-platforms",
                 Button::new("stop-platforms")
                     .label(t!("connections-actions-stop"))
                     .disabled(!running)
@@ -252,7 +257,7 @@ impl Render for ConnectionsView {
                         this.note(result);
                         cx.notify();
                     })),
-            );
+            ));
 
         let mut screen = v_flex().size_full().px_4().pb_4().gap_4().child(controls);
         if let Some(error) = &self.error {
