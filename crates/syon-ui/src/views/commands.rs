@@ -91,12 +91,16 @@ impl CommandsTable {
     fn new(view: WeakEntity<CommandsView>, rows: Vec<ChatCommand>, prefix: String) -> Self {
         let columns = vec![
             Column::new("name", t!("commands-column-name")).width(px(160.0)),
-            Column::new("response", t!("commands-response")).width(px(420.0)),
+            Column::new("response", t!("commands-response")),
             Column::new("role", t!("commands-column-role")).width(px(140.0)),
-            Column::new("enabled", t!("commands-column-enabled")).width(px(90.0)),
-            // Última columna, fija a la derecha: el menú de opciones de la fila.
+            Column::new("enabled", t!("commands-column-enabled"))
+                .width(px(58.0))
+                .fixed_right()
+                .resizable(false)
+                .movable(false)
+                .selectable(false),
             Column::new("options", "")
-                .width(px(64.0))
+                .width(px(42.0))
                 .fixed_right()
                 .resizable(false)
                 .movable(false)
