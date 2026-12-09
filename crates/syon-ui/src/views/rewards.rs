@@ -759,21 +759,19 @@ impl Render for RewardForm {
         let editing = self.original.is_some();
         let mut platforms = h_flex().gap_1();
         for (index, platform) in PLATFORMS.into_iter().enumerate() {
-            platforms = platforms.child(
-                pressable(
-                    ("press-reward-platform", index),
-                    Button::new(("reward-platform", index))
-                        .small()
-                        .label(platform_label(platform))
-                        .selected(self.platform == platform)
-                        // La plataforma identifica la recompensa: una asociación que existe no se pasa a otra.
-                        .disabled(editing),
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.platform = platform;
-                    cx.notify();
-                })),
-            );
+            platforms = platforms.child(pressable(
+                ("press-reward-platform", index),
+                Button::new(("reward-platform", index))
+                    .small()
+                    .label(platform_label(platform))
+                    .selected(self.platform == platform)
+                    // La plataforma identifica la recompensa: una asociación que existe no se pasa a otra.
+                    .disabled(editing)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.platform = platform;
+                        cx.notify();
+                    })),
+            ));
         }
         v_flex()
             .gap_2()
