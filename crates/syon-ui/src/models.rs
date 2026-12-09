@@ -5,7 +5,7 @@
 //! alimenta con [`UiMessage`] y la capa de GPUI (`bridge::gpui_point`) los envuelve en una entidad.
 
 use crate::bridge::UiMessage;
-use crate::toasts::{Toast, ToastQueue};
+use crate::toasts::{Toast, ToastQueue, command_changes, mapping_changes};
 use std::{
     collections::{HashMap, VecDeque},
     fmt,
@@ -614,8 +614,25 @@ impl UiState {
             UiMessage::Event(event) => self.apply_event(&event),
             UiMessage::Bus(load) => replace(&mut self.bus, load),
             UiMessage::Connections(statuses) => {
+                let connected = ConnectionStatus::Connected;
+                let newly_connected: Vec<Platform> = statuses
+                    .iter()
+                    .filter(|&&(platform, status)| {
+                        status == connected
+                            && self
+                                .connections
+                                .get(platform)
+                                .is_some_and(|entry| entry.status != connected)
+                    })
+                    .map(|&(platform, _)| platform)
+                    .collect();
                 let before = self.connections.clone();
                 self.connections.set_statuses(&statuses);
+                self.toasts.push_all(
+                    newly_connected
+                        .into_iter()
+                        .map(|platform| Toast::PlatformConnected { platform }),
+                );
                 self.connections != before
             }
             UiMessage::Login { platform, state } => {
@@ -631,6 +648,15 @@ impl UiState {
                 true
             }
             UiMessage::RewardMappings(state) => {
+                // Solo se compara una lista leída con otra: la primera lectura no es un cambio.
+                let toasts = match (self.rewards.mappings(), &state) {
+                    (
+                        MappingsState::Loaded { mappings: before, .. },
+                        MappingsState::Loaded { mappings: after, .. },
+                    ) => mapping_changes(before, after),
+                    _ => Vec::new(),
+                };
+                self.toasts.push_all(toasts);
                 self.rewards.set_mappings(state);
                 true
             }
@@ -644,6 +670,11 @@ impl UiState {
             }
             UiMessage::EmoteImage { emote, state } => self.images.set(emote, state),
             UiMessage::SettingsReloaded { settings, warnings } => {
+                let toasts = command_changes(
+                    &self.settings.settings.chat.commands,
+                    &settings.chat.commands,
+                );
+                self.toasts.push_all(toasts);
                 self.settings = SettingsModel {
                     settings: *settings,
                     warnings,
@@ -691,6 +722,8 @@ fn replace<T: PartialEq>(slot: &mut T, value: T) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::toasts::Change;
+    use syon_app::{ChatCommand, MinimumChatRole, RewardDisplay, RewardKey};
     use syon_domain::{ChatMessage, User};
 
     fn chat_event(platform: Platform, id: &str, text: &str) -> Event {
@@ -900,6 +933,86 @@ mod tests {
             received_at: Timestamp::from_unix_ms(0),
             kind: EventKind::PollDeleted,
         }))));
+    }
+
+    #[test]
+    fn conectar_una_plataforma_deja_un_aviso_solo_la_primera_vez() {
+        let mut state = UiState::new(Settings::default());
+        let connected = vec![(Platform::Kick, ConnectionStatus::Connected)];
+        state.apply(UiMessage::Connections(connected.clone()));
+        assert_eq!(
+            state.toasts.take(),
+            [Toast::PlatformConnected {
+                platform: Platform::Kick
+            }]
+        );
+        // El mismo estado otra vez no es una conexión nueva.
+        state.apply(UiMessage::Connections(connected));
+        assert!(state.toasts.is_empty());
+        // Desconectar no avisa; volver a conectar sí.
+        state.apply(UiMessage::Connections(Vec::new()));
+        assert!(state.toasts.is_empty());
+        state.apply(UiMessage::Connections(vec![(
+            Platform::Kick,
+            ConnectionStatus::Connected,
+        )]));
+        assert_eq!(state.toasts.take().len(), 1);
+    }
+
+    #[test]
+    fn recargar_los_ajustes_avisa_de_los_comandos_que_cambian() {
+        let mut state = UiState::new(Settings::default());
+        let mut settings = Settings::default();
+        settings.chat.commands.push(ChatCommand {
+            name: "!hola".to_owned(),
+            aliases: Vec::new(),
+            response: "hola".to_owned(),
+            enabled: true,
+            platforms: Vec::new(),
+            destinations: Vec::new(),
+            minimum_role: MinimumChatRole::default(),
+        });
+        let reload = |settings: &Settings| UiMessage::SettingsReloaded {
+            settings: Box::new(settings.clone()),
+            warnings: Vec::new(),
+        };
+        state.apply(reload(&settings));
+        assert_eq!(state.toasts.take().len(), 1, "creado");
+        state.apply(reload(&settings));
+        assert!(state.toasts.is_empty(), "sin cambios no hay aviso");
+        settings.chat.commands[0].enabled = false;
+        state.apply(reload(&settings));
+        assert_eq!(
+            state.toasts.take(),
+            [Toast::CommandChanged {
+                name: "!hola".to_owned(),
+                change: Change::Disabled
+            }]
+        );
+    }
+
+    #[test]
+    fn la_primera_lectura_de_las_asociaciones_no_avisa() {
+        let mut state = UiState::new(Settings::default());
+        let loaded = |titles: &[&str]| {
+            UiMessage::RewardMappings(MappingsState::Loaded {
+                mappings: titles
+                    .iter()
+                    .map(|title| {
+                        let key = RewardKey::new(Platform::Kick, title).expect("título válido");
+                        RewardMapping::new(key, "a.png".into(), RewardDisplay::default())
+                            .expect("asociación válida")
+                    })
+                    .collect(),
+                warnings: Vec::new(),
+            })
+        };
+        state.apply(loaded(&["Uno"]));
+        assert!(state.toasts.is_empty());
+        state.apply(loaded(&["Uno", "Dos"]));
+        assert_eq!(state.toasts.take().len(), 1);
+        state.apply(loaded(&["Dos"]));
+        assert_eq!(state.toasts.take().len(), 1);
     }
 
     #[test]

@@ -23,3 +23,24 @@ toast-stream-started-titled = Empezó el directo en { $platform }: { $title }
 
 toast-stream-ended-title = Directo terminado
 toast-stream-ended-message = El directo de { $platform } terminó.
+
+toast-connected-title = Plataforma conectada
+toast-connected-message = { $platform } está conectada.
+
+toast-command-created-title = Comando creado
+toast-command-created-message = Se creó { $name }.
+toast-command-edited-title = Comando editado
+toast-command-edited-message = Se guardaron los cambios de { $name }.
+toast-command-deleted-title = Comando eliminado
+toast-command-deleted-message = Se eliminó { $name }.
+toast-command-enabled-title = Comando activado
+toast-command-enabled-message = { $name } ya responde en el chat.
+toast-command-disabled-title = Comando desactivado
+toast-command-disabled-message = { $name } dejó de responder en el chat.
+
+toast-mapping-created-title = Recompensa creada
+toast-mapping-created-message = Se asoció «{ $title }» de { $platform } a un medio.
+toast-mapping-edited-title = Recompensa editada
+toast-mapping-edited-message = Se guardaron los cambios de «{ $title }» en { $platform }.
+toast-mapping-deleted-title = Recompensa eliminada
+toast-mapping-deleted-message = Se quitó la asociación de «{ $title }» en { $platform }.

@@ -64,6 +64,7 @@ fn notification(toast: &Toast) -> Notification {
     let kind = match toast.level() {
         ToastLevel::Info => NotificationType::Info,
         ToastLevel::Success => NotificationType::Success,
+        ToastLevel::Warning => NotificationType::Warning,
     };
     Notification::new()
         .with_type(kind)

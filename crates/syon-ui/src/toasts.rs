@@ -4,6 +4,7 @@
 
 use crate::i18n::t;
 use std::collections::VecDeque;
+use syon_app::{ChatCommand, RewardMapping};
 use syon_domain::{Event, EventKind, Platform};
 
 /// Avisos que se guardan como máximo mientras la ventana no los recoge. Una ráfaga (una raid con cientos de seguidores)
@@ -17,6 +18,34 @@ pub enum ToastLevel {
     Info,
     /// Algo bueno para el canal.
     Success,
+    /// Algo que se quitó y no se recupera solo.
+    Warning,
+}
+
+/// Qué se hizo con un comando o con una asociación de recompensa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    /// Se creó.
+    Created,
+    /// Se guardaron cambios en sus datos.
+    Edited,
+    /// Se eliminó.
+    Deleted,
+    /// Se activó; solo vale para comandos.
+    Enabled,
+    /// Se desactivó; solo vale para comandos.
+    Disabled,
+}
+
+impl Change {
+    /// Tono con el que se avisa del cambio.
+    pub const fn level(self) -> ToastLevel {
+        match self {
+            Self::Created | Self::Enabled => ToastLevel::Success,
+            Self::Edited | Self::Disabled => ToastLevel::Info,
+            Self::Deleted => ToastLevel::Warning,
+        }
+    }
 }
 
 /// Un evento del canal que merece un aviso, con lo que hace falta para escribirlo.
@@ -68,6 +97,27 @@ pub enum Toast {
         /// Plataforma del canal.
         platform: Platform,
     },
+    /// Una plataforma se conectó.
+    PlatformConnected {
+        /// Plataforma que se conectó.
+        platform: Platform,
+    },
+    /// Se creó, editó, eliminó, activó o desactivó un comando del chat.
+    CommandChanged {
+        /// Nombre principal del comando.
+        name: String,
+        /// Qué se hizo.
+        change: Change,
+    },
+    /// Se creó, editó o eliminó la asociación de una recompensa con su medio.
+    RewardChanged {
+        /// Plataforma de la recompensa.
+        platform: Platform,
+        /// Título de la recompensa.
+        title: String,
+        /// Qué se hizo.
+        change: Change,
+    },
 }
 
 impl Toast {
@@ -114,7 +164,11 @@ impl Toast {
             Self::Subscription { .. }
             | Self::GiftedSubs { .. }
             | Self::RewardRedeemed { .. }
-            | Self::StreamStarted { .. } => ToastLevel::Success,
+            | Self::StreamStarted { .. }
+            | Self::PlatformConnected { .. } => ToastLevel::Success,
+            Self::CommandChanged { change, .. } | Self::RewardChanged { change, .. } => {
+                change.level()
+            }
         }
     }
 
@@ -127,6 +181,22 @@ impl Toast {
             Self::RewardRedeemed { .. } => t!("toast-reward-title"),
             Self::StreamStarted { .. } => t!("toast-stream-started-title"),
             Self::StreamEnded { .. } => t!("toast-stream-ended-title"),
+            Self::PlatformConnected { .. } => t!("toast-connected-title"),
+            Self::CommandChanged { change, .. } => match change {
+                Change::Created => t!("toast-command-created-title"),
+                Change::Edited => t!("toast-command-edited-title"),
+                Change::Deleted => t!("toast-command-deleted-title"),
+                Change::Enabled => t!("toast-command-enabled-title"),
+                Change::Disabled => t!("toast-command-disabled-title"),
+            },
+            Self::RewardChanged { change, .. } => match change {
+                Change::Created => t!("toast-mapping-created-title"),
+                Change::Deleted => t!("toast-mapping-deleted-title"),
+                // Una asociación no se activa ni se desactiva: esas dos son de los comandos.
+                Change::Edited | Change::Enabled | Change::Disabled => {
+                    t!("toast-mapping-edited-title")
+                }
+            },
         }
     }
 
@@ -189,6 +259,40 @@ impl Toast {
                     platform = platform_name(*platform)
                 )
             }
+            Self::PlatformConnected { platform } => {
+                t!(
+                    "toast-connected-message",
+                    platform = platform_name(*platform)
+                )
+            }
+            Self::CommandChanged { name, change } => match change {
+                Change::Created => t!("toast-command-created-message", name = name),
+                Change::Edited => t!("toast-command-edited-message", name = name),
+                Change::Deleted => t!("toast-command-deleted-message", name = name),
+                Change::Enabled => t!("toast-command-enabled-message", name = name),
+                Change::Disabled => t!("toast-command-disabled-message", name = name),
+            },
+            Self::RewardChanged {
+                platform,
+                title,
+                change,
+            } => match change {
+                Change::Created => t!(
+                    "toast-mapping-created-message",
+                    title = title,
+                    platform = platform_name(*platform)
+                ),
+                Change::Deleted => t!(
+                    "toast-mapping-deleted-message",
+                    title = title,
+                    platform = platform_name(*platform)
+                ),
+                Change::Edited | Change::Enabled | Change::Disabled => t!(
+                    "toast-mapping-edited-message",
+                    title = title,
+                    platform = platform_name(*platform)
+                ),
+            },
         }
     }
 }
@@ -208,6 +312,13 @@ impl ToastQueue {
         self.pending.push_back(toast);
     }
 
+    /// Deja varios avisos en espera, en orden; con la cola llena descarta los más antiguos.
+    pub fn push_all(&mut self, toasts: impl IntoIterator<Item = Toast>) {
+        for toast in toasts {
+            self.push(toast);
+        }
+    }
+
     /// Entrega los avisos en espera, del más antiguo al más nuevo, y deja la cola vacía.
     pub fn take(&mut self) -> Vec<Toast> {
         self.pending.drain(..).collect()
@@ -217,6 +328,70 @@ impl ToastQueue {
     pub fn is_empty(&self) -> bool {
         self.pending.is_empty()
     }
+}
+
+/// Qué comandos se crearon, editaron, eliminaron, activaron o desactivaron entre dos listas, por nombre. Un cambio
+/// que solo invierte `enabled` es una activación o una desactivación; cualquier otro, una edición. Renombrar un
+/// comando cuenta como eliminar el viejo y crear el nuevo.
+pub fn command_changes(before: &[ChatCommand], after: &[ChatCommand]) -> Vec<Toast> {
+    let mut toasts = Vec::new();
+    for new in after {
+        let change = match before.iter().find(|old| old.name == new.name) {
+            None => Change::Created,
+            Some(old) if old == new => continue,
+            Some(old) if old.enabled != new.enabled && only_enabled_differs(old, new) => {
+                if new.enabled {
+                    Change::Enabled
+                } else {
+                    Change::Disabled
+                }
+            }
+            Some(_) => Change::Edited,
+        };
+        toasts.push(Toast::CommandChanged {
+            name: new.name.clone(),
+            change,
+        });
+    }
+    for old in before {
+        if !after.iter().any(|new| new.name == old.name) {
+            toasts.push(Toast::CommandChanged {
+                name: old.name.clone(),
+                change: Change::Deleted,
+            });
+        }
+    }
+    toasts
+}
+
+/// `true` si `old` y `new` solo se distinguen en `enabled`.
+fn only_enabled_differs(old: &ChatCommand, new: &ChatCommand) -> bool {
+    let mut same = old.clone();
+    same.enabled = new.enabled;
+    same == *new
+}
+
+/// Qué asociaciones de recompensa se crearon, editaron o eliminaron entre dos listas, por plataforma y título.
+pub fn mapping_changes(before: &[RewardMapping], after: &[RewardMapping]) -> Vec<Toast> {
+    let toast = |mapping: &RewardMapping, change| Toast::RewardChanged {
+        platform: mapping.key().platform(),
+        title: mapping.key().title().to_owned(),
+        change,
+    };
+    let mut toasts = Vec::new();
+    for new in after {
+        match before.iter().find(|old| old.key() == new.key()) {
+            None => toasts.push(toast(new, Change::Created)),
+            Some(old) if old != new => toasts.push(toast(new, Change::Edited)),
+            Some(_) => {}
+        }
+    }
+    for old in before {
+        if !after.iter().any(|new| new.key() == old.key()) {
+            toasts.push(toast(old, Change::Deleted));
+        }
+    }
+    toasts
 }
 
 /// Nombre de la plataforma tal como se escribe en un aviso.
@@ -230,7 +405,45 @@ const fn platform_name(platform: Platform) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
+    use syon_app::{MinimumChatRole, RewardDisplay, RewardKey};
     use syon_domain::{ChatMessage, ChatRoles, MessageId, Timestamp, User};
+
+    fn command(name: &str, enabled: bool) -> ChatCommand {
+        ChatCommand {
+            name: name.to_owned(),
+            aliases: Vec::new(),
+            response: "hola".to_owned(),
+            enabled,
+            platforms: Vec::new(),
+            destinations: Vec::new(),
+            minimum_role: MinimumChatRole::default(),
+        }
+    }
+
+    fn mapping(platform: Platform, title: &str, media: &str) -> RewardMapping {
+        RewardMapping::new(
+            RewardKey::new(platform, title).expect("título válido"),
+            PathBuf::from(media),
+            RewardDisplay::default(),
+        )
+        .expect("asociación válida")
+    }
+
+    fn command_toast(name: &str, change: Change) -> Toast {
+        Toast::CommandChanged {
+            name: name.to_owned(),
+            change,
+        }
+    }
+
+    fn reward_toast(title: &str, change: Change) -> Toast {
+        Toast::RewardChanged {
+            platform: Platform::Kick,
+            title: title.to_owned(),
+            change,
+        }
+    }
 
     fn event(kind: EventKind) -> Event {
         Event {
@@ -386,6 +599,17 @@ mod tests {
             Toast::StreamEnded {
                 platform: Platform::Twitch,
             },
+            Toast::PlatformConnected {
+                platform: Platform::Kick,
+            },
+            command_toast("!hola", Change::Created),
+            command_toast("!hola", Change::Edited),
+            command_toast("!hola", Change::Deleted),
+            command_toast("!hola", Change::Enabled),
+            command_toast("!hola", Change::Disabled),
+            reward_toast("Hidratarse", Change::Created),
+            reward_toast("Hidratarse", Change::Edited),
+            reward_toast("Hidratarse", Change::Deleted),
         ];
         for toast in toasts {
             // Una clave que falta se devuelve a sí misma: todas empiezan por `toast-`.
@@ -432,5 +656,96 @@ mod tests {
             taken.last(),
             Some(&followed(&(MAX_PENDING + 2).to_string()))
         );
+    }
+
+    #[test]
+    fn los_comandos_nuevos_editados_y_eliminados_avisan() {
+        let before = [command("!a", true), command("!b", true)];
+        let mut edited = command("!a", true);
+        edited.response = "adiós".to_owned();
+        let after = [edited, command("!c", true)];
+        assert_eq!(
+            command_changes(&before, &after),
+            [
+                command_toast("!a", Change::Edited),
+                command_toast("!c", Change::Created),
+                command_toast("!b", Change::Deleted),
+            ]
+        );
+    }
+
+    #[test]
+    fn activar_o_desactivar_un_comando_avisa_como_tal() {
+        let on = [command("!a", true)];
+        let off = [command("!a", false)];
+        assert_eq!(
+            command_changes(&on, &off),
+            [command_toast("!a", Change::Disabled)]
+        );
+        assert_eq!(
+            command_changes(&off, &on),
+            [command_toast("!a", Change::Enabled)]
+        );
+        // Si además cambia otra cosa, es una edición.
+        let mut both = command("!a", false);
+        both.response = "otra".to_owned();
+        assert_eq!(
+            command_changes(&on, &[both]),
+            [command_toast("!a", Change::Edited)]
+        );
+    }
+
+    #[test]
+    fn sin_cambios_en_los_comandos_no_hay_avisos() {
+        let commands = [command("!a", true), command("!b", false)];
+        assert!(command_changes(&commands, &commands).is_empty());
+        assert!(command_changes(&[], &[]).is_empty());
+    }
+
+    #[test]
+    fn las_asociaciones_nuevas_editadas_y_eliminadas_avisan() {
+        let before = [
+            mapping(Platform::Kick, "Uno", "a.png"),
+            mapping(Platform::Kick, "Dos", "b.png"),
+        ];
+        let after = [
+            mapping(Platform::Kick, "Uno", "otra.png"),
+            mapping(Platform::Kick, "Tres", "c.png"),
+        ];
+        assert_eq!(
+            mapping_changes(&before, &after),
+            [
+                reward_toast("Uno", Change::Edited),
+                reward_toast("Tres", Change::Created),
+                reward_toast("Dos", Change::Deleted),
+            ]
+        );
+        assert!(mapping_changes(&before, &before).is_empty());
+    }
+
+    #[test]
+    fn el_mismo_titulo_en_otra_plataforma_es_otra_asociacion() {
+        let kick = [mapping(Platform::Kick, "Uno", "a.png")];
+        let twitch = [mapping(Platform::Twitch, "Uno", "a.png")];
+        assert_eq!(
+            mapping_changes(&kick, &twitch),
+            [
+                Toast::RewardChanged {
+                    platform: Platform::Twitch,
+                    title: "Uno".to_owned(),
+                    change: Change::Created
+                },
+                reward_toast("Uno", Change::Deleted),
+            ]
+        );
+    }
+
+    #[test]
+    fn borrar_avisa_con_tono_de_advertencia() {
+        assert_eq!(Change::Deleted.level(), ToastLevel::Warning);
+        assert_eq!(Change::Created.level(), ToastLevel::Success);
+        assert_eq!(Change::Enabled.level(), ToastLevel::Success);
+        assert_eq!(Change::Disabled.level(), ToastLevel::Info);
+        assert_eq!(Change::Edited.level(), ToastLevel::Info);
     }
 }
