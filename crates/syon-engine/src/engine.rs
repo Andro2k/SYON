@@ -19,7 +19,7 @@ use crate::{
 use std::{error::Error, fmt, io, net::SocketAddr, sync::Arc, time::Instant};
 use syon_app::{
     AlertOverlay, CatalogError, ChatCommand, ChatSender, ChatSettings, ConnectionStatus,
-    OverlayPublisher, PlatformConnector, PlatformReward, RewardCatalog, Settings,
+    OverlayPublisher, PlatformConnector, PlatformReward, RewardCatalog, RewardStore, Settings,
     SettingsStore as _, TtsSettings, WebhookEndpointStore, WebhookStoreError,
 };
 use syon_domain::Platform;
@@ -389,6 +389,13 @@ impl Engine {
     /// Pantallas de overlay conectadas ahora mismo (cero si el servidor no está en marcha).
     pub fn overlay_connections(&self) -> usize {
         self.overlay.as_ref().map_or(0, OverlayRuntime::connections)
+    }
+
+    /// El almacén de las asociaciones recompensa → medio (`rewards.sqlite3`), para que la interfaz las lea y las
+    /// cambie con los casos de uso de `syon-app` (`add_mapping`, `edit_mapping` y `remove_mapping`) sin nombrar el
+    /// adaptador de SQLite. Después de guardar, [`Engine::reload_rewards`] aplica el cambio al servicio en marcha.
+    pub fn reward_store(&self) -> Arc<dyn RewardStore> {
+        Arc::new(SqliteRewardStore::new(self.paths.rewards_file()))
     }
 
     /// Vuelve a leer las asociaciones de `rewards.sqlite3` y las aplica sin parar el servicio de
