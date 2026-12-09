@@ -651,8 +651,12 @@ impl UiState {
                 // Solo se compara una lista leída con otra: la primera lectura no es un cambio.
                 let toasts = match (self.rewards.mappings(), &state) {
                     (
-                        MappingsState::Loaded { mappings: before, .. },
-                        MappingsState::Loaded { mappings: after, .. },
+                        MappingsState::Loaded {
+                            mappings: before, ..
+                        },
+                        MappingsState::Loaded {
+                            mappings: after, ..
+                        },
                     ) => mapping_changes(before, after),
                     _ => Vec::new(),
                 };
