@@ -9,12 +9,14 @@ use crate::{
     bridge::EngineBridge,
     models::UiState,
     router::Destination,
+    toasts::{Toast, ToastLevel},
     views::{
         chat::ChatView, commands::CommandsView, connections::ConnectionsView, rewards::RewardsView,
     },
 };
 use gpui_kit::component::{
-    ActiveTheme, Collapsible, Icon, IconName, StyledExt, TitleBar, h_flex,
+    ActiveTheme, Collapsible, Icon, IconName, StyledExt, TitleBar, WindowExt as _, h_flex,
+    notification::{Notification, NotificationType},
     sidebar::{
         Sidebar, SidebarGroup, SidebarItem, SidebarMenu, SidebarMenuItem, SidebarToggleButton,
     },
@@ -22,8 +24,8 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    Context, Decorations, Entity, IntoElement, ParentElement, Render, Styled, Task, Window, div,
-    prelude::*, px,
+    Context, Decorations, Entity, IntoElement, ParentElement, Render, Styled, Subscription, Task,
+    Window, div, prelude::*, px,
 };
 use std::rc::Rc;
 use syon_engine::PlatformCredentials;
@@ -56,6 +58,19 @@ const fn icon(destination: Destination) -> IconName {
     }
 }
 
+/// La notificación de GPUI Kit que dibuja `toast`: aparece arriba a la derecha (la posición por defecto de GPUI Kit),
+/// con el icono y el color de su tono, y se cierra sola a los pocos segundos.
+fn notification(toast: &Toast) -> Notification {
+    let kind = match toast.level() {
+        ToastLevel::Info => NotificationType::Info,
+        ToastLevel::Success => NotificationType::Success,
+    };
+    Notification::new()
+        .with_type(kind)
+        .title(toast.title())
+        .message(toast.message())
+}
+
 /// Lo que `app` entrega a la ventana: el puente con el engine y los modelos que dibujan las pantallas.
 pub(crate) struct Wiring {
     /// Puente con el engine; mientras viva la ventana, vive el engine.
@@ -79,6 +94,8 @@ pub(crate) struct Shell {
     rewards: Entity<RewardsView>,
     _bridge: Rc<EngineBridge>,
     _pump: Task<()>,
+    /// Observa los modelos para mostrar los avisos de eventos; soltarla deja de mostrarlos.
+    _toasts: Subscription,
 }
 
 impl Shell {
@@ -101,6 +118,9 @@ impl Shell {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| RewardsView::new(state, bridge, cx))
         };
+        // Los avisos de eventos (seguidor, suscripción, canje, directo) salen arriba a la derecha, sea cual sea la
+        // pantalla abierta: por eso los muestra el armazón y no una vista.
+        let toasts = cx.observe_in(&state, window, Self::show_toasts);
         let connections = {
             let bridge = Rc::clone(&bridge);
             cx.new(|cx| ConnectionsView::new(state, bridge, credentials, cx))
@@ -114,6 +134,24 @@ impl Shell {
             rewards,
             _bridge: bridge,
             _pump: pump,
+            _toasts: toasts,
+        }
+    }
+
+    /// Recoge los avisos que dejó el modelo y los muestra como notificaciones de la ventana. Se llama cada vez que el
+    /// modelo cambia; si no hay avisos, no hace nada.
+    fn show_toasts(
+        &mut self,
+        state: Entity<UiState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if state.read(cx).toasts.is_empty() {
+            return;
+        }
+        let toasts = state.update(cx, |state, _| state.toasts.take());
+        for toast in &toasts {
+            window.push_notification(notification(toast), cx);
         }
     }
 
