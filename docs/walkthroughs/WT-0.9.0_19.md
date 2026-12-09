@@ -26,6 +26,9 @@ Pulsar con el teclado no anima.
 - `cargo fmt --all --check`, `cargo xtask docs-check` y `cargo xtask arch-check`.
 - No ejecutado, lo ejecuta el autor: compilación, `clippy`, pruebas y verlo en pantalla.
 
+El autor compiló en Windows (UCRT64): sobraba el `import` de `gpui` en `press.rs`, que `clippy -D warnings` rechaza;
+se quitó. `cargo run` compiló `syon-ui` sin más avisos que ese.
+
 ## Riesgos conocidos
 
 Las API de GPUI se comprobaron leyendo su código, no compilando. En el botón de enviar, la flecha del desplegable puede

@@ -7,7 +7,7 @@
 use gpui_kit::base::motion::{Transition, transition};
 use gpui_kit::{
     AnyElement, App, ElementId, Entity, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, RenderOnce, Styled as _, Window, div, gpui, px,
+    ParentElement as _, RenderOnce, Styled as _, Window, div, px,
 };
 use std::time::Duration;
 
