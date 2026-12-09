@@ -9,6 +9,7 @@ mod chat_sender;
 mod command_rules;
 mod credential_store;
 mod event_sink;
+mod image_store;
 mod music;
 mod music_player;
 mod music_source;
@@ -30,6 +31,7 @@ pub use chat_sender::{ChatSender, ChatText, MAX_CHAT_LENGTH, SendError, SendFutu
 pub use command_rules::{check_command, check_commands};
 pub use credential_store::{CredentialError, CredentialStore, Credentials};
 pub use event_sink::EventSink;
+pub use image_store::{EmoteImage, ImageError, ImageFuture, ImageStore, MAX_IMAGE_BYTES};
 pub use music::{
     EnqueueError, HISTORY_LIMIT, HistoryEntry, MAX_QUERY_CHARS, MusicLimits, MusicQuery,
     MusicQueue, PlayOutcome, QueryError, QueueEntry, Requester, Track, VIDEO_ID_LEN, VideoId,
