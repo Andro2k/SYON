@@ -39,6 +39,9 @@ lotes). Se guardarían con el puerto `ImageStore` de [ADR-0042](../adr/0042-imag
 - No ejecutado, lo ejecuta el autor: compilación, `clippy -D warnings`, pruebas (nueva: `la_hora_sale_como_hh_mm_en_la_zona_dada`)
   y verlo en pantalla.
 
+Al compilar el autor, `jiff` 1.1.1 no tiene `Timestamp::to_zoned`; el método de esa versión es `to_zoned_datetime`, el que ya
+usa el registro del engine. `clock` se comprobó aparte contra `jiff` 1.1.1 con los tres casos de su prueba.
+
 ## Riesgos conocidos
 
 - Si un icono de rol sale en blanco, mirar que `Crown`, `Sword`, `Gem` y `Star` estén en `ExtraIcons` de `assets.rs`.

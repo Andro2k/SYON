@@ -137,7 +137,12 @@ struct RoleBadge {
 /// Hora local `HH:MM` de un instante en milisegundos Unix; vacía si el instante no se puede representar.
 fn clock(unix_ms: i64, zone: &TimeZone) -> String {
     jiff::Timestamp::from_millisecond(unix_ms)
-        .map(|instant| instant.to_zoned(zone.clone()).strftime("%H:%M").to_string())
+        .map(|instant| {
+            instant
+                .to_zoned_datetime(zone.clone())
+                .strftime("%H:%M")
+                .to_string()
+        })
         .unwrap_or_default()
 }
 
