@@ -3,14 +3,20 @@
 //!
 //! La lista es un `MessageScroller`: pinta solo las filas visibles, mide su altura (un mensaje largo ocupa varias
 //! líneas) y sigue al último mensaje mientras no se suba a leer. Los datos viven en `UiState.chat`; la vista solo
-//! mantiene el número de filas del scroller al día con el modelo. Esa cuenta, el color del autor y a quién se envía
-//! están en funciones puras al principio del archivo para probarlas sin GPUI.
+//! mantiene el número de filas del scroller al día con el modelo. Esa cuenta, el color del autor, a quién se envía y
+//! qué emotes lleva cada mensaje están en funciones puras al principio del archivo para probarlas sin GPUI.
+//!
+//! Los emotes ([ADR-0042](../../../../docs/adr/0042-imagenes-de-emotes-en-disco.md)): un mensaje con emotes se parte con
+//! `split_message` y se dibuja como una fila que salta de línea, con el texto por palabras y cada emote como imagen de
+//! alto fijo. La imagen sale del archivo que el engine dejó en la caché; mientras no está (o si falla) se ve el nombre
+//! del emote con la misma altura, para que la fila no cambie de alto cuando llega. Al llegar filas nuevas la vista pide
+//! al engine las imágenes que aún no se han pedido.
 
 use crate::i18n::t;
 use crate::press::pressable;
 use crate::{
     bridge::EngineBridge,
-    models::{ChatFilter, ChatLine, PLATFORMS, UiState},
+    models::{ChatFilter, ChatLine, EmoteImageState, EmoteImagesModel, PLATFORMS, UiState},
 };
 use gpui_kit::component::{
     ActiveTheme, IconName, StyledExt,
@@ -25,11 +31,12 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    App, Context, Entity, Hsla, IntoElement, ParentElement, Render, Role, SharedString, Styled,
-    Subscription, Window, div, prelude::*, px, rgb,
+    AnyElement, App, Context, Entity, Hsla, IntoElement, ObjectFit, ParentElement, Render, Role,
+    SharedString, Styled, Subscription, Window, div, img, prelude::*, px, rgb,
 };
-use std::rc::Rc;
-use syon_domain::{ChatRoles, Platform};
+use std::{path::Path, rc::Rc};
+use syon_app::{ChatSegment, EmoteImage, split_message};
+use syon_domain::{ChatEmote, ChatRoles, Platform};
 
 /// Nombre de la plataforma en la interfaz.
 const fn platform_label(platform: Platform) -> &'static str {
@@ -95,6 +102,28 @@ fn role_labels(roles: ChatRoles) -> Vec<String> {
     .collect()
 }
 
+/// Alto con el que se dibuja un emote, en píxeles. El nombre que se ve mientras no hay imagen tiene el mismo alto.
+const EMOTE_HEIGHT: f32 = 24.0;
+
+/// Imágenes que hay que tener para dibujar los emotes de un mensaje de `platform`. Un emote con un identificador que no
+/// sirve para armar su dirección se deja fuera: se verá su nombre.
+fn emote_images(platform: Platform, emotes: &[ChatEmote]) -> Vec<EmoteImage> {
+    emotes
+        .iter()
+        .filter_map(|emote| EmoteImage::new(platform, &emote.id))
+        .collect()
+}
+
+/// Trozos del mensaje si lleva algún emote; `None` si es solo texto, que se dibuja de una pieza y conserva el ajuste de
+/// línea y la selección normales.
+fn body_segments(text: &str, emotes: &[ChatEmote]) -> Option<Vec<ChatSegment>> {
+    let segments = split_message(text, emotes);
+    let has_emote = segments
+        .iter()
+        .any(|segment| matches!(segment, ChatSegment::Emote { .. }));
+    has_emote.then_some(segments)
+}
+
 /// Lo que el scroller sabe del modelo: con qué filtro, cuántas filas y cuántas salieron ya por el tope.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Snapshot {
@@ -139,9 +168,69 @@ fn plan_sync(before: Snapshot, now: Snapshot) -> Plan {
     }
 }
 
-/// Una fila del chat: avatar, cabecera con autor, plataforma y roles, burbuja con el texto y, si la plataforma lo
-/// borró, un pie que lo dice. Los mensajes de la cuenta propia van a la derecha.
-fn chat_row(index: usize, line: &ChatLine, cx: &App) -> impl IntoElement {
+/// Emote dibujado: su imagen si ya está en la caché y, si no (todavía llega, falló o el archivo no se puede leer), su
+/// nombre atenuado con la misma altura.
+fn emote_element(
+    platform: Platform,
+    id: &str,
+    name: &str,
+    images: &EmoteImagesModel,
+    muted: Hsla,
+) -> AnyElement {
+    let name = SharedString::from(name.to_owned());
+    let placeholder = move || {
+        div()
+            .h(px(EMOTE_HEIGHT))
+            .flex()
+            .items_center()
+            .text_color(muted)
+            .child(name.clone())
+            .into_any_element()
+    };
+    let path =
+        EmoteImage::new(platform, id).and_then(|emote| images.path(&emote).map(Path::to_path_buf));
+    match path {
+        Some(path) => img(path)
+            .h(px(EMOTE_HEIGHT))
+            .flex_none()
+            .object_fit(ObjectFit::Contain)
+            .with_fallback(placeholder)
+            .into_any_element(),
+        None => placeholder(),
+    }
+}
+
+/// Cuerpo de un mensaje con emotes: una fila que salta de línea con el texto por palabras y cada emote como imagen.
+fn message_body(
+    platform: Platform,
+    segments: Vec<ChatSegment>,
+    images: &EmoteImagesModel,
+    muted: Hsla,
+) -> impl IntoElement {
+    let mut row = h_flex().flex_wrap().items_center().gap_x_1().min_w(px(0.0));
+    for segment in segments {
+        match segment {
+            ChatSegment::Text(text) => {
+                for word in text.split_whitespace() {
+                    row = row.child(SharedString::from(word.to_owned()));
+                }
+            }
+            ChatSegment::Emote { id, name } => {
+                row = row.child(emote_element(platform, &id, &name, images, muted));
+            }
+        }
+    }
+    row
+}
+
+/// Una fila del chat: avatar, cabecera con autor, plataforma y roles, burbuja con el texto (con sus emotes) y, si la
+/// plataforma lo borró, un pie que lo dice. Los mensajes de la cuenta propia van a la derecha.
+fn chat_row(
+    index: usize,
+    line: &ChatLine,
+    images: &EmoteImagesModel,
+    cx: &App,
+) -> impl IntoElement {
     let theme = cx.theme();
     let muted = theme.muted_foreground;
     let own = line.is_self == Some(true);
@@ -166,8 +255,11 @@ fn chat_row(index: usize, line: &ChatLine, cx: &App) -> impl IntoElement {
 
     let text = div()
         .min_w(px(0.0))
-        .when(line.deleted, |this| this.line_through().text_color(muted))
-        .child(SharedString::from(line.text.clone()));
+        .when(line.deleted, |this| this.line_through().text_color(muted));
+    let text = match body_segments(&line.text, &line.emotes) {
+        Some(segments) => text.child(message_body(line.platform, segments, images, muted)),
+        None => text.child(SharedString::from(line.text.clone())),
+    };
     let variant = if own {
         BubbleVariant::Tinted
     } else {
@@ -196,6 +288,34 @@ fn chat_row(index: usize, line: &ChatLine, cx: &App) -> impl IntoElement {
     message
 }
 
+/// Pide al engine las imágenes de los emotes de las últimas `count` filas visibles que aún no se han pedido. El modelo
+/// recuerda lo pedido, así que cada emote se pide una sola vez, y si no se puede ni lanzar el hilo del puente el emote
+/// queda como fallido y se ve su nombre. Actualizar el modelo aquí no avisa a las vistas: nada que dibujar cambia
+/// hasta que llega la imagen.
+fn request_images(state: &Entity<UiState>, bridge: &EngineBridge, count: usize, cx: &mut App) {
+    let wanted: Vec<EmoteImage> = {
+        let chat = &state.read(cx).chat;
+        let len = chat.visible_len();
+        (len.saturating_sub(count)..len)
+            .filter_map(|index| chat.visible_at(index))
+            .flat_map(|line| emote_images(line.platform, &line.emotes))
+            .collect()
+    };
+    if wanted.is_empty() {
+        return;
+    }
+    state.update(cx, |state, _| {
+        let to_fetch = state.images.request(wanted);
+        if let Err(error) = bridge.fetch_emote_images(to_fetch.clone()) {
+            for emote in to_fetch {
+                state
+                    .images
+                    .set(emote, EmoteImageState::Failed(error.to_string()));
+            }
+        }
+    });
+}
+
 /// Vista de la pantalla de Chat.
 pub(crate) struct ChatView {
     state: Entity<UiState>,
@@ -218,6 +338,7 @@ impl ChatView {
         cx: &mut Context<Self>,
     ) -> Self {
         let synced = Self::snapshot(&state, cx);
+        request_images(&state, &bridge, synced.len, cx);
         let scroller = cx.new(|cx| MessageScrollerState::new(synced.len, cx));
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("chat-placeholder")));
         let observe = cx.observe(&state, |this, _, cx| {
@@ -258,6 +379,12 @@ impl ChatView {
         let now = Self::snapshot(&self.state, cx);
         let plan = plan_sync(self.synced, now);
         self.synced = now;
+        let fresh = match plan {
+            Plan::Keep => 0,
+            Plan::Reset(len) => len,
+            Plan::Edit { append, .. } => append,
+        };
+        request_images(&self.state, &self.bridge, fresh, cx);
         match plan {
             Plan::Keep => {}
             Plan::Reset(len) => self
@@ -391,16 +518,14 @@ impl ChatView {
 impl Render for ChatView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.state.clone();
-        let feed =
-            MessageScroller::new(
-                "chat-feed",
-                self.scroller.clone(),
-                move |index, _, cx| match state.read(cx).chat.visible_at(index).cloned() {
-                    Some(line) => chat_row(index, &line, cx).into_any_element(),
-                    None => div().into_any_element(),
-                },
-            )
-            .with_jump_button_label(t!("chat-jump-to-latest"));
+        let feed = MessageScroller::new("chat-feed", self.scroller.clone(), move |index, _, cx| {
+            let model = state.read(cx);
+            match model.chat.visible_at(index).cloned() {
+                Some(line) => chat_row(index, &line, &model.images, cx).into_any_element(),
+                None => div().into_any_element(),
+            }
+        })
+        .with_jump_button_label(t!("chat-jump-to-latest"));
         v_flex()
             .size_full()
             .child(self.toolbar(cx))
@@ -465,6 +590,56 @@ mod tests {
             subscriber: true,
         };
         assert_eq!(role_labels(roles), ["Moderador", "Suscriptor"]);
+    }
+
+    fn emote(id: &str, text: &str, start: usize, end: usize) -> ChatEmote {
+        ChatEmote {
+            id: id.to_owned(),
+            text: text.to_owned(),
+            start,
+            end,
+        }
+    }
+
+    #[test]
+    fn las_imagenes_a_pedir_son_las_de_los_emotes_validos() {
+        let emotes = [
+            emote("25", "Kappa", 0, 5),
+            emote("../x", "malo", 6, 10),
+            emote("37226", "KEKW", 11, 15),
+        ];
+        let images = emote_images(Platform::Twitch, &emotes);
+        let ids: Vec<&str> = images.iter().map(EmoteImage::id).collect();
+        assert_eq!(ids, ["25", "37226"]);
+        assert!(
+            images
+                .iter()
+                .all(|image| image.platform() == Platform::Twitch)
+        );
+        assert!(emote_images(Platform::Kick, &[]).is_empty());
+    }
+
+    #[test]
+    fn un_mensaje_sin_emotes_se_dibuja_de_una_pieza() {
+        assert_eq!(body_segments("hola a todos", &[]), None);
+        // Un rango roto no cuenta como emote: sigue siendo solo texto.
+        assert_eq!(body_segments("hola", &[emote("25", "Kappa", 2, 99)]), None);
+    }
+
+    #[test]
+    fn un_mensaje_con_emotes_se_parte_en_trozos() {
+        let segments =
+            body_segments("Kappa hola", &[emote("25", "Kappa", 0, 5)]).expect("lleva un emote");
+        assert_eq!(
+            segments,
+            [
+                ChatSegment::Emote {
+                    id: "25".to_owned(),
+                    name: "Kappa".to_owned()
+                },
+                ChatSegment::Text(" hola".to_owned())
+            ]
+        );
     }
 
     #[test]
