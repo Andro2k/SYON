@@ -1,20 +1,6 @@
 # Rust
-target/
+/target
 **/*.rs.bk
-
-# Secretos y sesiones locales (nunca versionar)
+# Environment
 .env
-.env.*
 !.env.example
-.kick_tokens.json
-*.tokens.json
-
-# Logs
-*.log
-
-# Editores y sistema operativo
-.idea/
-.vscode/
-.DS_Store
-Thumbs.db
-.worktrees/
