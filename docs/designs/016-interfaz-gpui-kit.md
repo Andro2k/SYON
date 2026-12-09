@@ -156,7 +156,7 @@ estimación: las pantallas pueden agruparse o dividirse al implementarlas.
 7. `feat(engine)` y `feat(ui)`: conexiones e inicio de sesión; volver a resolver la identidad de Kick al cambiar de
    cuenta (**P11**), con su prueba en el engine.
 8. `feat(ui)`: ajustes, con `reload_settings` y el aviso de secciones inválidas.
-9. `feat(ui)`: recompensas con las de cada plataforma y `#N`; las **miniaturas (P38)** piden su propio ADR (biblioteca de
+9. `feat(ui)` (código hecho, [WT-0.9.0_21](../walkthroughs/WT-0.9.0_21.md); falta ejecutar las pruebas y mirarla el autor): recompensas con las de cada plataforma y `#N`; las **miniaturas (P38)** piden su propio ADR (biblioteca de
    imágenes y `ffmpeg` para vídeo) y van en un parche aparte (9b), justo después.
 10. `feat(ui)`: música (cola, playlists, volumen), voz y webhooks (destinos, prueba y estadísticas).
 11. `feat(ui)`: overlays (direcciones con token, copiar, estado) y la vista previa de D4.
