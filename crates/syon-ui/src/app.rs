@@ -26,7 +26,7 @@ const MIN_HEIGHT: f32 = 600.0;
 /// credenciales de la aplicación de cada plataforma, ya resueltas por el binario, para iniciar sesión desde la ventana.
 pub fn run(engine: Engine, credentials: PlatformCredentials) {
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(crate::assets::AppAssets)
         .run(move |cx: &mut App| {
             gpui_kit::init(cx);
             crate::i18n::init();

@@ -16,3 +16,4 @@ group-app = Aplicación
 shell-expand-sidebar = Desplegar la barra lateral
 shell-collapse-sidebar = Plegar la barra lateral
 shell-coming-soon = Próximamente
+status-platform = { $platform }: { $state }

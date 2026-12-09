@@ -7,7 +7,7 @@
 use gpui_kit::base::motion::{Transition, transition};
 use gpui_kit::{
     AnyElement, App, ElementId, Entity, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, RenderOnce, Styled as _, Window, div, px,
+    ParentElement as _, RenderOnce, Styled as _, Window, div, prelude::FluentBuilder as _, px,
 };
 use std::time::Duration;
 
@@ -23,6 +23,7 @@ const DIM: f32 = 0.2;
 pub(crate) struct Pressable {
     id: ElementId,
     button: AnyElement,
+    full_width: bool,
 }
 
 /// Envuelve `button` con la animación. `id` debe ser distinto para cada botón de la pantalla.
@@ -30,6 +31,15 @@ pub(crate) fn pressable(id: impl Into<ElementId>, button: impl IntoElement) -> P
     Pressable {
         id: id.into(),
         button: button.into_any_element(),
+        full_width: false,
+    }
+}
+
+/// Como [`pressable`], pero el envoltorio ocupa todo el ancho, para botones en una lista vertical.
+pub(crate) fn pressable_block(id: impl Into<ElementId>, button: impl IntoElement) -> Pressable {
+    Pressable {
+        full_width: true,
+        ..pressable(id, button)
     }
 }
 
@@ -48,6 +58,7 @@ impl RenderOnce for Pressable {
         div()
             .flex()
             .flex_shrink_0()
+            .when(self.full_width, Styled::w_full)
             .relative()
             .top(px(SINK * amount))
             .opacity(1.0 - DIM * amount)

@@ -44,6 +44,11 @@ const fn platform_name(platform: Platform) -> &'static str {
     }
 }
 
+/// Solo el texto de la etiqueta de la conexión.
+pub(crate) fn status_text(status: ConnectionStatus) -> String {
+    status_label(status).0
+}
+
 /// Texto y color de la etiqueta de la conexión.
 fn status_label(status: ConnectionStatus) -> (String, Tone) {
     match status {

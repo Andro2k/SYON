@@ -9,6 +9,7 @@ use crate::{
     bridge::EngineBridge,
     models::UiState,
     router::Destination,
+    status::StatusInfo,
     toasts::{Toast, ToastLevel},
     views::{
         chat::ChatView, commands::CommandsView, connections::ConnectionsView, rewards::RewardsView,
@@ -93,6 +94,7 @@ pub(crate) struct Shell {
     connections: Entity<ConnectionsView>,
     commands: Entity<CommandsView>,
     rewards: Entity<RewardsView>,
+    status: Entity<StatusInfo>,
     _bridge: Rc<EngineBridge>,
     _pump: Task<()>,
     /// Observa los modelos para mostrar los avisos de eventos; soltarla deja de mostrarlos.
@@ -122,6 +124,10 @@ impl Shell {
         // Los avisos de eventos (seguidor, suscripción, canje, directo) salen arriba a la derecha, sea cual sea la
         // pantalla abierta: por eso los muestra el armazón y no una vista.
         let toasts = cx.observe_in(&state, window, Self::show_toasts);
+        let status = {
+            let state = state.clone();
+            cx.new(|cx| StatusInfo::new(state, cx))
+        };
         let connections = {
             let bridge = Rc::clone(&bridge);
             cx.new(|cx| ConnectionsView::new(state, bridge, credentials, cx))
@@ -133,6 +139,7 @@ impl Shell {
             connections,
             commands,
             rewards,
+            status,
             _bridge: bridge,
             _pump: pump,
             _toasts: toasts,
@@ -232,6 +239,7 @@ impl Shell {
                     .child(separator())
                     .child(div().text_color(foreground).child(destination.title())),
             )
+            .right(self.status.clone())
     }
 
     fn skeleton(&self, destination: Destination, cx: &mut Context<Self>) -> impl IntoElement {

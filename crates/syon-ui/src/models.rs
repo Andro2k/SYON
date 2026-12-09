@@ -175,6 +175,14 @@ impl ChatModel {
         self.lines.is_empty()
     }
 
+    /// Mensajes guardados de `platform`, sin mirar el filtro.
+    pub fn count_for(&self, platform: Platform) -> usize {
+        self.lines
+            .iter()
+            .filter(|line| line.platform == platform)
+            .count()
+    }
+
     /// Mensajes descartados por el tope desde que arrancó la interfaz.
     pub fn evicted(&self) -> u64 {
         self.evicted
@@ -771,6 +779,17 @@ mod tests {
         assert_eq!(chat.evicted_visible(), 1);
         chat.set_filter(ChatFilter::Only(Platform::Twitch));
         assert_eq!(chat.evicted_visible(), 1);
+    }
+
+    #[test]
+    fn count_for_cuenta_los_mensajes_de_cada_plataforma_sin_mirar_el_filtro() {
+        let mut chat = ChatModel::new(10);
+        chat.apply(&chat_event(Platform::Kick, "a", "uno"));
+        chat.apply(&chat_event(Platform::Twitch, "b", "dos"));
+        chat.apply(&chat_event(Platform::Kick, "c", "tres"));
+        chat.set_filter(ChatFilter::Only(Platform::Twitch));
+        assert_eq!(chat.count_for(Platform::Kick), 2);
+        assert_eq!(chat.count_for(Platform::Twitch), 1);
     }
 
     #[test]

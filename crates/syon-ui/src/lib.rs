@@ -8,12 +8,14 @@
 #![warn(missing_docs)]
 
 mod app;
+mod assets;
 pub mod bridge;
 mod i18n;
 pub mod models;
 mod press;
 mod router;
 mod shell;
+mod status;
 pub mod toasts;
 mod views;
 

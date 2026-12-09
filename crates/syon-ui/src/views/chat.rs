@@ -13,13 +13,13 @@
 //! al engine las imágenes que aún no se han pedido.
 
 use crate::i18n::t;
-use crate::press::pressable;
+use crate::press::{pressable, pressable_block};
 use crate::{
     bridge::EngineBridge,
     models::{ChatFilter, ChatLine, EmoteImageState, EmoteImagesModel, PLATFORMS, UiState},
 };
 use gpui_kit::component::{
-    ActiveTheme, IconName, StyledExt,
+    ActiveTheme, IconName, Selectable as _, Sizable as _, StyledExt, WindowExt as _,
     avatar::Avatar,
     bubble::{Bubble, BubbleVariant},
     button::{Button, ButtonVariants, DropdownButton},
@@ -419,22 +419,29 @@ impl ChatView {
         cx.notify();
     }
 
+    /// Franja de arriba de la lista: el botón que abre el panel lateral. El contador de mensajes está en la barra de
+    /// estado.
     fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
-        let chat = &self.state.read(cx).chat;
-        let shown = chat.visible_len();
-        let evicted = chat.evicted();
-        let count = if evicted > 0 {
-            t!("chat-count-with-evicted", shown = shown, evicted = evicted)
-        } else {
-            t!("chat-count", count = shown)
-        };
-        h_flex().px_3().pb_2().gap_2().items_center().child(
-            div()
-                .text_sm()
-                .text_color(muted)
-                .child(SharedString::from(count)),
-        )
+        h_flex().px_3().pb_2().justify_end().child(pressable(
+            "press-chat-panel",
+            Button::new("chat-panel")
+                .ghost()
+                .small()
+                .icon(IconName::PanelRightOpen)
+                .label(t!("chat-panel-open"))
+                .on_click(cx.listener(|this, _, window, cx| this.open_panel(window, cx))),
+        ))
+    }
+
+    /// Abre el panel lateral derecho con los filtros del chat.
+    fn open_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let panel = cx.new(|cx| ChatPanel::new(self.state.clone(), cx));
+        window.open_sheet(cx, move |sheet, _, _| {
+            sheet
+                .title(t!("chat-panel-title"))
+                .size(px(320.0))
+                .child(panel.clone())
+        });
     }
 
     fn composer(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -512,6 +519,75 @@ impl ChatView {
                     .text_color(danger)
                     .child(SharedString::from(failure))
             }))
+    }
+}
+
+/// Contenido del panel lateral: a qué plataformas se muestra y cuántos mensajes hay de cada una. Elegir una opción
+/// cambia el mismo filtro que el desplegable de enviar.
+struct ChatPanel {
+    state: Entity<UiState>,
+    _observe: Subscription,
+}
+
+impl ChatPanel {
+    fn new(state: Entity<UiState>, cx: &mut Context<Self>) -> Self {
+        let observe = cx.observe(&state, |_, _, cx| cx.notify());
+        Self {
+            state,
+            _observe: observe,
+        }
+    }
+}
+
+impl Render for ChatPanel {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let chat = &self.state.read(cx).chat;
+        let current = chat.filter();
+        let evicted = chat.evicted();
+        let mut options = v_flex().gap_2();
+        for (index, (label, filter)) in send_choices().into_iter().enumerate() {
+            let count = match filter {
+                ChatFilter::All => chat.len(),
+                ChatFilter::Only(platform) => chat.count_for(platform),
+            };
+            let state = self.state.clone();
+            options = options.child(pressable_block(
+                ("press-chat-filter", index),
+                Button::new(("chat-filter", index))
+                    .w_full()
+                    .selected(current == filter)
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .justify_between()
+                            .child(label)
+                            .child(SharedString::from(count.to_string())),
+                    )
+                    .on_click(move |_, _, cx| {
+                        state.update(cx, |state, cx| {
+                            state.chat.set_filter(filter);
+                            cx.notify();
+                        });
+                    }),
+            ));
+        }
+        v_flex()
+            .gap_3()
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(muted)
+                    .child(t!("chat-panel-show")),
+            )
+            .child(options)
+            .when(evicted > 0, |this| {
+                this.child(div().text_xs().text_color(muted).child(t!(
+                    "chat-count-with-evicted",
+                    shown = chat.len(),
+                    evicted = evicted
+                )))
+            })
     }
 }
 
