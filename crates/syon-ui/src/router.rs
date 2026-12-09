@@ -68,21 +68,6 @@ impl Destination {
             Self::Settings => t!("group-app"),
         }
     }
-
-    /// Qué hará la pantalla cuando esté hecha; se muestra mientras es un esqueleto.
-    pub(crate) fn blurb(self) -> String {
-        match self {
-            Self::Chat => t!("blurb-chat"),
-            Self::Connections => t!("blurb-connections"),
-            Self::Commands => t!("blurb-commands"),
-            Self::Rewards => t!("blurb-rewards"),
-            Self::Music => t!("blurb-music"),
-            Self::Voice => t!("blurb-voice"),
-            Self::Webhooks => t!("blurb-webhooks"),
-            Self::Overlays => t!("blurb-overlays"),
-            Self::Settings => t!("blurb-settings"),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -123,6 +108,5 @@ mod tests {
         let titles: HashSet<_> = all().into_iter().map(Destination::title).collect();
         assert_eq!(titles.len(), 9);
         assert!(titles.iter().all(|title| !title.is_empty()));
-        assert!(all().into_iter().all(|d| !d.blurb().is_empty()));
     }
 }

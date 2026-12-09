@@ -97,8 +97,8 @@ pantalla según un destino (un `enum` con historial de navegación) y una **barr
 reproducción. En SYON:
 
 - **Hecho (P73 y P76):** barra lateral como riel de iconos con dos grupos («En directo»: Chat y Conexiones; «Contenido»:
-  Recompensas, Música, Voz, Webhooks y Overlays) y Ajustes abajo, que se despliega con el botón de la cabecera de la
-  página; página con miga de pan, título y subtítulo dentro de un marco; destinos como `enum` (`router.rs`) y esqueletos de
+  Recompensas, Música, Voz, Webhooks y Overlays) y Ajustes abajo, que se despliega con el botón de la barra de estado
+  de arriba (P84, `StatusBar` con la miga de pan); página dentro de un marco, sin título ni subtítulo; destinos como `enum` (`router.rs`) y esqueletos de
   pantalla.
 - **Pendiente (P74):** historial con atrás y adelante, campo de filtro en la barra de título, barra inferior de estado
   (música sonando y plataformas conectadas, con datos del puente de P70). 

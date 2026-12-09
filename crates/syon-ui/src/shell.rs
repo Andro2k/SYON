@@ -1,6 +1,6 @@
-//! El armazón de la ventana: un riel de iconos a la izquierda que se despliega con el botón de la cabecera de la
-//! página, y el contenido dentro de un marco con miga de pan, título y subtítulo. Las pantallas que aún no existen
-//! muestran un esqueleto con lo que harán.
+//! El armazón de la ventana: una barra de estado arriba, con el botón que despliega la barra lateral y la miga de
+//! pan; debajo, un riel de iconos a la izquierda y el contenido dentro de un marco. Las pantallas que aún no existen
+//! muestran un esqueleto.
 
 use crate::i18n::t;
 use crate::press::pressable;
@@ -16,9 +16,9 @@ use crate::{
 use gpui_kit::component::{
     ActiveTheme, Collapsible, Icon, IconName, StyledExt, TitleBar, h_flex,
     sidebar::{
-        Sidebar, SidebarGroup, SidebarHeader, SidebarItem, SidebarMenu, SidebarMenuItem,
-        SidebarToggleButton,
+        Sidebar, SidebarGroup, SidebarItem, SidebarMenu, SidebarMenuItem, SidebarToggleButton,
     },
+    status_bar::StatusBar,
     v_flex,
 };
 use gpui_kit::{
@@ -95,7 +95,7 @@ impl Shell {
         };
         let commands = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
-            cx.new(|cx| CommandsView::new(state, bridge, cx))
+            cx.new(|cx| CommandsView::new(state, bridge, window, cx))
         };
         let rewards = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
@@ -152,17 +152,6 @@ impl Shell {
             .w(px(SIDEBAR_WIDTH))
             .collapsible(true)
             .collapsed(collapsed)
-            .header(
-                SidebarHeader::new().child(
-                    h_flex()
-                        .gap_2()
-                        .items_center()
-                        .child(Icon::new(IconName::GalleryVerticalEnd))
-                        .when(!collapsed, |this| {
-                            this.child(div().font_semibold().child("SYON"))
-                        }),
-                ),
-            )
             .child(self.group(Destination::Chat.group(), &Destination::LIVE, cx))
             .child(self.group(Destination::Commands.group(), &Destination::CONTENT, cx))
             // Sin `SidebarFooter`: ese componente dibuja su propio recuadro con relleno y resalte, y deja el icono
@@ -170,19 +159,20 @@ impl Shell {
             .footer(div().w_full().child(settings))
     }
 
-    /// Botón de plegar, divisor y miga de pan: SYON, el grupo y la pantalla.
-    fn page_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// Barra de estado de arriba: botón de plegar, divisor y miga de pan (SYON, el grupo y la pantalla).
+    fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let (muted, border, foreground) = (theme.muted_foreground, theme.border, theme.foreground);
         let destination = self.destination;
         let collapsed = self.collapsed;
         let separator = || Icon::new(IconName::ChevronRight).size_3().text_color(muted);
-        h_flex()
+        StatusBar::new()
+            // La barra va arriba: el filete separa por debajo, no por encima.
+            .border_t_0()
+            .border_b_1()
             .px_3()
             .py_2()
-            .gap_2()
-            .items_center()
-            .child(pressable(
+            .left(pressable(
                 "press-sidebar-toggle",
                 SidebarToggleButton::new()
                     .collapsed(collapsed)
@@ -196,8 +186,8 @@ impl Shell {
                         cx.notify();
                     })),
             ))
-            .child(div().w(px(1.0)).h(px(16.0)).bg(border))
-            .child(
+            .left(div().w(px(1.0)).h(px(16.0)).bg(border))
+            .left(
                 h_flex()
                     .gap_2()
                     .items_center()
@@ -207,27 +197,6 @@ impl Shell {
                     .child(div().text_color(muted).child(destination.group()))
                     .child(separator())
                     .child(div().text_color(foreground).child(destination.title())),
-            )
-    }
-
-    /// Título grande y subtítulo de la pantalla.
-    fn page_title(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
-        v_flex()
-            .px_4()
-            .pb_3()
-            .gap_1()
-            .child(
-                div()
-                    .text_2xl()
-                    .font_semibold()
-                    .child(self.destination.title()),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(muted)
-                    .child(self.destination.blurb()),
             )
     }
 
@@ -273,9 +242,7 @@ impl Render for Shell {
                     .border_color(border)
                     .rounded_lg()
                     .overflow_hidden()
-                    .child(self.page_bar(cx))
-                    .child(self.page_title(cx))
-                    .child(div().flex_1().min_h(px(0.0)).child(content)),
+                    .child(div().flex_1().min_h(px(0.0)).pt_3().child(content)),
             ),
         );
         // Windows, macOS y los compositores con decoración de servidor ya dibujan su propia barra.
@@ -283,6 +250,7 @@ impl Render for Shell {
         v_flex()
             .size_full()
             .when(client_decorated, |this| this.child(title_bar()))
+            .child(self.status_bar(cx))
             .child(div().flex_1().min_h(px(0.0)).child(body))
     }
 }

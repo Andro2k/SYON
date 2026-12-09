@@ -1,5 +1,6 @@
-//! Pantalla de Comandos: lista, alta, edición, activación y borrado de los comandos de chat. La vista arma la lista
-//! nueva y se la entrega al engine, que la valida, la guarda y la aplica.
+//! Pantalla de Comandos: tabla con alta, edición, activación y borrado de los comandos de chat. La vista arma la lista
+//! nueva y se la entrega al engine, que la valida, la guarda y la aplica. Las opciones de cada fila van en un menú de
+//! la última columna.
 
 use crate::i18n::t;
 use crate::press::pressable;
@@ -9,17 +10,19 @@ use crate::{
     views::chat_rules::ChatRulesForm,
 };
 use gpui_kit::component::{
-    ActiveTheme, Selectable as _, Sizable as _, StyledExt, WindowExt as _,
+    ActiveTheme, IconName, Selectable as _, Sizable as _, StyledExt, WindowExt as _,
     button::{Button, ButtonVariant, ButtonVariants as _},
     checkbox::Checkbox,
     h_flex,
     input::{Input, InputState},
+    menu::{DropdownMenu as _, PopupMenuItem},
     switch::Switch,
+    table::{Column, DataTable, TableDelegate, TableState},
     v_flex,
 };
 use gpui_kit::{
     App, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
-    Window, div, prelude::*, px,
+    WeakEntity, Window, div, prelude::*, px,
 };
 use std::rc::Rc;
 use syon_app::{ChatCommand, MinimumChatRole, check_commands};
@@ -76,10 +79,158 @@ fn current(state: &Entity<UiState>, cx: &App) -> Vec<ChatCommand> {
     state.read(cx).settings.settings.chat.commands.clone()
 }
 
+/// Datos y dibujo de la tabla de comandos.
+struct CommandsTable {
+    rows: Vec<ChatCommand>,
+    prefix: String,
+    view: WeakEntity<CommandsView>,
+    columns: Vec<Column>,
+}
+
+impl CommandsTable {
+    fn new(view: WeakEntity<CommandsView>, rows: Vec<ChatCommand>, prefix: String) -> Self {
+        let columns = vec![
+            Column::new("name", t!("commands-column-name")).width(px(160.0)),
+            Column::new("response", t!("commands-response")).width(px(420.0)),
+            Column::new("role", t!("commands-column-role")).width(px(140.0)),
+            Column::new("enabled", t!("commands-column-enabled")).width(px(90.0)),
+            // Última columna, fija a la derecha: el menú de opciones de la fila.
+            Column::new("options", "")
+                .width(px(64.0))
+                .fixed_right()
+                .resizable(false)
+                .movable(false)
+                .selectable(false),
+        ];
+        Self {
+            rows,
+            prefix,
+            view,
+            columns,
+        }
+    }
+
+    fn enabled_switch(&self, row_ix: usize, enabled: bool) -> gpui_kit::AnyElement {
+        let view = self.view.clone();
+        Switch::new(("command-enabled", row_ix))
+            .checked(enabled)
+            .on_click(move |enabled: &bool, _, cx| {
+                let enabled = *enabled;
+                view.update(cx, |this, cx| this.set_enabled(row_ix, enabled, cx))
+                    .ok();
+            })
+            .into_any_element()
+    }
+
+    fn options_menu(&self, row_ix: usize) -> gpui_kit::AnyElement {
+        let view = self.view.clone();
+        pressable(
+            ("press-command-options", row_ix),
+            Button::new(("command-options", row_ix))
+                .ghost()
+                .small()
+                .icon(IconName::Ellipsis)
+                .accessibility_label(t!("commands-options"))
+                .dropdown_menu(move |menu, _, _| {
+                    let (edit, delete) = (view.clone(), view.clone());
+                    menu.item(PopupMenuItem::new(t!("commands-edit")).on_click(
+                        move |_, window, cx| {
+                            edit.update(cx, |this, cx| this.open_form(Some(row_ix), window, cx))
+                                .ok();
+                        },
+                    ))
+                    .item(
+                        PopupMenuItem::new(t!("commands-delete")).danger().on_click(
+                            move |_, window, cx| {
+                                delete
+                                    .update(cx, |this, cx| {
+                                        this.confirm_delete(row_ix, window, cx);
+                                    })
+                                    .ok();
+                            },
+                        ),
+                    )
+                }),
+        )
+        .into_any_element()
+    }
+}
+
+impl TableDelegate for CommandsTable {
+    fn columns_count(&self, _: &App) -> usize {
+        self.columns.len()
+    }
+
+    fn rows_count(&self, _: &App) -> usize {
+        self.rows.len()
+    }
+
+    fn column(&self, col_ix: usize, _: &App) -> Column {
+        self.columns[col_ix].clone()
+    }
+
+    fn render_td(
+        &mut self,
+        row_ix: usize,
+        col_ix: usize,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let Some(command) = self.rows.get(row_ix) else {
+            return div().into_any_element();
+        };
+        match col_ix {
+            0 => div()
+                .font_semibold()
+                .truncate()
+                .child(SharedString::from(format!(
+                    "{}{}",
+                    self.prefix, command.name
+                )))
+                .into_any_element(),
+            1 => div()
+                .truncate()
+                .child(SharedString::from(command.response.clone()))
+                .into_any_element(),
+            2 => div()
+                .truncate()
+                .child(role_label(command.minimum_role))
+                .into_any_element(),
+            3 => self.enabled_switch(row_ix, command.enabled),
+            _ => self.options_menu(row_ix),
+        }
+    }
+
+    fn cell_label(&self, row_ix: usize, col_ix: usize, _: &App) -> Option<SharedString> {
+        let command = self.rows.get(row_ix)?;
+        match col_ix {
+            0 => Some(format!("{}{}", self.prefix, command.name).into()),
+            1 => Some(command.response.clone().into()),
+            2 => Some(role_label(command.minimum_role).into()),
+            _ => None,
+        }
+    }
+
+    fn render_empty(
+        &mut self,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(cx.theme().muted_foreground)
+            .child(t!("commands-empty"))
+    }
+}
+
 /// Vista de la pantalla de Comandos.
 pub(crate) struct CommandsView {
     state: Entity<UiState>,
     bridge: Rc<EngineBridge>,
+    table: Entity<TableState<CommandsTable>>,
     /// Por qué no se pudo lanzar el último guardado.
     error: Option<String>,
     /// Formulario de reglas generales, mientras está abierto.
@@ -91,15 +242,56 @@ impl CommandsView {
     pub(crate) fn new(
         state: Entity<UiState>,
         bridge: Rc<EngineBridge>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let observe = cx.observe(&state, |_, _, cx| cx.notify());
+        let view = cx.weak_entity();
+        let rows = current(&state, cx);
+        let prefix = state.read(cx).settings.settings.chat.prefix.clone();
+        let table = cx.new(|cx| {
+            TableState::new(CommandsTable::new(view, rows, prefix), window, cx)
+                .col_movable(false)
+                .col_selectable(false)
+                .sortable(false)
+        });
+        let observe = cx.observe(&state, |this, _, cx| {
+            this.sync_table(cx);
+            cx.notify();
+        });
         Self {
             state,
             bridge,
+            table,
             error: None,
             rules: None,
             _observe: observe,
+        }
+    }
+
+    /// Pasa a la tabla la lista y el prefijo que hay ahora en los ajustes.
+    fn sync_table(&mut self, cx: &mut Context<Self>) {
+        let rows = current(&self.state, cx);
+        let prefix = self
+            .state
+            .read(cx)
+            .settings
+            .settings
+            .chat
+            .prefix
+            .to_string();
+        self.table.update(cx, |table, cx| {
+            let delegate = table.delegate_mut();
+            delegate.rows = rows;
+            delegate.prefix = prefix;
+            cx.notify();
+        });
+    }
+
+    fn set_enabled(&mut self, index: usize, enabled: bool, cx: &mut Context<Self>) {
+        let mut commands = current(&self.state, cx);
+        if let Some(command) = commands.get_mut(index) {
+            command.enabled = enabled;
+            self.save(commands, cx);
         }
     }
 
@@ -168,78 +360,15 @@ impl CommandsView {
                 })
         });
     }
-
-    fn row(&self, index: usize, command: &ChatCommand, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let (muted, border) = (theme.muted_foreground, theme.border);
-        let prefix = &self.state.read(cx).settings.settings.chat.prefix;
-        let name = SharedString::from(format!("{prefix}{}", command.name));
-        h_flex()
-            .gap_3()
-            .items_center()
-            .p_3()
-            .border_1()
-            .border_color(border)
-            .rounded_lg()
-            .child(div().w(px(140.0)).font_semibold().truncate().child(name))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .truncate()
-                    .child(SharedString::from(command.response.clone())),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(muted)
-                    .child(role_label(command.minimum_role)),
-            )
-            .child(
-                Switch::new(("command-enabled", index))
-                    .checked(command.enabled)
-                    .on_click(cx.listener(move |this, enabled: &bool, _, cx| {
-                        let mut commands = current(&this.state, cx);
-                        if let Some(command) = commands.get_mut(index) {
-                            command.enabled = *enabled;
-                            this.save(commands, cx);
-                        }
-                    })),
-            )
-            .child(pressable(
-                ("press-command-edit", index),
-                Button::new(("command-edit", index))
-                    .small()
-                    .label(t!("commands-edit"))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_form(Some(index), window, cx);
-                    })),
-            ))
-            .child(pressable(
-                ("press-command-delete", index),
-                Button::new(("command-delete", index))
-                    .small()
-                    .ghost()
-                    .label(t!("commands-delete"))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.confirm_delete(index, window, cx);
-                    })),
-            ))
-    }
 }
 
 impl Render for CommandsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (muted, danger) = (cx.theme().muted_foreground, cx.theme().danger);
-        let commands = current(&self.state, cx);
+        let danger = cx.theme().danger;
         let error = self
             .error
             .clone()
             .or_else(|| self.state.read(cx).settings.reload_error.clone());
-        let mut rows = Vec::with_capacity(commands.len());
-        for (index, command) in commands.iter().enumerate() {
-            rows.push(self.row(index, command, cx).into_any_element());
-        }
         v_flex()
             .id("commands")
             .size_full()
@@ -249,6 +378,7 @@ impl Render for CommandsView {
             .gap_2()
             .child(
                 h_flex()
+                    .flex_shrink_0()
                     .gap_2()
                     .child(pressable(
                         "press-command-new",
@@ -271,12 +401,16 @@ impl Render for CommandsView {
             )
             .children(self.rules.clone())
             .when_some(error, |this, error| {
-                this.child(div().text_color(danger).child(error))
+                this.child(div().flex_shrink_0().text_color(danger).child(error))
             })
-            .when(commands.is_empty(), |this| {
-                this.child(div().text_color(muted).child(t!("commands-empty")))
-            })
-            .children(rows)
+            // Con las reglas abiertas la página se desplaza; la tabla no baja de esta altura.
+            .child(
+                div().flex_1().min_h(px(240.0)).child(
+                    DataTable::new(&self.table)
+                        .bordered(false)
+                        .accessibility_label(t!("commands-table-label")),
+                ),
+            )
     }
 }
 
