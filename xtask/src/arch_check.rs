@@ -27,6 +27,7 @@ const ADAPTER_PREFIXES: &[&str] = &[
     "syon-music-",
     "syon-webhook-",
     "syon-overlay-",
+    "syon-assets-",
 ];
 
 /// Papel de un crate según su nombre; `None` si la tabla no lo conoce.
@@ -408,6 +409,12 @@ mod tests {
     #[test]
     fn role_of_recognizes_overlay_adapter() {
         assert_eq!(role_of("syon-overlay-http"), Some(Role::Adapter));
+    }
+
+    /// El almacén de imágenes de emotes (P83, ADR-0042) es un adaptador: `syon-assets-http`.
+    #[test]
+    fn role_of_recognizes_assets_adapter() {
+        assert_eq!(role_of("syon-assets-http"), Some(Role::Adapter));
     }
 
     #[test]

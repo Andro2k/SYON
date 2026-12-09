@@ -7921,6 +7921,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "syon-assets-http"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "syon-app",
+ "syon-domain",
+ "tokio",
+]
+
+[[package]]
 name = "syon-domain"
 version = "0.1.0"
 

@@ -42,6 +42,7 @@ crates/
   syon-tts-rodio/       adaptador de reproducción: suena el WAV de la voz con rodio
   syon-overlay-http/    adaptador del servidor local de overlays: páginas, medios y WebSocket en 127.0.0.1 (Axum sobre Hyper)
   syon-webhook-reqwest/ adaptador de los webhooks salientes: da formato a la carga (genérica o de Discord), la firma con HMAC-SHA256 y la envía con reqwest
+  syon-assets-http/     adaptador de las imágenes de emotes: las baja del CDN de Kick y Twitch con reqwest y las guarda en ~/.SYON/cache/images
   syon-engine/          ensambla todo: bus, rutas, logging, runtime, conectores; corre sin interfaz
   syon-ui/              interfaz gráfica con GPUI Kit (F9): por ahora, una ventana con el spike de F9 (temporal) y el engine
   syon/                 binario de consola: run (conecta y muestra eventos) y login; credenciales de la aplicación
