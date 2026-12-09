@@ -40,6 +40,9 @@ conectarse; y poner un panel lateral derecho (`Sheet`) en esa franja.
 - No ejecutado, lo ejecuta el autor: compilación, `clippy -D warnings`, pruebas (hay nuevas en `assets.rs` y
   `models.rs`) y verlo en pantalla. Las API se comprobaron leyendo `gpui-component 0.12.0` y `gpui-kit-assets 0.12.0`.
 
+Al compilar el autor, `press.rs` usaba `Styled::w_full` con `Styled` importado solo como `_`; se cambió por una
+clausura. El resto de `syon-ui` quedó pendiente de ese error.
+
 ## Riesgos conocidos
 
 - Si un icono sale en blanco, mirar que `AppAssets` esté registrado y que la ruta sea la de `assets.rs`.

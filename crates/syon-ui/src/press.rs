@@ -58,7 +58,7 @@ impl RenderOnce for Pressable {
         div()
             .flex()
             .flex_shrink_0()
-            .when(self.full_width, Styled::w_full)
+            .when(self.full_width, |this| this.w_full())
             .relative()
             .top(px(SINK * amount))
             .opacity(1.0 - DIM * amount)
