@@ -765,10 +765,10 @@ impl Render for RewardForm {
                     Button::new(("reward-platform", index))
                         .small()
                         .label(platform_label(platform))
-                        .selected(self.platform == platform),
+                        .selected(self.platform == platform)
+                        // La plataforma identifica la recompensa: una asociación que existe no se pasa a otra.
+                        .disabled(editing),
                 )
-                // La plataforma identifica la recompensa: una asociación que existe no se pasa a otra.
-                .disabled(editing)
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.platform = platform;
                     cx.notify();
