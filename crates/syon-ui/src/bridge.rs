@@ -19,8 +19,8 @@
 
 use crate::i18n::t;
 use crate::models::{
-    BusLoad, CatalogState, ChatSendReport, LoginState, MusicModel, OverlaysModel, RewardActivity,
-    StartState,
+    BusLoad, CatalogState, ChatSendReport, LoginState, MappingsState, MusicModel, OverlaysModel,
+    RewardActivity, StartState,
 };
 use std::{
     future::Future,
@@ -35,7 +35,10 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
-use syon_app::{ChatCommand, ChatSettings, ConnectionStatus, Settings};
+use syon_app::{
+    AdminError, ChatCommand, ChatSettings, ConnectionStatus, MappingEdit, NewMapping, RewardStore,
+    Settings,
+};
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
     AppCredentials, Engine, LoginError, LoginOutcome, MusicHandle, OverlayPage,
@@ -155,6 +158,10 @@ pub enum UiMessage {
         /// Nuevo estado.
         state: CatalogState,
     },
+    /// Las asociaciones recompensa → medio que hay guardadas ahora.
+    RewardMappings(MappingsState),
+    /// Un alta, edición o baja de asociación no se pudo hacer; el texto dice por qué.
+    RewardMappingFailed(String),
     /// Qué hizo SYON con un canje.
     RewardActivity(RewardActivity),
     /// Los ajustes se recargaron.
@@ -620,6 +627,61 @@ impl EngineBridge {
         })
     }
 
+    /// Lee las asociaciones recompensa → medio de `rewards.sqlite3` y avisa `RewardMappings`.
+    pub fn load_reward_mappings(&self) -> io::Result<()> {
+        self.spawn_task("asociaciones", |engine, sender| {
+            let store = engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .reward_store();
+            sender.send(UiMessage::RewardMappings(read_mappings(store.as_ref())));
+        })
+    }
+
+    /// Crea o sustituye la asociación de una recompensa. Avisa `RewardMappings` con la lista nueva o
+    /// `RewardMappingFailed` con el motivo.
+    pub fn add_reward_mapping(&self, new: NewMapping) -> io::Result<()> {
+        self.change_mappings("asociacion-alta", move |store| {
+            syon_app::add_mapping(store, new).map(drop)
+        })
+    }
+
+    /// Cambia lo indicado de una asociación que existe. Avisa igual que [`Self::add_reward_mapping`].
+    pub fn edit_reward_mapping(&self, edit: MappingEdit) -> io::Result<()> {
+        self.change_mappings("asociacion-edicion", move |store| {
+            syon_app::edit_mapping(store, edit).map(drop)
+        })
+    }
+
+    /// Quita la asociación de una recompensa. Avisa igual que [`Self::add_reward_mapping`].
+    pub fn remove_reward_mapping(&self, platform: Platform, title: String) -> io::Result<()> {
+        self.change_mappings("asociacion-baja", move |store| {
+            syon_app::remove_mapping(store, platform, &title).map(drop)
+        })
+    }
+
+    /// Hace un cambio sobre las asociaciones en un hilo propio. Si sale bien, el servicio de recompensas aplica la
+    /// lista nueva y la interfaz recibe la que quedó guardada; si no, recibe el motivo y no se guardó nada.
+    fn change_mappings(
+        &self,
+        name: &str,
+        change: impl FnOnce(&dyn RewardStore) -> Result<(), AdminError> + Send + 'static,
+    ) -> io::Result<()> {
+        self.spawn_task(name, move |engine, sender| {
+            let guard = engine.read().unwrap_or_else(PoisonError::into_inner);
+            let store = guard.reward_store();
+            let message = match change(store.as_ref()) {
+                Ok(()) => {
+                    guard.reload_rewards();
+                    UiMessage::RewardMappings(read_mappings(store.as_ref()))
+                }
+                Err(error) => UiMessage::RewardMappingFailed(error.to_string()),
+            };
+            drop(guard);
+            sender.send(message);
+        })
+    }
+
     /// Envía `text` a las plataformas dadas, en un hilo propio, y avisa `ChatSent` con un resultado por plataforma.
     pub fn send_chat(&self, platforms: Vec<Platform>, text: String) -> io::Result<()> {
         let chat = self.chat.clone();
@@ -682,6 +744,17 @@ impl Drop for EngineBridge {
 fn join_all(workers: Vec<JoinHandle<()>>) {
     for worker in workers {
         let _ = worker.join();
+    }
+}
+
+/// Lee las asociaciones del almacén para la interfaz.
+fn read_mappings(store: &dyn RewardStore) -> MappingsState {
+    match store.load() {
+        Ok(load) => MappingsState::Loaded {
+            mappings: load.mappings,
+            warnings: load.warnings,
+        },
+        Err(error) => MappingsState::Failed(error.to_string()),
     }
 }
 
@@ -1118,5 +1191,42 @@ mod tests {
         };
         assert_eq!(activity.title, "Hidrátate");
         assert_eq!(activity.platform, Platform::Twitch);
+    }
+
+    /// Almacén en memoria para probar la lectura de asociaciones sin SQLite.
+    struct FixedStore(Result<syon_app::RewardsLoad, ()>);
+
+    impl RewardStore for FixedStore {
+        fn load(&self) -> Result<syon_app::RewardsLoad, syon_app::RewardStoreError> {
+            self.0
+                .clone()
+                .map_err(|()| syon_app::RewardStoreError::Invalid {
+                    path: "rewards.sqlite3".into(),
+                    detail: "ilegible".to_owned(),
+                })
+        }
+
+        fn save(&self, _: &[syon_app::RewardMapping]) -> Result<(), syon_app::RewardStoreError> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn las_asociaciones_leidas_llevan_sus_avisos_y_un_almacen_ilegible_dice_por_que() {
+        let load = syon_app::RewardsLoad {
+            mappings: Vec::new(),
+            warnings: vec!["una descartada".to_owned()],
+        };
+        match read_mappings(&FixedStore(Ok(load))) {
+            MappingsState::Loaded { mappings, warnings } => {
+                assert!(mappings.is_empty());
+                assert_eq!(warnings, ["una descartada"]);
+            }
+            other => panic!("{other:?}"),
+        }
+        match read_mappings(&FixedStore(Err(()))) {
+            MappingsState::Failed(reason) => assert!(reason.contains("ilegible"), "{reason}"),
+            other => panic!("{other:?}"),
+        }
     }
 }

@@ -9,7 +9,9 @@ use crate::{
     bridge::EngineBridge,
     models::UiState,
     router::Destination,
-    views::{chat::ChatView, commands::CommandsView, connections::ConnectionsView},
+    views::{
+        chat::ChatView, commands::CommandsView, connections::ConnectionsView, rewards::RewardsView,
+    },
 };
 use gpui_kit::component::{
     ActiveTheme, Collapsible, Icon, IconName, StyledExt, TitleBar, h_flex,
@@ -74,6 +76,7 @@ pub(crate) struct Shell {
     chat: Entity<ChatView>,
     connections: Entity<ConnectionsView>,
     commands: Entity<CommandsView>,
+    rewards: Entity<RewardsView>,
     _bridge: Rc<EngineBridge>,
     _pump: Task<()>,
 }
@@ -94,6 +97,10 @@ impl Shell {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| CommandsView::new(state, bridge, cx))
         };
+        let rewards = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| RewardsView::new(state, bridge, cx))
+        };
         let connections = {
             let bridge = Rc::clone(&bridge);
             cx.new(|cx| ConnectionsView::new(state, bridge, credentials, cx))
@@ -104,6 +111,7 @@ impl Shell {
             chat,
             connections,
             commands,
+            rewards,
             _bridge: bridge,
             _pump: pump,
         }
@@ -250,6 +258,10 @@ impl Render for Shell {
             Destination::Commands => div()
                 .size_full()
                 .child(self.commands.clone())
+                .into_any_element(),
+            Destination::Rewards => div()
+                .size_full()
+                .child(self.rewards.clone())
                 .into_any_element(),
             other => self.skeleton(other, cx).into_any_element(),
         };

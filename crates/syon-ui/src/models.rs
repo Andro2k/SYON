@@ -6,7 +6,7 @@
 
 use crate::bridge::UiMessage;
 use std::{collections::VecDeque, fmt, net::SocketAddr, sync::Arc};
-use syon_app::{ConnectionStatus, PlatformReward, Settings};
+use syon_app::{ConnectionStatus, PlatformReward, RewardMapping, Settings};
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
 use syon_engine::{LoginOutcome, NowPlayingInfo, OverlayPage};
 
@@ -370,14 +370,55 @@ pub struct RewardActivity {
     pub result: String,
 }
 
-/// Recompensas: el catálogo de cada plataforma y los canjes recientes.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// Qué se sabe de las asociaciones recompensa → medio guardadas en `rewards.sqlite3`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum MappingsState {
+    /// Todavía no se leyeron.
+    #[default]
+    Idle,
+    /// Las asociaciones válidas, en el orden del almacén, y un aviso por cada una que se descartó.
+    Loaded {
+        /// Asociaciones válidas.
+        mappings: Vec<RewardMapping>,
+        /// Qué asociaciones se descartaron y por qué.
+        warnings: Vec<String>,
+    },
+    /// No se pudieron leer; el texto dice por qué.
+    Failed(String),
+}
+
+/// Recompensas: las asociaciones, el catálogo de cada plataforma y los canjes recientes.
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct RewardsModel {
+    mappings: MappingsState,
+    /// Por qué falló el último cambio de una asociación (alta, edición o baja).
+    error: Option<String>,
     catalogs: [CatalogState; 2],
     activity: VecDeque<RewardActivity>,
 }
 
 impl RewardsModel {
+    /// Las asociaciones guardadas.
+    pub fn mappings(&self) -> &MappingsState {
+        &self.mappings
+    }
+
+    /// Cambia las asociaciones leídas. Una lectura nueva borra el error del último cambio: ya no describe lo que se ve.
+    pub fn set_mappings(&mut self, mappings: MappingsState) {
+        self.mappings = mappings;
+        self.error = None;
+    }
+
+    /// Por qué falló el último cambio de una asociación, si falló.
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    /// Anota por qué falló un cambio de asociación.
+    pub fn set_error(&mut self, error: String) {
+        self.error = Some(error);
+    }
+
     /// Catálogo de `platform`.
     pub fn catalog(&self, platform: Platform) -> &CatalogState {
         &self.catalogs[slot(platform)]
@@ -524,6 +565,14 @@ impl UiState {
             }
             UiMessage::RewardCatalog { platform, state } => {
                 self.rewards.set_catalog(platform, state);
+                true
+            }
+            UiMessage::RewardMappings(state) => {
+                self.rewards.set_mappings(state);
+                true
+            }
+            UiMessage::RewardMappingFailed(reason) => {
+                self.rewards.set_error(reason);
                 true
             }
             UiMessage::RewardActivity(activity) => {
@@ -794,6 +843,22 @@ mod tests {
             state.settings.warnings.len(),
             1,
             "los ajustes activos se conservan"
+        );
+    }
+
+    #[test]
+    fn una_lectura_nueva_de_asociaciones_borra_el_error_del_ultimo_cambio() {
+        let mut rewards = RewardsModel::default();
+        assert_eq!(rewards.mappings(), &MappingsState::Idle);
+        rewards.set_error("no se pudo guardar".to_owned());
+        assert_eq!(rewards.error(), Some("no se pudo guardar"));
+        rewards.set_mappings(MappingsState::Loaded {
+            mappings: Vec::new(),
+            warnings: vec!["una descartada".to_owned()],
+        });
+        assert_eq!(rewards.error(), None);
+        assert!(
+            matches!(rewards.mappings(), MappingsState::Loaded { warnings, .. } if warnings.len() == 1)
         );
     }
 }
