@@ -7,7 +7,7 @@ use crate::media::MediaRegistry;
 use serde_json::{Value, json};
 use syon_app::{
     ClockPhase, ClockState, EmoteRef, MediaKind, NowPlaying, OverlayChatLine, OverlayError,
-    OverlayEvent, PollState, RewardAlert, RewardPosition, Widget, WidgetEvent,
+    OverlayEvent, PollState, RewardAlert, RewardPosition, Widget, WidgetEvent, emote_image_url,
 };
 use syon_domain::{ChatEmote, ChatRoles, Platform};
 
@@ -102,7 +102,7 @@ fn chat_emote(platform_of: Platform, emote: &ChatEmote) -> Value {
         "text": emote.text,
         "start": emote.start,
         "end": emote.end,
-        "url": emote_url(platform_of, &emote.id),
+        "url": emote_image_url(platform_of, &emote.id),
     })
 }
 
@@ -227,7 +227,7 @@ fn emote_ref(emote: &EmoteRef) -> Value {
         "platform": platform(emote.platform),
         "id": emote.id,
         "name": emote.name,
-        "url": emote_url(emote.platform, &emote.id),
+        "url": emote_image_url(emote.platform, &emote.id),
     })
 }
 
@@ -255,22 +255,6 @@ fn is_color(color: &str) -> bool {
     color
         .strip_prefix('#')
         .is_some_and(|d| d.len() == 6 && d.bytes().all(|b| b.is_ascii_hexdigit()))
-}
-
-/// URL de la imagen de un emote en el CDN fijo de su plataforma. Solo se arma con un identificador de
-/// letras, cifras, guion y guion bajo: nada que escriba un espectador pasa a ser una URL.
-fn emote_url(platform: Platform, id: &str) -> Option<String> {
-    let valid = !id.is_empty()
-        && id.len() <= 64
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
-    valid.then(|| match platform {
-        Platform::Twitch => {
-            format!("https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/2.0")
-        }
-        Platform::Kick => format!("https://files.kick.com/emotes/{id}/fullsize"),
-    })
 }
 
 /// Widgets que tienen página propia, para validar `/widgets/<slug>`.
