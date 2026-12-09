@@ -23,6 +23,7 @@ syon-music-rodio = { path = "crates/syon-music-rodio" }
 syon-music-youtube = { path = "crates/syon-music-youtube" }
 syon-overlay-http = { path = "crates/syon-overlay-http" }
 syon-webhook-reqwest = { path = "crates/syon-webhook-reqwest" }
+syon-assets-http = { path = "crates/syon-assets-http" }
 syon-ui = { path = "crates/syon-ui" }
 
 # Dependencias externas (ADR-0004): cada una tiene su fila en docs/deps.md.

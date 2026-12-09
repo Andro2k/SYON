@@ -5,6 +5,7 @@ use crate::{
     chat::SenderRegistry,
     commands::ChatAutomation,
     connectors::ConnectorRegistry,
+    images::ImageService,
     init_logging,
     kick_session::KickSession,
     music::MusicService,
@@ -16,11 +17,12 @@ use crate::{
     tts::TtsService,
     webhooks::{WebhookService, WebhookStats, load_endpoints},
 };
-use std::{error::Error, fmt, io, net::SocketAddr, sync::Arc, time::Instant};
+use std::{error::Error, fmt, io, net::SocketAddr, path::PathBuf, sync::Arc, time::Instant};
 use syon_app::{
     AlertOverlay, CatalogError, ChatCommand, ChatSender, ChatSettings, ConnectionStatus,
-    OverlayPublisher, PlatformConnector, PlatformReward, RewardCatalog, RewardStore, Settings,
-    SettingsStore as _, TtsSettings, WebhookEndpointStore, WebhookStoreError,
+    EmoteImage, ImageError, OverlayPublisher, PlatformConnector, PlatformReward, RewardCatalog,
+    RewardStore, Settings, SettingsStore as _, TtsSettings, WebhookEndpointStore,
+    WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -57,6 +59,7 @@ pub struct Engine {
     music: Option<MusicService>,
     overlay: Option<OverlayRuntime>,
     webhooks: Option<WebhookService>,
+    images: ImageService,
     // Último campo: se destruye después de detener los conectores en `Drop`.
     runtime: Runtime,
 }
@@ -243,6 +246,7 @@ impl Engine {
                 &chat,
             )
         });
+        let images = ImageService::start(paths.cache_dir());
         let mut engine = Self {
             paths,
             settings: loaded.settings,
@@ -259,6 +263,7 @@ impl Engine {
             music,
             overlay,
             webhooks,
+            images,
             runtime,
         };
         engine.link_ducking();
@@ -309,6 +314,16 @@ impl Engine {
     ) {
         self.reward_catalogs
             .list(self.runtime.handle(), platform, done);
+    }
+
+    /// Pide la imagen de un emote del chat y entrega la ruta del archivo (o el error) a `done`, desde el runtime del
+    /// engine y sin bloquear a quien llama. La baja del CDN de su plataforma si aún no está en `~/.SYON/cache/images`.
+    pub fn fetch_emote_image(
+        &self,
+        emote: EmoteImage,
+        done: impl FnOnce(Result<PathBuf, ImageError>) + Send + 'static,
+    ) {
+        self.images.fetch(self.runtime.handle(), emote, done);
     }
 
     /// Plataformas con envío de chat disponible en este momento.

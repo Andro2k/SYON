@@ -10,6 +10,7 @@ mod connectors;
 mod credentials;
 mod engine;
 mod event_bus;
+mod images;
 mod kick_session;
 mod log_file;
 mod logging;

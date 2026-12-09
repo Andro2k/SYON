@@ -7943,6 +7943,7 @@ dependencies = [
  "log",
  "rand 0.10.4",
  "syon-app",
+ "syon-assets-http",
  "syon-domain",
  "syon-music-rodio",
  "syon-music-youtube",
