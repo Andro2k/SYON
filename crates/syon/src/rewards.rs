@@ -3,13 +3,13 @@
 //! `commands::rewards` lo conecta con `rewards.sqlite3` y con `stdout` y `stderr`.
 
 use crate::{
-    cli::{DurationChange, RewardAdd, RewardEdit, RewardsCommand},
+    cli::{RewardAdd, RewardEdit, RewardsCommand},
     events::sanitize,
 };
-use std::{io::Write, path::Path};
+use std::io::Write;
 use syon_app::{
-    MediaKind, PlatformReward, RewardBook, RewardDisplay, RewardKey, RewardMapping, RewardPosition,
-    RewardStore,
+    AdminError, AdminNote, MappingEdit, MediaKind, NewMapping, PlatformReward, RewardMapping,
+    RewardPosition, RewardStore,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::RewardOutcome;
@@ -166,40 +166,74 @@ fn list(store: &dyn RewardStore, out: &mut dyn Write, err: &mut dyn Write) -> bo
     true
 }
 
-/// Carga las asociaciones para modificarlas. No devuelve nada, y por tanto no se guarda, si el archivo no
-/// se puede leer o si guardar haría perder asociaciones inválidas o repetidas que `load` descartó: guardar
-/// reemplaza todo el contenido.
-fn load_editable(store: &dyn RewardStore, err: &mut dyn Write) -> Option<RewardBook> {
-    let load = match store.load() {
-        Ok(load) => load,
-        Err(error) => {
-            let _ = writeln!(err, "No se pudieron leer las recompensas: {error}");
-            return None;
+/// Dice por `err` por qué no se pudo cambiar el almacén. Las reglas están en `syon_app` (`add_mapping`,
+/// `edit_mapping` y `remove_mapping`); aquí solo se les da la forma de una línea de consola. `action` abre el mensaje
+/// de los datos inválidos («No se pudo crear la asociación») y `not_found` cierra el de la recompensa sin asociación.
+fn report(error: &AdminError, action: &str, not_found: &str, err: &mut dyn Write) {
+    match error {
+        AdminError::Key(error) | AdminError::Invalid(error) => {
+            let _ = writeln!(err, "{action}: {}", sanitize(&error.to_string()));
         }
-    };
-    let mut lost = load.warnings.len();
-    for warning in &load.warnings {
-        let _ = writeln!(err, "aviso: asociación inválida: {}", sanitize(warning));
+        AdminError::Replace(error) => {
+            let _ = writeln!(err, "{action}: {}", sanitize(&error.to_string()));
+        }
+        AdminError::Path(error) => {
+            let _ = writeln!(err, "No se pudo resolver la ruta del archivo: {error}");
+        }
+        AdminError::Unreadable(error) => {
+            let _ = writeln!(err, "No se pudieron leer las recompensas: {error}");
+        }
+        AdminError::WouldLose { warnings, repeated } => {
+            for warning in warnings {
+                let _ = writeln!(err, "aviso: asociación inválida: {}", sanitize(warning));
+            }
+            for key in repeated {
+                let _ = writeln!(
+                    err,
+                    "aviso: asociación repetida: {} «{}»",
+                    platform_name(key.platform()),
+                    sanitize(key.title())
+                );
+            }
+            let _ = writeln!(
+                err,
+                "No se modificó nada: guardar perdería {} asociaciones inválidas o repetidas. \
+                 Corrígelas o bórralas en rewards.sqlite3 y vuelve a intentarlo.",
+                error.lost()
+            );
+        }
+        AdminError::NotFound(key) => {
+            let _ = writeln!(
+                err,
+                "No hay ninguna asociación para {} «{}»{not_found}",
+                platform_name(key.platform()),
+                sanitize(key.title())
+            );
+        }
+        AdminError::Save(error) => {
+            let _ = writeln!(err, "No se pudieron guardar las recompensas: {error}");
+        }
     }
-    let (book, repeated) = RewardBook::from_mappings(load.mappings);
-    lost += repeated.len();
-    for key in &repeated {
-        let _ = writeln!(
-            err,
-            "aviso: asociación repetida: {} «{}»",
-            platform_name(key.platform()),
-            sanitize(key.title())
-        );
+}
+
+/// Escribe por `err` (o por `out`, si es una nota del resultado) lo que el caso de uso avisó sin impedir guardar.
+fn notes(notes: &[AdminNote], out: &mut dyn Write, err: &mut dyn Write) {
+    for note in notes {
+        match note {
+            AdminNote::MediaMissing => {
+                let _ = writeln!(
+                    err,
+                    "aviso: el archivo no existe ahora mismo; el canje no mostrará nada hasta que exista"
+                );
+            }
+            AdminNote::DurationDropped => {
+                let _ = writeln!(
+                    out,
+                    "Se quitó la duración: solo vale para imágenes y el medio nuevo no lo es."
+                );
+            }
+        }
     }
-    if lost > 0 {
-        let _ = writeln!(
-            err,
-            "No se modificó nada: guardar perdería {lost} asociaciones inválidas o repetidas. \
-             Corrígelas o bórralas en rewards.sqlite3 y vuelve a intentarlo."
-        );
-        return None;
-    }
-    Some(book)
 }
 
 fn add_mapping(
@@ -208,66 +242,32 @@ fn add_mapping(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> bool {
-    let key = match RewardKey::new(add.platform, &add.title) {
-        Ok(key) => key,
-        Err(error) => {
-            let _ = writeln!(
-                err,
-                "No se pudo crear la asociación: {}",
-                sanitize(&error.to_string())
-            );
-            return false;
+    let new = NewMapping {
+        platform: add.platform,
+        title: add.title,
+        media: add.media,
+        volume: add.volume,
+        scale: add.scale,
+        position: add.position,
+        duration: add.duration,
+    };
+    match syon_app::add_mapping(store, new) {
+        Ok(added) => {
+            notes(&added.notes, out, err);
+            let verb = if added.replaced {
+                "actualizada"
+            } else {
+                "añadida"
+            };
+            let _ = writeln!(out, "Asociación {verb}: {}", describe(&added.mapping));
+            let _ = writeln!(out, "`syon run` aplica los cambios al arrancar.");
+            true
         }
-    };
-    // Una ruta relativa dependería de la carpeta desde la que se lance `syon run`.
-    let media = match std::path::absolute(&add.media) {
-        Ok(media) => media,
         Err(error) => {
-            let _ = writeln!(err, "No se pudo resolver la ruta del archivo: {error}");
-            return false;
+            report(&error, "No se pudo crear la asociación", ".", err);
+            false
         }
-    };
-    let mut display = RewardDisplay::default();
-    if let Some(volume) = add.volume {
-        display.volume = volume;
     }
-    if let Some(scale) = add.scale {
-        display.scale = scale;
-    }
-    if let Some(position) = add.position {
-        display.position = position;
-    }
-    display.duration = add.duration;
-    let mapping = match RewardMapping::new(key, media, display) {
-        Ok(mapping) => mapping,
-        Err(error) => {
-            let _ = writeln!(
-                err,
-                "No se pudo crear la asociación: {}",
-                sanitize(&error.to_string())
-            );
-            return false;
-        }
-    };
-    let Some(mut book) = load_editable(store, err) else {
-        return false;
-    };
-    if !Path::new(mapping.media()).is_file() {
-        let _ = writeln!(
-            err,
-            "aviso: el archivo no existe ahora mismo; el canje no mostrará nada hasta que exista"
-        );
-    }
-    let line = describe(&mapping);
-    let replaced = book.upsert(mapping);
-    if let Err(error) = store.save(book.mappings()) {
-        let _ = writeln!(err, "No se pudieron guardar las recompensas: {error}");
-        return false;
-    }
-    let verb = if replaced { "actualizada" } else { "añadida" };
-    let _ = writeln!(out, "Asociación {verb}: {line}");
-    let _ = writeln!(out, "`syon run` aplica los cambios al arrancar.");
-    true
 }
 
 /// Cambia solo lo indicado de una asociación que ya existe y deja el resto como estaba. A diferencia de
@@ -278,102 +278,35 @@ fn edit_mapping(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> bool {
-    let fail = |err: &mut dyn Write, message: String| {
-        let _ = writeln!(
-            err,
-            "No se pudo editar la asociación: {}",
-            sanitize(&message)
-        );
-        false
+    let change = MappingEdit {
+        platform: edit.platform,
+        title: edit.title,
+        rename: edit.rename,
+        media: edit.media,
+        volume: edit.volume,
+        scale: edit.scale,
+        position: edit.position,
+        duration: edit.duration,
     };
-    let key = match RewardKey::new(edit.platform, &edit.title) {
-        Ok(key) => key,
-        Err(error) => return fail(err, error.to_string()),
-    };
-    // Sin `--rename` la asociación conserva su título tal como se guardó, aunque se la nombre con otras
-    // mayúsculas.
-    let renamed = match &edit.rename {
-        Some(title) => match RewardKey::new(edit.platform, title) {
-            Ok(new_key) => Some(new_key),
-            Err(error) => return fail(err, error.to_string()),
-        },
-        None => None,
-    };
-    let Some(mut book) = load_editable(store, err) else {
-        return false;
-    };
-    let Some(current) = book.find(&key).cloned() else {
-        let _ = writeln!(
-            err,
-            "No hay ninguna asociación para {} «{}»: créala con `rewards add`.",
-            platform_name(edit.platform),
-            sanitize(key.title())
-        );
-        return false;
-    };
-    let before = describe(&current);
-    let new_key = renamed.unwrap_or_else(|| current.key().clone());
-
-    let media = match &edit.media {
-        Some(media) => match std::path::absolute(media) {
-            Ok(media) => media,
-            Err(error) => {
-                let _ = writeln!(err, "No se pudo resolver la ruta del archivo: {error}");
-                return false;
-            }
-        },
-        None => current.media().to_path_buf(),
-    };
-    let mut display = current.display();
-    if let Some(volume) = edit.volume {
-        display.volume = volume;
+    match syon_app::edit_mapping(store, change) {
+        Ok(edited) => {
+            notes(&edited.notes, out, err);
+            let _ = writeln!(out, "Asociación actualizada:");
+            let _ = writeln!(out, "  antes:   {}", describe(&edited.before));
+            let _ = writeln!(out, "  ahora:   {}", describe(&edited.after));
+            let _ = writeln!(out, "`syon run` aplica los cambios al arrancar.");
+            true
+        }
+        Err(error) => {
+            report(
+                &error,
+                "No se pudo editar la asociación",
+                ": créala con `rewards add`.",
+                err,
+            );
+            false
+        }
     }
-    if let Some(scale) = edit.scale {
-        display.scale = scale;
-    }
-    if let Some(position) = edit.position {
-        display.position = position;
-    }
-    match edit.duration {
-        DurationChange::Keep => {}
-        DurationChange::Set(duration) => display.duration = Some(duration),
-        DurationChange::Clear => display.duration = None,
-    }
-    // La duración solo vale para imágenes: si el medio nuevo no lo es, se quita en lugar de fallar, y se avisa.
-    if edit.media.is_some()
-        && edit.duration == DurationChange::Keep
-        && display.duration.is_some()
-        && MediaKind::from_path(&media) != Some(MediaKind::Image)
-    {
-        display.duration = None;
-        let _ = writeln!(
-            out,
-            "Se quitó la duración: solo vale para imágenes y el medio nuevo no lo es."
-        );
-    }
-    let mapping = match RewardMapping::new(new_key, media, display) {
-        Ok(mapping) => mapping,
-        Err(error) => return fail(err, error.to_string()),
-    };
-    if edit.media.is_some() && !mapping.media().is_file() {
-        let _ = writeln!(
-            err,
-            "aviso: el archivo no existe ahora mismo; el canje no mostrará nada hasta que exista"
-        );
-    }
-    let after = describe(&mapping);
-    if let Err(error) = book.replace(&key, mapping) {
-        return fail(err, error.to_string());
-    }
-    if let Err(error) = store.save(book.mappings()) {
-        let _ = writeln!(err, "No se pudieron guardar las recompensas: {error}");
-        return false;
-    }
-    let _ = writeln!(out, "Asociación actualizada:");
-    let _ = writeln!(out, "  antes:   {before}");
-    let _ = writeln!(out, "  ahora:   {after}");
-    let _ = writeln!(out, "`syon run` aplica los cambios al arrancar.");
-    true
 }
 
 fn remove(
@@ -383,37 +316,17 @@ fn remove(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> bool {
-    let key = match RewardKey::new(platform, title) {
-        Ok(key) => key,
-        Err(error) => {
-            let _ = writeln!(
-                err,
-                "No se pudo quitar la asociación: {}",
-                sanitize(&error.to_string())
-            );
-            return false;
+    match syon_app::remove_mapping(store, platform, title) {
+        Ok(existing) => {
+            let _ = writeln!(out, "Asociación quitada: {}", describe(&existing));
+            let _ = writeln!(out, "`syon run` aplica los cambios al arrancar.");
+            true
         }
-    };
-    let Some(mut book) = load_editable(store, err) else {
-        return false;
-    };
-    let Some(existing) = book.find(&key).map(describe) else {
-        let _ = writeln!(
-            err,
-            "No hay ninguna asociación para {} «{}».",
-            platform_name(platform),
-            sanitize(key.title())
-        );
-        return false;
-    };
-    book.remove(&key);
-    if let Err(error) = store.save(book.mappings()) {
-        let _ = writeln!(err, "No se pudieron guardar las recompensas: {error}");
-        return false;
+        Err(error) => {
+            report(&error, "No se pudo quitar la asociación", ".", err);
+            false
+        }
     }
-    let _ = writeln!(out, "Asociación quitada: {existing}");
-    let _ = writeln!(out, "`syon run` aplica los cambios al arrancar.");
-    true
 }
 
 #[cfg(test)]
@@ -421,13 +334,13 @@ mod tests {
     use super::*;
     use std::{
         fs,
-        path::PathBuf,
+        path::{Path, PathBuf},
         sync::{
             Mutex,
             atomic::{AtomicUsize, Ordering},
         },
     };
-    use syon_app::{RewardStoreError, RewardsLoad};
+    use syon_app::{DurationChange, RewardDisplay, RewardKey, RewardStoreError, RewardsLoad};
 
     /// Almacén en memoria que cuenta las escrituras.
     #[derive(Default)]

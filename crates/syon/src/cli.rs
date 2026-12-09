@@ -1,5 +1,5 @@
 use std::{path::PathBuf, time::Duration};
-use syon_app::{RewardPosition, WebhookEventType, WebhookFormat, WebhookPlatform};
+use syon_app::{DurationChange, RewardPosition, WebhookEventType, WebhookFormat, WebhookPlatform};
 use syon_domain::Platform;
 
 /// Lo que la persona pidió en la línea de comandos.
@@ -160,17 +160,6 @@ pub struct RewardAdd {
     pub position: Option<RewardPosition>,
     /// `--duration S`: segundos que se muestra una imagen.
     pub duration: Option<Duration>,
-}
-
-/// Qué hacer con la duración de una imagen al editar una asociación.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DurationChange {
-    /// Dejar la que tiene.
-    Keep,
-    /// `--duration S`: poner esta.
-    Set(Duration),
-    /// `--no-duration`: quitarla, y se usa la de por defecto.
-    Clear,
 }
 
 /// Datos de `syon rewards edit`. Lo que no se indica se queda como está.
