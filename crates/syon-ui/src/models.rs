@@ -5,8 +5,14 @@
 //! alimenta con [`UiMessage`] y la capa de GPUI (`bridge::gpui_point`) los envuelve en una entidad.
 
 use crate::bridge::UiMessage;
-use std::{collections::VecDeque, fmt, net::SocketAddr, sync::Arc};
-use syon_app::{ConnectionStatus, PlatformReward, RewardMapping, Settings};
+use std::{
+    collections::{HashMap, VecDeque},
+    fmt,
+    net::SocketAddr,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+use syon_app::{ConnectionStatus, EmoteImage, PlatformReward, RewardMapping, Settings};
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
 use syon_engine::{LoginOutcome, NowPlayingInfo, OverlayPage};
 
@@ -512,6 +518,56 @@ impl BusLoad {
     }
 }
 
+/// Estado de la imagen de un emote.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EmoteImageState {
+    /// Se pidió al engine y todavía no llegó.
+    Loading,
+    /// Está en la caché, en este archivo.
+    Ready(PathBuf),
+    /// No se pudo obtener; el texto explica por qué. No se vuelve a pedir en esta sesión.
+    Failed(String),
+}
+
+/// Imágenes de los emotes que el chat ha pedido.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EmoteImagesModel {
+    images: HashMap<EmoteImage, EmoteImageState>,
+}
+
+impl EmoteImagesModel {
+    /// Estado de `emote`; `None` si nadie lo ha pedido.
+    pub fn state(&self, emote: &EmoteImage) -> Option<&EmoteImageState> {
+        self.images.get(emote)
+    }
+
+    /// Archivo de la imagen de `emote`, si ya está lista.
+    pub fn path(&self, emote: &EmoteImage) -> Option<&Path> {
+        match self.images.get(emote) {
+            Some(EmoteImageState::Ready(path)) => Some(path),
+            _ => None,
+        }
+    }
+
+    /// Marca como `Loading` los emotes de `wanted` que aún no se han pedido y los devuelve, sin repetidos, para que
+    /// quien llama los pida al engine. Los que ya están cargando, listos o fallidos no vuelven a pedirse.
+    pub fn request(&mut self, wanted: impl IntoIterator<Item = EmoteImage>) -> Vec<EmoteImage> {
+        let mut to_fetch = Vec::new();
+        for emote in wanted {
+            if !self.images.contains_key(&emote) {
+                self.images.insert(emote.clone(), EmoteImageState::Loading);
+                to_fetch.push(emote);
+            }
+        }
+        to_fetch
+    }
+
+    /// Anota el resultado de pedir `emote`. `true` si cambió algo.
+    pub fn set(&mut self, emote: EmoteImage, state: EmoteImageState) -> bool {
+        self.images.insert(emote, state.clone()) != Some(state)
+    }
+}
+
 /// Todo lo que dibujan las vistas.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UiState {
@@ -529,6 +585,8 @@ pub struct UiState {
     pub overlays: OverlaysModel,
     /// Eventos perdidos.
     pub bus: BusLoad,
+    /// Imágenes de los emotes del chat.
+    pub images: EmoteImagesModel,
 }
 
 impl UiState {
@@ -542,6 +600,7 @@ impl UiState {
             music: MusicModel::default(),
             overlays: OverlaysModel::default(),
             bus: BusLoad::default(),
+            images: EmoteImagesModel::default(),
         }
     }
 
@@ -579,6 +638,7 @@ impl UiState {
                 self.rewards.push_activity(activity);
                 true
             }
+            UiMessage::EmoteImage { emote, state } => self.images.set(emote, state),
             UiMessage::SettingsReloaded { settings, warnings } => {
                 self.settings = SettingsModel {
                     settings: *settings,
@@ -860,5 +920,57 @@ mod tests {
         assert!(
             matches!(rewards.mappings(), MappingsState::Loaded { warnings, .. } if warnings.len() == 1)
         );
+    }
+
+    fn emote(id: &str) -> EmoteImage {
+        EmoteImage::new(Platform::Twitch, id).expect("identificador válido")
+    }
+
+    #[test]
+    fn pedir_un_emote_nuevo_lo_deja_cargando_y_no_se_repite() {
+        let mut images = EmoteImagesModel::default();
+        assert_eq!(images.state(&emote("25")), None);
+
+        let first = images.request([emote("25"), emote("25"), emote("7")]);
+        assert_eq!(first, [emote("25"), emote("7")]);
+        assert_eq!(images.state(&emote("25")), Some(&EmoteImageState::Loading));
+        assert_eq!(images.path(&emote("25")), None);
+
+        assert!(images.request([emote("25"), emote("7")]).is_empty());
+    }
+
+    #[test]
+    fn un_emote_listo_da_su_ruta_y_uno_fallido_no_se_vuelve_a_pedir() {
+        let mut images = EmoteImagesModel::default();
+        images.request([emote("25"), emote("7")]);
+
+        assert!(images.set(emote("25"), EmoteImageState::Ready(PathBuf::from("25.png"))));
+        assert!(images.set(emote("7"), EmoteImageState::Failed("404".to_owned())));
+
+        assert_eq!(images.path(&emote("25")), Some(Path::new("25.png")));
+        assert_eq!(images.path(&emote("7")), None);
+        assert!(images.request([emote("25"), emote("7")]).is_empty());
+    }
+
+    #[test]
+    fn repetir_el_mismo_resultado_no_cuenta_como_cambio() {
+        let mut images = EmoteImagesModel::default();
+        let ready = EmoteImageState::Ready(PathBuf::from("25.png"));
+        assert!(images.set(emote("25"), ready.clone()));
+        assert!(!images.set(emote("25"), ready));
+    }
+
+    #[test]
+    fn el_mensaje_de_la_imagen_llega_al_modelo() {
+        let mut state = UiState::new(Settings::default());
+        state.images.request([emote("25")]);
+
+        let changed = state.apply(UiMessage::EmoteImage {
+            emote: emote("25"),
+            state: EmoteImageState::Ready(PathBuf::from("25.png")),
+        });
+
+        assert!(changed);
+        assert_eq!(state.images.path(&emote("25")), Some(Path::new("25.png")));
     }
 }

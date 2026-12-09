@@ -19,8 +19,8 @@
 
 use crate::i18n::t;
 use crate::models::{
-    BusLoad, CatalogState, ChatSendReport, LoginState, MappingsState, MusicModel, OverlaysModel,
-    RewardActivity, StartState,
+    BusLoad, CatalogState, ChatSendReport, EmoteImageState, LoginState, MappingsState, MusicModel,
+    OverlaysModel, RewardActivity, StartState,
 };
 use std::{
     future::Future,
@@ -36,8 +36,8 @@ use std::{
     time::Duration,
 };
 use syon_app::{
-    AdminError, ChatCommand, ChatSettings, ConnectionStatus, MappingEdit, NewMapping, RewardStore,
-    Settings,
+    AdminError, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit, NewMapping,
+    RewardStore, Settings,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
@@ -164,6 +164,13 @@ pub enum UiMessage {
     RewardMappingFailed(String),
     /// Qué hizo SYON con un canje.
     RewardActivity(RewardActivity),
+    /// Llegó la imagen de un emote, o falló.
+    EmoteImage {
+        /// Emote pedido.
+        emote: EmoteImage,
+        /// Cómo salió.
+        state: EmoteImageState,
+    },
     /// Los ajustes se recargaron.
     SettingsReloaded {
         /// Ajustes ya activos (en una caja: son grandes y el resto de mensajes no).
@@ -679,6 +686,32 @@ impl EngineBridge {
             };
             drop(guard);
             sender.send(message);
+        })
+    }
+
+    /// Pide al engine la imagen de cada emote de `emotes` (la baja a la caché si falta) en un hilo propio, y avisa
+    /// `EmoteImage` por cada uno al terminar. Quien llama pide solo los que `EmoteImagesModel::request` devolvió, para
+    /// no repetir.
+    pub fn fetch_emote_images(&self, emotes: Vec<EmoteImage>) -> io::Result<()> {
+        if emotes.is_empty() {
+            return Ok(());
+        }
+        self.spawn_task("emotes", move |engine, sender| {
+            let engine = engine.read().unwrap_or_else(PoisonError::into_inner);
+            for emote in emotes {
+                let done_sender = sender.clone();
+                let asked = emote.clone();
+                engine.fetch_emote_image(emote, move |result| {
+                    let state = match result {
+                        Ok(path) => EmoteImageState::Ready(path),
+                        Err(error) => EmoteImageState::Failed(error.to_string()),
+                    };
+                    done_sender.send(UiMessage::EmoteImage {
+                        emote: asked,
+                        state,
+                    });
+                });
+            }
         })
     }
 
