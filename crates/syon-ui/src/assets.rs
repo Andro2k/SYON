@@ -6,13 +6,23 @@
 use gpui_kit::assets::{Assets, icon_assets};
 use gpui_kit::{AssetSource, Result, SharedString};
 use std::borrow::Cow;
+use syon_domain::Platform;
 
-icon_assets!(ExtraIcons, [MessageSquare]);
+// Mensajes para la barra de estado y los iconos de rol del chat (streamer, moderador, VIP y suscriptor).
+icon_assets!(ExtraIcons, [MessageSquare, Crown, Sword, Gem, Star]);
 
 /// Ruta del símbolo de Kick.
 pub(crate) const KICK_ICON: &str = "icons/kick.svg";
 /// Ruta del símbolo de Twitch.
 pub(crate) const TWITCH_ICON: &str = "icons/twitch.svg";
+
+/// Nombre, icono y color de marca (`0xrrggbb`) de cada plataforma.
+pub(crate) const fn brand(platform: Platform) -> (&'static str, &'static str, u32) {
+    match platform {
+        Platform::Kick => ("Kick", KICK_ICON, 0x0053_fc18),
+        Platform::Twitch => ("Twitch", TWITCH_ICON, 0x0091_46ff),
+    }
+}
 
 const KICK_SVG: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),

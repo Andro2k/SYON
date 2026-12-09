@@ -8086,6 +8086,7 @@ version = "0.1.0"
 dependencies = [
  "fluent-bundle",
  "gpui-kit",
+ "jiff",
  "log",
  "syon-app",
  "syon-domain",

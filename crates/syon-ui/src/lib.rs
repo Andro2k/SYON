@@ -9,6 +9,7 @@
 
 mod app;
 mod assets;
+mod badge;
 pub mod bridge;
 mod i18n;
 pub mod models;

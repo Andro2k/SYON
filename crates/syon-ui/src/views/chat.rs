@@ -12,14 +12,17 @@
 //! del emote con la misma altura, para que la fila no cambie de alto cuando llega. Al llegar filas nuevas la vista pide
 //! al engine las imágenes que aún no se han pedido.
 
+use crate::assets::brand;
+use crate::badge::icon_badge;
 use crate::i18n::t;
 use crate::press::{pressable, pressable_block};
 use crate::{
     bridge::EngineBridge,
     models::{ChatFilter, ChatLine, EmoteImageState, EmoteImagesModel, PLATFORMS, UiState},
 };
+use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
-    ActiveTheme, IconName, Selectable as _, Sizable as _, StyledExt, WindowExt as _,
+    ActiveTheme, Icon, IconName, Selectable as _, Sizable as _, StyledExt, WindowExt as _,
     avatar::Avatar,
     bubble::{Bubble, BubbleVariant},
     button::{Button, ButtonVariants, DropdownButton},
@@ -34,6 +37,7 @@ use gpui_kit::{
     AnyElement, App, Context, Entity, Hsla, IntoElement, ObjectFit, ParentElement, Render, Role,
     SharedString, Styled, Subscription, Window, div, img, prelude::*, px, rgb,
 };
+use jiff::tz::TimeZone;
 use std::{path::Path, rc::Rc};
 use syon_app::{ChatSegment, EmoteImage, split_message};
 use syon_domain::{ChatEmote, ChatRoles, Platform};
@@ -90,16 +94,51 @@ fn parse_hex_color(text: &str) -> Option<u32> {
 }
 
 /// Roles del autor, en español y de mayor a menor peso.
-fn role_labels(roles: ChatRoles) -> Vec<String> {
+fn role_badges(roles: ChatRoles) -> Vec<RoleBadge> {
     [
-        (roles.broadcaster, t!("chat-role-broadcaster")),
-        (roles.moderator, t!("chat-role-moderator")),
-        (roles.vip, t!("chat-role-vip")),
-        (roles.subscriber, t!("chat-role-subscriber")),
+        (
+            roles.broadcaster,
+            CatalogIcon::Crown,
+            0x00e9_1916,
+            t!("chat-role-broadcaster"),
+        ),
+        (
+            roles.moderator,
+            CatalogIcon::Sword,
+            0x0000_ad03,
+            t!("chat-role-moderator"),
+        ),
+        (
+            roles.vip,
+            CatalogIcon::Gem,
+            0x00e0_05b9,
+            t!("chat-role-vip"),
+        ),
+        (
+            roles.subscriber,
+            CatalogIcon::Star,
+            0x00a9_70ff,
+            t!("chat-role-subscriber"),
+        ),
     ]
     .into_iter()
-    .filter_map(|(has, label)| has.then_some(label))
+    .filter_map(|(has, icon, color, label)| has.then_some(RoleBadge { icon, color, label }))
     .collect()
+}
+
+/// Un rol del autor, dibujado como icono con su nombre al pasar el ratón.
+struct RoleBadge {
+    icon: CatalogIcon,
+    /// Color `0xrrggbb`.
+    color: u32,
+    label: String,
+}
+
+/// Hora local `HH:MM` de un instante en milisegundos Unix; vacía si el instante no se puede representar.
+fn clock(unix_ms: i64, zone: &TimeZone) -> String {
+    jiff::Timestamp::from_millisecond(unix_ms)
+        .map(|instant| instant.to_zoned(zone.clone()).strftime("%H:%M").to_string())
+        .unwrap_or_default()
 }
 
 /// Alto con el que se dibuja un emote, en píxeles. El nombre que se ve mientras no hay imagen tiene el mismo alto.
@@ -246,12 +285,30 @@ fn chat_row(
     if let Some(color) = name_color {
         author = author.text_color(color);
     }
-    let mut header = MessageHeader::new()
-        .child(author)
-        .child(platform_label(line.platform));
-    for role in role_labels(line.roles) {
-        header = header.child(role);
+    let (platform_name, platform_icon, platform_color) = brand(line.platform);
+    let mut header = MessageHeader::new().child(author).child(icon_badge(
+        ("chat-platform", index),
+        Icon::default().path(platform_icon).size_3p5(),
+        rgb(platform_color).into(),
+        platform_name,
+    ));
+    for (slot, role) in role_badges(line.roles).into_iter().enumerate() {
+        header = header.child(icon_badge(
+            ("chat-role", index * 4 + slot),
+            Icon::new(role.icon).size_3p5(),
+            rgb(role.color).into(),
+            role.label,
+        ));
     }
+    header = header.child(
+        div()
+            .text_xs()
+            .text_color(muted)
+            .child(SharedString::from(clock(
+                line.received_at.as_unix_ms(),
+                &TimeZone::system(),
+            ))),
+    );
 
     let text = div()
         .min_w(px(0.0))
@@ -658,14 +715,26 @@ mod tests {
 
     #[test]
     fn los_roles_salen_de_mayor_a_menor_peso() {
-        assert!(role_labels(ChatRoles::default()).is_empty());
+        assert!(role_badges(ChatRoles::default()).is_empty());
         let roles = ChatRoles {
             broadcaster: false,
             moderator: true,
             vip: false,
             subscriber: true,
         };
-        assert_eq!(role_labels(roles), ["Moderador", "Suscriptor"]);
+        let labels: Vec<_> = role_badges(roles)
+            .into_iter()
+            .map(|badge| badge.label)
+            .collect();
+        assert_eq!(labels, ["Moderador", "Suscriptor"]);
+    }
+
+    #[test]
+    fn la_hora_sale_como_hh_mm_en_la_zona_dada() {
+        assert_eq!(clock(0, &TimeZone::UTC), "00:00");
+        // 2023-11-14 22:13:20 UTC.
+        assert_eq!(clock(1_700_000_000_000, &TimeZone::UTC), "22:13");
+        assert_eq!(clock(i64::MAX, &TimeZone::UTC), "");
     }
 
     fn emote(id: &str, text: &str, start: usize, end: usize) -> ChatEmote {

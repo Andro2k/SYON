@@ -3,7 +3,8 @@
 
 use crate::i18n::t;
 use crate::{
-    assets::{KICK_ICON, TWITCH_ICON},
+    assets::brand,
+    badge::icon_badge,
     models::{PLATFORMS, UiState},
     views::connections::status_text,
 };
@@ -14,15 +15,6 @@ use gpui_kit::{
     SharedString, StatefulInteractiveElement as _, Styled as _, Subscription, Window, rgb,
 };
 use syon_app::ConnectionStatus;
-use syon_domain::Platform;
-
-/// Nombre, icono y color de marca de cada plataforma.
-const fn brand(platform: Platform) -> (&'static str, &'static str, u32) {
-    match platform {
-        Platform::Kick => ("Kick", KICK_ICON, 0x0053_fc18),
-        Platform::Twitch => ("Twitch", TWITCH_ICON, 0x0091_46ff),
-    }
-}
 
 /// Vista de los indicadores.
 pub(crate) struct StatusInfo {
@@ -76,13 +68,12 @@ impl Render for StatusInfo {
                 platform = name,
                 state = status_text(status)
             ));
-            platforms = platforms.child(
-                h_flex()
-                    .id(name)
-                    .aria_label(tip.clone())
-                    .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
-                    .child(Icon::default().path(path).small().text_color(tint)),
-            );
+            platforms = platforms.child(icon_badge(
+                name,
+                Icon::default().path(path).small(),
+                tint,
+                tip,
+            ));
         }
         h_flex()
             .gap_3()
