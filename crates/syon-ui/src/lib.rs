@@ -2,7 +2,7 @@
 //!
 //! Es otra forma de usar el mismo engine que la TUI del binario: recibe un [`Engine`] ya arrancado y abre la
 //! ventana. Están el arranque, el puente con el engine ([`bridge`]) y los modelos que dibujarán las vistas
-//! ([`models`]); las vistas llegan en los parches siguientes del
+//! ([`models`]) con los avisos de los eventos ([`toasts`]); las vistas llegan en los parches siguientes del
 //! [diseño 016](../../../docs/designs/016-interfaz-gpui-kit.md).
 
 #![warn(missing_docs)]
@@ -14,6 +14,7 @@ pub mod models;
 mod press;
 mod router;
 mod shell;
+pub mod toasts;
 mod views;
 
 pub use app::run;

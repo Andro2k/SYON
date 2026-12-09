@@ -5,6 +5,7 @@
 //! alimenta con [`UiMessage`] y la capa de GPUI (`bridge::gpui_point`) los envuelve en una entidad.
 
 use crate::bridge::UiMessage;
+use crate::toasts::{Toast, ToastQueue};
 use std::{
     collections::{HashMap, VecDeque},
     fmt,
@@ -587,6 +588,8 @@ pub struct UiState {
     pub bus: BusLoad,
     /// Imágenes de los emotes del chat.
     pub images: EmoteImagesModel,
+    /// Avisos de eventos que la ventana aún no mostró.
+    pub toasts: ToastQueue,
 }
 
 impl UiState {
@@ -601,6 +604,7 @@ impl UiState {
             overlays: OverlaysModel::default(),
             bus: BusLoad::default(),
             images: EmoteImagesModel::default(),
+            toasts: ToastQueue::default(),
         }
     }
 
@@ -660,8 +664,17 @@ impl UiState {
         }
     }
 
+    /// Aplica un evento al chat y, si merece un aviso, lo deja en la cola. Un aviso nuevo cuenta como cambio: la
+    /// ventana se entera de que hay algo que mostrar por el redibujado.
     fn apply_event(&mut self, event: &Arc<Event>) -> bool {
-        self.chat.apply(event)
+        let chat_changed = self.chat.apply(event);
+        match Toast::from_event(event) {
+            Some(toast) => {
+                self.toasts.push(toast);
+                true
+            }
+            None => chat_changed,
+        }
     }
 }
 
@@ -885,8 +898,35 @@ mod tests {
         assert!(!state.apply(UiMessage::Event(Arc::new(Event {
             platform: Platform::Kick,
             received_at: Timestamp::from_unix_ms(0),
-            kind: EventKind::StreamEnded,
+            kind: EventKind::PollDeleted,
         }))));
+    }
+
+    #[test]
+    fn un_evento_del_canal_deja_un_aviso_y_el_chat_no() {
+        let mut state = UiState::new(Settings::default());
+        assert!(state.apply(UiMessage::Event(Arc::new(chat_event(
+            Platform::Kick,
+            "a",
+            "hola"
+        )))));
+        assert!(state.toasts.is_empty(), "el chat no avisa");
+        let followed = Event {
+            platform: Platform::Twitch,
+            received_at: Timestamp::from_unix_ms(2),
+            kind: EventKind::Followed {
+                user: User::new("ana"),
+            },
+        };
+        assert!(state.apply(UiMessage::Event(Arc::new(followed))));
+        assert_eq!(
+            state.toasts.take(),
+            [Toast::Followed {
+                platform: Platform::Twitch,
+                user: "ana".to_owned()
+            }]
+        );
+        assert!(state.toasts.is_empty());
     }
 
     #[test]
