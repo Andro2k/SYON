@@ -15,18 +15,18 @@ chat-role-subscriber = Suscriptor
 
 # Contadores de la barra de la lista.
 chat-count =
-    { $count ->
-        [one] { $count } mensaje
-       *[other] { $count } mensajes
-    }
+{ $count ->
+[one] { $count } mensaje
+*[other] { $count } mensajes
+}
 chat-count-with-evicted =
-    { $shown ->
-        [one] { $shown } mensaje
-       *[other] { $shown } mensajes
-    } · { $evicted ->
-        [one] { $evicted } antiguo descartado
-       *[other] { $evicted } antiguos descartados
-    }
+{ $shown ->
+[one] { $shown } mensaje
+*[other] { $shown } mensajes
+} · { $evicted ->
+[one] { $evicted } antiguo descartado
+*[other] { $evicted } antiguos descartados
+}
 
 # Errores de envío.
 chat-send-failed = No se pudo lanzar el envío: { $error }

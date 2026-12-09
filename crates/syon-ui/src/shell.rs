@@ -140,12 +140,7 @@ impl Shell {
 
     /// Recoge los avisos que dejó el modelo y los muestra como notificaciones de la ventana. Se llama cada vez que el
     /// modelo cambia; si no hay avisos, no hace nada.
-    fn show_toasts(
-        &mut self,
-        state: Entity<UiState>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn show_toasts(&mut self, state: Entity<UiState>, window: &mut Window, cx: &mut Context<Self>) {
         if state.read(cx).toasts.is_empty() {
             return;
         }

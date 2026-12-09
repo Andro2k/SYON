@@ -184,7 +184,10 @@ impl Toast {
                 platform = platform_name(*platform)
             ),
             Self::StreamEnded { platform } => {
-                t!("toast-stream-ended-message", platform = platform_name(*platform))
+                t!(
+                    "toast-stream-ended-message",
+                    platform = platform_name(*platform)
+                )
             }
         }
     }
@@ -425,6 +428,9 @@ mod tests {
         let taken = queue.take();
         assert_eq!(taken.len(), MAX_PENDING);
         assert_eq!(taken.first(), Some(&followed("3")));
-        assert_eq!(taken.last(), Some(&followed(&(MAX_PENDING + 2).to_string())));
+        assert_eq!(
+            taken.last(),
+            Some(&followed(&(MAX_PENDING + 2).to_string()))
+        );
     }
 }
