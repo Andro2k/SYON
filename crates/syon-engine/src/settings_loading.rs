@@ -2,7 +2,10 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-use syon_app::{Settings, SettingsError, SettingsStore};
+use syon_app::{Settings, SettingsError, SettingsStore, UiSettings};
+use syon_storage_toml::TomlSettingsStore;
+
+use crate::engine::Engine;
 
 /// Ajustes con los que arranca SYON y, si hubo un problema al leerlos, cuál fue.
 #[derive(Debug)]
@@ -91,6 +94,27 @@ fn backup_path(file: &Path) -> PathBuf {
     let mut name = file.file_name().unwrap_or_default().to_os_string();
     name.push(".invalid");
     file.with_file_name(name)
+}
+
+impl Engine {
+    /// Guarda las preferencias de la interfaz (`[ui]`: tema, idioma y segundo plano) y recarga los ajustes. Parte del
+    /// archivo tal como está en disco y no escribe nada si no se puede leer, si tiene secciones inválidas (guardarlo las
+    /// cambiaría por sus valores por defecto) o si el resultado no sería válido; devuelve los avisos de la recarga.
+    pub fn save_ui(&mut self, ui: UiSettings) -> Result<Vec<String>, String> {
+        let store = TomlSettingsStore::new(self.paths().settings_file());
+        let load = store.load().map_err(|error| error.to_string())?;
+        if !load.warnings.is_empty() {
+            return Err(format!(
+                "no se guardó: corrige antes settings.toml ({})",
+                load.warnings.join("; ")
+            ));
+        }
+        let mut settings = load.settings;
+        settings.ui = ui;
+        TomlSettingsStore::check(&settings)?;
+        store.save(&settings).map_err(|error| error.to_string())?;
+        self.reload_settings()
+    }
 }
 
 #[cfg(test)]
