@@ -237,7 +237,15 @@ mod tests {
 
     #[tokio::test]
     async fn reutiliza_el_user_id_en_la_segunda_consulta() {
-        let server = fake_server(vec![(200, VALID), (200, LIST), (200, LIST)]).await;
+        // Cada consulta pide la lista y después cuáles puede editar SYON.
+        let server = fake_server(vec![
+            (200, VALID),
+            (200, LIST),
+            (200, LIST),
+            (200, LIST),
+            (200, LIST),
+        ])
+        .await;
         let catalog = build(&server.url(), "tok").await;
         catalog.list().await.unwrap();
         catalog.list().await.unwrap();

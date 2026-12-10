@@ -123,8 +123,10 @@ mod tests {
     }
 
     #[test]
-    fn cada_permiso_que_se_pide_lo_necesita_alguna_suscripcion_salvo_el_de_escribir() {
-        for scope in DEFAULT_SCOPES.iter().filter(|s| **s != "user:write:chat") {
+    fn cada_permiso_que_se_pide_lo_necesita_alguna_suscripcion_salvo_los_de_escribir() {
+        // No sirven a EventSub: enviar mensajes al chat y crear o editar recompensas.
+        let writes = ["user:write:chat", "channel:manage:redemptions"];
+        for scope in DEFAULT_SCOPES.iter().filter(|s| !writes.contains(s)) {
             assert!(
                 SUBSCRIPTIONS.iter().any(|spec| spec.scope == Some(*scope)),
                 "{scope} no lo usa ninguna suscripción"
