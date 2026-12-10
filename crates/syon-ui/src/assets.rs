@@ -9,7 +9,7 @@ use std::borrow::Cow;
 use syon_domain::Platform;
 
 // Mensajes para la barra de estado y los iconos de rol del chat (streamer, moderador, VIP y suscriptor).
-// Y los de recompensas: actualizar y el tipo de medio.
+// Y los de recompensas (actualizar y el tipo de medio) y el de filtrar columnas en Comandos.
 icon_assets!(
     ExtraIcons,
     [
@@ -21,7 +21,8 @@ icon_assets!(
         RefreshCw,
         Image,
         Video,
-        Volume2
+        Volume2,
+        Funnel
     ]
 );
 

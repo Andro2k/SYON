@@ -1,31 +1,37 @@
-//! Pantalla de Comandos: tabla con alta, edición, activación y borrado de los comandos de chat. La vista arma la lista
-//! nueva y se la entrega al engine, que la valida, la guarda y la aplica. Las opciones de cada fila van en un menú de
-//! la última columna.
+//! Pantalla de Comandos: barra con búsqueda y alta, tabla con filtros en las cabeceras y diálogo por pestañas. La vista
+//! arma la lista nueva y se la entrega al engine, que la valida, la guarda y la aplica.
 
 use crate::i18n::t;
 use crate::press::pressable;
 use crate::{
+    assets::brand,
+    badge::icon_badge,
     bridge::EngineBridge,
     models::{PLATFORMS, UiState},
-    views::chat_rules::ChatRulesForm,
 };
+use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
-    ActiveTheme, IconName, Selectable as _, Sizable as _, StyledExt, WindowExt as _,
+    ActiveTheme, ElementExt as _, Icon, IconName, IndexPath, Selectable as _, Sizable as _,
+    StyledExt, WindowExt as _,
     button::{Button, ButtonVariant, ButtonVariants as _},
     checkbox::Checkbox,
     h_flex,
-    input::{Input, InputState},
+    input::{Input, InputEvent, InputState, NumberInput, Textarea, TextareaState},
     menu::{DropdownMenu as _, PopupMenuItem},
+    select::{Select, SelectState},
     switch::Switch,
+    tab::{Tab, TabBar},
     table::{Column, DataTable, TableDelegate, TableState},
+    tag::Tag,
+    toolbar::Toolbar,
     v_flex,
 };
 use gpui_kit::{
-    App, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
-    WeakEntity, Window, div, prelude::*, px,
+    AnyElement, App, Context, Entity, IntoElement, ParentElement, Pixels, Render, SharedString,
+    Styled, Subscription, WeakEntity, Window, div, prelude::*, px, rgb,
 };
 use std::rc::Rc;
-use syon_app::{ChatCommand, MinimumChatRole, check_commands};
+use syon_app::{ChatCommand, MAX_COMMAND_COOLDOWN_SECONDS, MinimumChatRole, check_commands};
 use syon_domain::Platform;
 
 const ROLES: [MinimumChatRole; 5] = [
@@ -46,20 +52,42 @@ fn role_label(role: MinimumChatRole) -> String {
     }
 }
 
-const fn platform_label(platform: Platform) -> &'static str {
-    match platform {
-        Platform::Kick => "Kick",
-        Platform::Twitch => "Twitch",
-    }
+/// Separa el campo de alias por comas, sin huecos y sin el prefijo si se escribió.
+fn parse_aliases(text: &str, prefix: &str) -> Vec<String> {
+    text.split(',')
+        .map(|alias| without_prefix(alias, prefix))
+        .filter(|alias| !alias.is_empty())
+        .collect()
 }
 
-/// Separa el campo de alias por comas y descarta los huecos.
-fn parse_aliases(text: &str) -> Vec<String> {
-    text.split(',')
-        .map(str::trim)
-        .filter(|alias| !alias.is_empty())
-        .map(str::to_owned)
-        .collect()
+/// El nombre tal como se guarda: sin espacios alrededor ni prefijo.
+fn without_prefix(name: &str, prefix: &str) -> String {
+    let name = name.trim();
+    name.strip_prefix(prefix).unwrap_or(name).to_owned()
+}
+
+/// Filtros de las cabeceras; `None` no filtra.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct Filters {
+    role: Option<MinimumChatRole>,
+    platform: Option<Platform>,
+    enabled: Option<bool>,
+}
+
+/// Si `command` pasa los filtros y su nombre, algún alias o la respuesta contienen `query`.
+fn is_shown(command: &ChatCommand, filters: Filters, query: &str, prefix: &str) -> bool {
+    let query = without_prefix(query, prefix).to_lowercase();
+    filters.role.is_none_or(|role| command.minimum_role == role)
+        && filters.platform.is_none_or(|platform| {
+            command.platforms.is_empty() || command.platforms.contains(&platform)
+        })
+        && filters
+            .enabled
+            .is_none_or(|enabled| command.enabled == enabled)
+        && std::iter::once(&command.name)
+            .chain(&command.aliases)
+            .chain(std::iter::once(&command.response))
+            .any(|text| text.to_lowercase().contains(&query))
 }
 
 /// La lista con `command` en la posición `index`, o al final si es nuevo.
@@ -79,58 +107,144 @@ fn current(state: &Entity<UiState>, cx: &App) -> Vec<ChatCommand> {
     state.read(cx).settings.settings.chat.commands.clone()
 }
 
+const NAME: usize = 0;
+const RESPONSE: usize = 1;
+const ALIASES: usize = 2;
+const ROLE: usize = 3;
+const PLATFORM: usize = 4;
+const COOLDOWN: usize = 5;
+const ENABLED: usize = 6;
+
+/// Ancho de todas las columnas menos la de la respuesta, que ocupa el resto.
+const OTHER_COLUMNS: f32 = 160.0 + 180.0 + 150.0 + 130.0 + 90.0 + 100.0 + 42.0;
+const MIN_RESPONSE: f32 = 220.0;
+
+fn columns(response: Pixels) -> Vec<Column> {
+    let action = |column: Column| {
+        column
+            .fixed_right()
+            .resizable(false)
+            .movable(false)
+            .selectable(false)
+    };
+    vec![
+        Column::new("name", t!("commands-column-name")).width(px(160.0)),
+        Column::new("response", t!("commands-response")).width(response),
+        Column::new("aliases", t!("commands-column-aliases")).width(px(180.0)),
+        Column::new("role", t!("commands-column-role")).width(px(150.0)),
+        Column::new("platforms", t!("commands-column-platforms")).width(px(130.0)),
+        Column::new("cooldown", t!("commands-column-cooldown")).width(px(90.0)),
+        action(Column::new("enabled", t!("commands-column-enabled")).width(px(100.0))),
+        action(Column::new("options", "").width(px(42.0))),
+    ]
+}
+
+fn role_tag(role: MinimumChatRole) -> Tag {
+    let tag = match role {
+        MinimumChatRole::Everyone => Tag::success(),
+        MinimumChatRole::Subscriber => Tag::info(),
+        MinimumChatRole::Vip => Tag::primary(),
+        MinimumChatRole::Moderator => Tag::warning(),
+        MinimumChatRole::Broadcaster => Tag::danger(),
+    };
+    tag.outline().small().child(role_label(role))
+}
+
 /// Datos y dibujo de la tabla de comandos.
 struct CommandsTable {
-    rows: Vec<ChatCommand>,
+    /// Comandos visibles, cada uno con su posición en la lista completa.
+    rows: Vec<(usize, ChatCommand)>,
+    /// Cuántos comandos hay antes de filtrar.
+    total: usize,
     prefix: String,
+    filters: Filters,
     view: WeakEntity<CommandsView>,
     columns: Vec<Column>,
 }
 
 impl CommandsTable {
-    fn new(view: WeakEntity<CommandsView>, rows: Vec<ChatCommand>, prefix: String) -> Self {
-        let columns = vec![
-            Column::new("name", t!("commands-column-name")).width(px(160.0)),
-            Column::new("response", t!("commands-response")),
-            Column::new("role", t!("commands-column-role")).width(px(140.0)),
-            Column::new("enabled", t!("commands-column-enabled"))
-                .width(px(58.0))
-                .fixed_right()
-                .resizable(false)
-                .movable(false)
-                .selectable(false),
-            Column::new("options", "")
-                .width(px(42.0))
-                .fixed_right()
-                .resizable(false)
-                .movable(false)
-                .selectable(false),
-        ];
-        Self {
-            rows,
-            prefix,
-            view,
-            columns,
+    fn aliases(&self, command: &ChatCommand) -> String {
+        if command.aliases.is_empty() {
+            return "-".to_owned();
+        }
+        let aliases: Vec<_> = command
+            .aliases
+            .iter()
+            .map(|alias| format!("{}{alias}", self.prefix))
+            .collect();
+        aliases.join(", ")
+    }
+
+    /// Las opciones del filtro de una columna: cada una con los filtros que deja al elegirla.
+    fn filter_options(&self, col_ix: usize) -> Option<Vec<(String, Filters)>> {
+        let current = self.filters;
+        let all = t!("commands-filter-all");
+        match col_ix {
+            ROLE => Some(
+                std::iter::once((
+                    all,
+                    Filters {
+                        role: None,
+                        ..current
+                    },
+                ))
+                .chain(ROLES.into_iter().map(|role| {
+                    let filters = Filters {
+                        role: Some(role),
+                        ..current
+                    };
+                    (role_label(role), filters)
+                }))
+                .collect(),
+            ),
+            PLATFORM => Some(
+                std::iter::once((
+                    all,
+                    Filters {
+                        platform: None,
+                        ..current
+                    },
+                ))
+                .chain(PLATFORMS.into_iter().map(|platform| {
+                    let filters = Filters {
+                        platform: Some(platform),
+                        ..current
+                    };
+                    (brand(platform).0.to_owned(), filters)
+                }))
+                .collect(),
+            ),
+            ENABLED => Some(
+                [
+                    (all, None),
+                    (t!("commands-filter-enabled"), Some(true)),
+                    (t!("commands-filter-disabled"), Some(false)),
+                ]
+                .into_iter()
+                .map(|(label, enabled)| (label, Filters { enabled, ..current }))
+                .collect(),
+            ),
+            _ => None,
         }
     }
 
-    fn enabled_switch(&self, row_ix: usize, enabled: bool) -> gpui_kit::AnyElement {
+    fn enabled_switch(&self, index: usize, enabled: bool) -> AnyElement {
         let view = self.view.clone();
-        Switch::new(("command-enabled", row_ix))
+        Switch::new(("command-enabled", index))
             .checked(enabled)
             .on_click(move |enabled: &bool, _, cx| {
                 let enabled = *enabled;
-                view.update(cx, |this, cx| this.set_enabled(row_ix, enabled, cx))
+                view.update(cx, |this, cx| this.set_enabled(index, enabled, cx))
                     .ok();
             })
             .into_any_element()
     }
 
-    fn options_menu(&self, row_ix: usize) -> gpui_kit::AnyElement {
+    fn options_menu(&self, index: usize) -> AnyElement {
         let view = self.view.clone();
         pressable(
-            ("press-command-options", row_ix),
-            Button::new(("command-options", row_ix))
+            ("press-command-options", index),
+            Button::new(("command-options", index))
                 .ghost()
                 .small()
                 .icon(IconName::Ellipsis)
@@ -139,7 +253,7 @@ impl CommandsTable {
                     let (edit, delete) = (view.clone(), view.clone());
                     menu.item(PopupMenuItem::new(t!("commands-edit")).on_click(
                         move |_, window, cx| {
-                            edit.update(cx, |this, cx| this.open_form(Some(row_ix), window, cx))
+                            edit.update(cx, |this, cx| this.open_form(Some(index), window, cx))
                                 .ok();
                         },
                     ))
@@ -148,7 +262,7 @@ impl CommandsTable {
                             move |_, window, cx| {
                                 delete
                                     .update(cx, |this, cx| {
-                                        this.confirm_delete(row_ix, window, cx);
+                                        this.confirm_delete(index, window, cx);
                                     })
                                     .ok();
                             },
@@ -173,6 +287,44 @@ impl TableDelegate for CommandsTable {
         self.columns[col_ix].clone()
     }
 
+    fn render_th(
+        &mut self,
+        col_ix: usize,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let name = self.column(col_ix, cx).name;
+        let header = h_flex().w_full().gap_1().items_center();
+        let Some(options) = self.filter_options(col_ix) else {
+            return header.child(name);
+        };
+        let (view, current) = (self.view.clone(), self.filters);
+        // La opción «Todos» es la primera: si no es la actual, la columna está filtrando.
+        let active = options.first().is_some_and(|(_, all)| *all != current);
+        header.child(name).child(
+            Button::new(("command-filter", col_ix))
+                .ghost()
+                .xsmall()
+                .icon(Icon::new(CatalogIcon::Funnel))
+                .selected(active)
+                .accessibility_label(t!("commands-filter"))
+                .dropdown_menu(move |mut menu, _, _| {
+                    for (label, filters) in options.clone() {
+                        let view = view.clone();
+                        menu = menu.item(
+                            PopupMenuItem::new(label)
+                                .checked(filters == current)
+                                .on_click(move |_, _, cx| {
+                                    view.update(cx, |this, cx| this.set_filters(filters, cx))
+                                        .ok();
+                                }),
+                        );
+                    }
+                    menu
+                }),
+        )
+    }
+
     fn render_td(
         &mut self,
         row_ix: usize,
@@ -180,39 +332,52 @@ impl TableDelegate for CommandsTable {
         _: &mut Window,
         _: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        let Some(command) = self.rows.get(row_ix) else {
+        let Some((index, command)) = self.rows.get(row_ix) else {
             return div().into_any_element();
         };
+        let index = *index;
+        let text = |text: String| div().truncate().child(SharedString::from(text));
         match col_ix {
-            0 => div()
+            NAME => text(format!("{}{}", self.prefix, command.name))
                 .font_semibold()
-                .truncate()
-                .child(SharedString::from(format!(
-                    "{}{}",
-                    self.prefix, command.name
-                )))
                 .into_any_element(),
-            1 => div()
-                .truncate()
-                .child(SharedString::from(command.response.clone()))
+            RESPONSE => text(command.response.clone()).into_any_element(),
+            ALIASES => text(self.aliases(command)).into_any_element(),
+            ROLE => h_flex()
+                .child(role_tag(command.minimum_role))
                 .into_any_element(),
-            2 => div()
-                .truncate()
-                .child(role_label(command.minimum_role))
-                .into_any_element(),
-            3 => self.enabled_switch(row_ix, command.enabled),
-            _ => self.options_menu(row_ix),
+            PLATFORM => {
+                let mut row = h_flex().gap_2();
+                for (slot, platform) in PLATFORMS.into_iter().enumerate() {
+                    if command.platforms.is_empty() || command.platforms.contains(&platform) {
+                        let (name, icon, color) = brand(platform);
+                        row = row.child(icon_badge(
+                            ("command-platform", index * PLATFORMS.len() + slot),
+                            Icon::default().path(icon).size_4(),
+                            rgb(color).into(),
+                            name,
+                        ));
+                    }
+                }
+                row.into_any_element()
+            }
+            COOLDOWN => text(format!("{} s", command.cooldown_seconds)).into_any_element(),
+            ENABLED => self.enabled_switch(index, command.enabled),
+            _ => self.options_menu(index),
         }
     }
 
     fn cell_label(&self, row_ix: usize, col_ix: usize, _: &App) -> Option<SharedString> {
-        let command = self.rows.get(row_ix)?;
-        match col_ix {
-            0 => Some(format!("{}{}", self.prefix, command.name).into()),
-            1 => Some(command.response.clone().into()),
-            2 => Some(role_label(command.minimum_role).into()),
-            _ => None,
-        }
+        let (_, command) = self.rows.get(row_ix)?;
+        let label = match col_ix {
+            NAME => format!("{}{}", self.prefix, command.name),
+            RESPONSE => command.response.clone(),
+            ALIASES => self.aliases(command),
+            ROLE => role_label(command.minimum_role),
+            COOLDOWN => format!("{} s", command.cooldown_seconds),
+            _ => return None,
+        };
+        Some(label.into())
     }
 
     fn render_empty(
@@ -226,7 +391,11 @@ impl TableDelegate for CommandsTable {
             .items_center()
             .justify_center()
             .text_color(cx.theme().muted_foreground)
-            .child(t!("commands-empty"))
+            .child(if self.total == 0 {
+                t!("commands-empty")
+            } else {
+                t!("commands-no-matches")
+            })
     }
 }
 
@@ -235,11 +404,13 @@ pub(crate) struct CommandsView {
     state: Entity<UiState>,
     bridge: Rc<EngineBridge>,
     table: Entity<TableState<CommandsTable>>,
+    search: Entity<InputState>,
+    filters: Filters,
+    /// Ancho de la columna de respuesta, según el hueco disponible.
+    response_width: Pixels,
     /// Por qué no se pudo lanzar el último guardado.
     error: Option<String>,
-    /// Formulario de reglas generales, mientras está abierto.
-    rules: Option<Entity<ChatRulesForm>>,
-    _observe: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 impl CommandsView {
@@ -250,43 +421,84 @@ impl CommandsView {
         cx: &mut Context<Self>,
     ) -> Self {
         let view = cx.weak_entity();
-        let rows = current(&state, cx);
-        let prefix = state.read(cx).settings.settings.chat.prefix.clone();
+        let response_width = px(MIN_RESPONSE);
+        let delegate = CommandsTable {
+            rows: Vec::new(),
+            total: 0,
+            prefix: String::new(),
+            filters: Filters::default(),
+            view,
+            columns: columns(response_width),
+        };
         let table = cx.new(|cx| {
-            TableState::new(CommandsTable::new(view, rows, prefix), window, cx)
+            TableState::new(delegate, window, cx)
                 .col_movable(false)
                 .col_selectable(false)
                 .sortable(false)
         });
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("commands-search")));
         let observe = cx.observe(&state, |this, _, cx| {
             this.sync_table(cx);
             cx.notify();
         });
-        Self {
+        let typed = cx.subscribe(&search, |this, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                this.sync_table(cx);
+                cx.notify();
+            }
+        });
+        let mut this = Self {
             state,
             bridge,
             table,
+            search,
+            filters: Filters::default(),
+            response_width,
             error: None,
-            rules: None,
-            _observe: observe,
-        }
+            _subscriptions: [observe, typed],
+        };
+        this.sync_table(cx);
+        this
     }
 
-    /// Pasa a la tabla la lista y el prefijo que hay ahora en los ajustes.
+    /// Pasa a la tabla los comandos que cumplen la búsqueda y los filtros.
     fn sync_table(&mut self, cx: &mut Context<Self>) {
-        let rows = current(&self.state, cx);
-        let prefix = self
-            .state
-            .read(cx)
-            .settings
-            .settings
-            .chat
-            .prefix
-            .to_string();
+        let commands = current(&self.state, cx);
+        let prefix = self.state.read(cx).settings.settings.chat.prefix.clone();
+        let query = self.search.read(cx).value();
+        let filters = self.filters;
+        let total = commands.len();
+        let rows = commands
+            .into_iter()
+            .enumerate()
+            .filter(|(_, command)| is_shown(command, filters, &query, &prefix))
+            .collect();
         self.table.update(cx, |table, cx| {
             let delegate = table.delegate_mut();
             delegate.rows = rows;
+            delegate.total = total;
             delegate.prefix = prefix;
+            delegate.filters = filters;
+            cx.notify();
+        });
+    }
+
+    fn set_filters(&mut self, filters: Filters, cx: &mut Context<Self>) {
+        self.filters = filters;
+        self.sync_table(cx);
+        cx.notify();
+    }
+
+    /// Da a la respuesta el ancho que dejan libre las demás columnas.
+    fn fit_columns(&mut self, available: Pixels, cx: &mut Context<Self>) {
+        let width = (available - px(OTHER_COLUMNS + 4.0)).max(px(MIN_RESPONSE));
+        if width == self.response_width {
+            return;
+        }
+        self.response_width = width;
+        self.table.update(cx, |table, cx| {
+            table.delegate_mut().columns = columns(width);
+            table.refresh(cx);
             cx.notify();
         });
     }
@@ -320,20 +532,9 @@ impl CommandsView {
         window.open_dialog(cx, move |dialog, _, _| {
             dialog
                 .title(title.clone())
-                .width(px(520.0))
+                .width(px(560.0))
                 .child(form.clone())
         });
-    }
-
-    fn toggle_rules(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.rules = match self.rules {
-            Some(_) => None,
-            None => {
-                let (state, bridge) = (self.state.clone(), Rc::clone(&self.bridge));
-                Some(cx.new(|cx| ChatRulesForm::new(state, bridge, window, cx)))
-            }
-        };
-        cx.notify();
     }
 
     fn confirm_delete(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -368,69 +569,94 @@ impl CommandsView {
 
 impl Render for CommandsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let danger = cx.theme().danger;
+        let (danger, muted) = (cx.theme().danger, cx.theme().muted_foreground);
         let error = self
             .error
             .clone()
             .or_else(|| self.state.read(cx).settings.reload_error.clone());
+        let delegate = self.table.read(cx).delegate();
+        let count = t!(
+            "commands-count",
+            shown = delegate.rows.len(),
+            total = delegate.total
+        );
+        let toolbar = Toolbar::new("commands-toolbar")
+            .w_full()
+            .content(
+                div().flex_1().child(
+                    Input::new(&self.search)
+                        .prefix(Icon::new(IconName::Search))
+                        .cleanable(true),
+                ),
+            )
+            .content(div().text_sm().text_color(muted).child(count))
+            .when(self.filters != Filters::default(), |toolbar| {
+                toolbar.content(pressable(
+                    "press-command-clear-filters",
+                    Button::new("command-clear-filters")
+                        .ghost()
+                        .label(t!("commands-clear-filters"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.set_filters(Filters::default(), cx);
+                        })),
+                ))
+            })
+            .content(pressable(
+                "press-command-new",
+                Button::new("command-new")
+                    .primary()
+                    .icon(IconName::Plus)
+                    .label(t!("commands-new"))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_form(None, window, cx);
+                    })),
+            ));
+        let view = cx.weak_entity();
         v_flex()
             .id("commands")
             .size_full()
-            .overflow_y_scroll()
             .px_4()
             .pb_4()
             .gap_2()
-            .child(
-                h_flex()
-                    .flex_shrink_0()
-                    .gap_2()
-                    .child(pressable(
-                        "press-command-new",
-                        Button::new("command-new")
-                            .primary()
-                            .label(t!("commands-new"))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.open_form(None, window, cx);
-                            })),
-                    ))
-                    .child(pressable(
-                        "press-command-rules",
-                        Button::new("command-rules")
-                            .label(t!("rules-title"))
-                            .selected(self.rules.is_some())
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.toggle_rules(window, cx);
-                            })),
-                    )),
-            )
-            .children(self.rules.clone())
+            .child(toolbar)
             .when_some(error, |this, error| {
                 this.child(div().flex_shrink_0().text_color(danger).child(error))
             })
-            // Con las reglas abiertas la página se desplaza; la tabla no baja de esta altura.
             .child(
-                div().flex_1().min_h(px(240.0)).child(
-                    DataTable::new(&self.table)
-                        .bordered(false)
-                        .accessibility_label(t!("commands-table-label")),
-                ),
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(
+                        DataTable::new(&self.table)
+                            .bordered(false)
+                            .accessibility_label(t!("commands-table-label")),
+                    )
+                    // Se aplica al terminar el dibujo: un cambio durante él no pide otro fotograma.
+                    .on_prepaint(move |bounds, window, cx| {
+                        window.defer(cx, move |_, cx| {
+                            view.update(cx, |this, cx| this.fit_columns(bounds.size.width, cx))
+                                .ok();
+                        });
+                    }),
             )
     }
 }
 
-/// Contenido del diálogo de alta y edición.
+/// Contenido del diálogo de alta y edición, en dos pestañas.
 struct CommandForm {
     state: Entity<UiState>,
     bridge: Rc<EngineBridge>,
     index: Option<usize>,
+    /// Pestaña visible: 0 es General y 1 es Avanzado.
+    tab: usize,
     name: Entity<InputState>,
     aliases: Entity<InputState>,
-    response: Entity<InputState>,
-    role: MinimumChatRole,
+    response: Entity<TextareaState>,
+    cooldown: Entity<InputState>,
+    role: Entity<SelectState<Vec<SharedString>>>,
     enabled: bool,
     origins: Vec<Platform>,
     destinations: Vec<Platform>,
-    cooldown_seconds: u64,
     error: Option<String>,
 }
 
@@ -443,55 +669,93 @@ impl CommandForm {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let mut field =
-            |value: String| cx.new(|cx| InputState::new(window, cx).default_value(value));
-        let name = field(command.as_ref().map(|c| c.name.clone()).unwrap_or_default());
-        let aliases = field(
-            command
-                .as_ref()
-                .map(|c| c.aliases.join(", "))
-                .unwrap_or_default(),
-        );
-        let response = field(
-            command
-                .as_ref()
-                .map(|c| c.response.clone())
-                .unwrap_or_default(),
-        );
+        let command = command.as_ref();
+        let name = command.map(|c| c.name.clone()).unwrap_or_default();
+        let name = cx.new(|cx| InputState::new(window, cx).default_value(name));
+        let aliases = command.map(|c| c.aliases.join(", ")).unwrap_or_default();
+        let aliases = cx.new(|cx| InputState::new(window, cx).default_value(aliases));
+        let response = command.map(|c| c.response.clone()).unwrap_or_default();
+        let response = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .rows(5)
+                .default_value(response)
+        });
+        let cooldown = command.map_or(5, |c| c.cooldown_seconds).to_string();
+        let cooldown = cx.new(|cx| {
+            InputState::new(window, cx)
+                .step(1.0)
+                .min(0.0)
+                .max(MAX_COMMAND_COOLDOWN_SECONDS as f64)
+                .default_value(cooldown)
+        });
+        let minimum = command.map(|c| c.minimum_role).unwrap_or_default();
+        let selected = ROLES.iter().position(|role| *role == minimum);
+        let roles: Vec<SharedString> = ROLES.iter().map(|role| role_label(*role).into()).collect();
+        let role = cx.new(|cx| {
+            SelectState::new(
+                roles,
+                selected.map(|row| IndexPath::default().row(row)),
+                window,
+                cx,
+            )
+        });
         Self {
             state,
             bridge,
             index,
+            tab: 0,
             name,
             aliases,
             response,
-            role: command.as_ref().map(|c| c.minimum_role).unwrap_or_default(),
-            enabled: command.as_ref().is_none_or(|c| c.enabled),
-            origins: command
-                .as_ref()
-                .map(|c| c.platforms.clone())
-                .unwrap_or_default(),
-            cooldown_seconds: command.as_ref().map_or(5, |c| c.cooldown_seconds),
-            destinations: command.map(|c| c.destinations).unwrap_or_default(),
+            cooldown,
+            role,
+            enabled: command.is_none_or(|c| c.enabled),
+            origins: command.map(|c| c.platforms.clone()).unwrap_or_default(),
+            destinations: command.map(|c| c.destinations.clone()).unwrap_or_default(),
             error: None,
         }
     }
 
-    /// Valida contra el resto de comandos; si todo vale, guarda y cierra el diálogo.
-    fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let command = ChatCommand {
-            name: self.name.read(cx).value().trim().to_owned(),
-            aliases: parse_aliases(&self.aliases.read(cx).value()),
-            response: self.response.read(cx).value().trim().to_owned(),
+    /// El comando que describen los campos, o por qué no se puede armar.
+    fn command(&self, prefix: &str, cx: &App) -> Result<ChatCommand, String> {
+        let cooldown_seconds = self
+            .cooldown
+            .read(cx)
+            .value()
+            .trim()
+            .parse::<u64>()
+            .map_err(|_| t!("commands-cooldown-invalid"))?;
+        let minimum_role = self
+            .role
+            .read(cx)
+            .selected_index(cx)
+            .and_then(|index| ROLES.get(index.row).copied())
+            .unwrap_or_default();
+        Ok(ChatCommand {
+            name: without_prefix(&self.name.read(cx).value(), prefix),
+            aliases: parse_aliases(&self.aliases.read(cx).value(), prefix),
+            // El chat no admite saltos de línea.
+            response: self
+                .response
+                .read(cx)
+                .value()
+                .replace(['\r', '\n'], " ")
+                .trim()
+                .to_owned(),
             enabled: self.enabled,
             platforms: self.origins.clone(),
             destinations: self.destinations.clone(),
-            minimum_role: self.role,
-            cooldown_seconds: self.cooldown_seconds,
-        };
-        let commands = with_command(current(&self.state, cx), self.index, command);
+            minimum_role,
+            cooldown_seconds,
+        })
+    }
+
+    /// Valida contra el resto de comandos; si todo vale, guarda y cierra el diálogo.
+    fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let prefix = self.state.read(cx).settings.settings.chat.prefix.clone();
-        let result = check_commands(&prefix, &commands).and_then(|()| {
+        let result = self.command(&prefix, cx).and_then(|command| {
+            let commands = with_command(current(&self.state, cx), self.index, command);
+            check_commands(&prefix, &commands)?;
             self.bridge
                 .save_commands(commands)
                 .map_err(|error| error.to_string())
@@ -516,7 +780,7 @@ impl CommandForm {
         for (index, platform) in PLATFORMS.into_iter().enumerate() {
             row = row.child(
                 Checkbox::new((id, index))
-                    .label(platform_label(platform))
+                    .label(brand(platform).0)
                     .checked(selected.contains(&platform))
                     .on_click(cx.listener(move |this, checked: &bool, _, cx| {
                         let list = if origin {
@@ -534,40 +798,88 @@ impl CommandForm {
         }
         row
     }
+
+    fn general(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let prefix = self.state.read(cx).settings.settings.chat.prefix.clone();
+        v_flex()
+            .gap_2()
+            .child(label(t!("commands-name")))
+            .child(Input::new(&self.name).prefix(div().text_color(muted).child(prefix)))
+            .child(label(t!("commands-response")))
+            .child(Textarea::new(&self.response))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(t!("commands-variables")),
+            )
+            .child(
+                h_flex()
+                    .gap_3()
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .gap_1()
+                            .child(label(t!("commands-cooldown")))
+                            .child(NumberInput::new(&self.cooldown)),
+                    )
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .gap_1()
+                            .child(label(t!("commands-role")))
+                            .child(Select::new(&self.role)),
+                    ),
+            )
+            .child(
+                Checkbox::new("command-active")
+                    .label(t!("commands-active"))
+                    .checked(self.enabled)
+                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                        this.enabled = *checked;
+                        cx.notify();
+                    })),
+            )
+    }
+
+    fn advanced(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        v_flex()
+            .gap_2()
+            .child(label(t!("commands-aliases")))
+            .child(Input::new(&self.aliases))
+            .child(label(t!("commands-origin")))
+            .child(self.platforms(true, cx))
+            .child(label(t!("commands-destination")))
+            .child(self.platforms(false, cx))
+    }
+}
+
+fn label(text: String) -> gpui_kit::Div {
+    div().text_sm().font_semibold().child(text)
 }
 
 impl Render for CommandForm {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let danger = cx.theme().danger;
-        let label = |text: String| div().text_sm().font_semibold().child(text);
-        let mut roles = h_flex().gap_1().flex_wrap();
-        for (index, role) in ROLES.into_iter().enumerate() {
-            roles = roles.child(pressable(
-                ("press-command-role", index),
-                Button::new(("command-role", index))
-                    .small()
-                    .label(role_label(role))
-                    .selected(self.role == role)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.role = role;
-                        cx.notify();
-                    })),
-            ));
-        }
+        let tabs = TabBar::new("command-tabs")
+            .underline()
+            .selected_index(self.tab)
+            .child(Tab::new().label(t!("commands-tab-general")))
+            .child(Tab::new().label(t!("commands-tab-advanced")))
+            .on_click(cx.listener(|this, tab: &usize, _, cx| {
+                this.tab = *tab;
+                cx.notify();
+            }));
+        let body = match self.tab {
+            0 => self.general(cx).into_any_element(),
+            _ => self.advanced(cx).into_any_element(),
+        };
         v_flex()
-            .gap_2()
-            .child(label(t!("commands-name")))
-            .child(Input::new(&self.name))
-            .child(label(t!("commands-aliases")))
-            .child(Input::new(&self.aliases))
-            .child(label(t!("commands-response")))
-            .child(Input::new(&self.response))
-            .child(label(t!("commands-role")))
-            .child(roles)
-            .child(label(t!("commands-origin")))
-            .child(self.platforms(true, cx))
-            .child(label(t!("commands-destination")))
-            .child(self.platforms(false, cx))
+            .gap_3()
+            .child(tabs)
+            // Alto mínimo común para que el diálogo no salte al cambiar de pestaña.
+            .child(div().min_h(px(340.0)).child(body))
             .when_some(self.error.clone(), |this, error| {
                 this.child(div().text_color(danger).child(error))
             })
@@ -597,7 +909,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn los_alias_se_separan_por_comas_sin_huecos() {
-        assert_eq!(parse_aliases(" a, ,b,"), ["a", "b"]);
+    fn los_alias_se_separan_por_comas_sin_huecos_ni_prefijo() {
+        assert_eq!(parse_aliases(" !a, ,b,", "!"), ["a", "b"]);
+    }
+
+    #[test]
+    fn la_busqueda_y_los_filtros_se_combinan() {
+        let command = ChatCommand {
+            name: "discord".to_owned(),
+            aliases: vec!["dc".to_owned()],
+            response: "Enlace".to_owned(),
+            enabled: true,
+            platforms: vec![Platform::Kick],
+            destinations: Vec::new(),
+            minimum_role: MinimumChatRole::Vip,
+            cooldown_seconds: 5,
+        };
+        let none = Filters::default();
+        assert!(is_shown(&command, none, "!DC", "!"));
+        assert!(is_shown(&command, none, "enlace", "!"));
+        assert!(!is_shown(&command, none, "hola", "!"));
+        let twitch = Filters {
+            platform: Some(Platform::Twitch),
+            ..none
+        };
+        assert!(!is_shown(&command, twitch, "", "!"));
     }
 }
