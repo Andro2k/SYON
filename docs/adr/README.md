@@ -67,6 +67,7 @@ stateDiagram-v2
 | [0040](0040-textos-de-la-interfaz-con-fluent.md) | Textos de la interfaz con Fluent, como Sonora | Propuesta |
 | [0041](0041-recursos-de-la-aplicacion-en-assets.md) | Recursos de la aplicación en `assets/`, en la raíz | Aceptada |
 | [0042](0042-imagenes-de-emotes-en-disco.md) | Imágenes de emotes descargadas a disco por un adaptador | Propuesta |
+| [0043](0043-avatares-de-usuarios-en-sqlite.md) | Avatares de los usuarios del chat en `avatars.sqlite3` | Aceptada |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el
 siguiente número libre y añadir la fila a esta tabla en el mismo commit.

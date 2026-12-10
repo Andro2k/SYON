@@ -3,6 +3,7 @@
 
 #![warn(missing_docs)]
 
+mod avatar_store;
 mod backoff;
 mod chat_content;
 mod chat_sender;
@@ -25,6 +26,10 @@ mod tts;
 mod webhooks;
 mod widgets;
 
+pub use avatar_store::{
+    AVATAR_KEEP_FOR_MS, AVATAR_REFRESH_AFTER_MS, AvatarFormat, AvatarKey, AvatarStore,
+    AvatarStoreError, MAX_AVATAR_BYTES, StoredAvatar, prune_cutoff,
+};
 pub use backoff::{Backoff, STABLE_AFTER};
 pub use chat_content::{ChatSegment, emote_image_url, split_message};
 pub use chat_sender::{ChatSender, ChatText, MAX_CHAT_LENGTH, SendError, SendFuture, SentMessage};
