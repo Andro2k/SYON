@@ -8,16 +8,20 @@
 use crate::i18n::t;
 use crate::press::pressable;
 use crate::{
+    assets::brand,
     bridge::EngineBridge,
-    models::{CatalogState, MappingsState, PLATFORMS, RewardActivity, UiState},
+    models::{MappingsState, PLATFORMS, RewardActivity, UiState},
 };
+use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
-    ActiveTheme, Disableable as _, Selectable as _, Sizable as _, StyledExt, WindowExt as _,
+    ActiveTheme, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, StyledExt,
+    WindowExt as _,
     button::{Button, ButtonVariant, ButtonVariants as _},
     checkbox::Checkbox,
     h_flex,
-    input::{Input, InputState},
+    input::{Input, InputEvent, InputState},
     tag::Tag,
+    toolbar::Toolbar,
     v_flex,
 };
 use gpui_kit::{
@@ -26,13 +30,10 @@ use gpui_kit::{
 };
 use std::{path::Path, rc::Rc, time::Duration};
 use syon_app::{
-    DurationChange, MappingEdit, MediaKind, NewMapping, PlatformReward, RewardDisplay, RewardKey,
-    RewardMapping, RewardPosition,
+    DurationChange, MappingEdit, MediaKind, NewMapping, RewardDisplay, RewardMapping,
+    RewardPosition,
 };
 use syon_domain::Platform;
-
-/// Cuántos canjes recientes se enseñan.
-const ACTIVITY_SHOWN: usize = 10;
 
 const fn platform_label(platform: Platform) -> &'static str {
     match platform {
@@ -41,21 +42,9 @@ const fn platform_label(platform: Platform) -> &'static str {
     }
 }
 
-/// Identificador del botón de cada recompensa del catálogo; distinto por plataforma para que los índices no choquen.
-const fn use_button_id(platform: Platform) -> &'static str {
-    match platform {
-        Platform::Kick => "reward-use-kick",
-        Platform::Twitch => "reward-use-twitch",
-    }
-}
-
-/// Identificador de la animación de pulsación de esos mismos botones.
-const fn press_button_id(platform: Platform) -> &'static str {
-    match platform {
-        Platform::Kick => "press-reward-use-kick",
-        Platform::Twitch => "press-reward-use-twitch",
-    }
-}
+/// Medidas de las tarjetas de la cuadrícula.
+const CARD_WIDTH: f32 = 280.0;
+const CARD_HEIGHT: f32 = 260.0;
 
 fn kind_label(kind: MediaKind) -> String {
     match kind {
@@ -207,16 +196,6 @@ fn mapping_edit(original: &RewardMapping, values: &FormValues) -> Result<Mapping
     })
 }
 
-/// La asociación de una recompensa de la plataforma, si la tiene.
-fn mapping_of<'a>(
-    mappings: &'a [RewardMapping],
-    platform: Platform,
-    title: &str,
-) -> Option<&'a RewardMapping> {
-    let key = RewardKey::new(platform, title).ok()?;
-    mappings.iter().find(|mapping| mapping.key() == &key)
-}
-
 /// Qué abre el formulario.
 #[derive(Clone)]
 enum FormTarget {
@@ -232,21 +211,34 @@ pub(crate) struct RewardsView {
     bridge: Rc<EngineBridge>,
     /// Por qué no se pudo lanzar la última orden (por ejemplo, no se creó el hilo).
     error: Option<String>,
+    search: Entity<InputState>,
+    filter: Option<Platform>,
     _observe: Subscription,
+    _search: Subscription,
 }
 
 impl RewardsView {
     pub(crate) fn new(
         state: Entity<UiState>,
         bridge: Rc<EngineBridge>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("rewards-search")));
+        let typed = cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        });
         let observe = cx.observe(&state, |_, _, cx| cx.notify());
         let mut view = Self {
             state,
             bridge,
             error: None,
+            search,
+            filter: None,
             _observe: observe,
+            _search: typed,
         };
         let first = view.bridge.load_reward_mappings();
         view.note(first);
@@ -303,202 +295,201 @@ impl RewardsView {
         });
     }
 
-    fn mapping_row(
+    /// Panel lateral derecho con los canjes de la sesión.
+    fn open_history(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let history = cx.new(|cx| RewardHistory::new(self.state.clone(), cx));
+        window.open_sheet(cx, move |sheet, _, _| {
+            sheet
+                .title(t!("rewards-section-activity"))
+                .size(px(360.0))
+                .child(history.clone())
+        });
+    }
+
+    fn open_new(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let target = FormTarget::New {
+            platform: self.filter.unwrap_or(PLATFORMS[0]),
+            title: String::new(),
+        };
+        self.open_form(target, window, cx);
+    }
+
+    fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut filters = h_flex().gap_1();
+        let options = std::iter::once(None).chain(PLATFORMS.into_iter().map(Some));
+        for (index, option) in options.enumerate() {
+            let label = option.map_or_else(
+                || t!("rewards-filter-all"),
+                |platform| platform_label(platform).to_owned(),
+            );
+            filters = filters.child(pressable(
+                ("press-reward-filter", index),
+                Button::new(("reward-filter", index))
+                    .ghost()
+                    .label(label)
+                    .selected(self.filter == option)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.filter = option;
+                        cx.notify();
+                    })),
+            ));
+        }
+        Toolbar::new("rewards-toolbar")
+            .w_full()
+            .content(
+                div().flex_1().child(
+                    Input::new(&self.search)
+                        .prefix(Icon::new(IconName::Search))
+                        .cleanable(true),
+                ),
+            )
+            .content(filters)
+            .content(pressable(
+                "press-reward-refresh",
+                Button::new("reward-refresh")
+                    .icon(Icon::new(CatalogIcon::RefreshCw))
+                    .tooltip(t!("rewards-refresh"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let result = this.bridge.load_reward_mappings();
+                        this.note(result);
+                        cx.notify();
+                    })),
+            ))
+            .content(pressable(
+                "press-reward-history",
+                Button::new("reward-history")
+                    .icon(IconName::PanelRightOpen)
+                    .tooltip(t!("rewards-section-activity"))
+                    .on_click(cx.listener(|this, _, window, cx| this.open_history(window, cx))),
+            ))
+            .content(pressable(
+                "press-reward-new",
+                Button::new("reward-new")
+                    .primary()
+                    .label(t!("rewards-new"))
+                    .on_click(cx.listener(|this, _, window, cx| this.open_new(window, cx))),
+            ))
+    }
+
+    /// La primera tarjeta de la cuadrícula: crea una asociación.
+    fn new_card(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        let (muted, border, hover) = (theme.muted_foreground, theme.border, theme.secondary);
+        v_flex()
+            .id("reward-new-card")
+            .w(px(CARD_WIDTH))
+            .h(px(CARD_HEIGHT))
+            .items_center()
+            .justify_center()
+            .gap_2()
+            .border_1()
+            .border_dashed()
+            .border_color(border)
+            .rounded_lg()
+            .cursor_pointer()
+            .hover(move |style| style.bg(hover))
+            .child(Icon::new(IconName::Plus).size_6())
+            .child(div().font_semibold().child(t!("rewards-new")))
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(muted)
+                    .child(t!("rewards-new-hint")),
+            )
+            .on_click(cx.listener(|this, _, window, cx| this.open_new(window, cx)))
+    }
+
+    fn mapping_card(
         &self,
         index: usize,
         mapping: &RewardMapping,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let theme = cx.theme();
-        let (muted, border) = (theme.muted_foreground, theme.border);
-        let platform = mapping.key().platform();
-        let detail = format!(
-            "{} {} · {}",
+        let (muted, border, cover) = (theme.muted_foreground, theme.border, theme.secondary);
+        let (name, _, _) = brand(mapping.key().platform());
+        let kind = match mapping.kind() {
+            MediaKind::Image => CatalogIcon::Image,
+            MediaKind::Video => CatalogIcon::Video,
+            MediaKind::Audio => CatalogIcon::Volume2,
+        };
+        let media = format!(
+            "{} {}",
             kind_label(mapping.kind()),
-            file_name(mapping.media()),
-            display_summary(&mapping.display())
+            file_name(mapping.media())
         );
         let (edit, remove) = (mapping.clone(), mapping.clone());
-        h_flex()
-            .gap_3()
-            .items_center()
-            .p_3()
+        v_flex()
+            .w(px(CARD_WIDTH))
+            .h(px(CARD_HEIGHT))
             .border_1()
             .border_color(border)
             .rounded_lg()
-            .child(Tag::secondary().child(platform_label(platform)))
+            .overflow_hidden()
             .child(
                 v_flex()
                     .flex_1()
-                    .min_w(px(0.0))
+                    .items_center()
+                    .justify_center()
+                    .bg(cover)
+                    .child(Icon::new(kind).size_10().text_color(muted)),
+            )
+            .child(
+                v_flex()
+                    .p_3()
+                    .gap_1()
                     .child(
-                        div()
-                            .font_semibold()
-                            .truncate()
-                            .child(SharedString::from(mapping.key().title().to_owned())),
+                        h_flex()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .font_semibold()
+                                    .truncate()
+                                    .child(SharedString::from(mapping.key().title().to_owned())),
+                            )
+                            .child(Tag::secondary().child(name)),
                     )
                     .child(
                         div()
                             .text_sm()
                             .text_color(muted)
                             .truncate()
-                            .child(SharedString::from(detail)),
+                            .child(SharedString::from(media)),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .truncate()
+                            .child(SharedString::from(display_summary(&mapping.display()))),
+                    )
+                    .child(
+                        h_flex()
+                            .justify_end()
+                            .gap_2()
+                            .child(pressable(
+                                ("press-reward-edit", index),
+                                Button::new(("reward-edit", index))
+                                    .small()
+                                    .label(t!("rewards-edit"))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.open_form(FormTarget::Edit(edit.clone()), window, cx);
+                                    })),
+                            ))
+                            .child(pressable(
+                                ("press-reward-remove", index),
+                                Button::new(("reward-remove", index))
+                                    .small()
+                                    .ghost()
+                                    .label(t!("rewards-remove"))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.confirm_remove(&remove, window, cx);
+                                    })),
+                            )),
                     ),
             )
-            .child(pressable(
-                ("press-reward-edit", index),
-                Button::new(("reward-edit", index))
-                    .small()
-                    .label(t!("rewards-edit"))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_form(FormTarget::Edit(edit.clone()), window, cx);
-                    })),
-            ))
-            .child(pressable(
-                ("press-reward-remove", index),
-                Button::new(("reward-remove", index))
-                    .small()
-                    .ghost()
-                    .label(t!("rewards-remove"))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.confirm_remove(&remove, window, cx);
-                    })),
-            ))
-    }
-
-    fn catalog_row(
-        &self,
-        platform: Platform,
-        index: usize,
-        reward: &PlatformReward,
-        mapping: Option<&RewardMapping>,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let theme = cx.theme();
-        let (muted, border) = (theme.muted_foreground, theme.border);
-        let target = match mapping {
-            Some(mapping) => FormTarget::Edit(mapping.clone()),
-            None => FormTarget::New {
-                platform,
-                title: reward.title.clone(),
-            },
-        };
-        let (label, associated) = if mapping.is_some() {
-            (t!("rewards-edit"), true)
-        } else {
-            (t!("rewards-catalog-associate"), false)
-        };
-        h_flex()
-            .gap_3()
-            .items_center()
-            .p_2()
-            .border_1()
-            .border_color(border)
-            .rounded_lg()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .truncate()
-                    .child(SharedString::from(reward.title.clone())),
-            )
-            .when_some(reward.cost, |this, cost| {
-                this.child(
-                    div()
-                        .text_sm()
-                        .text_color(muted)
-                        .child(t!("rewards-catalog-cost", cost = cost)),
-                )
-            })
-            .when(!reward.enabled, |this| {
-                this.child(Tag::warning().child(t!("rewards-catalog-disabled")))
-            })
-            .when(associated, |this| {
-                this.child(Tag::success().child(t!("rewards-catalog-associated")))
-            })
-            .child(pressable(
-                (press_button_id(platform), index),
-                Button::new((use_button_id(platform), index))
-                    .small()
-                    .label(label)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_form(target.clone(), window, cx);
-                    })),
-            ))
-    }
-
-    fn catalog_section(
-        &self,
-        platform: Platform,
-        mappings: &[RewardMapping],
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
-        let danger = cx.theme().danger;
-        let catalog = self.state.read(cx).rewards.catalog(platform).clone();
-        let loading = catalog == CatalogState::Loading;
-        let mut section = v_flex().gap_2().child(
-            h_flex()
-                .gap_2()
-                .items_center()
-                .child(div().font_semibold().child(platform_label(platform)))
-                .child(pressable(
-                    SharedString::from(format!("press-catalog-{}", platform_label(platform))),
-                    Button::new(SharedString::from(format!(
-                        "catalog-{}",
-                        platform_label(platform)
-                    )))
-                    .small()
-                    .label(t!("rewards-catalog-load"))
-                    .disabled(loading)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let result = this.bridge.list_rewards(platform);
-                        this.note(result);
-                        cx.notify();
-                    })),
-                )),
-        );
-        match catalog {
-            CatalogState::Idle => {
-                section = section.child(
-                    div()
-                        .text_sm()
-                        .text_color(muted)
-                        .child(t!("rewards-catalog-idle")),
-                );
-            }
-            CatalogState::Loading => {
-                section = section.child(
-                    div()
-                        .text_sm()
-                        .text_color(muted)
-                        .child(t!("rewards-catalog-loading")),
-                );
-            }
-            CatalogState::Failed(reason) => {
-                section = section.child(
-                    div()
-                        .text_sm()
-                        .text_color(danger)
-                        .child(SharedString::from(reason)),
-                );
-            }
-            CatalogState::Loaded(rewards) if rewards.is_empty() => {
-                section = section.child(
-                    div()
-                        .text_sm()
-                        .text_color(muted)
-                        .child(t!("rewards-catalog-empty")),
-                );
-            }
-            CatalogState::Loaded(rewards) => {
-                for (index, reward) in rewards.iter().enumerate() {
-                    let mapping = mapping_of(mappings, platform, &reward.title);
-                    section = section.child(self.catalog_row(platform, index, reward, mapping, cx));
-                }
-            }
-        }
-        section
     }
 }
 
@@ -511,11 +502,63 @@ fn activity_line(activity: &RewardActivity) -> String {
     )
 }
 
+/// Contenido del panel lateral: los canjes de la sesión, del más nuevo al más antiguo.
+struct RewardHistory {
+    state: Entity<UiState>,
+    _observe: Subscription,
+}
+
+impl RewardHistory {
+    fn new(state: Entity<UiState>, cx: &mut Context<Self>) -> Self {
+        let observe = cx.observe(&state, |_, _, cx| cx.notify());
+        Self {
+            state,
+            _observe: observe,
+        }
+    }
+}
+
+impl Render for RewardHistory {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let lines: Vec<String> = self
+            .state
+            .read(cx)
+            .rewards
+            .activity()
+            .rev()
+            .map(activity_line)
+            .collect();
+        v_flex()
+            .gap_2()
+            .when(lines.is_empty(), |this| {
+                this.child(
+                    div()
+                        .text_sm()
+                        .text_color(muted)
+                        .child(t!("rewards-activity-empty")),
+                )
+            })
+            .children(
+                lines
+                    .into_iter()
+                    .map(|line| div().text_sm().child(SharedString::from(line))),
+            )
+    }
+}
+
+/// Si la asociación pasa el filtro de plataforma y la búsqueda (título o archivo, sin mirar mayúsculas).
+fn is_shown(mapping: &RewardMapping, filter: Option<Platform>, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    filter.is_none_or(|platform| mapping.key().platform() == platform)
+        && (mapping.key().title().to_lowercase().contains(&query)
+            || file_name(mapping.media()).to_lowercase().contains(&query))
+}
+
 impl Render for RewardsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (muted, danger) = (cx.theme().muted_foreground, cx.theme().danger);
         let model = self.state.read(cx).rewards.clone();
-        let heading = |text: String| div().pt_2().text_lg().font_semibold().child(text);
 
         let (mappings, warnings, read_error) = match model.mappings() {
             MappingsState::Loaded { mappings, warnings } => {
@@ -529,18 +572,14 @@ impl Render for RewardsView {
             .clone()
             .or_else(|| model.error().map(str::to_owned));
 
-        let mut rows = Vec::with_capacity(mappings.len());
+        let query = self.search.read(cx).value().to_string();
+        let mut cards = vec![self.new_card(cx).into_any_element()];
         for (index, mapping) in mappings.iter().enumerate() {
-            rows.push(self.mapping_row(index, mapping, cx).into_any_element());
+            if is_shown(mapping, self.filter, &query) {
+                cards.push(self.mapping_card(index, mapping, cx).into_any_element());
+            }
         }
-        let mut catalogs = Vec::with_capacity(PLATFORMS.len());
-        for platform in PLATFORMS {
-            catalogs.push(
-                self.catalog_section(platform, &mappings, cx)
-                    .into_any_element(),
-            );
-        }
-        let activity: Vec<_> = model.activity().rev().take(ACTIVITY_SHOWN).collect();
+        let no_matches = !mappings.is_empty() && cards.len() == 1;
 
         v_flex()
             .id("rewards")
@@ -549,33 +588,7 @@ impl Render for RewardsView {
             .px_4()
             .pb_4()
             .gap_2()
-            .child(
-                h_flex()
-                    .gap_2()
-                    .child(pressable(
-                        "press-reward-new",
-                        Button::new("reward-new")
-                            .primary()
-                            .label(t!("rewards-new"))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                let target = FormTarget::New {
-                                    platform: PLATFORMS[0],
-                                    title: String::new(),
-                                };
-                                this.open_form(target, window, cx);
-                            })),
-                    ))
-                    .child(pressable(
-                        "press-reward-refresh",
-                        Button::new("reward-refresh")
-                            .label(t!("rewards-refresh"))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                let result = this.bridge.load_reward_mappings();
-                                this.note(result);
-                                cx.notify();
-                            })),
-                    )),
-            )
+            .child(self.toolbar(cx))
             .when_some(error, |this, error| {
                 this.child(div().text_color(danger).child(SharedString::from(error)))
             })
@@ -592,31 +605,13 @@ impl Render for RewardsView {
                     .text_color(muted)
                     .child(t!("rewards-discarded", warning = warning.as_str()))
             }))
-            .child(heading(t!("rewards-section-mappings")))
             .when(model.mappings() == &MappingsState::Idle, |this| {
                 this.child(div().text_color(muted).child(t!("rewards-loading")))
             })
-            .when(
-                rows.is_empty() && matches!(model.mappings(), MappingsState::Loaded { .. }),
-                |this| this.child(div().text_color(muted).child(t!("rewards-empty"))),
-            )
-            .children(rows)
-            .child(heading(t!("rewards-section-catalog")))
-            .children(catalogs)
-            .child(heading(t!("rewards-section-activity")))
-            .when(activity.is_empty(), |this| {
-                this.child(
-                    div()
-                        .text_sm()
-                        .text_color(muted)
-                        .child(t!("rewards-activity-empty")),
-                )
+            .when(no_matches, |this| {
+                this.child(div().text_color(muted).child(t!("rewards-no-matches")))
             })
-            .children(activity.into_iter().map(|item| {
-                div()
-                    .text_sm()
-                    .child(SharedString::from(activity_line(item)))
-            }))
+            .child(h_flex().flex_wrap().items_start().gap_4().children(cards))
     }
 }
 
@@ -875,6 +870,7 @@ impl Render for RewardForm {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use syon_app::RewardKey;
 
     fn values() -> FormValues {
         FormValues {
@@ -985,11 +981,15 @@ mod tests {
     }
 
     #[test]
-    fn la_asociacion_de_una_recompensa_se_encuentra_sin_mirar_mayusculas() {
-        let mappings = [mapping(None)];
-        assert!(mapping_of(&mappings, Platform::Twitch, " baile ").is_some());
-        assert!(mapping_of(&mappings, Platform::Kick, "Baile").is_none());
-        assert!(mapping_of(&mappings, Platform::Twitch, "   ").is_none());
+    fn el_filtro_y_la_busqueda_deciden_que_tarjetas_se_ven() {
+        let mapping = mapping(None);
+        let platform = mapping.key().platform();
+        let title = mapping.key().title().to_uppercase();
+        assert!(is_shown(&mapping, None, ""));
+        assert!(is_shown(&mapping, Some(platform), &title));
+        assert!(!is_shown(&mapping, None, "no existe"));
+        let other = PLATFORMS.into_iter().find(|other| *other != platform);
+        assert!(!is_shown(&mapping, other, ""));
     }
 
     #[test]

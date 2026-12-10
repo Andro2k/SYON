@@ -9,7 +9,21 @@ use std::borrow::Cow;
 use syon_domain::Platform;
 
 // Mensajes para la barra de estado y los iconos de rol del chat (streamer, moderador, VIP y suscriptor).
-icon_assets!(ExtraIcons, [MessageSquare, Crown, Sword, Gem, Star]);
+// Y los de recompensas: actualizar y el tipo de medio.
+icon_assets!(
+    ExtraIcons,
+    [
+        MessageSquare,
+        Crown,
+        Sword,
+        Gem,
+        Star,
+        RefreshCw,
+        Image,
+        Video,
+        Volume2
+    ]
+);
 
 /// Ruta del símbolo de Kick.
 pub(crate) const KICK_ICON: &str = "icons/kick.svg";

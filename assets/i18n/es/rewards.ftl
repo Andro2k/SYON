@@ -1,10 +1,11 @@
 # Pantalla de Recompensas.
 rewards-new = Nueva asociación
+rewards-new-hint = Une una recompensa con un medio
+rewards-search = Buscar por título o archivo…
+rewards-filter-all = Todas
+rewards-no-matches = Ninguna asociación coincide con la búsqueda o el filtro.
 rewards-refresh = Actualizar
-rewards-section-mappings = Asociaciones
-rewards-section-catalog = Recompensas de cada plataforma
 rewards-section-activity = Canjes recientes
-rewards-empty = Todavía no hay asociaciones: elige una recompensa de abajo o crea una nueva.
 rewards-loading = Leyendo las asociaciones…
 rewards-read-failed = No se pudieron leer las asociaciones: { $reason }
 rewards-discarded = Se descartó una asociación: { $warning }
@@ -24,14 +25,6 @@ rewards-position-at = posición { $x }, { $y }
 rewards-position-random = posición aleatoria
 rewards-duration = durante { $seconds } s
 
-rewards-catalog-load = Cargar
-rewards-catalog-idle = Pulsa «Cargar» para pedirlas a la plataforma.
-rewards-catalog-loading = Consultando la plataforma…
-rewards-catalog-empty = El canal no tiene recompensas de puntos.
-rewards-catalog-cost = { $cost } puntos
-rewards-catalog-disabled = Desactivada
-rewards-catalog-associated = Con medio
-rewards-catalog-associate = Asociar
 rewards-activity-empty = Aún no se ha canjeado nada en esta sesión.
 
 rewards-form-new-title = Nueva asociación

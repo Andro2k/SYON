@@ -119,7 +119,7 @@ impl Shell {
         };
         let rewards = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
-            cx.new(|cx| RewardsView::new(state, bridge, cx))
+            cx.new(|cx| RewardsView::new(state, bridge, window, cx))
         };
         // Los avisos de eventos (seguidor, suscripción, canje, directo) salen arriba a la derecha, sea cual sea la
         // pantalla abierta: por eso los muestra el armazón y no una vista.
