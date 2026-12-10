@@ -10,16 +10,18 @@ use crate::press::pressable;
 use crate::{
     assets::brand,
     bridge::EngineBridge,
-    models::{MappingsState, PLATFORMS, RewardActivity, UiState},
+    models::{CatalogState, MappingsState, PLATFORMS, RewardActivity, UiState},
 };
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
     ActiveTheme, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, StyledExt,
     WindowExt as _,
     button::{Button, ButtonVariant, ButtonVariants as _},
-    checkbox::Checkbox,
     h_flex,
-    input::{Input, InputEvent, InputState},
+    input::{Input, InputEvent, InputState, NumberInput},
+    select::{Select, SelectEvent, SelectState},
+    slider::{Slider, SliderEvent, SliderState},
+    switch::Switch,
     tag::Tag,
     toolbar::Toolbar,
     v_flex,
@@ -28,7 +30,7 @@ use gpui_kit::{
     Context, Entity, IntoElement, ParentElement, PathPromptOptions, Render, SharedString, Styled,
     Subscription, Window, div, prelude::*, px,
 };
-use std::{path::Path, rc::Rc, time::Duration};
+use std::{path::Path, rc::Rc};
 use syon_app::{
     DurationChange, MappingEdit, MediaKind, NewMapping, RewardDisplay, RewardMapping,
     RewardPosition,
@@ -116,7 +118,6 @@ struct FormValues {
     random: bool,
     x: String,
     y: String,
-    duration: String,
 }
 
 /// Un número opcional: el campo vacío es «sin indicar».
@@ -148,17 +149,6 @@ fn position(values: &FormValues) -> Result<Option<RewardPosition>, FormError> {
     })
 }
 
-/// La duración en segundos; vacía es «sin indicar».
-fn duration(text: &str) -> Result<Option<Duration>, FormError> {
-    let field = t!("rewards-form-duration");
-    let Some(seconds) = optional_number::<f32>(text, &field)? else {
-        return Ok(None);
-    };
-    Duration::try_from_secs_f32(seconds)
-        .map(Some)
-        .map_err(|_| FormError::InvalidNumber(field))
-}
-
 /// Los datos de una asociación nueva a partir del formulario. Lo que se deja vacío toma el valor por defecto.
 fn new_mapping(values: &FormValues) -> Result<NewMapping, FormError> {
     let media = values.media.trim();
@@ -172,7 +162,7 @@ fn new_mapping(values: &FormValues) -> Result<NewMapping, FormError> {
         volume: optional_number(&values.volume, &t!("rewards-form-volume"))?,
         scale: optional_number(&values.scale, &t!("rewards-form-scale"))?,
         position: position(values)?,
-        duration: duration(&values.duration)?,
+        duration: None,
     })
 }
 
@@ -189,10 +179,8 @@ fn mapping_edit(original: &RewardMapping, values: &FormValues) -> Result<Mapping
         volume: optional_number(&values.volume, &t!("rewards-form-volume"))?,
         scale: optional_number(&values.scale, &t!("rewards-form-scale"))?,
         position: position(values)?,
-        duration: match duration(&values.duration)? {
-            Some(seconds) => DurationChange::Set(seconds),
-            None => DurationChange::Clear,
-        },
+        // El formulario no pide duración: se conserva la que tenga.
+        duration: DurationChange::Keep,
     })
 }
 
@@ -257,8 +245,8 @@ impl RewardsView {
             FormTarget::New { .. } => t!("rewards-form-new-title"),
             FormTarget::Edit(_) => t!("rewards-form-edit-title"),
         };
-        let bridge = Rc::clone(&self.bridge);
-        let form = cx.new(|cx| RewardForm::new(bridge, target, window, cx));
+        let (state, bridge) = (self.state.clone(), Rc::clone(&self.bridge));
+        let form = cx.new(|cx| RewardForm::new(state, bridge, target, window, cx));
         window.open_dialog(cx, move |dialog, _, _| {
             dialog
                 .title(title.clone())
@@ -617,29 +605,36 @@ impl Render for RewardsView {
 
 /// Contenido del diálogo de alta y edición de una asociación.
 struct RewardForm {
+    state: Entity<UiState>,
     bridge: Rc<EngineBridge>,
-    /// La asociación que se edita; `None` si es nueva.
     original: Option<RewardMapping>,
     platform: Platform,
+    /// Recompensa elegida en el menú.
+    chosen: String,
+    /// Opciones que tiene ahora el menú, para no rehacerlo con cada cambio del estado.
+    options: Vec<SharedString>,
+    rewards: Entity<SelectState<Vec<SharedString>>>,
+    /// Título escrito a mano, solo si la plataforma no responde.
     title: Entity<InputState>,
     media: Entity<InputState>,
-    volume: Entity<InputState>,
+    volume: Entity<SliderState>,
     scale: Entity<InputState>,
     x: Entity<InputState>,
     y: Entity<InputState>,
-    duration: Entity<InputState>,
     random: bool,
     error: Option<String>,
+    _subscriptions: [Subscription; 3],
 }
 
 impl RewardForm {
     fn new(
+        state: Entity<UiState>,
         bridge: Rc<EngineBridge>,
         target: FormTarget,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let (original, platform, title) = match target {
+        let (original, platform, chosen) = match target {
             FormTarget::New { platform, title } => (None, platform, title),
             FormTarget::Edit(mapping) => {
                 let (platform, title) =
@@ -649,60 +644,151 @@ impl RewardForm {
         };
         let display = original.as_ref().map(RewardMapping::display);
         let (x, y) = match display.map(|display| display.position) {
-            Some(RewardPosition::At { x, y }) => (x.to_string(), y.to_string()),
-            _ => (String::new(), String::new()),
+            Some(RewardPosition::At { x, y }) => (x, y),
+            _ => (0, 0),
         };
-        let mut field =
-            |value: String| cx.new(|cx| InputState::new(window, cx).default_value(value));
-        let title = field(title);
-        let media = field(
-            original
-                .as_ref()
-                .map(|mapping| mapping.media().display().to_string())
-                .unwrap_or_default(),
-        );
-        let volume = field(display.map(|d| d.volume.to_string()).unwrap_or_default());
-        let scale = field(display.map(|d| d.scale.to_string()).unwrap_or_default());
-        let (x, y) = (field(x), field(y));
-        let duration = field(
-            display
-                .and_then(|d| d.duration)
-                .map(|d| d.as_secs_f32().to_string())
-                .unwrap_or_default(),
-        );
-        Self {
+        let rewards = cx.new(|cx| SelectState::new(Vec::new(), None, window, cx));
+        let title = cx.new(|cx| InputState::new(window, cx).default_value(chosen.clone()));
+        let media = original
+            .as_ref()
+            .map(|mapping| mapping.media().display().to_string())
+            .unwrap_or_default();
+        let media = cx.new(|cx| InputState::new(window, cx).default_value(media));
+        let volume = cx.new(|_| {
+            SliderState::new()
+                .min(0.0)
+                .max(1.0)
+                .step(0.01)
+                .default_value(display.map_or(1.0, |d| d.volume))
+        });
+        let scale = display.map_or(1.0, |d| d.scale).to_string();
+        let scale = cx.new(|cx| {
+            InputState::new(window, cx)
+                .step(0.1)
+                .min(0.1)
+                .default_value(scale)
+        });
+        let mut distance = |value: i32| {
+            cx.new(|cx| {
+                InputState::new(window, cx)
+                    .step(10.0)
+                    .default_value(value.to_string())
+            })
+        };
+        let (x, y) = (distance(x), distance(y));
+        let subscriptions = [
+            cx.observe_in(&state, window, |this, _, window, cx| {
+                this.sync_rewards(window, cx);
+                cx.notify();
+            }),
+            cx.subscribe(
+                &rewards,
+                |this, _, event: &SelectEvent<Vec<SharedString>>, cx| {
+                    let SelectEvent::Confirm(value) = event;
+                    this.chosen = value.as_ref().map(ToString::to_string).unwrap_or_default();
+                    cx.notify();
+                },
+            ),
+            cx.subscribe(&volume, |_, _, _: &SliderEvent, cx| cx.notify()),
+        ];
+        let mut form = Self {
+            state,
             bridge,
             random: matches!(display.map(|d| d.position), Some(RewardPosition::Random)),
             original,
             platform,
+            chosen,
+            options: Vec::new(),
+            rewards,
             title,
             media,
             volume,
             scale,
             x,
             y,
-            duration,
             error: None,
+            _subscriptions: subscriptions,
+        };
+        form.load_rewards(false, cx);
+        form.sync_rewards(window, cx);
+        form
+    }
+
+    /// Pide las recompensas de la plataforma si faltan, o siempre con `force`.
+    fn load_rewards(&mut self, force: bool, cx: &mut Context<Self>) {
+        let missing = matches!(
+            self.state.read(cx).rewards.catalog(self.platform),
+            CatalogState::Idle | CatalogState::Failed(_)
+        );
+        if (force || missing)
+            && let Err(error) = self.bridge.list_rewards(self.platform)
+        {
+            self.error = Some(t!("rewards-launch-failed", error = error.to_string()));
         }
+    }
+
+    fn sync_rewards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut options: Vec<SharedString> =
+            match self.state.read(cx).rewards.catalog(self.platform) {
+                CatalogState::Loaded(rewards) => rewards
+                    .iter()
+                    .map(|reward| SharedString::from(reward.title.clone()))
+                    .collect(),
+                _ => Vec::new(),
+            };
+        let chosen = SharedString::from(self.chosen.clone());
+        // Una asociación antigua puede apuntar a un título que la plataforma ya no lista.
+        if !chosen.is_empty() && !options.contains(&chosen) {
+            options.push(chosen.clone());
+        }
+        if options == self.options {
+            return;
+        }
+        self.options.clone_from(&options);
+        self.rewards.update(cx, |select, cx| {
+            select.set_items(options, window, cx);
+            select.set_selected_value(&chosen, window, cx);
+        });
+    }
+
+    fn set_platform(&mut self, platform: Platform, window: &mut Window, cx: &mut Context<Self>) {
+        if self.platform != platform {
+            self.platform = platform;
+            self.chosen.clear();
+            self.options.clear();
+            self.rewards
+                .update(cx, |select, cx| select.set_items(Vec::new(), window, cx));
+            self.load_rewards(false, cx);
+            self.sync_rewards(window, cx);
+            cx.notify();
+        }
+    }
+
+    fn manual(&self, cx: &Context<Self>) -> bool {
+        matches!(
+            self.state.read(cx).rewards.catalog(self.platform),
+            CatalogState::Failed(_)
+        )
     }
 
     fn values(&self, cx: &Context<Self>) -> FormValues {
         let text = |input: &Entity<InputState>| input.read(cx).value().to_string();
         FormValues {
             platform: self.platform,
-            title: text(&self.title),
+            title: if self.manual(cx) {
+                text(&self.title)
+            } else {
+                self.chosen.clone()
+            },
             media: text(&self.media),
-            volume: text(&self.volume),
+            volume: format!("{:.2}", self.volume.read(cx).value().end()),
             scale: text(&self.scale),
             random: self.random,
             x: text(&self.x),
             y: text(&self.y),
-            duration: text(&self.duration),
         }
     }
 
-    /// Convierte el formulario en una orden; si algún campo no vale lo dice sin cerrar el diálogo. Que el engine
-    /// rechace después un dato (un archivo que no es medio, un título repetido) se ve en el aviso de la pantalla.
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let values = self.values(cx);
         let launched = match &self.original {
@@ -762,18 +848,55 @@ impl Render for RewardForm {
                     .selected(self.platform == platform)
                     // La plataforma identifica la recompensa: una asociación que existe no se pasa a otra.
                     .disabled(editing)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.platform = platform;
-                        cx.notify();
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.set_platform(platform, window, cx);
                     })),
             ));
         }
+        let failure = match self.state.read(cx).rewards.catalog(self.platform) {
+            CatalogState::Failed(reason) => Some(reason.clone()),
+            _ => None,
+        };
+        let loading = self.state.read(cx).rewards.catalog(self.platform) == &CatalogState::Loading;
+        let placeholder = if loading {
+            t!("rewards-form-loading")
+        } else {
+            t!("rewards-form-choose")
+        };
+        let percent = format!("{:.0} %", self.volume.read(cx).value().end() * 100.0);
+        let reward = h_flex()
+            .gap_2()
+            .child(div().flex_1().map(|this| {
+                if failure.is_some() {
+                    this.child(Input::new(&self.title))
+                } else {
+                    this.child(
+                        Select::new(&self.rewards)
+                            .menu_width(px(420.0))
+                            .placeholder(placeholder),
+                    )
+                }
+            }))
+            .child(pressable(
+                "press-reward-reload",
+                Button::new("reward-reload")
+                    .icon(Icon::new(CatalogIcon::RefreshCw))
+                    .tooltip(t!("rewards-refresh"))
+                    .disabled(loading)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.load_rewards(true, cx);
+                        cx.notify();
+                    })),
+            ));
         v_flex()
             .gap_2()
             .child(label(t!("rewards-form-platform")))
             .child(platforms)
-            .child(label(t!("rewards-form-title")))
-            .child(Input::new(&self.title))
+            .child(label(t!("rewards-form-reward")))
+            .child(reward)
+            .when_some(failure, |this, reason| {
+                this.child(div().text_sm().text_color(danger).child(reason))
+            })
             .child(label(t!("rewards-form-media")))
             .child(
                 h_flex()
@@ -796,24 +919,15 @@ impl Render for RewardForm {
             )
             .child(
                 h_flex()
-                    .gap_2()
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .gap_1()
-                            .child(label(t!("rewards-form-volume")))
-                            .child(Input::new(&self.volume)),
-                    )
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .gap_1()
-                            .child(label(t!("rewards-form-scale")))
-                            .child(Input::new(&self.scale)),
-                    ),
+                    .justify_between()
+                    .child(label(t!("rewards-form-volume")))
+                    .child(div().text_sm().text_color(muted).child(percent)),
             )
+            .child(Slider::new(&self.volume))
+            .child(label(t!("rewards-form-scale")))
+            .child(NumberInput::new(&self.scale))
             .child(
-                Checkbox::new("reward-random")
+                Switch::new("reward-random")
                     .label(t!("rewards-form-random"))
                     .checked(self.random)
                     .on_click(cx.listener(|this, checked: &bool, _, cx| {
@@ -830,19 +944,17 @@ impl Render for RewardForm {
                                 .flex_1()
                                 .gap_1()
                                 .child(label(t!("rewards-form-x")))
-                                .child(Input::new(&self.x)),
+                                .child(NumberInput::new(&self.x)),
                         )
                         .child(
                             v_flex()
                                 .flex_1()
                                 .gap_1()
                                 .child(label(t!("rewards-form-y")))
-                                .child(Input::new(&self.y)),
+                                .child(NumberInput::new(&self.y)),
                         ),
                 )
             })
-            .child(label(t!("rewards-form-duration")))
-            .child(Input::new(&self.duration))
             .when_some(self.error.clone(), |this, error| {
                 this.child(div().text_color(danger).child(error))
             })
@@ -870,6 +982,7 @@ impl Render for RewardForm {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
     use syon_app::RewardKey;
 
     fn values() -> FormValues {
@@ -882,7 +995,6 @@ mod tests {
             random: false,
             x: String::new(),
             y: String::new(),
-            duration: String::new(),
         }
     }
 
@@ -924,12 +1036,10 @@ mod tests {
         form.volume = " 0,5 ".to_owned();
         form.scale = "1.5".to_owned();
         form.x = "-10".to_owned();
-        form.duration = "2,5".to_owned();
         let new = new_mapping(&form).unwrap();
         assert_eq!(new.volume, Some(0.5));
         assert_eq!(new.scale, Some(1.5));
         assert_eq!(new.position, Some(RewardPosition::At { x: -10, y: 0 }));
-        assert_eq!(new.duration, Some(Duration::from_millis(2500)));
         form.random = true;
         assert_eq!(
             new_mapping(&form).unwrap().position,
@@ -946,38 +1056,30 @@ mod tests {
             Err(FormError::InvalidNumber(_))
         ));
         let mut form = values();
-        form.duration = "-3".to_owned();
-        assert!(matches!(
-            new_mapping(&form),
-            Err(FormError::InvalidNumber(_))
-        ));
-        let mut form = values();
         form.media = "   ".to_owned();
         assert_eq!(new_mapping(&form), Err(FormError::EmptyMedia));
         assert!(!FormError::EmptyMedia.message().is_empty());
     }
 
     #[test]
-    fn editar_sin_tocar_nada_conserva_el_titulo_y_quita_la_duracion_vacia() {
+    fn editar_sin_tocar_nada_conserva_el_titulo_y_la_duracion() {
         let original = mapping(Some(Duration::from_secs(3)));
         let mut form = values();
         form.media = String::new();
         let edit = mapping_edit(&original, &form).unwrap();
         assert_eq!(edit.rename, None);
         assert_eq!(edit.media, None);
-        assert_eq!(edit.duration, DurationChange::Clear);
+        assert_eq!(edit.duration, DurationChange::Keep);
         assert_eq!(edit.title, "Baile");
     }
 
     #[test]
-    fn editar_con_otro_titulo_y_duracion_los_pide() {
+    fn editar_con_otro_titulo_lo_pide() {
         let original = mapping(None);
         let mut form = values();
         form.title = " Baile épico ".to_owned();
-        form.duration = "4".to_owned();
         let edit = mapping_edit(&original, &form).unwrap();
         assert_eq!(edit.rename.as_deref(), Some("Baile épico"));
-        assert_eq!(edit.duration, DurationChange::Set(Duration::from_secs(4)));
     }
 
     #[test]
