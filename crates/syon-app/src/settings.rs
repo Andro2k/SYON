@@ -1,3 +1,5 @@
+use crate::ui_settings::UiSettings;
+
 /// Versión actual del esquema de `settings.toml`.
 pub const SCHEMA_VERSION: u32 = 1;
 
@@ -21,6 +23,8 @@ pub struct Settings {
     pub music: MusicSettings,
     /// Ajustes del servidor de overlays y sus widgets (F6).
     pub overlay: OverlaySettings,
+    /// Preferencias de la interfaz: tema, idioma y segundo plano (ADR-0044).
+    pub ui: UiSettings,
 }
 
 impl Default for Settings {
@@ -34,6 +38,7 @@ impl Default for Settings {
             tts: TtsSettings::default(),
             music: MusicSettings::default(),
             overlay: OverlaySettings::default(),
+            ui: UiSettings::default(),
         }
     }
 }

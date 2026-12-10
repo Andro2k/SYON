@@ -78,6 +78,7 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
   de una pista, cola persistente y nombres de los comandos. Ausente, deja la música apagada. Los rangos y los
   nombres (una palabra, sin repetirse entre sí) se validan como en `[overlay]`; un valor inválido descarta solo
   esa sección con un aviso que nombra la clave ([ADR-0028](../../docs/adr/0028-un-valor-invalido-descarta-solo-su-seccion.md)).
+- Conserva `[ui]` (ADR-0044): `theme`, `language` (ambos `"system"` por defecto) y `keep_in_background`. Un tema o un idioma que ya no existe no descarta la sección; solo la descartan un tipo incorrecto o un texto vacío.
 
 ## Qué no hace
 

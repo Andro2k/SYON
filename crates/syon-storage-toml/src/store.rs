@@ -406,6 +406,57 @@ mod tests {
     }
 
     #[test]
+    fn la_seccion_ui_se_guarda_y_se_lee_igual() {
+        let dir = TempDir::new();
+        let store = TomlSettingsStore::new(dir.file());
+        let mut settings = Settings::default();
+        settings.ui.theme = "Catppuccin Mocha".to_owned();
+        settings.ui.language = "es".to_owned();
+        settings.ui.keep_in_background = true;
+        store.save(&settings).unwrap();
+        let text = fs::read_to_string(dir.file()).unwrap();
+        assert!(text.contains("[ui]"), "{text}");
+        let load = store.load().unwrap();
+        assert!(load.warnings.is_empty(), "{:?}", load.warnings);
+        assert_eq!(load.settings.ui, settings.ui);
+    }
+
+    #[test]
+    fn sin_la_seccion_ui_se_usan_los_valores_por_defecto() {
+        let dir = TempDir::new();
+        fs::write(dir.file(), "[logging]\nlevel = \"warn\"\n").unwrap();
+        let load = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert!(load.warnings.is_empty(), "{:?}", load.warnings);
+        assert_eq!(load.settings.ui, Settings::default().ui);
+    }
+
+    #[test]
+    fn un_tema_desconocido_no_descarta_la_seccion_ui() {
+        let dir = TempDir::new();
+        fs::write(
+            dir.file(),
+            "[ui]\ntheme = \"Ya no existe\"\nkeep_in_background = true\n",
+        )
+        .unwrap();
+        let load = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert!(load.warnings.is_empty(), "{:?}", load.warnings);
+        assert_eq!(load.settings.ui.theme, "Ya no existe");
+        assert!(load.settings.ui.keep_in_background);
+    }
+
+    #[test]
+    fn un_valor_invalido_descarta_solo_la_seccion_ui() {
+        assert_section_discarded("[ui]\ntheme = 5\n", "ui", "ui.theme");
+        assert_section_discarded(
+            "[ui]\nkeep_in_background = \"si\"\n",
+            "ui",
+            "keep_in_background",
+        );
+        let settings = assert_section_discarded("[ui]\nlanguage = \"  \"\n", "ui", "ui.language");
+        assert_eq!(settings.ui, Settings::default().ui);
+    }
+
+    #[test]
     fn una_seccion_con_otro_tipo_se_descarta_y_nombra_la_clave_de_la_seccion() {
         assert_section_discarded("logging = 3\n", "logging", "logging:");
     }

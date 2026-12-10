@@ -24,6 +24,7 @@ mod rewards;
 mod settings;
 mod settings_store;
 mod tts;
+mod ui_settings;
 mod webhooks;
 mod widgets;
 
@@ -79,6 +80,7 @@ pub use settings::{
     TtsAudioSettings, TtsSettings, TtsSupertonicSettings, TwitchSettings,
 };
 pub use settings_store::{SettingsError, SettingsLoad, SettingsStore};
+pub use ui_settings::UiSettings;
 pub use tts::{
     AudioClip, AudioPlayer, MAX_SPEECH_CHARS, PlayError, PlayFuture, SpeechText, SynthFuture,
     TtsEngine, TtsError,
