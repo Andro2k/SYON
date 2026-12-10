@@ -10,10 +10,12 @@
 
 #![warn(missing_docs)]
 
+mod avatars;
 mod sniff;
 mod store;
 
 #[cfg(test)]
 mod test_support;
 
+pub use avatars::HttpAvatarFetcher;
 pub use store::{CONNECT_TIMEOUT, HttpImageStore, REQUEST_TIMEOUT, USER_AGENT};

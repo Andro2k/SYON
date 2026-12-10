@@ -177,7 +177,7 @@ fn storage(error: std::io::Error) -> ImageError {
 }
 
 /// Descripción corta de un fallo de red. El texto de `reqwest` incluye la dirección, así que nunca se reproduce.
-fn describe(error: &ReqwestError) -> &'static str {
+pub(crate) fn describe(error: &ReqwestError) -> &'static str {
     if error.is_timeout() {
         "plazo agotado"
     } else if error.is_connect() {
