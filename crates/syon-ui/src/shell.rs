@@ -361,7 +361,15 @@ impl Render for Shell {
                     .border_color(border)
                     .rounded_lg()
                     .overflow_hidden()
-                    .child(div().flex_1().min_h(px(0.0)).pt_3().child(content)),
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_h(px(0.0))
+                            .when(self.destination != Destination::Settings, |this| {
+                                this.pt_3()
+                            })
+                            .child(content),
+                    ),
             ),
         );
         // Windows, macOS y los compositores con decoración de servidor ya dibujan su propia barra.

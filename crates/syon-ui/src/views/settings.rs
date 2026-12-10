@@ -212,7 +212,10 @@ fn save(
 impl Render for SettingsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
+            .flex()
+            .flex_col()
             .size_full()
+            .min_h_0()
             .child(Settings::new("syon-settings").pages([
                 self.connections_page(),
                 self.appearance_page(cx),
