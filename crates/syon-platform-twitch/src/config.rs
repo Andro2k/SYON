@@ -8,7 +8,7 @@ pub const DEFAULT_REDIRECT_URI: &str = "http://localhost:8081/auth/callback";
 /// Permisos que se piden en el primer inicio de sesión: los de lectura de las ocho suscripciones de
 /// EventSub y el de escritura de chat. Se piden todos juntos para no obligar a autorizar de nuevo
 /// cuando F3 envíe mensajes. `stream.online` y `stream.offline` no exigen ninguno.
-pub const DEFAULT_SCOPES: [&str; 5] = [
+pub const DEFAULT_SCOPES: [&str; 6] = [
     // channel.chat.message, channel.chat.message_delete y channel.chat.notification.
     "user:read:chat",
     // channel.ban.

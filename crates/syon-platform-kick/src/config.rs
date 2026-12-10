@@ -7,7 +7,7 @@ pub const DEFAULT_REDIRECT_URI: &str = "http://localhost:8080/auth/callback";
 /// Permisos que se piden en el primer inicio de sesión: leer el usuario y el canal, escribir en el chat y
 /// leer las recompensas de puntos del canal (para elegir una al asociarla con un medio). Una sesión guardada
 /// sin alguno de ellos no se restaura y se pide autorizar de nuevo.
-pub const DEFAULT_SCOPES: [&str; 4] = [
+pub const DEFAULT_SCOPES: [&str; 5] = [
     "user:read",
     "channel:read",
     "chat:write",
