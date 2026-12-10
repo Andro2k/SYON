@@ -203,7 +203,7 @@ mod tests {
         }
     }
 
-    const ALL: [&str; 5] = [
+    const ALL: [&str; 6] = [
         "user:read:chat",
         "channel:moderate",
         "channel:read:redemptions",
