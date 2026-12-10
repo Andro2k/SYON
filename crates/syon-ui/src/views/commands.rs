@@ -120,13 +120,7 @@ const OTHER_COLUMNS: f32 = 160.0 + 180.0 + 150.0 + 130.0 + 90.0 + 100.0 + 42.0;
 const MIN_RESPONSE: f32 = 220.0;
 
 fn columns(response: Pixels) -> Vec<Column> {
-    let action = |column: Column| {
-        column
-            .fixed_right()
-            .resizable(false)
-            .movable(false)
-            .selectable(false)
-    };
+    let locked = |column: Column| column.resizable(false).movable(false).selectable(false);
     vec![
         Column::new("name", t!("commands-column-name")).width(px(160.0)),
         Column::new("response", t!("commands-response")).width(response),
@@ -134,8 +128,8 @@ fn columns(response: Pixels) -> Vec<Column> {
         Column::new("role", t!("commands-column-role")).width(px(150.0)),
         Column::new("platforms", t!("commands-column-platforms")).width(px(130.0)),
         Column::new("cooldown", t!("commands-column-cooldown")).width(px(90.0)),
-        action(Column::new("enabled", t!("commands-column-enabled")).width(px(100.0))),
-        action(Column::new("options", "").width(px(42.0))),
+        locked(Column::new("enabled", t!("commands-column-enabled")).width(px(100.0))),
+        locked(Column::new("options", "").width(px(42.0))),
     ]
 }
 
@@ -491,7 +485,8 @@ impl CommandsView {
 
     /// Da a la respuesta el ancho que dejan libre las demás columnas.
     fn fit_columns(&mut self, available: Pixels, cx: &mut Context<Self>) {
-        let width = (available - px(OTHER_COLUMNS + 4.0)).max(px(MIN_RESPONSE));
+        // +6.0 absorbe los bordes exteriores de `bordered(true)` sin disparar scroll horizontal.
+        let width = (available - px(OTHER_COLUMNS + 6.0)).max(px(MIN_RESPONSE));
         if width == self.response_width {
             return;
         }
@@ -628,7 +623,7 @@ impl Render for CommandsView {
                     .min_h_0()
                     .child(
                         DataTable::new(&self.table)
-                            .bordered(false)
+                            .bordered(true)
                             .accessibility_label(t!("commands-table-label")),
                     )
                     // Se aplica al terminar el dibujo: un cambio durante él no pide otro fotograma.
