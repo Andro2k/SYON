@@ -80,11 +80,11 @@ pub use settings::{
     TtsAudioSettings, TtsSettings, TtsSupertonicSettings, TwitchSettings,
 };
 pub use settings_store::{SettingsError, SettingsLoad, SettingsStore};
-pub use ui_settings::UiSettings;
 pub use tts::{
     AudioClip, AudioPlayer, MAX_SPEECH_CHARS, PlayError, PlayFuture, SpeechText, SynthFuture,
     TtsEngine, TtsError,
 };
+pub use ui_settings::UiSettings;
 pub use webhooks::{
     DeliveryResponse, MAX_WEBHOOK_NAME_CHARS, SUBSCRIBABLE_WEBHOOK_EVENTS, WebhookEndpoint,
     WebhookEndpointError, WebhookEndpointStore, WebhookEvent, WebhookEventType, WebhookFormat,

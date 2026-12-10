@@ -34,7 +34,10 @@ fn save_ui_escribe_la_seccion_ui_conserva_el_resto_y_recarga() {
     let text = fs::read_to_string(paths.settings_file()).unwrap();
     assert!(text.contains("[ui]"), "{text}");
     assert!(text.contains("Catppuccin Mocha"), "{text}");
-    assert!(text.contains("level = \"debug\""), "se conserva [logging]: {text}");
+    assert!(
+        text.contains("level = \"debug\""),
+        "se conserva [logging]: {text}"
+    );
     let _ = fs::remove_dir_all(&root);
 }
 

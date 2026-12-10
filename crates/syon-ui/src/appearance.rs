@@ -62,7 +62,10 @@ pub(crate) fn watch_themes(dir: PathBuf, cx: &mut App) {
     let shown = dir.display().to_string();
     let watching = ThemeRegistry::watch_dir(dir, cx, |cx| {
         // Al recargar, el tema elegido puede haber aparecido, cambiado o desaparecido.
-        if let Some(ui) = cx.try_global::<CurrentUi>().map(|current| current.0.clone()) {
+        if let Some(ui) = cx
+            .try_global::<CurrentUi>()
+            .map(|current| current.0.clone())
+        {
             apply_theme(&ui, None, cx);
         }
     });
@@ -120,7 +123,8 @@ pub(crate) fn follows_system_theme(cx: &App) -> bool {
 
 /// `true` si cerrar la ventana debe minimizarla en lugar de salir.
 pub(crate) fn keeps_in_background(cx: &App) -> bool {
-    cx.try_global::<KeepInBackground>().is_some_and(|keep| keep.0)
+    cx.try_global::<KeepInBackground>()
+        .is_some_and(|keep| keep.0)
 }
 
 /// Las opciones del selector de tema: «Sistema» y cada tema cargado, claros primero. Valor y texto a mostrar.

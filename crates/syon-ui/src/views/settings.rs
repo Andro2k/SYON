@@ -4,12 +4,7 @@
 //! recargaron, así que el interruptor y el selector reflejan siempre lo guardado.
 
 use crate::{
-    appearance,
-    bridge::EngineBridge,
-    i18n::t,
-    models::UiState,
-    router::Destination,
-    shell::Shell,
+    appearance, bridge::EngineBridge, i18n::t, models::UiState, router::Destination, shell::Shell,
     views::connections::status_label,
 };
 use gpui_kit::component::{
@@ -216,12 +211,12 @@ fn save(
 
 impl Render for SettingsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(
-            Settings::new("syon-settings").pages([
+        div()
+            .size_full()
+            .child(Settings::new("syon-settings").pages([
                 self.connections_page(),
                 self.appearance_page(cx),
                 self.general_page(),
-            ]),
-        )
+            ]))
     }
 }
