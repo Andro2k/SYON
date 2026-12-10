@@ -1,12 +1,28 @@
 name: ci
 
+# Compila y prueba el workspace. Los cambios que no pueden alterar el resultado no la activan: la documentación la
+# revisa `docs.yml` y las dependencias, `audit.yml`. Basta un archivo fuera de la lista para que corra entera.
+# Solo se ignora Markdown, no `docs/**`: las pruebas de xtask incrustan archivos de `docs/` (.json y .txt).
 on:
   push:
     branches: [master]
+    paths-ignore:
+      - "**/*.md"
+      - ".github/images/**"
+      - ".github/dependabot.yml"
+      - ".github/workflows/docs.yml"
+      - ".github/workflows/audit.yml"
+      - "LICENSE"
+      - "deny.toml"
   pull_request:
-  # Auditoría semanal de dependencias (solo corre el job `audit`).
-  schedule:
-    - cron: "0 9 * * 1"
+    paths-ignore:
+      - "**/*.md"
+      - ".github/images/**"
+      - ".github/dependabot.yml"
+      - ".github/workflows/docs.yml"
+      - ".github/workflows/audit.yml"
+      - "LICENSE"
+      - "deny.toml"
   # Para relanzar la CI a mano desde la pestaña Actions sin tener que hacer un commit vacío.
   workflow_dispatch:
 
@@ -26,7 +42,6 @@ env:
 
 jobs:
   check:
-    if: github.event_name != 'schedule'
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -115,22 +130,3 @@ jobs:
             .
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - run: cargo xtask verify
-
-  audit:
-    timeout-minutes: 20
-    runs-on: ubuntu-latest
-    env:
-      # cargo-deny y cargo-machete solo leen los metadatos de Cargo y no necesitan la toolchain fijada en
-      # rust-toolchain.toml. Sin esto, cada invocación (dos contenedores de cargo-deny-action y machete)
-      # descargaba entera la versión fijada, con clippy y rust-analyzer incluidos.
-      RUSTUP_TOOLCHAIN: stable
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-deny,cargo-machete
-      # Mismos criterios que tenía cargo-deny-action: `--all-features` y avisos como mínimo.
-      - run: cargo deny --manifest-path Cargo.toml --all-features --log-level warn check
-      - run: cargo machete .

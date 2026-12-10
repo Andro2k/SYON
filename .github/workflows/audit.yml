@@ -1,0 +1,54 @@
+name: audit
+
+# Licencias, avisos de seguridad (cargo-deny) y dependencias sin usar (cargo-machete). No compila nada.
+on:
+  push:
+    branches: [master]
+    # Los `.rs` cuentan porque quitar un `use` puede dejar una dependencia sin usar.
+    paths:
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - "deny.toml"
+      - "**/*.rs"
+      - ".github/workflows/audit.yml"
+  pull_request:
+    paths:
+      - "**/Cargo.toml"
+      - "Cargo.lock"
+      - "deny.toml"
+      - "**/*.rs"
+      - ".github/workflows/audit.yml"
+  # Semanal: aparecen avisos nuevos aunque el repositorio no cambie.
+  schedule:
+    - cron: "0 9 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  audit:
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    env:
+      # cargo-deny y cargo-machete solo leen los metadatos de Cargo y no necesitan la toolchain fijada en
+      # rust-toolchain.toml. Sin esto, cada invocación (dos contenedores de cargo-deny-action y machete)
+      # descargaba entera la versión fijada, con clippy y rust-analyzer incluidos.
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-machete
+      # Mismos criterios que tenía cargo-deny-action: `--all-features` y avisos como mínimo.
+      - run: cargo deny --manifest-path Cargo.toml --all-features --log-level warn check
+      - run: cargo machete .
