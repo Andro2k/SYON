@@ -20,3 +20,4 @@ connections-actions-log-in = Iniciar sesión
 connections-actions-open-browser = Abrir en el navegador
 connections-actions-connect = Conectar plataformas
 connections-actions-stop = Detener
+connections-missing-permissions = Vuelve a autorizar { $platform }: la sesión guardada no tiene los permisos que SYON necesita ahora. Pulsa su botón de iniciar sesión.

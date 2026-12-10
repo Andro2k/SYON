@@ -11,6 +11,7 @@ use crate::{
 };
 use gpui_kit::component::{
     ActiveTheme, Disableable, StyledExt,
+    alert::Alert,
     button::{Button, ButtonVariants},
     h_flex,
     tag::Tag,
@@ -118,6 +119,8 @@ pub(crate) struct ConnectionsView {
     credentials: PlatformCredentials,
     /// Por qué no se pudo lanzar la última orden (por ejemplo, no se creó el hilo).
     error: Option<String>,
+    /// Plataformas cuya sesión guardada no tiene todos los permisos.
+    outdated: Vec<Platform>,
     _observe: Subscription,
 }
 
@@ -128,13 +131,42 @@ impl ConnectionsView {
         credentials: PlatformCredentials,
         cx: &mut Context<Self>,
     ) -> Self {
-        let observe = cx.observe(&state, |_, _, cx| cx.notify());
-        Self {
+        // El archivo de credenciales solo se relee cuando cambia algún inicio de sesión.
+        let mut logins = Vec::new();
+        let observe = cx.observe(&state, move |this: &mut Self, state, cx| {
+            let current: Vec<_> = state
+                .read(cx)
+                .connections
+                .entries()
+                .iter()
+                .map(|entry| entry.login.clone())
+                .collect();
+            if current != logins {
+                logins = current;
+                this.check_permissions();
+            }
+            cx.notify();
+        });
+        let mut view = Self {
             state,
             bridge,
             credentials,
             error: None,
+            outdated: Vec::new(),
             _observe: observe,
+        };
+        view.check_permissions();
+        view
+    }
+
+    fn check_permissions(&mut self) {
+        for platform in [Platform::Kick, Platform::Twitch] {
+            if let Some(missing) = self.bridge.missing_permissions(platform) {
+                self.outdated.retain(|other| *other != platform);
+                if missing {
+                    self.outdated.push(platform);
+                }
+            }
         }
     }
 
@@ -274,6 +306,13 @@ impl Render for ConnectionsView {
             );
         }
         for entry in &entries {
+            if self.outdated.contains(&entry.platform) {
+                let name = platform_name(entry.platform).to_string();
+                screen = screen.child(Alert::warning(
+                    SharedString::from(format!("permissions-{name}")),
+                    t!("connections-missing-permissions", platform = name.clone()),
+                ));
+            }
             screen = screen.child(self.platform_card(entry, cx));
         }
         div().size_full().max_w(px(720.0)).child(screen)

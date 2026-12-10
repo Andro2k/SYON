@@ -528,6 +528,12 @@ impl EngineBridge {
         .map(drop)
     }
 
+    /// Si hay que volver a autorizar `platform`. `None` si el engine está ocupado y no se puede saber ahora.
+    pub fn missing_permissions(&self, platform: Platform) -> Option<bool> {
+        let engine = self.engine.try_read().ok()?;
+        Some(engine.missing_permissions(platform))
+    }
+
     /// Arranca las plataformas activadas en los ajustes, en un hilo propio, y avisa `Started` por cada una. Si Twitch
     /// necesita sesión nueva, avisa `Login { WaitingBrowser }` con el enlace y espera a que la persona autorice.
     pub fn start_platforms(&self, credentials: PlatformCredentials) -> io::Result<()> {

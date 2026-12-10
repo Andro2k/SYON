@@ -656,6 +656,19 @@ impl Engine {
             .and_then(KickSession::own_user_id)
     }
 
+    /// Si la sesión guardada de `platform` no cubre todos los permisos que SYON pide ahora. Sin sesión guardada o
+    /// si no se puede leer, es `false`.
+    pub fn missing_permissions(&self, platform: Platform) -> bool {
+        use syon_app::CredentialStore as _;
+        let required: &[&str] = match platform {
+            Platform::Kick => &kick::DEFAULT_SCOPES,
+            Platform::Twitch => &twitch::DEFAULT_SCOPES,
+        };
+        let store = TomlCredentialStore::new(self.paths.credentials_file());
+        matches!(store.load(platform), Ok(Some(saved))
+            if required.iter().any(|scope| !saved.scopes.iter().any(|granted| granted == scope)))
+    }
+
     /// Estado de la conexión de cada plataforma registrada.
     pub fn connection_status(&self) -> Vec<(Platform, ConnectionStatus)> {
         self.connectors.statuses()
