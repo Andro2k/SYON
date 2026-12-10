@@ -1155,6 +1155,6 @@ mod tests {
         )
         .unwrap();
         let settings = TomlSettingsStore::new(dir.file()).load().unwrap();
-        assert_eq!(settings.chat.commands[0].cooldown_seconds, 9);
+        assert_eq!(settings.settings.chat.commands[0].cooldown_seconds, 9);
     }
 }
