@@ -6,6 +6,7 @@
 #![warn(missing_docs)]
 
 mod api;
+mod avatars;
 mod callback;
 mod catalog;
 mod clock;
@@ -26,6 +27,7 @@ pub use api::{
     CreatedSubscription, ListedSubscription, SentChat, SubscriptionList, SubscriptionRequest,
     TokenInfo, TwitchApi,
 };
+pub use avatars::TwitchAvatarDirectory;
 pub use catalog::TwitchRewardCatalog;
 pub use config::{DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, TwitchAppConfig};
 pub use connector::TwitchConnector;

@@ -258,6 +258,33 @@ impl TwitchApi {
             .collect())
     }
 
+    /// Pregunta por los usuarios `ids` (`GET /users?id=..&id=..`, sirve cualquier token de usuario) y devuelve, de los
+    /// que tienen foto de perfil, su id y la dirección de la foto. Una entrada sin `id` o sin foto se ignora.
+    pub async fn user_avatars(
+        &self,
+        token: &str,
+        ids: &[String],
+    ) -> Result<Vec<(String, String)>, ApiError> {
+        let query: Vec<(&str, &str)> = ids.iter().map(|id| ("id", id.as_str())).collect();
+        let request = self
+            .helix(token, self.http.get(format!("{}/users", self.helix_url)))
+            .query(&query);
+        let response = read_json(request).await?;
+        let items = response["data"]
+            .as_array()
+            .ok_or_else(|| ApiError::Unreadable("falta data en users".into()))?;
+        Ok(items
+            .iter()
+            .filter_map(|item| {
+                let id = item["id"].as_str().filter(|s| !s.is_empty())?;
+                let url = item["profile_image_url"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())?;
+                Some((id.to_owned(), url.to_owned()))
+            })
+            .collect())
+    }
+
     /// Envía un mensaje al chat de `broadcaster_id` en nombre de `sender_id`.
     pub async fn send_chat_message(
         &self,

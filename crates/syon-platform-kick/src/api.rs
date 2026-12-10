@@ -73,6 +73,37 @@ impl KickApi {
             .ok_or_else(|| ApiError::Unreadable("falta user_id en /users".into()))
     }
 
+    /// Pregunta por los usuarios `ids` (`GET /users?id=..&id=..`, permiso `user:read`) y devuelve, de los que tienen
+    /// foto de perfil, su id y la dirección de la foto. Una entrada sin `user_id` o sin foto se ignora.
+    pub async fn user_avatars(
+        &self,
+        token: &str,
+        ids: &[String],
+    ) -> Result<Vec<(String, String)>, ApiError> {
+        let query: Vec<(&str, &str)> = ids.iter().map(|id| ("id", id.as_str())).collect();
+        let request = self
+            .http
+            .get(format!("{}/users", self.base_url))
+            .bearer_auth(token)
+            .query(&query);
+        let response = read_json(request).await?;
+        let items = response["data"]
+            .as_array()
+            .ok_or_else(|| ApiError::Unreadable("falta data en /users de Kick".into()))?;
+        Ok(items
+            .iter()
+            .filter_map(|item| {
+                let id = match &item["user_id"] {
+                    Value::Number(number) => number.to_string(),
+                    Value::String(text) if !text.is_empty() => text.clone(),
+                    _ => return None,
+                };
+                let url = item["profile_picture"].as_str().filter(|s| !s.is_empty())?;
+                Some((id, url.to_owned()))
+            })
+            .collect())
+    }
+
     /// Lista las recompensas de puntos del canal al que pertenece el token (`GET /channels/rewards`, permiso
     /// `channel:rewards:read`). Devuelve todas, también las desactivadas. Una entrada sin `id` o sin título se
     /// ignora en lugar de inventarse.

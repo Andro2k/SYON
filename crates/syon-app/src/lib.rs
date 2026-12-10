@@ -3,6 +3,7 @@
 
 #![warn(missing_docs)]
 
+mod avatar_directory;
 mod avatar_store;
 mod backoff;
 mod chat_content;
@@ -26,6 +27,10 @@ mod tts;
 mod webhooks;
 mod widgets;
 
+pub use avatar_directory::{
+    AvatarDirectory, AvatarLookupError, AvatarLookupFuture, AvatarUrl, MAX_LOOKUP_BATCH,
+    is_trusted_avatar_url,
+};
 pub use avatar_store::{
     AVATAR_KEEP_FOR_MS, AVATAR_REFRESH_AFTER_MS, AvatarFormat, AvatarKey, AvatarStore,
     AvatarStoreError, MAX_AVATAR_BYTES, StoredAvatar, prune_cutoff,
