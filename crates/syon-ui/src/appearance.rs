@@ -14,7 +14,7 @@ use std::{
 use syon_app::UiSettings;
 
 /// Conjuntos de temas que trae la aplicación: nombre de archivo y contenido.
-const DEFAULT_THEMES: [(&str, &str); 3] = [
+const DEFAULT_THEMES: [(&str, &str); 5] = [
     (
         "catppuccin.json",
         include_str!("../../../assets/themes/catppuccin.json"),
@@ -27,6 +27,14 @@ const DEFAULT_THEMES: [(&str, &str); 3] = [
         "tokyonight.json",
         include_str!("../../../assets/themes/tokyonight.json"),
     ),
+    (
+        "macos-classic.json",
+        include_str!("../../../assets/themes/macos-classic.json"),
+    ),
+    (
+        "mellifluous.json",
+        include_str!("../../../assets/themes/mellifluous.json"),
+    )
 ];
 
 /// Los ajustes de la interfaz que están aplicados ahora, para que quien reacciona a un evento ajeno (la recarga de los
