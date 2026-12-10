@@ -248,7 +248,7 @@ mod tests {
         assert_eq!(query(&url, "code_challenge_method"), "S256");
         assert_eq!(
             query(&url, "scope"),
-            "user:read channel:read chat:write channel:rewards:read"
+            "user:read channel:read chat:write channel:rewards:read channel:rewards:write"
         );
         assert!(!url.contains("secreto-de-kick"));
     }

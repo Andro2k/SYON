@@ -2,7 +2,7 @@ use crate::error::ApiError;
 use reqwest::{Client, RequestBuilder, Response, StatusCode};
 use serde_json::{Value, json};
 use std::time::Duration;
-use syon_app::PlatformReward;
+use syon_app::{NewReward, PlatformReward};
 
 const API_BASE: &str = "https://api.kick.com/public/v1";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -134,6 +134,21 @@ impl KickApi {
                 })
             })
             .collect())
+    }
+
+    /// Crea una recompensa (`POST /channels/rewards`, permiso `channel:rewards:write`).
+    pub async fn create_reward(&self, token: &str, reward: &NewReward) -> Result<(), ApiError> {
+        let request = self
+            .http
+            .post(format!("{}/channels/rewards", self.base_url))
+            .bearer_auth(token)
+            .json(&json!({
+                "title": reward.title,
+                "cost": reward.cost,
+                "description": reward.description,
+                "is_user_input_required": reward.requires_input,
+            }));
+        read_json(request).await.map(drop)
     }
 
     /// Envía un mensaje de chat al canal `broadcaster_user_id` (`POST /chat`).

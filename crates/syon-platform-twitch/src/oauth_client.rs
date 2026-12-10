@@ -250,7 +250,7 @@ mod tests {
         assert_eq!(query(&url, "client_id"), "cid");
         assert_eq!(
             query(&url, "scope"),
-            "user:read:chat channel:moderate channel:read:redemptions moderator:read:followers user:write:chat"
+            "user:read:chat channel:moderate channel:read:redemptions channel:manage:redemptions moderator:read:followers user:write:chat"
         );
         assert!(!url.contains("secreto-de-twitch"));
     }

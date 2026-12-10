@@ -207,6 +207,7 @@ mod tests {
         "user:read:chat",
         "channel:moderate",
         "channel:read:redemptions",
+        "channel:manage:redemptions",
         "moderator:read:followers",
         "user:write:chat",
     ];

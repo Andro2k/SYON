@@ -1,6 +1,6 @@
 use crate::{api::TwitchApi, error::ApiError, session::TokenManager};
 use std::sync::Arc;
-use syon_app::{CatalogError, CatalogFuture, RewardCatalog, sort_rewards};
+use syon_app::{CatalogError, CatalogFuture, CreateFuture, NewReward, RewardCatalog, sort_rewards};
 use syon_domain::Platform;
 use tokio::sync::Mutex;
 
@@ -77,6 +77,28 @@ impl TwitchRewardCatalog {
         log::info!("twitch: {} recompensas de puntos leídas", rewards.len());
         Ok(rewards)
     }
+    async fn create_inner(&self, reward: &NewReward) -> Result<(), String> {
+        let mut token = self
+            .tokens
+            .access_token()
+            .await
+            .map_err(|error| error.to_string())?;
+        let user_id = self
+            .resolve_user_id(&mut token)
+            .await
+            .map_err(|error| error.to_string())?;
+        let mut result = self.api.create_reward(&token, &user_id, reward).await;
+        if matches!(result, Err(ApiError::Unauthorized)) {
+            token = self.refresh().await.map_err(|error| error.to_string())?;
+            result = self.api.create_reward(&token, &user_id, reward).await;
+        }
+        result.map_err(|error| match error {
+            ApiError::Unauthorized | ApiError::Rejected { status: 401, .. } => "Twitch no dejó crear la \
+                 recompensa: vuelve a iniciar sesión con `syon login twitch` (permiso channel:manage:redemptions)"
+                .to_owned(),
+            other => format!("Twitch no creó la recompensa: {other}"),
+        })
+    }
 }
 
 impl RewardCatalog for TwitchRewardCatalog {
@@ -86,6 +108,10 @@ impl RewardCatalog for TwitchRewardCatalog {
 
     fn list<'a>(&'a self) -> CatalogFuture<'a> {
         Box::pin(self.list_inner())
+    }
+
+    fn create<'a>(&'a self, reward: &'a NewReward) -> CreateFuture<'a> {
+        Box::pin(self.create_inner(reward))
     }
 }
 

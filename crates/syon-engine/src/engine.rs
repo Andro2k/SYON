@@ -20,8 +20,8 @@ use crate::{
 use std::{error::Error, fmt, io, net::SocketAddr, path::PathBuf, sync::Arc, time::Instant};
 use syon_app::{
     AlertOverlay, CatalogError, ChatCommand, ChatSender, ChatSettings, ConnectionStatus,
-    EmoteImage, ImageError, OverlayPublisher, PlatformConnector, PlatformReward, RewardCatalog,
-    RewardStore, Settings, SettingsStore as _, TtsSettings, WebhookEndpointStore,
+    EmoteImage, ImageError, NewReward, OverlayPublisher, PlatformConnector, PlatformReward,
+    RewardCatalog, RewardStore, Settings, SettingsStore as _, TtsSettings, WebhookEndpointStore,
     WebhookStoreError,
 };
 use syon_domain::Platform;
@@ -314,6 +314,17 @@ impl Engine {
     ) {
         self.reward_catalogs
             .list(self.runtime.handle(), platform, done);
+    }
+
+    /// Crea una recompensa en `platform` y entrega a `done` la lista actualizada o el motivo del fallo.
+    pub fn create_platform_reward(
+        &self,
+        platform: Platform,
+        reward: NewReward,
+        done: impl FnOnce(Result<Vec<PlatformReward>, String>) + Send + 'static,
+    ) {
+        self.reward_catalogs
+            .create(self.runtime.handle(), platform, reward, done);
     }
 
     /// Pide la imagen de un emote del chat y entrega la ruta del archivo (o el error) a `done`, desde el runtime del

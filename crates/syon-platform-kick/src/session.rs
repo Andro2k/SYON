@@ -201,6 +201,7 @@ mod tests {
         "channel:read",
         "chat:write",
         "channel:rewards:read",
+        "channel:rewards:write",
     ];
 
     fn oauth(token_url: String) -> OAuthClient {

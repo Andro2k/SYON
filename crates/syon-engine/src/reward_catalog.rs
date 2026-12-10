@@ -3,7 +3,7 @@
 //! elegir una recompensa ya creada.
 
 use std::sync::{Arc, Mutex, PoisonError};
-use syon_app::{CatalogError, PlatformReward, RewardCatalog};
+use syon_app::{CatalogError, NewReward, PlatformReward, RewardCatalog};
 use syon_domain::Platform;
 use tokio::runtime::Handle;
 
@@ -47,6 +47,28 @@ impl RewardCatalogs {
                 runtime.spawn(async move { done(catalog.list().await) });
             }
             None => done(Err(CatalogError::NotAvailable)),
+        }
+    }
+
+    /// Crea `reward` en `platform` y entrega a `done` la lista ya actualizada, o el motivo del fallo.
+    pub(crate) fn create(
+        &self,
+        runtime: &Handle,
+        platform: Platform,
+        reward: NewReward,
+        done: impl FnOnce(Result<Vec<PlatformReward>, String>) + Send + 'static,
+    ) {
+        match self.get(platform) {
+            Some(catalog) => {
+                runtime.spawn(async move {
+                    let result = match catalog.create(&reward).await {
+                        Ok(()) => catalog.list().await.map_err(|error| error.to_string()),
+                        Err(error) => Err(error),
+                    };
+                    done(result);
+                });
+            }
+            None => done(Err(CatalogError::NotAvailable.to_string())),
         }
     }
 }

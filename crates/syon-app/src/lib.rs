@@ -62,7 +62,8 @@ pub use reward_admin::{
     edit_mapping, load_editable, remove_mapping,
 };
 pub use reward_catalog::{
-    CatalogError, CatalogFuture, PlatformReward, RewardCatalog, sort_rewards,
+    CatalogError, CatalogFuture, CreateFuture, NewReward, PlatformReward, RewardCatalog,
+    sort_rewards,
 };
 pub use rewards::{
     AlertOverlay, MediaKind, OverlayError, RewardAlert, RewardBook, RewardDisplay, RewardError,

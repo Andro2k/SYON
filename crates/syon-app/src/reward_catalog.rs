@@ -17,6 +17,22 @@ pub struct PlatformReward {
     pub enabled: bool,
 }
 
+/// Datos de una recompensa que se va a crear en la plataforma.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewReward {
+    /// Título que verá quien canjea.
+    pub title: String,
+    /// Coste en puntos del canal.
+    pub cost: u64,
+    /// Texto explicativo; vacío si no lleva.
+    pub description: String,
+    /// Si el espectador debe escribir un texto al canjear.
+    pub requires_input: bool,
+}
+
+/// Futuro en caja de [`RewardCatalog::create`]; el error es el texto que se le enseña a la persona.
+pub type CreateFuture<'a> = Pin<Box<dyn Future<Output = Result<(), String>> + Send + 'a>>;
+
 /// Motivo por el que no se pudo listar las recompensas de una plataforma.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CatalogError {
@@ -54,6 +70,11 @@ pub trait RewardCatalog: Send + Sync {
     /// Pide a la plataforma las recompensas del canal. Devuelve todas, activadas o no, ordenadas por título
     /// sin distinguir mayúsculas y, a igualdad, por identificador, para que su número en una lista sea estable.
     fn list<'a>(&'a self) -> CatalogFuture<'a>;
+
+    /// Crea `reward` en el canal. Por defecto, la plataforma no lo admite.
+    fn create<'a>(&'a self, _reward: &'a NewReward) -> CreateFuture<'a> {
+        Box::pin(async { Err("esta plataforma no permite crear recompensas".to_owned()) })
+    }
 }
 
 /// Ordena como pide [`RewardCatalog::list`].

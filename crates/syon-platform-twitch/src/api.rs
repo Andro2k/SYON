@@ -2,7 +2,7 @@ use crate::error::ApiError;
 use reqwest::{Client, RequestBuilder, Response, StatusCode};
 use serde_json::{Value, json};
 use std::time::Duration;
-use syon_app::PlatformReward;
+use syon_app::{NewReward, PlatformReward};
 
 const VALIDATE_URL: &str = "https://id.twitch.tv/oauth2/validate";
 const HELIX_URL: &str = "https://api.twitch.tv/helix";
@@ -256,6 +256,26 @@ impl TwitchApi {
                 })
             })
             .collect())
+    }
+
+    /// Crea una recompensa (`POST /channel_points/custom_rewards`, permiso `channel:manage:redemptions`).
+    pub async fn create_reward(
+        &self,
+        token: &str,
+        broadcaster_id: &str,
+        reward: &NewReward,
+    ) -> Result<(), ApiError> {
+        let url = format!("{}/channel_points/custom_rewards", self.helix_url);
+        let request = self
+            .helix(token, self.http.post(url))
+            .query(&[("broadcaster_id", broadcaster_id)])
+            .json(&json!({
+                "title": reward.title,
+                "cost": reward.cost,
+                "prompt": reward.description,
+                "is_user_input_required": reward.requires_input,
+            }));
+        read_json(request).await.map(drop)
     }
 
     /// Pregunta por los usuarios `ids` (`GET /users?id=..&id=..`, sirve cualquier token de usuario) y devuelve, de los

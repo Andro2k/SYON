@@ -1,6 +1,9 @@
 use crate::{api::KickApi, error::ApiError, session::TokenManager};
 use std::sync::Arc;
-use syon_app::{CatalogError, CatalogFuture, PlatformReward, RewardCatalog, sort_rewards};
+use syon_app::{
+    CatalogError, CatalogFuture, CreateFuture, NewReward, PlatformReward, RewardCatalog,
+    sort_rewards,
+};
 use syon_domain::Platform;
 
 /// Lista las recompensas de puntos del canal de Kick (`GET /public/v1/channels/rewards`) con la sesión de un
@@ -51,6 +54,24 @@ impl KickRewardCatalog {
         log::info!("kick: {} recompensas de puntos leídas", rewards.len());
         Ok(rewards)
     }
+    async fn create_inner(&self, reward: &NewReward) -> Result<(), String> {
+        let mut token = self
+            .tokens
+            .access_token()
+            .await
+            .map_err(|error| error.to_string())?;
+        let mut result = self.api.create_reward(&token, reward).await;
+        if matches!(result, Err(ApiError::Unauthorized)) {
+            token = self.refresh().await.map_err(|error| error.to_string())?;
+            result = self.api.create_reward(&token, reward).await;
+        }
+        result.map_err(|error| match error {
+            ApiError::Unauthorized | ApiError::Rejected { status: 401, .. } => "Kick no dejó crear la \
+                 recompensa: vuelve a iniciar sesión con `syon login kick` (permiso channel:rewards:write)"
+                .to_owned(),
+            other => format!("Kick no creó la recompensa: {other}"),
+        })
+    }
 }
 
 impl RewardCatalog for KickRewardCatalog {
@@ -60,6 +81,10 @@ impl RewardCatalog for KickRewardCatalog {
 
     fn list<'a>(&'a self) -> CatalogFuture<'a> {
         Box::pin(self.list_inner())
+    }
+
+    fn create<'a>(&'a self, reward: &'a NewReward) -> CreateFuture<'a> {
+        Box::pin(self.create_inner(reward))
     }
 }
 

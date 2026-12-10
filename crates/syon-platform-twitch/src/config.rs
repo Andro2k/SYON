@@ -15,6 +15,7 @@ pub const DEFAULT_SCOPES: [&str; 5] = [
     "channel:moderate",
     // channel.channel_points_custom_reward_redemption.add.
     "channel:read:redemptions",
+    "channel:manage:redemptions",
     // channel.follow (v2).
     "moderator:read:followers",
     // Enviar mensajes al chat (F3).
@@ -73,6 +74,7 @@ mod tests {
                 "user:read:chat",
                 "channel:moderate",
                 "channel:read:redemptions",
+                "channel:manage:redemptions",
                 "moderator:read:followers",
                 "user:write:chat",
             ]

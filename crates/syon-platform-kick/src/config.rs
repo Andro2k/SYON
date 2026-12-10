@@ -12,6 +12,7 @@ pub const DEFAULT_SCOPES: [&str; 4] = [
     "channel:read",
     "chat:write",
     "channel:rewards:read",
+    "channel:rewards:write",
 ];
 
 /// Datos de la aplicación de Kick con la que SYON inicia sesión.
@@ -66,7 +67,8 @@ mod tests {
                 "user:read",
                 "channel:read",
                 "chat:write",
-                "channel:rewards:read"
+                "channel:rewards:read",
+                "channel:rewards:write"
             ]
         );
     }
