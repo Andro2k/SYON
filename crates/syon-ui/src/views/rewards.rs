@@ -32,7 +32,7 @@ use gpui_kit::{
 };
 use std::{path::Path, rc::Rc};
 use syon_app::{
-    DurationChange, MappingEdit, MediaKind, NewMapping, RewardDisplay, RewardMapping,
+    DurationChange, MappingEdit, MediaKind, NewMapping, NewReward, RewardDisplay, RewardMapping,
     RewardPosition,
 };
 use syon_domain::Platform;
@@ -622,6 +622,14 @@ struct RewardForm {
     x: Entity<InputState>,
     y: Entity<InputState>,
     random: bool,
+    /// Si se está dando de alta una recompensa nueva en la plataforma.
+    creating: bool,
+    /// Título enviado a crear, para elegirlo cuando la plataforma lo liste.
+    pending: Option<String>,
+    new_title: Entity<InputState>,
+    new_cost: Entity<InputState>,
+    new_description: Entity<InputState>,
+    requires_input: bool,
     error: Option<String>,
     _subscriptions: [Subscription; 3],
 }
@@ -676,6 +684,14 @@ impl RewardForm {
             })
         };
         let (x, y) = (distance(x), distance(y));
+        let new_title = cx.new(|cx| InputState::new(window, cx));
+        let new_cost = cx.new(|cx| {
+            InputState::new(window, cx)
+                .step(10.0)
+                .min(1.0)
+                .default_value("100")
+        });
+        let new_description = cx.new(|cx| InputState::new(window, cx));
         let subscriptions = [
             cx.observe_in(&state, window, |this, _, window, cx| {
                 this.sync_rewards(window, cx);
@@ -706,6 +722,12 @@ impl RewardForm {
             scale,
             x,
             y,
+            creating: false,
+            pending: None,
+            new_title,
+            new_cost,
+            new_description,
+            requires_input: false,
             error: None,
             _subscriptions: subscriptions,
         };
@@ -736,6 +758,15 @@ impl RewardForm {
                     .collect(),
                 _ => Vec::new(),
             };
+        // La recompensa recién creada queda elegida en cuanto aparece.
+        if let Some(title) = self.pending.clone()
+            && options.iter().any(|option| option.as_ref() == title)
+        {
+            self.chosen = title;
+            self.pending = None;
+            self.creating = false;
+            self.options.clear();
+        }
         let chosen = SharedString::from(self.chosen.clone());
         // Una asociación antigua puede apuntar a un título que la plataforma ya no lista.
         if !chosen.is_empty() && !options.contains(&chosen) {
@@ -755,6 +786,7 @@ impl RewardForm {
         if self.platform != platform {
             self.platform = platform;
             self.chosen.clear();
+            self.pending = None;
             self.options.clear();
             self.rewards
                 .update(cx, |select, cx| select.set_items(Vec::new(), window, cx));
@@ -762,6 +794,37 @@ impl RewardForm {
             self.sync_rewards(window, cx);
             cx.notify();
         }
+    }
+
+    fn create_reward(&mut self, cx: &mut Context<Self>) {
+        let text = |input: &Entity<InputState>| input.read(cx).value().trim().to_owned();
+        let title = text(&self.new_title);
+        let description = text(&self.new_description);
+        let cost = text(&self.new_cost)
+            .parse::<u64>()
+            .ok()
+            .filter(|cost| *cost > 0);
+        let (false, Some(cost)) = (title.is_empty(), cost) else {
+            self.error = Some(t!("rewards-create-invalid"));
+            cx.notify();
+            return;
+        };
+        let reward = NewReward {
+            title: title.clone(),
+            cost,
+            description,
+            requires_input: self.requires_input,
+        };
+        match self.bridge.create_reward(self.platform, reward) {
+            Ok(()) => {
+                self.pending = Some(title);
+                self.error = None;
+            }
+            Err(error) => {
+                self.error = Some(t!("rewards-launch-failed", error = error.to_string()));
+            }
+        }
+        cx.notify();
     }
 
     fn manual(&self, cx: &Context<Self>) -> bool {
@@ -775,7 +838,10 @@ impl RewardForm {
         let text = |input: &Entity<InputState>| input.read(cx).value().to_string();
         FormValues {
             platform: self.platform,
-            title: if self.manual(cx) {
+            // Sin terminar de crear no hay recompensa elegida, y guardar lo rechaza.
+            title: if self.creating {
+                String::new()
+            } else if self.manual(cx) {
                 text(&self.title)
             } else {
                 self.chosen.clone()
@@ -893,7 +959,47 @@ impl Render for RewardForm {
             .child(label(t!("rewards-form-platform")))
             .child(platforms)
             .child(label(t!("rewards-form-reward")))
-            .child(reward)
+            .child(h_flex().gap_1().children([false, true].map(|creating| {
+                Button::new(("reward-origin", usize::from(creating)))
+                    .ghost()
+                    .label(if creating {
+                        t!("rewards-form-new")
+                    } else {
+                        t!("rewards-form-existing")
+                    })
+                    .selected(self.creating == creating)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.creating = creating;
+                        this.error = None;
+                        cx.notify();
+                    }))
+            })))
+            .map(|this| {
+                if !self.creating {
+                    return this.child(reward);
+                }
+                this.child(label(t!("rewards-create-title")))
+                    .child(Input::new(&self.new_title))
+                    .child(label(t!("rewards-create-cost")))
+                    .child(NumberInput::new(&self.new_cost))
+                    .child(label(t!("rewards-create-description")))
+                    .child(Input::new(&self.new_description))
+                    .child(
+                        Switch::new("reward-requires-input")
+                            .label(t!("rewards-create-requires-input"))
+                            .checked(self.requires_input)
+                            .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                                this.requires_input = *checked;
+                                cx.notify();
+                            })),
+                    )
+                    .child(
+                        Button::new("reward-create")
+                            .label(t!("rewards-create-submit"))
+                            .loading(loading)
+                            .on_click(cx.listener(|this, _, _, cx| this.create_reward(cx))),
+                    )
+            })
             .when_some(failure, |this, reason| {
                 this.child(div().text_sm().text_color(danger).child(reason))
             })

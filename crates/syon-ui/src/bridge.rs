@@ -37,7 +37,7 @@ use std::{
 };
 use syon_app::{
     AdminError, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit, NewMapping,
-    RewardStore, Settings,
+    NewReward, RewardStore, Settings,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
@@ -628,6 +628,27 @@ impl EngineBridge {
                     let state = match result {
                         Ok(rewards) => CatalogState::Loaded(rewards),
                         Err(error) => CatalogState::Failed(error.to_string()),
+                    };
+                    done_sender.send(UiMessage::RewardCatalog { platform, state });
+                });
+        })
+    }
+
+    /// Crea una recompensa en `platform`: avisa `Loading` y después la lista actualizada o el fallo.
+    pub fn create_reward(&self, platform: Platform, reward: NewReward) -> io::Result<()> {
+        self.spawn_task("crear recompensa", move |engine, sender| {
+            sender.send(UiMessage::RewardCatalog {
+                platform,
+                state: CatalogState::Loading,
+            });
+            let done_sender = sender.clone();
+            engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .create_platform_reward(platform, reward, move |result| {
+                    let state = match result {
+                        Ok(rewards) => CatalogState::Loaded(rewards),
+                        Err(error) => CatalogState::Failed(error),
                     };
                     done_sender.send(UiMessage::RewardCatalog { platform, state });
                 });
