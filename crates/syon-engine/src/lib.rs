@@ -4,6 +4,7 @@
 
 #![warn(missing_docs)]
 
+mod avatars;
 mod chat;
 mod commands;
 mod connectors;

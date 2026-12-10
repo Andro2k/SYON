@@ -2,6 +2,7 @@ use crate::{
     AppCredentials, AppPaths, CatalogStart, CatalogStartError, ChatHandle, EventBus, LoggingConfig,
     LoggingError, LoginError, LoginOutcome, MusicHandle, PlatformCredentials, PlatformStart,
     PlatformStartError, PlatformStartWarning, TtsHandle,
+    avatars::AvatarService,
     chat::SenderRegistry,
     commands::ChatAutomation,
     connectors::ConnectorRegistry,
@@ -19,10 +20,10 @@ use crate::{
 };
 use std::{error::Error, fmt, io, net::SocketAddr, path::PathBuf, sync::Arc, time::Instant};
 use syon_app::{
-    AlertOverlay, CatalogError, ChatCommand, ChatSender, ChatSettings, ConnectionStatus,
+    AlertOverlay, AvatarKey, CatalogError, ChatCommand, ChatSender, ChatSettings, ConnectionStatus,
     EmoteImage, ImageError, NewReward, OverlayPublisher, PlatformConnector, PlatformReward,
-    RewardCatalog, RewardStore, Settings, SettingsStore as _, TtsSettings, WebhookEndpointStore,
-    WebhookStoreError,
+    Resolution, RewardCatalog, RewardStore, Settings, SettingsStore as _, TtsSettings,
+    WebhookEndpointStore, WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -60,6 +61,7 @@ pub struct Engine {
     overlay: Option<OverlayRuntime>,
     webhooks: Option<WebhookService>,
     images: ImageService,
+    avatars: AvatarService,
     // Último campo: se destruye después de detener los conectores en `Drop`.
     runtime: Runtime,
 }
@@ -247,6 +249,7 @@ impl Engine {
             )
         });
         let images = ImageService::start(paths.cache_dir());
+        let avatars = AvatarService::start(paths.cache_dir(), runtime.handle());
         let mut engine = Self {
             paths,
             settings: loaded.settings,
@@ -264,6 +267,7 @@ impl Engine {
             overlay,
             webhooks,
             images,
+            avatars,
             runtime,
         };
         engine.link_ducking();
@@ -326,6 +330,13 @@ impl Engine {
     ) {
         self.reward_catalogs
             .save(self.runtime.handle(), platform, id, reward, done);
+    }
+
+    /// Pide el avatar de un usuario del chat y entrega el resultado a `done`, desde el runtime del engine y sin bloquear
+    /// a quien llama. Lo lee de `~/.SYON/cache/avatars.sqlite3` y, si falta o está viejo, lo pide a la plataforma. Un
+    /// usuario sin avatar o un fallo dejan `done` con lo que hubiera guardado (puede ser nada).
+    pub fn fetch_avatar(&self, key: AvatarKey, done: impl FnOnce(Resolution) + Send + 'static) {
+        self.avatars.resolve(self.runtime.handle(), key, done);
     }
 
     /// Pide la imagen de un emote del chat y entrega la ruta del archivo (o el error) a `done`, desde el runtime del
@@ -732,8 +743,10 @@ impl Engine {
                     "engine: sesión de Kick para envío lista ({:?})",
                     LoginOutcome::from(source)
                 );
+                let tokens = Arc::new(tokens);
+                self.add_kick_avatars(&tokens);
                 session.bind(
-                    Arc::new(tokens),
+                    tokens,
                     self.runtime.handle(),
                     &self.chat,
                     &self.reward_catalogs,
@@ -778,6 +791,7 @@ impl Engine {
             Ok(catalog) => self.reward_catalogs.add(Arc::new(catalog)),
             Err(error) => log::warn!("engine: no se pudo preparar el catálogo de Twitch: {error}"),
         }
+        self.add_twitch_avatars(&tokens);
         match twitch::TwitchChatSender::new(tokens) {
             Ok(sender) => self.chat.add_sender(Arc::new(sender)),
             Err(error) => log::warn!("engine: no se pudo preparar el emisor de Twitch: {error}"),
@@ -800,9 +814,11 @@ impl Engine {
             .and_then(|restored| restored)
             .map_err(CatalogStartError::Failed)?;
         let (tokens, _source) = restored.ok_or(CatalogStartError::NoSession)?;
-        let catalog = kick::KickRewardCatalog::new(Arc::new(tokens))
+        let tokens = Arc::new(tokens);
+        let catalog = kick::KickRewardCatalog::new(Arc::clone(&tokens))
             .map_err(|error| CatalogStartError::Failed(error.to_string()))?;
         self.reward_catalogs.add(Arc::new(catalog));
+        self.add_kick_avatars(&tokens);
         Ok(())
     }
 
@@ -824,9 +840,11 @@ impl Engine {
             .and_then(|restored| restored)
             .map_err(CatalogStartError::Failed)?;
         let (tokens, _source) = restored.ok_or(CatalogStartError::NoSession)?;
-        let catalog = twitch::TwitchRewardCatalog::new(Arc::new(tokens))
+        let tokens = Arc::new(tokens);
+        let catalog = twitch::TwitchRewardCatalog::new(Arc::clone(&tokens))
             .map_err(|error| CatalogStartError::Failed(error.to_string()))?;
         self.reward_catalogs.add(Arc::new(catalog));
+        self.add_twitch_avatars(&tokens);
         Ok(())
     }
 
@@ -855,12 +873,35 @@ impl Engine {
         log::info!(
             "engine: sesión de Kick lista con el conector en marcha; se vuelve a identificar la cuenta y el emisor y el catálogo pasan a la sesión nueva"
         );
+        self.add_kick_avatars(&tokens);
         session.bind(
             tokens,
             self.runtime.handle(),
             &self.chat,
             &self.reward_catalogs,
         );
+    }
+
+    /// Registra la consulta de avatares de Kick con la sesión `tokens`.
+    fn add_kick_avatars(&self, tokens: &Arc<kick::TokenManager>) {
+        match kick::KickAvatarDirectory::new(Arc::clone(tokens)) {
+            Ok(directory) => self.avatars.add_directory(Arc::new(directory)),
+            Err(error) => {
+                log::warn!("engine: no se pudo preparar la consulta de avatares de Kick: {error}");
+            }
+        }
+    }
+
+    /// Registra la consulta de avatares de Twitch con la sesión `tokens`.
+    fn add_twitch_avatars(&self, tokens: &Arc<twitch::TokenManager>) {
+        match twitch::TwitchAvatarDirectory::new(Arc::clone(tokens)) {
+            Ok(directory) => self.avatars.add_directory(Arc::new(directory)),
+            Err(error) => {
+                log::warn!(
+                    "engine: no se pudo preparar la consulta de avatares de Twitch: {error}"
+                );
+            }
+        }
     }
 
     /// Sesión de Twitch lista, con su gestor de tokens, que el conector comparte.
