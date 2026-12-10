@@ -41,8 +41,8 @@ use syon_app::{
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
-    AppCredentials, Engine, LoginError, LoginOutcome, MusicHandle, OverlayPage,
-    PlatformCredentials, RewardOutcome, overlay_urls,
+    AppCredentials, Engine, LoginError, LoginOutcome, MusicHandle, OverlayPage, PlatformCredentials,
+    PlatformStart, RewardOutcome, overlay_urls,
 };
 
 /// Nombre con el que el puente se suscribe al bus; aparece en `EventBus::stats` y en el registro.
@@ -376,6 +376,27 @@ pub fn spawn_login(
     spawned
 }
 
+/// Cómo quedó el arranque de una plataforma, para la pantalla.
+fn start_state(start: &PlatformStart) -> StartState {
+    match &start.outcome {
+        Ok(()) => StartState::Started {
+            warnings: start.warnings.iter().map(ToString::to_string).collect(),
+        },
+        Err(error) => StartState::Failed(error.to_string()),
+    }
+}
+
+/// El mensaje que cuenta cómo salió guardar los ajustes: los ajustes recargados o el motivo del fallo.
+fn reloaded_message(saved: Result<Vec<String>, String>, engine: &Engine) -> UiMessage {
+    match saved {
+        Ok(warnings) => UiMessage::SettingsReloaded {
+            settings: Box::new(engine.settings().clone()),
+            warnings,
+        },
+        Err(reason) => UiMessage::SettingsFailed(reason),
+    }
+}
+
 /// Recuerda el último valor enviado para no repetir mensajes (y despertares) cuando nada cambió.
 struct Latest<T>(Option<T>);
 
@@ -556,17 +577,114 @@ impl EngineBridge {
             });
             drop(guard);
             for start in results {
-                let state = match start.outcome {
-                    Ok(()) => StartState::Started {
-                        warnings: start.warnings.iter().map(ToString::to_string).collect(),
-                    },
-                    Err(error) => StartState::Failed(error.to_string()),
-                };
                 sender.send(UiMessage::Started {
                     platform: start.platform,
-                    state,
+                    state: start_state(&start),
                 });
             }
+        })
+    }
+
+    /// Conecta solo `platform`, en un hilo propio (ADR-0045): guarda el canal si es Kick, deja lista la sesión (en
+    /// Kick, con el navegador; en Twitch lo hace el propio arranque), arranca el conector y, solo si todo salió bien,
+    /// guarda `enabled = true` para reconectar sola al abrir. Avisa `Login`, `Started` y `SettingsReloaded` o
+    /// `SettingsFailed`. Si la persona no autoriza o algo falla, no se guarda nada.
+    pub fn connect_platform(
+        &self,
+        platform: Platform,
+        credentials: PlatformCredentials,
+        channel: Option<String>,
+    ) -> io::Result<()> {
+        self.spawn_task("conexión", move |engine, sender| {
+            let fail = |reason: String| {
+                sender.send(UiMessage::Started {
+                    platform,
+                    state: StartState::Failed(reason),
+                });
+            };
+            if platform == Platform::Kick {
+                let mut guard = engine.write().unwrap_or_else(PoisonError::into_inner);
+                let enabled = guard.settings().kick.enabled;
+                if let Err(reason) = guard.save_platform(platform, enabled, channel.as_deref()) {
+                    drop(guard);
+                    fail(reason);
+                    return;
+                }
+            }
+            if platform == Platform::Kick
+                && let Some(app) = credentials.kick.as_ref()
+            {
+                sender.send(UiMessage::Login {
+                    platform,
+                    state: LoginState::Working,
+                });
+                let guard = engine.read().unwrap_or_else(PoisonError::into_inner);
+                let login = guard.login(platform, app, |url| {
+                    sender.send(UiMessage::Login {
+                        platform,
+                        state: LoginState::WaitingBrowser {
+                            url: url.to_owned(),
+                        },
+                    });
+                });
+                drop(guard);
+                match login {
+                    Ok(outcome) => sender.send(UiMessage::Login {
+                        platform,
+                        state: LoginState::Done(outcome),
+                    }),
+                    Err(error) => {
+                        let reason = error.to_string();
+                        sender.send(UiMessage::Login {
+                            platform,
+                            state: LoginState::Failed(reason.clone()),
+                        });
+                        fail(reason);
+                        return;
+                    }
+                }
+            }
+            let mut guard = engine.write().unwrap_or_else(PoisonError::into_inner);
+            let start = guard.start_platform(platform, &credentials, &|which, url| {
+                sender.send(UiMessage::Login {
+                    platform: which,
+                    state: LoginState::WaitingBrowser {
+                        url: url.to_owned(),
+                    },
+                });
+            });
+            let started = start.outcome.is_ok();
+            let saved = started.then(|| guard.save_platform(platform, true, None));
+            let reloaded = saved.map(|saved| reloaded_message(saved, &guard));
+            drop(guard);
+            sender.send(UiMessage::Started {
+                platform,
+                state: start_state(&start),
+            });
+            if let Some(message) = reloaded {
+                sender.send(message);
+            }
+        })
+    }
+
+    /// Desconecta solo `platform`, en un hilo propio: detiene su conector, lo quita del registro y guarda
+    /// `enabled = false`, para que no se reconecte sola al abrir (ADR-0045).
+    pub fn disconnect_platform(&self, platform: Platform) -> io::Result<()> {
+        self.spawn_task("desconexión", move |engine, sender| {
+            let mut guard = engine.write().unwrap_or_else(PoisonError::into_inner);
+            guard.stop_platform(platform);
+            let saved = guard.save_platform(platform, false, None);
+            let message = reloaded_message(saved, &guard);
+            drop(guard);
+            sender.send(UiMessage::Started {
+                platform,
+                state: StartState::NotStarted,
+            });
+            sender.send(UiMessage::Login {
+                platform,
+                state: LoginState::Idle,
+            });
+            sender.send(message);
         })
     }
 
@@ -1334,5 +1452,28 @@ mod tests {
             MappingsState::Failed(reason) => assert!(reason.contains("ilegible"), "{reason}"),
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn el_arranque_se_cuenta_como_en_marcha_o_con_su_motivo() {
+        use syon_engine::{PlatformStartError, PlatformStartWarning};
+        let started = PlatformStart {
+            platform: Platform::Kick,
+            outcome: Ok(()),
+            warnings: vec![PlatformStartWarning::AnonymousWithoutCredentials],
+        };
+        let StartState::Started { warnings } = start_state(&started) else {
+            panic!("debía estar en marcha");
+        };
+        assert_eq!(warnings.len(), 1);
+        let failed = PlatformStart {
+            platform: Platform::Kick,
+            outcome: Err(PlatformStartError::MissingChannel),
+            warnings: Vec::new(),
+        };
+        assert_eq!(
+            start_state(&failed),
+            StartState::Failed(PlatformStartError::MissingChannel.to_string())
+        );
     }
 }

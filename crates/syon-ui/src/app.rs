@@ -49,6 +49,8 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
                 }
             };
             let ui = settings.ui.clone();
+            // Lo que quedó conectado la última vez se reconecta al abrir (ADR-0045).
+            let reconnect = settings.kick.enabled || settings.twitch.enabled;
             let state = cx.new(|_| UiState::new(settings));
             let pump = gpui_point::attach(cx, &state, receiver, signal);
             let wiring = Wiring {
@@ -57,6 +59,11 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
                 pump,
                 credentials,
             };
+            if reconnect
+                && let Err(error) = wiring.bridge.start_platforms(wiring.credentials.clone())
+            {
+                log::warn!("conexiones: no se pudo lanzar la reconexión automática: {error}");
+            }
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                     None,
