@@ -607,6 +607,7 @@ mod tests {
             platforms: vec![Platform::Kick, Platform::Twitch],
             destinations: vec![Platform::Twitch],
             minimum_role: MinimumChatRole::Moderator,
+            cooldown_seconds: 30,
         });
         settings.chat.ignored_users.push(ChatUserFilter {
             author_id: Some("17".into()),
@@ -1143,5 +1144,17 @@ mod tests {
         // `enabled`, válido, tampoco se aplica: la sección se lee entera o no se lee.
         assert!(!settings.music.enabled);
         assert_eq!(settings.overlay.port, 9000);
+    }
+
+    #[test]
+    fn un_comando_sin_espera_propia_hereda_la_general() {
+        let dir = TempDir::new();
+        std::fs::write(
+            dir.file(),
+            "[chat]\ncommand_cooldown_seconds = 9\n\n[[chat.commands]]\nname = \"a\"\nresponse = \"x\"\n",
+        )
+        .unwrap();
+        let settings = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert_eq!(settings.chat.commands[0].cooldown_seconds, 9);
     }
 }

@@ -430,6 +430,7 @@ struct CommandForm {
     enabled: bool,
     origins: Vec<Platform>,
     destinations: Vec<Platform>,
+    cooldown_seconds: u64,
     error: Option<String>,
 }
 
@@ -470,6 +471,7 @@ impl CommandForm {
                 .as_ref()
                 .map(|c| c.platforms.clone())
                 .unwrap_or_default(),
+            cooldown_seconds: command.as_ref().map_or(5, |c| c.cooldown_seconds),
             destinations: command.map(|c| c.destinations).unwrap_or_default(),
             error: None,
         }
@@ -485,6 +487,7 @@ impl CommandForm {
             platforms: self.origins.clone(),
             destinations: self.destinations.clone(),
             minimum_role: self.role,
+            cooldown_seconds: self.cooldown_seconds,
         };
         let commands = with_command(current(&self.state, cx), self.index, command);
         let prefix = self.state.read(cx).settings.settings.chat.prefix.clone();

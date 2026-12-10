@@ -43,7 +43,7 @@ pub use avatar_store::{
 pub use backoff::{Backoff, STABLE_AFTER};
 pub use chat_content::{ChatSegment, emote_image_url, split_message};
 pub use chat_sender::{ChatSender, ChatText, MAX_CHAT_LENGTH, SendError, SendFuture, SentMessage};
-pub use command_rules::{check_command, check_commands};
+pub use command_rules::{MAX_COMMAND_COOLDOWN_SECONDS, check_command, check_commands};
 pub use credential_store::{CredentialError, CredentialStore, Credentials};
 pub use event_sink::EventSink;
 pub use image_store::{EmoteImage, ImageError, ImageFuture, ImageStore, MAX_IMAGE_BYTES};

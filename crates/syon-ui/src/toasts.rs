@@ -418,6 +418,7 @@ mod tests {
             platforms: Vec::new(),
             destinations: Vec::new(),
             minimum_role: MinimumChatRole::default(),
+            cooldown_seconds: 5,
         }
     }
 

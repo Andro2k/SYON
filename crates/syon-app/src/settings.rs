@@ -91,7 +91,7 @@ pub struct ChatSettings {
     pub blocked_phrases: Vec<String>,
     /// Ventana en segundos para descartar mensajes repetidos.
     pub duplicate_window_seconds: u64,
-    /// Enfriamiento en segundos por usuario y comando.
+    /// Espera de los comandos guardados sin `cooldown_seconds` propio (anteriores a la espera por comando).
     pub command_cooldown_seconds: u64,
     /// Enfriamiento entre respuestas idénticas por plataforma.
     pub response_cooldown_seconds: u64,
@@ -499,6 +499,8 @@ pub struct ChatCommand {
     pub destinations: Vec<syon_domain::Platform>,
     /// Nivel mínimo para usar el comando.
     pub minimum_role: MinimumChatRole,
+    /// Segundos que un mismo usuario espera para repetir el comando; 0 no hace esperar.
+    pub cooldown_seconds: u64,
 }
 
 /// Usuario excluido por id estable o por nombre visible normalizado.

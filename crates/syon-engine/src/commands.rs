@@ -77,11 +77,8 @@ impl ChatAutomation {
             .unwrap_or_default()
             .to_lowercase();
         let command_key = command.name.to_lowercase();
-        if self.cooldowns.iter().any(|(platform, user, name, at)| {
-            *platform == event.platform
-                && user == &user_key
-                && name == &command_key
-                && now.duration_since(*at) < Duration::from_secs(settings.command_cooldown_seconds)
+        if self.cooldowns.iter().any(|(platform, user, name, until)| {
+            *platform == event.platform && user == &user_key && name == &command_key && now < *until
         }) {
             return None;
         }
@@ -108,6 +105,12 @@ impl ChatAutomation {
             return None;
         }
         let response_key = text.to_lowercase();
+        // La espera general de respuestas iguales nunca alarga la que se eligió para este comando.
+        let response_wait = Duration::from_secs(
+            settings
+                .response_cooldown_seconds
+                .min(command.cooldown_seconds),
+        );
         let destinations = if command.destinations.is_empty() {
             vec![event.platform]
         } else {
@@ -128,8 +131,7 @@ impl ChatAutomation {
                         .any(|(recent_platform, value, at)| {
                             *recent_platform == *platform
                                 && value == &response_key
-                                && now.duration_since(*at)
-                                    < Duration::from_secs(settings.response_cooldown_seconds)
+                                && now.duration_since(*at) < response_wait
                         });
                 interval_elapsed && response_elapsed
             })
@@ -137,8 +139,12 @@ impl ChatAutomation {
         if platforms.is_empty() {
             return None;
         }
-        self.cooldowns
-            .push_back((event.platform, user_key, command_key, now));
+        self.cooldowns.push_back((
+            event.platform,
+            user_key,
+            command_key,
+            now + Duration::from_secs(command.cooldown_seconds),
+        ));
         for platform in &platforms {
             self.response_cooldowns
                 .push_back((*platform, response_key.clone(), now));
@@ -265,14 +271,8 @@ impl ChatAutomation {
         {
             self.fingerprints.pop_front();
         }
-        let cooldown_ttl = Duration::from_secs(settings.command_cooldown_seconds);
-        while self
-            .cooldowns
-            .front()
-            .is_some_and(|(_, _, _, at)| now.duration_since(*at) >= cooldown_ttl)
-        {
-            self.cooldowns.pop_front();
-        }
+        // Cada comando tiene su espera, así que no vencen en el orden en que entraron.
+        self.cooldowns.retain(|(_, _, _, until)| now < *until);
         while self.cooldowns.len() > MAX_TRACKED {
             self.cooldowns.pop_front();
         }
@@ -434,6 +434,7 @@ mod tests {
             platforms: vec![],
             destinations: vec![],
             minimum_role: role,
+            cooldown_seconds: 5,
         }
     }
 

@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use syon_app::{
     ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel, LoggingSettings,
-    MAX_SPEECH_CHARS, MinimumChatRole, MusicSettings, OverlaySettings, Settings, SettingsLoad,
-    TtsAudioSettings, TtsSettings, TtsSupertonicSettings, TwitchSettings, UiSettings,
-    check_command,
+    MAX_COMMAND_COOLDOWN_SECONDS, MAX_SPEECH_CHARS, MinimumChatRole, MusicSettings,
+    OverlaySettings, Settings, SettingsLoad, TtsAudioSettings, TtsSettings, TtsSupertonicSettings,
+    TwitchSettings, UiSettings, check_command,
 };
 use syon_domain::Platform;
 use toml::{Table, Value};
@@ -100,6 +100,9 @@ struct CommandSection {
     destinations: Vec<String>,
     #[serde(default = "everyone_name")]
     minimum_role: String,
+    /// Ausente en los archivos anteriores: se usa `chat.command_cooldown_seconds`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cooldown_seconds: Option<u64>,
 }
 
 fn enabled_default() -> bool {
@@ -163,6 +166,7 @@ impl From<&ChatSettings> for ChatSection {
                         .collect(),
                     destinations: command.destinations.iter().map(platform_name).collect(),
                     minimum_role: role_name(command.minimum_role),
+                    cooldown_seconds: Some(command.cooldown_seconds),
                 })
                 .collect(),
             ignored_users: settings
@@ -248,6 +252,15 @@ impl TryFrom<ChatSection> for ChatSettings {
                     command.name, command.minimum_role
                 )
             })?;
+            let cooldown_seconds = command
+                .cooldown_seconds
+                .unwrap_or(section.command_cooldown_seconds);
+            if cooldown_seconds > MAX_COMMAND_COOLDOWN_SECONDS {
+                return Err(format!(
+                    "chat.commands.{}.cooldown_seconds: no puede superar {MAX_COMMAND_COOLDOWN_SECONDS}",
+                    command.name
+                ));
+            }
             commands.push(ChatCommand {
                 name: command.name,
                 aliases: command.aliases,
@@ -256,6 +269,7 @@ impl TryFrom<ChatSection> for ChatSettings {
                 platforms,
                 destinations,
                 minimum_role,
+                cooldown_seconds,
             });
         }
         for user in &section.ignored_users {
