@@ -13,7 +13,9 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-use syon_app::{ConnectionStatus, EmoteImage, PlatformReward, RewardMapping, Settings};
+use syon_app::{
+    AvatarFormat, AvatarKey, ConnectionStatus, EmoteImage, PlatformReward, RewardMapping, Settings,
+};
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
 use syon_engine::{LoginOutcome, NowPlayingInfo, OverlayPage};
 
@@ -41,6 +43,8 @@ pub struct ChatLine {
     pub id: MessageId,
     /// Nombre visible del autor.
     pub author: String,
+    /// Identificador del autor en su plataforma, si el evento lo trae; con él se busca su avatar.
+    pub author_id: Option<String>,
     /// Color del nombre (`#rrggbb`), si la plataforma lo indica.
     pub color: Option<String>,
     /// Roles del autor en el canal.
@@ -126,6 +130,7 @@ impl ChatModel {
                     platform: event.platform,
                     id: message.id.clone(),
                     author: message.author.name.clone(),
+                    author_id: message.author_id.clone(),
                     color: message.color.clone(),
                     roles: message.roles,
                     is_self: message.is_self,
@@ -577,6 +582,68 @@ impl EmoteImagesModel {
     }
 }
 
+/// La imagen de un avatar tal como la dio la plataforma, sin decodificar. Los bytes van en un `Arc` para que copiar el
+/// mensaje del puente al modelo no copie la imagen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AvatarImage {
+    /// Formato de la imagen.
+    pub format: AvatarFormat,
+    /// Bytes de la imagen.
+    pub bytes: Arc<[u8]>,
+}
+
+/// Estado del avatar de un usuario.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AvatarState {
+    /// Se pidió al engine y todavía no llegó.
+    Loading,
+    /// Ya está.
+    Ready(AvatarImage),
+    /// No hay avatar (el usuario no tiene, o no se pudo obtener). No se vuelve a pedir en esta sesión: el engine ya
+    /// reintenta por su cuenta.
+    Missing,
+}
+
+/// Avatares de los usuarios que el chat ha pedido.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AvatarsModel {
+    avatars: HashMap<AvatarKey, AvatarState>,
+}
+
+impl AvatarsModel {
+    /// Estado del avatar de `key`; `None` si nadie lo ha pedido.
+    pub fn state(&self, key: &AvatarKey) -> Option<&AvatarState> {
+        self.avatars.get(key)
+    }
+
+    /// Imagen del avatar de `key`, si ya está lista.
+    pub fn image(&self, key: &AvatarKey) -> Option<&AvatarImage> {
+        match self.avatars.get(key) {
+            Some(AvatarState::Ready(image)) => Some(image),
+            _ => None,
+        }
+    }
+
+    /// Marca como `Loading` a los usuarios de `wanted` que aún no se han pedido y los devuelve, sin repetidos, para
+    /// que quien llama los pida al engine.
+    pub fn request(&mut self, wanted: impl IntoIterator<Item = AvatarKey>) -> Vec<AvatarKey> {
+        let mut to_fetch = Vec::new();
+        for key in wanted {
+            if !self.avatars.contains_key(&key) {
+                self.avatars.insert(key.clone(), AvatarState::Loading);
+                to_fetch.push(key);
+            }
+        }
+        to_fetch
+    }
+
+    /// Anota el resultado de pedir `key`: `Some` si llegó una imagen y `None` si no hay. `true` si cambió algo.
+    pub fn set(&mut self, key: AvatarKey, image: Option<AvatarImage>) -> bool {
+        let state = image.map_or(AvatarState::Missing, AvatarState::Ready);
+        self.avatars.insert(key, state.clone()) != Some(state)
+    }
+}
+
 /// Todo lo que dibujan las vistas.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UiState {
@@ -596,6 +663,8 @@ pub struct UiState {
     pub bus: BusLoad,
     /// Imágenes de los emotes del chat.
     pub images: EmoteImagesModel,
+    /// Avatares de los usuarios del chat.
+    pub avatars: AvatarsModel,
     /// Avisos de eventos que la ventana aún no mostró.
     pub toasts: ToastQueue,
 }
@@ -612,6 +681,7 @@ impl UiState {
             overlays: OverlaysModel::default(),
             bus: BusLoad::default(),
             images: EmoteImagesModel::default(),
+            avatars: AvatarsModel::default(),
             toasts: ToastQueue::default(),
         }
     }
@@ -681,6 +751,7 @@ impl UiState {
                 true
             }
             UiMessage::EmoteImage { emote, state } => self.images.set(emote, state),
+            UiMessage::Avatar { key, image } => self.avatars.set(key, image),
             UiMessage::SettingsReloaded { settings, warnings } => {
                 let toasts = command_changes(
                     &self.settings.settings.chat.commands,
@@ -1096,6 +1167,54 @@ mod tests {
         assert!(
             matches!(rewards.mappings(), MappingsState::Loaded { warnings, .. } if warnings.len() == 1)
         );
+    }
+
+    fn user(platform: Platform, id: &str) -> AvatarKey {
+        AvatarKey::new(platform, id).expect("identificador válido")
+    }
+
+    fn image(byte: u8) -> AvatarImage {
+        AvatarImage {
+            format: AvatarFormat::Png,
+            bytes: Arc::from([byte, byte].as_slice()),
+        }
+    }
+
+    #[test]
+    fn los_avatares_se_piden_una_sola_vez_y_guardan_su_resultado() {
+        let mut avatars = AvatarsModel::default();
+        let kick = user(Platform::Kick, "7");
+        let twitch = user(Platform::Twitch, "7");
+        assert_eq!(avatars.state(&kick), None);
+
+        let first = avatars.request([kick.clone(), kick.clone(), twitch.clone()]);
+        assert_eq!(first, [kick.clone(), twitch.clone()]);
+        assert_eq!(avatars.state(&kick), Some(&AvatarState::Loading));
+        assert_eq!(avatars.image(&kick), None);
+        assert!(avatars.request([kick.clone(), twitch.clone()]).is_empty());
+
+        assert!(avatars.set(kick.clone(), Some(image(1))));
+        assert_eq!(avatars.image(&kick), Some(&image(1)));
+        assert!(!avatars.set(kick.clone(), Some(image(1))), "sin cambios");
+        assert!(avatars.set(twitch.clone(), None));
+        assert_eq!(avatars.state(&twitch), Some(&AvatarState::Missing));
+        assert_eq!(avatars.image(&twitch), None);
+        assert!(
+            avatars.request([twitch]).is_empty(),
+            "un usuario sin avatar no se vuelve a pedir"
+        );
+    }
+
+    #[test]
+    fn un_mensaje_de_avatar_se_aplica_al_estado() {
+        let mut state = UiState::new(Settings::default());
+        let key = user(Platform::Kick, "9");
+        let changed = state.apply(UiMessage::Avatar {
+            key: key.clone(),
+            image: Some(image(3)),
+        });
+        assert!(changed);
+        assert_eq!(state.avatars.image(&key), Some(&image(3)));
     }
 
     fn emote(id: &str) -> EmoteImage {

@@ -19,8 +19,8 @@
 
 use crate::i18n::t;
 use crate::models::{
-    BusLoad, CatalogState, ChatSendReport, EmoteImageState, LoginState, MappingsState, MusicModel,
-    OverlaysModel, RewardActivity, StartState,
+    AvatarImage, BusLoad, CatalogState, ChatSendReport, EmoteImageState, LoginState, MappingsState,
+    MusicModel, OverlaysModel, RewardActivity, StartState,
 };
 use std::{
     future::Future,
@@ -36,8 +36,8 @@ use std::{
     time::Duration,
 };
 use syon_app::{
-    AdminError, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit, NewMapping,
-    NewReward, RewardStore, Settings, UiSettings,
+    AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit,
+    NewMapping, NewReward, RewardStore, Settings, UiSettings,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
@@ -170,6 +170,13 @@ pub enum UiMessage {
         emote: EmoteImage,
         /// Cómo salió.
         state: EmoteImageState,
+    },
+    /// Llegó el avatar de un usuario del chat, o no hay.
+    Avatar {
+        /// Usuario pedido.
+        key: AvatarKey,
+        /// La imagen, o `None` si no tiene o no se pudo obtener.
+        image: Option<AvatarImage>,
     },
     /// Los ajustes se recargaron.
     SettingsReloaded {
@@ -747,6 +754,29 @@ impl EngineBridge {
                         emote: asked,
                         state,
                     });
+                });
+            }
+        })
+    }
+
+    /// Pide al engine el avatar de cada usuario de `keys` (lo lee del almacén o lo baja de la plataforma) en un hilo propio, y
+    /// avisa `Avatar` por cada uno al terminar. Quien llama pide solo los que `AvatarsModel::request` devolvió, para no
+    /// repetir.
+    pub fn fetch_avatars(&self, keys: Vec<AvatarKey>) -> io::Result<()> {
+        if keys.is_empty() {
+            return Ok(());
+        }
+        self.spawn_task("avatares", move |engine, sender| {
+            let engine = engine.read().unwrap_or_else(PoisonError::into_inner);
+            for key in keys {
+                let done_sender = sender.clone();
+                let asked = key.clone();
+                engine.fetch_avatar(key, move |resolution| {
+                    let image = resolution.avatar.map(|avatar| AvatarImage {
+                        format: avatar.format(),
+                        bytes: Arc::from(avatar.bytes()),
+                    });
+                    done_sender.send(UiMessage::Avatar { key: asked, image });
                 });
             }
         })

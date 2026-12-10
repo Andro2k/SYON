@@ -18,7 +18,9 @@ use crate::i18n::t;
 use crate::press::{pressable, pressable_block};
 use crate::{
     bridge::EngineBridge,
-    models::{ChatFilter, ChatLine, EmoteImageState, EmoteImagesModel, PLATFORMS, UiState},
+    models::{
+        AvatarsModel, ChatFilter, ChatLine, EmoteImageState, EmoteImagesModel, PLATFORMS, UiState,
+    },
 };
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
@@ -34,12 +36,13 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    AnyElement, App, Context, Entity, Hsla, IntoElement, ObjectFit, ParentElement, Render, Role,
-    SharedString, Styled, Subscription, Window, div, img, prelude::*, px, rgb,
+    AnyElement, App, Context, Entity, Hsla, Image, ImageFormat, IntoElement, ObjectFit,
+    ParentElement, Render, Role, SharedString, Styled, Subscription, Window, div, img, prelude::*,
+    px, rgb,
 };
 use jiff::tz::TimeZone;
-use std::{path::Path, rc::Rc};
-use syon_app::{ChatSegment, EmoteImage, split_message};
+use std::{path::Path, rc::Rc, sync::Arc};
+use syon_app::{AvatarFormat, AvatarKey, ChatSegment, EmoteImage, split_message};
 use syon_domain::{ChatEmote, ChatRoles, Platform};
 
 /// Nombre de la plataforma en la interfaz.
@@ -273,6 +276,7 @@ fn chat_row(
     index: usize,
     line: &ChatLine,
     images: &EmoteImagesModel,
+    avatars: &AvatarsModel,
     cx: &App,
 ) -> impl IntoElement {
     let theme = cx.theme();
@@ -337,11 +341,7 @@ fn chat_row(
             MessageAlignment::Start
         })
         .px_3()
-        .avatar(
-            Avatar::new()
-                .name(SharedString::from(line.author.clone()))
-                .size_8(),
-        )
+        .avatar(author_avatar(line, avatars))
         .header(header)
         .content(MessageContent::new().bubble(Bubble::new().with_variant(variant).child(text)));
     if line.deleted {
@@ -350,20 +350,55 @@ fn chat_row(
     message
 }
 
+/// Usuario al que pedirle el avatar de `line`, si el evento trae su identificador y es uno válido.
+fn avatar_key(line: &ChatLine) -> Option<AvatarKey> {
+    AvatarKey::new(line.platform, line.author_id.as_deref()?)
+}
+
+/// Formato de GPUI que corresponde al de un avatar.
+const fn image_format(format: AvatarFormat) -> ImageFormat {
+    match format {
+        AvatarFormat::Png => ImageFormat::Png,
+        AvatarFormat::Jpeg => ImageFormat::Jpeg,
+        AvatarFormat::Webp => ImageFormat::Webp,
+        AvatarFormat::Gif => ImageFormat::Gif,
+    }
+}
+
+/// El avatar del autor de `line`: su imagen si ya llegó, y si no las iniciales de su nombre.
+fn author_avatar(line: &ChatLine, avatars: &AvatarsModel) -> Avatar {
+    let avatar = Avatar::new()
+        .name(SharedString::from(line.author.clone()))
+        .size_8();
+    match avatar_key(line).and_then(|key| avatars.image(&key)) {
+        Some(image) => avatar.src(Arc::new(Image::from_bytes(
+            image_format(image.format),
+            image.bytes.to_vec(),
+        ))),
+        None => avatar,
+    }
+}
+
 /// Pide al engine las imágenes de los emotes de las últimas `count` filas visibles que aún no se han pedido. El modelo
 /// recuerda lo pedido, así que cada emote se pide una sola vez, y si no se puede ni lanzar el hilo del puente el emote
 /// queda como fallido y se ve su nombre. Actualizar el modelo aquí no avisa a las vistas: nada que dibujar cambia
 /// hasta que llega la imagen.
 fn request_images(state: &Entity<UiState>, bridge: &EngineBridge, count: usize, cx: &mut App) {
-    let wanted: Vec<EmoteImage> = {
+    let (wanted, avatars): (Vec<EmoteImage>, Vec<AvatarKey>) = {
         let chat = &state.read(cx).chat;
         let len = chat.visible_len();
-        (len.saturating_sub(count)..len)
+        let lines: Vec<&ChatLine> = (len.saturating_sub(count)..len)
             .filter_map(|index| chat.visible_at(index))
-            .flat_map(|line| emote_images(line.platform, &line.emotes))
-            .collect()
+            .collect();
+        (
+            lines
+                .iter()
+                .flat_map(|line| emote_images(line.platform, &line.emotes))
+                .collect(),
+            lines.iter().filter_map(|line| avatar_key(line)).collect(),
+        )
     };
-    if wanted.is_empty() {
+    if wanted.is_empty() && avatars.is_empty() {
         return;
     }
     state.update(cx, |state, _| {
@@ -373,6 +408,13 @@ fn request_images(state: &Entity<UiState>, bridge: &EngineBridge, count: usize, 
                 state
                     .images
                     .set(emote, EmoteImageState::Failed(error.to_string()));
+            }
+        }
+        let users = state.avatars.request(avatars);
+        if bridge.fetch_avatars(users.clone()).is_err() {
+            // Sin hilo para pedirlos se quedan las iniciales; no se insiste en esta sesión.
+            for key in users {
+                state.avatars.set(key, None);
             }
         }
     });
@@ -659,7 +701,9 @@ impl Render for ChatView {
         let feed = MessageScroller::new("chat-feed", self.scroller.clone(), move |index, _, cx| {
             let model = state.read(cx);
             match model.chat.visible_at(index).cloned() {
-                Some(line) => chat_row(index, &line, &model.images, cx).into_any_element(),
+                Some(line) => {
+                    chat_row(index, &line, &model.images, &model.avatars, cx).into_any_element()
+                }
                 None => div().into_any_element(),
             }
         })
