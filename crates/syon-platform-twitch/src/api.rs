@@ -254,7 +254,10 @@ impl TwitchApi {
                     cost: item["cost"].as_u64(),
                     enabled: item["is_enabled"].as_bool().unwrap_or(true),
                     description: item["prompt"].as_str().unwrap_or_default().to_owned(),
-                    color: item["background_color"].as_str().unwrap_or_default().to_owned(),
+                    color: item["background_color"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
                     requires_input: item["is_user_input_required"].as_bool().unwrap_or(false),
                     editable: true,
                 })
