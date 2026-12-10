@@ -38,7 +38,7 @@ serde = { version = "1", features = ["derive"] }
 # Interpretación tolerante de los datos de las plataformas (ADR-0013): solo los adaptadores lo usan.
 serde_json = "1"
 # Cliente HTTP del OAuth y de las APIs de las plataformas (ADR-0014); rustls en lugar de OpenSSL.
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls", "query", "form"] }
 # PKCE de Kick (ADR-0014): hash SHA-256, base64 sin relleno y bytes aleatorios.
 sha2 = "0.11"
 # Firma HMAC-SHA256 de los webhooks salientes (ADR-0035), sobre el sha2 de arriba.
@@ -56,17 +56,17 @@ toml = { version = "1", default-features = false, features = ["std", "serde", "p
 rodio = { version = "=0.23.0", default-features = false, features = ["playback", "hound"] }
 # Motor de JavaScript (QuickJS) para el reproductor incrustado de YouTube (ADR-0037). 0.x, por eso va exacto; solo
 # lo conoce syon-music-youtube.
-rquickjs = { version = "=0.14.0", default-features = false }
+rquickjs = { version = "=0.15.0", default-features = false }
 # Asociaciones de recompensas en rewards.sqlite3 (ADR-0023 y ADR-0024). Exacta porque es 0.x y se publicó
 # hace pocas semanas; `bundled` compila SQLite con un compilador de C, porque Windows no trae libsqlite3.
 # Solo la conoce syon-storage-sqlite.
-rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled"] }
-sherpa-onnx = { version = "=2.0.3", default-features = false, features = ["shared"] }
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled"] }
+sherpa-onnx = { version = "=2.0.4", default-features = false, features = ["shared"] }
 # Servidor local de overlays (ADR-0026 y ADR-0027): solo lo conoce syon-overlay-http. Exactas porque el
 # servidor depende de sus límites de HTTP/1 y de la actualización a WebSocket, que cambian entre versiones.
 axum = { version = "=0.8.9", default-features = false, features = ["http1", "query", "tokio", "ws"] }
-hyper = { version = "=1.13.0", default-features = false, features = ["http1", "server"] }
-hyper-util = { version = "=0.1.21", default-features = false, features = ["http1", "server", "service", "tokio"] }
+hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["http1", "server", "service", "tokio"] }
 # Comparación del token de los overlays en tiempo constante (ADR-0027).
 # Icono del ejecutable en Windows (ADR-0038): solo lo usa el build.rs de syon; ya entraba por gpui-kit.
 embed-resource = "=3.0.12"
@@ -76,7 +76,7 @@ ratatui = "0.30"
 crossterm = "0.29"
 # Interfaz gráfica (ADR-0036): GPUI con su sistema de componentes, solo en syon-ui. Exacta porque es 0.x, su API cambia
 # entre versiones menores y fija la versión de GPUI que le corresponde.
-gpui-kit = "=0.12.0"
+gpui-kit = "=0.13.0"
 # Textos de la interfaz con Fluent (ADR-0040): solo en syon-ui.
 fluent-bundle = "0.16"
 unic-langid = "0.9"

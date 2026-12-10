@@ -14,8 +14,9 @@ fn main() -> ExitCode {
         Some("arch-check") => run_arch_check(),
         Some("bundle-tts") => run_bundle_tts(),
         Some("verify") => run_verify(),
+        Some("sweep") => run_sweep(),
         _ => {
-            eprintln!("uso: cargo xtask <docs-check|arch-check|bundle-tts|verify>");
+            eprintln!("uso: cargo xtask <docs-check|arch-check|bundle-tts|verify|sweep>");
             ExitCode::from(2)
         }
     }
@@ -79,4 +80,24 @@ fn run_verify() -> ExitCode {
         .find(|pair| pair[0] == "--jobs")
         .map(|pair| pair[1].as_str());
     verify::run(&root, jobs)
+}
+
+fn run_sweep() -> ExitCode {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    match std::process::Command::new(cargo)
+        .args(["sweep", "--time", "3"])
+        .current_dir(root)
+        .status()
+    {
+        Ok(status) if status.success() => ExitCode::SUCCESS,
+        Ok(_) => {
+            eprintln!("sweep: falló (¿está instalado `cargo-sweep`?)");
+            ExitCode::FAILURE
+        }
+        Err(error) => {
+            eprintln!("sweep: no se pudo ejecutar cargo: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }

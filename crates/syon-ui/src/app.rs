@@ -70,7 +70,7 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
                 }),
                 ..WindowOptions::default()
             };
-            if let Err(error) = gpui_kit::open_window(options, cx, |window, cx| {
+            let open_task = gpui_kit::open_window(options, cx, move |window, cx| {
                 // El tema, el idioma y el segundo plano salen de `[ui]`; por defecto el tema sigue al del sistema (D6).
                 appearance::apply(&ui, Some(&mut *window), cx);
                 // En Linux el tema real llega después de abrir la ventana, desde el portal del escritorio; sin observarlo
@@ -85,10 +85,14 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
                     .detach();
                 window.on_window_should_close(cx, confirm_exit);
                 cx.new(|cx| Shell::new(wiring, window, cx))
-            }) {
-                eprintln!("No se pudo abrir la ventana de SYON: {error}");
-                cx.quit();
-            }
+            });
+            cx.spawn(async move |cx| {
+                if let Err(error) = open_task.await {
+                    eprintln!("No se pudo abrir la ventana de SYON: {error}");
+                    cx.update(|cx| cx.quit());
+                }
+            })
+            .detach();
         });
 }
 
