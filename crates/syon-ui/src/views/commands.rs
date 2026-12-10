@@ -121,15 +121,17 @@ const MIN_RESPONSE: f32 = 220.0;
 
 fn columns(response: Pixels) -> Vec<Column> {
     let locked = |column: Column| column.resizable(false).movable(false).selectable(false);
+    let pinned_right = |column: Column| locked(column).fixed_right();
+
     vec![
         Column::new("name", t!("commands-column-name")).width(px(160.0)),
         Column::new("response", t!("commands-response")).width(response),
         Column::new("aliases", t!("commands-column-aliases")).width(px(180.0)),
         Column::new("role", t!("commands-column-role")).width(px(150.0)),
         Column::new("platforms", t!("commands-column-platforms")).width(px(130.0)),
-        Column::new("cooldown", t!("commands-column-cooldown")).width(px(90.0)),
-        locked(Column::new("enabled", t!("commands-column-enabled")).width(px(100.0))),
-        locked(Column::new("options", "").width(px(42.0))),
+        locked(Column::new("cooldown", t!("commands-column-cooldown")).width(px(90.0))),
+        pinned_right(Column::new("enabled", t!("commands-column-enabled")).width(px(74.0))),
+        pinned_right(Column::new("options", "").width(px(42.0))),
     ]
 }
 
