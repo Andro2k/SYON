@@ -565,22 +565,60 @@ impl Engine {
         on_login_url: impl Fn(Platform, &str),
     ) -> Vec<PlatformStart> {
         let mut results = Vec::new();
-        if self.settings.kick.enabled {
-            let outcome = self.start_kick(credentials.kick.as_ref());
-            // Kick lee sin credenciales, así que arranca igual; pero sin ellas no hay emisor ni
-            // identidad propia y los comandos no responden (P25): se avisa como hace Twitch.
-            let warnings = if outcome.is_ok() && credentials.kick.is_none() {
-                vec![PlatformStartWarning::AnonymousWithoutCredentials]
-            } else {
-                Vec::new()
-            };
-            results.push(report(Platform::Kick, outcome, warnings));
-        }
-        if self.settings.twitch.enabled {
-            let outcome = self.start_twitch(credentials.twitch.as_ref(), &on_login_url);
-            results.push(report(Platform::Twitch, outcome, Vec::new()));
+        for platform in [Platform::Kick, Platform::Twitch] {
+            if self.is_enabled(platform) {
+                results.push(self.start_platform(platform, credentials, &on_login_url));
+            }
         }
         results
+    }
+
+    /// Arranca solo `platform`, aunque no esté activada en los ajustes: es lo que hace el botón de conectar de cada
+    /// plataforma (ADR-0045). Hace lo mismo que [`Engine::start_platforms`] con una plataforma y tiene sus mismas
+    /// condiciones de llamada: bloquea el hilo y debe hacerse fuera de un runtime asíncrono. Si ya hay un conector de
+    /// esa plataforma, el resultado es [`PlatformStartError::AlreadyRunning`].
+    pub fn start_platform(
+        &mut self,
+        platform: Platform,
+        credentials: &PlatformCredentials,
+        on_login_url: &impl Fn(Platform, &str),
+    ) -> PlatformStart {
+        match platform {
+            Platform::Kick => {
+                let outcome = self.start_kick(credentials.kick.as_ref());
+                // Kick lee sin credenciales, así que arranca igual; pero sin ellas no hay emisor ni
+                // identidad propia y los comandos no responden (P25): se avisa como hace Twitch.
+                let warnings = if outcome.is_ok() && credentials.kick.is_none() {
+                    vec![PlatformStartWarning::AnonymousWithoutCredentials]
+                } else {
+                    Vec::new()
+                };
+                report(Platform::Kick, outcome, warnings)
+            }
+            Platform::Twitch => {
+                let outcome = self.start_twitch(credentials.twitch.as_ref(), on_login_url);
+                report(Platform::Twitch, outcome, Vec::new())
+            }
+        }
+    }
+
+    /// Detiene el conector de `platform` y lo quita del registro, para poder volver a arrancarla con
+    /// [`Engine::start_platform`]. Devuelve si había uno. Los emisores de chat y los catálogos que registró al
+    /// arrancar se quedan (ADR-0045).
+    pub fn stop_platform(&mut self, platform: Platform) -> bool {
+        let stopped = self.connectors.stop_and_remove(platform);
+        if platform == Platform::Kick {
+            self.kick_session = None;
+        }
+        stopped
+    }
+
+    /// Si los ajustes piden arrancar `platform` con las demás.
+    const fn is_enabled(&self, platform: Platform) -> bool {
+        match platform {
+            Platform::Kick => self.settings.kick.enabled,
+            Platform::Twitch => self.settings.twitch.enabled,
+        }
     }
 
     /// Prepara solo el catálogo de recompensas de cada plataforma de `platforms`, sin arrancar su conector ni

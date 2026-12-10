@@ -5,6 +5,7 @@
 
 use std::{env, fs};
 use syon_app::UiSettings;
+use syon_domain::Platform;
 use syon_engine::{AppPaths, Engine};
 
 #[test]
@@ -39,6 +40,26 @@ fn save_ui_escribe_la_seccion_ui_conserva_el_resto_y_no_pisa_un_archivo_invalido
         text.contains("level = \"debug\""),
         "se conserva [logging]: {text}"
     );
+
+    // Conectar y desconectar una plataforma guardan `enabled` y, en Kick, el canal sin espacios.
+    let warnings = engine
+        .save_platform(Platform::Kick, true, Some("  micanal "))
+        .unwrap();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert!(engine.settings().kick.enabled);
+    assert_eq!(engine.settings().kick.channel, "micanal");
+    engine
+        .save_platform(Platform::Kick, false, Some("   "))
+        .unwrap();
+    assert!(!engine.settings().kick.enabled);
+    assert_eq!(
+        engine.settings().kick.channel,
+        "micanal",
+        "un canal en blanco no borra el guardado"
+    );
+    engine.save_platform(Platform::Twitch, true, None).unwrap();
+    assert!(engine.settings().twitch.enabled);
+    assert!(!engine.stop_platform(Platform::Kick), "no había conector que detener");
 
     // Con una sección inválida en disco: no se guarda nada, porque guardar la cambiaría por sus valores por defecto.
     let invalid = "schema_version = 1\n\n[tts]\nqueue_size = \"muchos\"\n";
