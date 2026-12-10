@@ -667,7 +667,7 @@ fn music_section(table: &Table) -> Result<MusicSettings, String> {
 }
 
 fn ui_section(table: &Table) -> Result<UiSettings, String> {
-    UiSettings::try_from(read::<UiSection>(table, &["ui"])?.unwrap_or_default())
+    UiSection::parse(table)
 }
 
 /// Lee solo el `schema_version` de un texto TOML, sin validar el resto. Devuelve `None` si el
