@@ -38,7 +38,7 @@ env:
   CARGO_INCREMENTAL: "0"
   # Versión de sherpa-onnx de las bibliotecas nativas que se enlazan (la `=x.y.z` de Cargo.toml). Si se cambia,
   # hay que cambiar también los SHA-256 de la matriz del job `check`.
-  SHERPA_ONNX_VERSION: "2.0.3"
+  SHERPA_ONNX_VERSION: "2.0.4"
 
 jobs:
   check:
@@ -49,10 +49,10 @@ jobs:
         include:
           - os: ubuntu-latest
             sherpa_platform: linux-x64-shared-lib
-            sherpa_sha256: 898e710a00ae0ed64e82d8696f65e40969e18c65e664b41fa80c52c4d865bd33
+            sherpa_sha256: aa6c181dc00285bb56ad0c9d7dcce77e536d44e265f96cb87da29cc8761ab242
           - os: windows-latest
             sherpa_platform: win-x64-shared-MT-Release-lib
-            sherpa_sha256: 61a0b0371b54554c65068f994c83de482e78928fa9d0b7dfb7c35a451595e7fb
+            sherpa_sha256: 895a0160132486804490370626028fc97eac9c2fa3fcf6284b838ebbe4d15050
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

@@ -3,6 +3,7 @@
 mod arch_check;
 mod docs_check;
 mod json;
+mod sync_sherpa;
 mod tts_bundle;
 mod verify;
 
@@ -14,9 +15,15 @@ fn main() -> ExitCode {
         Some("arch-check") => run_arch_check(),
         Some("bundle-tts") => run_bundle_tts(),
         Some("verify") => run_verify(),
+        Some("sync-sherpa") => {
+            let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+            sync_sherpa::run(&root)
+        }
         Some("sweep") => run_sweep(),
         _ => {
-            eprintln!("uso: cargo xtask <docs-check|arch-check|bundle-tts|verify|sweep>");
+            eprintln!(
+                "uso: cargo xtask <docs-check|arch-check|bundle-tts|verify|sync-sherpa|sweep>"
+            );
             ExitCode::from(2)
         }
     }

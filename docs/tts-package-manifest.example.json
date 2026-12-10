@@ -1,6 +1,6 @@
 {
   "package": "syon-supertonic-spanish",
-  "sherpa_onnx": "2.0.3",
+  "sherpa_onnx": "2.0.4",
   "model": "supertonic-3-int8-2026-05-11",
   "language": "es",
   "files": [

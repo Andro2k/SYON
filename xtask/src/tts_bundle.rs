@@ -8,7 +8,7 @@ use std::{
 /// Nombre del paquete de voz que verifica esta tarea.
 const PACKAGE: &str = "syon-supertonic-spanish";
 /// Versión de sherpa-onnx con la que se probó el modelo (ADR-0025 y ADR-0030).
-const SHERPA_ONNX: &str = "2.0.3";
+const SHERPA_ONNX: &str = "2.0.4";
 /// Texto de la licencia OpenRAIL-M del modelo. Los pesos van con esa licencia, no con el MIT del
 /// código de ejemplo, así que el paquete no es válido sin él (ADR-0030, decisión 5).
 const LICENSE_FILE: &str = "LICENSE-OpenRAIL-M.txt";
@@ -95,7 +95,7 @@ fn verify_files(root: &Path, files: Vec<ManifestFile>) -> Result<(), String> {
 }
 
 /// Calcula el resumen SHA-256 de `data` en hexadecimal minúscula.
-fn sha256_hex(data: &[u8]) -> String {
+pub(crate) fn sha256_hex(data: &[u8]) -> String {
     let digest = Sha256::digest(data);
     digest
         .iter()
@@ -107,7 +107,7 @@ fn sha256_hex(data: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{REQUIRED_FILES, sha256_hex, verify_bundle};
+    use super::{REQUIRED_FILES, SHERPA_ONNX, sha256_hex, verify_bundle};
     use std::{
         fs,
         path::PathBuf,
@@ -138,13 +138,17 @@ mod tests {
     #[test]
     fn rechaza_un_archivo_con_huella_o_tamano_incorrectos() {
         let root = TempDir::new("huella");
-        let manifest = manifest_for(&root.0, "syon-supertonic-spanish", "2.0.3", &REQUIRED_FILES);
-        // Mismo largo y otro contenido: falla la huella.
+        let manifest = manifest_for(
+            &root.0,
+            "syon-supertonic-spanish",
+            SHERPA_ONNX,
+            &REQUIRED_FILES,
+        );
         let same_len = "x".repeat("voice.bin".len());
         fs::write(root.0.join("voice.bin"), same_len).unwrap();
         let error = verify_bundle(&root.0, &manifest).unwrap_err();
         assert!(error.contains("huella"), "{error}");
-        // Otro largo: falla el tamaño.
+
         fs::write(root.0.join("voice.bin"), b"corto").unwrap();
         let error = verify_bundle(&root.0, &manifest).unwrap_err();
         assert!(error.contains("tamaño"), "{error}");
@@ -153,7 +157,12 @@ mod tests {
     #[test]
     fn rechaza_un_archivo_ausente_y_una_ruta_fuera_de_la_carpeta() {
         let root = TempDir::new("ausente");
-        let manifest = manifest_for(&root.0, "syon-supertonic-spanish", "2.0.3", &REQUIRED_FILES);
+        let manifest = manifest_for(
+            &root.0,
+            "syon-supertonic-spanish",
+            SHERPA_ONNX,
+            &REQUIRED_FILES,
+        );
         fs::remove_file(root.0.join("tts.json")).unwrap();
         let error = verify_bundle(&root.0, &manifest).unwrap_err();
         assert!(error.contains("falta"), "{error}");
@@ -161,18 +170,19 @@ mod tests {
         let escaping = root.0.join("escape.json");
         fs::write(
             &escaping,
-            r#"{"package":"syon-supertonic-spanish","sherpa_onnx":"2.0.3","files":[{"path":"../x","sha256":"0","size":0},
-            {"path":"duration_predictor.int8.onnx","sha256":"0","size":0},{"path":"text_encoder.int8.onnx","sha256":"0","size":0},
-            {"path":"vector_estimator.int8.onnx","sha256":"0","size":0},{"path":"vocoder.int8.onnx","sha256":"0","size":0},
-            {"path":"tts.json","sha256":"0","size":0},{"path":"unicode_indexer.bin","sha256":"0","size":0},
-            {"path":"voice.bin","sha256":"0","size":0},{"path":"LICENSE-OpenRAIL-M.txt","sha256":"0","size":0}]}"#,
+            format!(
+                r#"{{"package":"syon-supertonic-spanish","sherpa_onnx":"{SHERPA_ONNX}","files":[{{"path":"../x","sha256":"0","size":0}},
+            {{"path":"duration_predictor.int8.onnx","sha256":"0","size":0}},{{"path":"text_encoder.int8.onnx","sha256":"0","size":0}},
+            {{"path":"vector_estimator.int8.onnx","sha256":"0","size":0}},{{"path":"vocoder.int8.onnx","sha256":"0","size":0}},
+            {{"path":"tts.json","sha256":"0","size":0}},{{"path":"unicode_indexer.bin","sha256":"0","size":0}},
+            {{"path":"voice.bin","sha256":"0","size":0}},{{"path":"LICENSE-OpenRAIL-M.txt","sha256":"0","size":0}}]}}"#
+            ),
         )
         .unwrap();
         let error = verify_bundle(&root.0, &escaping).unwrap_err();
         assert!(error.contains("ruta no relativa"), "{error}");
     }
 
-    /// Un manifiesto con el paquete, la versión y estos archivos; cada uno con la huella real.
     fn manifest_for(
         root: &std::path::Path,
         package: &str,
@@ -205,7 +215,12 @@ mod tests {
     #[test]
     fn acepta_un_paquete_completo_de_supertonic() {
         let root = TempDir::new("paquete-completo");
-        let manifest = manifest_for(&root.0, "syon-supertonic-spanish", "2.0.3", &REQUIRED_FILES);
+        let manifest = manifest_for(
+            &root.0,
+            "syon-supertonic-spanish",
+            SHERPA_ONNX,
+            &REQUIRED_FILES,
+        );
         assert_eq!(verify_bundle(&root.0, &manifest), Ok(()));
     }
 
@@ -218,7 +233,7 @@ mod tests {
                 .copied()
                 .filter(|path| *path != missing)
                 .collect();
-            let manifest = manifest_for(&root.0, "syon-supertonic-spanish", "2.0.3", &paths);
+            let manifest = manifest_for(&root.0, "syon-supertonic-spanish", SHERPA_ONNX, &paths);
             let error = verify_bundle(&root.0, &manifest).unwrap_err();
             assert!(error.contains(missing), "{error}");
         }
@@ -227,7 +242,7 @@ mod tests {
     #[test]
     fn rechaza_otro_paquete_u_otra_version_de_sherpa_onnx() {
         let root = TempDir::new("paquete-ajeno");
-        let kokoro = manifest_for(&root.0, "syon-kokoro-spanish", "2.0.3", &REQUIRED_FILES);
+        let kokoro = manifest_for(&root.0, "syon-kokoro-spanish", SHERPA_ONNX, &REQUIRED_FILES);
         assert!(
             verify_bundle(&root.0, &kokoro)
                 .unwrap_err()
@@ -239,11 +254,13 @@ mod tests {
             "1.12.0",
             &REQUIRED_FILES,
         );
-        assert!(verify_bundle(&root.0, &old).unwrap_err().contains("2.0.3"));
+        assert!(
+            verify_bundle(&root.0, &old)
+                .unwrap_err()
+                .contains(SHERPA_ONNX)
+        );
     }
 
-    /// El manifiesto de ejemplo del repositorio lista todo lo requerido, con huella y tamaño de
-    /// los siete archivos del modelo y de la licencia.
     #[test]
     fn el_manifiesto_de_ejemplo_lista_todo_lo_requerido() {
         let raw = include_str!("../../docs/tts-package-manifest.example.json");
@@ -255,8 +272,6 @@ mod tests {
         }
     }
 
-    /// La huella y el tamaño de la licencia del manifiesto son los del texto que guarda el
-    /// repositorio en `docs/LICENSE-OpenRAIL-M.txt`: si alguien cambia uno sin el otro, falla.
     #[test]
     fn el_manifiesto_de_ejemplo_describe_la_licencia_del_repositorio() {
         let raw = include_str!("../../docs/tts-package-manifest.example.json");
