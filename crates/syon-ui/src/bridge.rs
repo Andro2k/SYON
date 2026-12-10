@@ -646,7 +646,12 @@ impl EngineBridge {
     }
 
     /// Crea una recompensa en `platform`: avisa `Loading` y después la lista actualizada o el fallo.
-    pub fn create_reward(&self, platform: Platform, reward: NewReward) -> io::Result<()> {
+    pub fn save_reward(
+        &self,
+        platform: Platform,
+        id: Option<String>,
+        reward: NewReward,
+    ) -> io::Result<()> {
         self.spawn_task("crear recompensa", move |engine, sender| {
             sender.send(UiMessage::RewardCatalog {
                 platform,
@@ -656,7 +661,7 @@ impl EngineBridge {
             engine
                 .read()
                 .unwrap_or_else(PoisonError::into_inner)
-                .create_platform_reward(platform, reward, move |result| {
+                .save_platform_reward(platform, id, reward, move |result| {
                     let state = match result {
                         Ok(rewards) => CatalogState::Loaded(rewards),
                         Err(error) => CatalogState::Failed(error),

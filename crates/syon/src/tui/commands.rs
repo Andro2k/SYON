@@ -829,6 +829,10 @@ mod tests {
             title: title.to_owned(),
             cost,
             enabled,
+            description: String::new(),
+            color: String::new(),
+            requires_input: false,
+            editable: true,
         }
     }
 

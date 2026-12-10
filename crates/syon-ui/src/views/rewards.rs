@@ -14,9 +14,10 @@ use crate::{
 };
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
-    ActiveTheme, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, StyledExt,
-    WindowExt as _,
+    ActiveTheme, Colorize as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
+    StyledExt, WindowExt as _,
     button::{Button, ButtonVariant, ButtonVariants as _},
+    color_picker::{ColorPickerState, ColorSelect},
     h_flex,
     input::{Input, InputEvent, InputState, NumberInput},
     select::{Select, SelectEvent, SelectState},
@@ -32,8 +33,8 @@ use gpui_kit::{
 };
 use std::{path::Path, rc::Rc};
 use syon_app::{
-    DurationChange, MappingEdit, MediaKind, NewMapping, NewReward, RewardDisplay, RewardMapping,
-    RewardPosition,
+    DurationChange, MappingEdit, MediaKind, NewMapping, NewReward, PlatformReward, RewardDisplay,
+    RewardMapping, RewardPosition,
 };
 use syon_domain::Platform;
 
@@ -630,6 +631,9 @@ struct RewardForm {
     new_cost: Entity<InputState>,
     new_description: Entity<InputState>,
     requires_input: bool,
+    color: Entity<ColorPickerState>,
+    /// Recompensa cuyos datos están ahora en los campos.
+    filled: Option<PlatformReward>,
     error: Option<String>,
     _subscriptions: [Subscription; 3],
 }
@@ -692,16 +696,19 @@ impl RewardForm {
                 .default_value("100")
         });
         let new_description = cx.new(|cx| InputState::new(window, cx));
+        let color = cx.new(|cx| ColorPickerState::new(window, cx));
         let subscriptions = [
             cx.observe_in(&state, window, |this, _, window, cx| {
                 this.sync_rewards(window, cx);
                 cx.notify();
             }),
-            cx.subscribe(
+            cx.subscribe_in(
                 &rewards,
-                |this, _, event: &SelectEvent<Vec<SharedString>>, cx| {
+                window,
+                |this, _, event: &SelectEvent<Vec<SharedString>>, window, cx| {
                     let SelectEvent::Confirm(value) = event;
                     this.chosen = value.as_ref().map(ToString::to_string).unwrap_or_default();
+                    this.fill_details(window, cx);
                     cx.notify();
                 },
             ),
@@ -728,6 +735,8 @@ impl RewardForm {
             new_cost,
             new_description,
             requires_input: false,
+            color,
+            filled: None,
             error: None,
             _subscriptions: subscriptions,
         };
@@ -772,6 +781,7 @@ impl RewardForm {
         if !chosen.is_empty() && !options.contains(&chosen) {
             options.push(chosen.clone());
         }
+        self.fill_details(window, cx);
         if options == self.options {
             return;
         }
@@ -796,14 +806,77 @@ impl RewardForm {
         }
     }
 
-    fn create_reward(&mut self, cx: &mut Context<Self>) {
+    /// La recompensa elegida, tal como la lista la plataforma.
+    fn selected_reward(&self, cx: &Context<Self>) -> Option<PlatformReward> {
+        match self.state.read(cx).rewards.catalog(self.platform) {
+            CatalogState::Loaded(rewards) => rewards
+                .iter()
+                .find(|reward| reward.title == self.chosen)
+                .cloned(),
+            _ => None,
+        }
+    }
+
+    /// Copia en los campos los datos de la recompensa elegida, solo cuando cambian.
+    fn fill_details(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.creating {
+            return;
+        }
+        let Some(reward) = self.selected_reward(cx) else {
+            return;
+        };
+        if self.filled.as_ref() == Some(&reward) {
+            return;
+        }
+        let cost = reward.cost.unwrap_or(1).to_string();
+        for (input, value) in [
+            (&self.new_title, reward.title.clone()),
+            (&self.new_description, reward.description.clone()),
+            (&self.new_cost, cost),
+        ] {
+            input.update(cx, |input, cx| input.set_value(value, window, cx));
+        }
+        if let Ok(color) = gpui_kit::Hsla::parse_hex(&reward.color) {
+            self.color
+                .update(cx, |state, cx| state.set_value(color, window, cx));
+        }
+        self.requires_input = reward.requires_input;
+        self.filled = Some(reward);
+        cx.notify();
+    }
+
+    /// Cambia entre usar una existente y crear una, dejando los campos acordes.
+    fn set_creating(&mut self, creating: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.creating = creating;
+        self.error = None;
+        self.filled = None;
+        if creating {
+            for (input, value) in [
+                (&self.new_title, ""),
+                (&self.new_description, ""),
+                (&self.new_cost, "100"),
+            ] {
+                input.update(cx, |input, cx| input.set_value(value, window, cx));
+            }
+            self.requires_input = false;
+        } else {
+            self.fill_details(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Crea la recompensa de los campos, o cambia la `id`.
+    fn save_reward(&mut self, id: Option<String>, cx: &mut Context<Self>) {
         let text = |input: &Entity<InputState>| input.read(cx).value().trim().to_owned();
         let title = text(&self.new_title);
         let description = text(&self.new_description);
-        let cost = text(&self.new_cost)
-            .parse::<u64>()
-            .ok()
-            .filter(|cost| *cost > 0);
+        let cost = text(&self.new_cost).parse::<u64>().ok().filter(|c| *c > 0);
+        let color = self
+            .color
+            .read(cx)
+            .value()
+            .map(|color| color.to_hex().chars().take(7).collect::<String>())
+            .unwrap_or_default();
         let (false, Some(cost)) = (title.is_empty(), cost) else {
             self.error = Some(t!("rewards-create-invalid"));
             cx.notify();
@@ -814,8 +887,9 @@ impl RewardForm {
             cost,
             description,
             requires_input: self.requires_input,
+            color,
         };
-        match self.bridge.create_reward(self.platform, reward) {
+        match self.bridge.save_reward(self.platform, id, reward) {
             Ok(()) => {
                 self.pending = Some(title);
                 self.error = None;
@@ -825,6 +899,60 @@ impl RewardForm {
             }
         }
         cx.notify();
+    }
+
+    /// Campos de la recompensa y el botón que los envía a la plataforma.
+    fn reward_fields(
+        &self,
+        id: Option<String>,
+        loading: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let label = |text: String| div().text_sm().font_semibold().child(text);
+        let submit = if id.is_some() {
+            t!("rewards-update-submit")
+        } else {
+            t!("rewards-create-submit")
+        };
+        v_flex()
+            .gap_2()
+            .child(label(t!("rewards-create-title")))
+            .child(Input::new(&self.new_title))
+            .child(label(t!("rewards-create-description")))
+            .child(Input::new(&self.new_description))
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_end()
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .child(label(t!("rewards-create-color")))
+                            .child(ColorSelect::new(&self.color)),
+                    )
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .gap_1()
+                            .child(label(t!("rewards-create-cost")))
+                            .child(NumberInput::new(&self.new_cost)),
+                    ),
+            )
+            .child(
+                Switch::new("reward-requires-input")
+                    .label(t!("rewards-create-requires-input"))
+                    .checked(self.requires_input)
+                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                        this.requires_input = *checked;
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("reward-save-platform")
+                    .label(submit)
+                    .loading(loading)
+                    .on_click(cx.listener(move |this, _, _, cx| this.save_reward(id.clone(), cx))),
+            )
     }
 
     fn manual(&self, cx: &Context<Self>) -> bool {
@@ -929,6 +1057,7 @@ impl Render for RewardForm {
         } else {
             t!("rewards-form-choose")
         };
+        let selected = self.selected_reward(cx);
         let percent = format!("{:.0} %", self.volume.read(cx).value().end() * 100.0);
         let reward = h_flex()
             .gap_2()
@@ -959,46 +1088,45 @@ impl Render for RewardForm {
             .child(label(t!("rewards-form-platform")))
             .child(platforms)
             .child(label(t!("rewards-form-reward")))
-            .child(h_flex().gap_1().children([false, true].map(|creating| {
-                Button::new(("reward-origin", usize::from(creating)))
-                    .ghost()
-                    .label(if creating {
-                        t!("rewards-form-new")
-                    } else {
-                        t!("rewards-form-existing")
-                    })
-                    .selected(self.creating == creating)
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.creating = creating;
-                        this.error = None;
-                        cx.notify();
-                    }))
-            })))
+            // Una asociación ya hecha usa una recompensa existente: no ofrece crear otra.
+            .when(self.original.is_none(), |this| {
+                this.child(h_flex().gap_1().children([false, true].map(|creating| {
+                    Button::new(("reward-origin", usize::from(creating)))
+                        .ghost()
+                        .label(if creating {
+                            t!("rewards-form-new")
+                        } else {
+                            t!("rewards-form-existing")
+                        })
+                        .selected(self.creating == creating)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.set_creating(creating, window, cx);
+                        }))
+                })))
+            })
             .map(|this| {
-                if !self.creating {
-                    return this.child(reward);
+                if self.creating {
+                    return this.child(self.reward_fields(None, loading, cx));
                 }
-                this.child(label(t!("rewards-create-title")))
-                    .child(Input::new(&self.new_title))
-                    .child(label(t!("rewards-create-cost")))
-                    .child(NumberInput::new(&self.new_cost))
-                    .child(label(t!("rewards-create-description")))
-                    .child(Input::new(&self.new_description))
-                    .child(
-                        Switch::new("reward-requires-input")
-                            .label(t!("rewards-create-requires-input"))
-                            .checked(self.requires_input)
-                            .on_click(cx.listener(|this, checked: &bool, _, cx| {
-                                this.requires_input = *checked;
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("reward-create")
-                            .label(t!("rewards-create-submit"))
-                            .loading(loading)
-                            .on_click(cx.listener(|this, _, _, cx| this.create_reward(cx))),
-                    )
+                let this = this.child(reward);
+                match selected {
+                    Some(found) if found.editable => {
+                        this.child(self.reward_fields(Some(found.id), loading, cx))
+                    }
+                    Some(found) => this.child(
+                        h_flex()
+                            .gap_2()
+                            .when_some(
+                                gpui_kit::Hsla::parse_hex(&found.color).ok(),
+                                |row, color| row.child(div().size_4().rounded_sm().bg(color)),
+                            )
+                            .child(div().text_sm().text_color(muted).child(t!(
+                                "rewards-form-readonly",
+                                cost = found.cost.unwrap_or(0).to_string()
+                            ))),
+                    ),
+                    None => this,
+                }
             })
             .when_some(failure, |this, reason| {
                 this.child(div().text_sm().text_color(danger).child(reason))
@@ -1025,13 +1153,28 @@ impl Render for RewardForm {
             )
             .child(
                 h_flex()
-                    .justify_between()
-                    .child(label(t!("rewards-form-volume")))
-                    .child(div().text_sm().text_color(muted).child(percent)),
+                    .gap_4()
+                    .items_start()
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .gap_2()
+                            .child(
+                                h_flex()
+                                    .justify_between()
+                                    .child(label(t!("rewards-form-volume")))
+                                    .child(div().text_sm().text_color(muted).child(percent)),
+                            )
+                            .child(Slider::new(&self.volume)),
+                    )
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .gap_1()
+                            .child(label(t!("rewards-form-scale")))
+                            .child(NumberInput::new(&self.scale)),
+                    ),
             )
-            .child(Slider::new(&self.volume))
-            .child(label(t!("rewards-form-scale")))
-            .child(NumberInput::new(&self.scale))
             .child(
                 Switch::new("reward-random")
                     .label(t!("rewards-form-random"))

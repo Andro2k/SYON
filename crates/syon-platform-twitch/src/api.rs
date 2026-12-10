@@ -253,29 +253,62 @@ impl TwitchApi {
                     title: title.to_owned(),
                     cost: item["cost"].as_u64(),
                     enabled: item["is_enabled"].as_bool().unwrap_or(true),
+                    description: item["prompt"].as_str().unwrap_or_default().to_owned(),
+                    color: item["background_color"].as_str().unwrap_or_default().to_owned(),
+                    requires_input: item["is_user_input_required"].as_bool().unwrap_or(false),
+                    editable: true,
                 })
             })
             .collect())
     }
 
-    /// Crea una recompensa (`POST /channel_points/custom_rewards`, permiso `channel:manage:redemptions`).
-    pub async fn create_reward(
+    /// Crea una recompensa, o cambia la `id` (permiso `channel:manage:redemptions`).
+    pub async fn save_reward(
         &self,
         token: &str,
         broadcaster_id: &str,
+        id: Option<&str>,
         reward: &NewReward,
     ) -> Result<(), ApiError> {
         let url = format!("{}/channel_points/custom_rewards", self.helix_url);
+        let mut body = json!({
+            "title": reward.title,
+            "cost": reward.cost,
+            "prompt": reward.description,
+            "is_user_input_required": reward.requires_input,
+        });
+        if !reward.color.is_empty() {
+            body["background_color"] = json!(reward.color);
+        }
+        let request = match id {
+            Some(id) => self.http.patch(url).query(&[("id", id)]),
+            None => self.http.post(url),
+        };
         let request = self
-            .helix(token, self.http.post(url))
+            .helix(token, request)
             .query(&[("broadcaster_id", broadcaster_id)])
-            .json(&json!({
-                "title": reward.title,
-                "cost": reward.cost,
-                "prompt": reward.description,
-                "is_user_input_required": reward.requires_input,
-            }));
+            .json(&body);
         read_json(request).await.map(drop)
+    }
+
+    /// Ids de las recompensas que esta aplicación puede modificar.
+    pub async fn manageable_reward_ids(
+        &self,
+        token: &str,
+        broadcaster_id: &str,
+    ) -> Result<Vec<String>, ApiError> {
+        let url = format!("{}/channel_points/custom_rewards", self.helix_url);
+        let request = self.helix(token, self.http.get(url)).query(&[
+            ("broadcaster_id", broadcaster_id),
+            ("only_manageable_rewards", "true"),
+        ]);
+        let response = read_json(request).await?;
+        Ok(response["data"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item["id"].as_str().map(str::to_owned))
+            .collect())
     }
 
     /// Pregunta por los usuarios `ids` (`GET /users?id=..&id=..`, sirve cualquier token de usuario) y devuelve, de los

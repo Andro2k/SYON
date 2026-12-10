@@ -131,24 +131,39 @@ impl KickApi {
                     title: title.to_owned(),
                     cost: item["cost"].as_u64(),
                     enabled: item["is_enabled"].as_bool().unwrap_or(true),
+                    description: item["description"].as_str().unwrap_or_default().to_owned(),
+                    color: item["background_color"].as_str().unwrap_or_default().to_owned(),
+                    requires_input: item["is_user_input_required"].as_bool().unwrap_or(false),
+                    editable: true,
                 })
             })
             .collect())
     }
 
-    /// Crea una recompensa (`POST /channels/rewards`, permiso `channel:rewards:write`).
-    pub async fn create_reward(&self, token: &str, reward: &NewReward) -> Result<(), ApiError> {
-        let request = self
-            .http
-            .post(format!("{}/channels/rewards", self.base_url))
-            .bearer_auth(token)
-            .json(&json!({
-                "title": reward.title,
-                "cost": reward.cost,
-                "description": reward.description,
-                "is_user_input_required": reward.requires_input,
-            }));
-        read_json(request).await.map(drop)
+    /// Crea una recompensa, o cambia la `id` (permiso `channel:rewards:write`).
+    pub async fn save_reward(
+        &self,
+        token: &str,
+        id: Option<&str>,
+        reward: &NewReward,
+    ) -> Result<(), ApiError> {
+        let url = format!("{}/channels/rewards", self.base_url);
+        let mut body = json!({
+            "title": reward.title,
+            "cost": reward.cost,
+            "description": reward.description,
+            "is_user_input_required": reward.requires_input,
+        });
+        if !reward.color.is_empty() {
+            body["background_color"] = json!(reward.color);
+        }
+        let request = match id {
+            Some(id) => self.http.patch(format!("{url}/{id}")),
+            None => self.http.post(url),
+        };
+        read_json(request.bearer_auth(token).json(&body))
+            .await
+            .map(drop)
     }
 
     /// Envía un mensaje de chat al canal `broadcaster_user_id` (`POST /chat`).

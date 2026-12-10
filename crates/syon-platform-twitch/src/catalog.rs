@@ -73,11 +73,17 @@ impl TwitchRewardCatalog {
             }
             Err(error) => return Err(map_api_error(error)),
         };
+        // Si no se puede saber cuáles son de SYON, se dejan editables y Twitch responderá al guardar.
+        if let Ok(ids) = self.api.manageable_reward_ids(&token, &user_id).await {
+            for reward in &mut rewards {
+                reward.editable = ids.contains(&reward.id);
+            }
+        }
         sort_rewards(&mut rewards);
         log::info!("twitch: {} recompensas de puntos leídas", rewards.len());
         Ok(rewards)
     }
-    async fn create_inner(&self, reward: &NewReward) -> Result<(), String> {
+    async fn save_inner(&self, id: Option<&str>, reward: &NewReward) -> Result<(), String> {
         let mut token = self
             .tokens
             .access_token()
@@ -87,16 +93,16 @@ impl TwitchRewardCatalog {
             .resolve_user_id(&mut token)
             .await
             .map_err(|error| error.to_string())?;
-        let mut result = self.api.create_reward(&token, &user_id, reward).await;
+        let mut result = self.api.save_reward(&token, &user_id, id, reward).await;
         if matches!(result, Err(ApiError::Unauthorized)) {
             token = self.refresh().await.map_err(|error| error.to_string())?;
-            result = self.api.create_reward(&token, &user_id, reward).await;
+            result = self.api.save_reward(&token, &user_id, id, reward).await;
         }
         result.map_err(|error| match error {
-            ApiError::Unauthorized | ApiError::Rejected { status: 401, .. } => "Twitch no dejó crear la \
+            ApiError::Unauthorized | ApiError::Rejected { status: 401, .. } => "Twitch no dejó guardar la \
                  recompensa: vuelve a iniciar sesión con `syon login twitch` (permiso channel:manage:redemptions)"
                 .to_owned(),
-            other => format!("Twitch no creó la recompensa: {other}"),
+            other => format!("Twitch no guardó la recompensa: {other}"),
         })
     }
 }
@@ -111,7 +117,11 @@ impl RewardCatalog for TwitchRewardCatalog {
     }
 
     fn create<'a>(&'a self, reward: &'a NewReward) -> CreateFuture<'a> {
-        Box::pin(self.create_inner(reward))
+        Box::pin(self.save_inner(None, reward))
+    }
+
+    fn update<'a>(&'a self, id: &'a str, reward: &'a NewReward) -> CreateFuture<'a> {
+        Box::pin(self.save_inner(Some(id), reward))
     }
 }
 

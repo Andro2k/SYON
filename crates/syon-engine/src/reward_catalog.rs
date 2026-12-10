@@ -50,18 +50,23 @@ impl RewardCatalogs {
         }
     }
 
-    /// Crea `reward` en `platform` y entrega a `done` la lista ya actualizada, o el motivo del fallo.
-    pub(crate) fn create(
+    /// Crea `reward`, o cambia la `id`, en `platform` y entrega a `done` la lista ya actualizada, o el motivo del fallo.
+    pub(crate) fn save(
         &self,
         runtime: &Handle,
         platform: Platform,
+        id: Option<String>,
         reward: NewReward,
         done: impl FnOnce(Result<Vec<PlatformReward>, String>) + Send + 'static,
     ) {
         match self.get(platform) {
             Some(catalog) => {
                 runtime.spawn(async move {
-                    let result = match catalog.create(&reward).await {
+                    let saved = match &id {
+                        Some(id) => catalog.update(id, &reward).await,
+                        None => catalog.create(&reward).await,
+                    };
+                    let result = match saved {
                         Ok(()) => catalog.list().await.map_err(|error| error.to_string()),
                         Err(error) => Err(error),
                     };
@@ -98,6 +103,10 @@ mod tests {
                     title: title.to_owned(),
                     cost: None,
                     enabled: true,
+                    description: String::new(),
+                    color: String::new(),
+                    requires_input: false,
+                    editable: true,
                 }])
             })
         }

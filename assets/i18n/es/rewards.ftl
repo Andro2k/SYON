@@ -51,3 +51,6 @@ rewards-create-description = Descripción (opcional)
 rewards-create-requires-input = Requiere texto del espectador
 rewards-create-submit = Crear en la plataforma
 rewards-create-invalid = Pon un título y un coste mayor que 0.
+rewards-create-color = Color
+rewards-update-submit = Guardar cambios en la plataforma
+rewards-form-readonly = { $cost } puntos. Se creó fuera de SYON: Twitch solo deja editarla en su web.

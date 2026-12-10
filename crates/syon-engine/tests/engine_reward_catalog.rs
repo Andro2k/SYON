@@ -22,12 +22,20 @@ impl RewardCatalog for FakeKick {
                     title: "Baile".to_owned(),
                     cost: Some(500),
                     enabled: true,
+                    description: String::new(),
+                    color: String::new(),
+                    requires_input: false,
+                    editable: true,
                 },
                 PlatformReward {
                     id: "2".to_owned(),
                     title: "Risa".to_owned(),
                     cost: None,
                     enabled: false,
+                    description: String::new(),
+                    color: String::new(),
+                    requires_input: false,
+                    editable: true,
                 },
             ])
         })

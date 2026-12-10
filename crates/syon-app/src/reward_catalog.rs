@@ -15,6 +15,14 @@ pub struct PlatformReward {
     pub cost: Option<u64>,
     /// Si la recompensa está activada en el canal. Una desactivada no se puede canjear.
     pub enabled: bool,
+    /// Texto explicativo; vacío si no tiene.
+    pub description: String,
+    /// Color de fondo `#RRGGBB`; vacío si la plataforma no lo informa.
+    pub color: String,
+    /// Si el espectador debe escribir un texto al canjear.
+    pub requires_input: bool,
+    /// Si SYON puede modificarla. Twitch solo deja cambiar las que creó la propia aplicación.
+    pub editable: bool,
 }
 
 /// Datos de una recompensa que se va a crear en la plataforma.
@@ -28,6 +36,8 @@ pub struct NewReward {
     pub description: String,
     /// Si el espectador debe escribir un texto al canjear.
     pub requires_input: bool,
+    /// Color de fondo `#RRGGBB`; vacío para dejar el de la plataforma.
+    pub color: String,
 }
 
 /// Futuro en caja de [`RewardCatalog::create`]; el error es el texto que se le enseña a la persona.
@@ -71,6 +81,11 @@ pub trait RewardCatalog: Send + Sync {
     /// sin distinguir mayúsculas y, a igualdad, por identificador, para que su número en una lista sea estable.
     fn list<'a>(&'a self) -> CatalogFuture<'a>;
 
+    /// Cambia la recompensa `id`. Por defecto, la plataforma no lo admite.
+    fn update<'a>(&'a self, _id: &'a str, _reward: &'a NewReward) -> CreateFuture<'a> {
+        Box::pin(async { Err("esta plataforma no permite editar recompensas".to_owned()) })
+    }
+
     /// Crea `reward` en el canal. Por defecto, la plataforma no lo admite.
     fn create<'a>(&'a self, _reward: &'a NewReward) -> CreateFuture<'a> {
         Box::pin(async { Err("esta plataforma no permite crear recompensas".to_owned()) })
@@ -97,6 +112,10 @@ mod tests {
             title: title.to_owned(),
             cost: Some(100),
             enabled: true,
+            description: String::new(),
+            color: String::new(),
+            requires_input: false,
+            editable: true,
         }
     }
 

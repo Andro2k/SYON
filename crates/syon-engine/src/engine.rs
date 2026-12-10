@@ -317,14 +317,15 @@ impl Engine {
     }
 
     /// Crea una recompensa en `platform` y entrega a `done` la lista actualizada o el motivo del fallo.
-    pub fn create_platform_reward(
+    pub fn save_platform_reward(
         &self,
         platform: Platform,
+        id: Option<String>,
         reward: NewReward,
         done: impl FnOnce(Result<Vec<PlatformReward>, String>) + Send + 'static,
     ) {
         self.reward_catalogs
-            .create(self.runtime.handle(), platform, reward, done);
+            .save(self.runtime.handle(), platform, id, reward, done);
     }
 
     /// Pide la imagen de un emote del chat y entrega la ruta del archivo (o el error) a `done`, desde el runtime del
