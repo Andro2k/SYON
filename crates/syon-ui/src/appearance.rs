@@ -34,7 +34,7 @@ const DEFAULT_THEMES: [(&str, &str); 5] = [
     (
         "mellifluous.json",
         include_str!("../../../assets/themes/mellifluous.json"),
-    )
+    ),
 ];
 
 /// Los ajustes de la interfaz que están aplicados ahora, para que quien reacciona a un evento ajeno (la recarga de los

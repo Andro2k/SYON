@@ -3,7 +3,7 @@
 //! muestran un esqueleto.
 
 use crate::i18n::t;
-use crate::press::pressable;
+use crate::press::{pressable, pressable_block};
 use crate::{
     app::{WINDOW_TITLE, confirm_exit},
     appearance,
@@ -20,15 +20,13 @@ use crate::{
 use gpui_kit::component::{
     ActiveTheme, Collapsible, Icon, IconName, StyledExt, TitleBar, WindowExt as _, h_flex,
     notification::{Notification, NotificationType},
-    sidebar::{
-        Sidebar, SidebarGroup, SidebarItem, SidebarMenu, SidebarMenuItem, SidebarToggleButton,
-    },
+    sidebar::{Sidebar, SidebarGroup, SidebarItem, SidebarMenuItem, SidebarToggleButton},
     status_bar::StatusBar,
     v_flex,
 };
 use gpui_kit::{
-    Context, Decorations, Entity, IntoElement, ParentElement, Render, Styled, Subscription, Task,
-    Window, div, prelude::*, px,
+    App, Context, Decorations, ElementId, Entity, IntoElement, ParentElement, Render, SharedString,
+    Styled, Subscription, Task, Window, div, prelude::*, px,
 };
 use std::rc::Rc;
 use syon_app::UiSettings;
@@ -74,6 +72,52 @@ fn notification(toast: &Toast) -> Notification {
         .with_type(kind)
         .title(toast.title())
         .message(toast.message())
+}
+
+/// Como `SidebarMenu`, pero cada elemento se hunde al pulsarlo.
+#[derive(Clone)]
+struct AnimatedMenu {
+    items: Vec<SidebarMenuItem>,
+    collapsed: bool,
+}
+
+impl AnimatedMenu {
+    fn new(items: Vec<SidebarMenuItem>) -> Self {
+        Self {
+            items,
+            collapsed: false,
+        }
+    }
+}
+
+impl Collapsible for AnimatedMenu {
+    fn collapsed(mut self, collapsed: bool) -> Self {
+        self.collapsed = collapsed;
+        self
+    }
+
+    fn is_collapsed(&self) -> bool {
+        self.collapsed
+    }
+}
+
+impl SidebarItem for AnimatedMenu {
+    fn render(
+        self,
+        id: impl Into<ElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl IntoElement {
+        let id = id.into();
+        let mut menu = v_flex().gap_2();
+        for (index, item) in self.items.into_iter().enumerate() {
+            let item_id = SharedString::from(format!("{id}-{index}"));
+            let press_id = SharedString::from(format!("{id}-{index}-press"));
+            let element = item.collapsed(self.collapsed).render(item_id, window, cx);
+            menu = menu.child(pressable_block(press_id, element));
+        }
+        menu
+    }
 }
 
 /// Lo que `app` entrega a la ventana: el puente con el engine y los modelos que dibujan las pantallas.
@@ -205,17 +249,16 @@ impl Shell {
         label: String,
         destinations: &[Destination],
         cx: &mut Context<Self>,
-    ) -> SidebarGroup<SidebarMenu> {
+    ) -> SidebarGroup<AnimatedMenu> {
         let items: Vec<_> = destinations.iter().map(|d| self.item(*d, cx)).collect();
-        SidebarGroup::new(label).child(SidebarMenu::new().children(items))
+        SidebarGroup::new(label).child(AnimatedMenu::new(items))
     }
 
     fn sidebar(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let collapsed = self.collapsed;
         // Ajustes es un elemento de menú igual a los de arriba, con el mismo aspecto, la misma alineación a la izquierda y
         // la misma columna de iconos al plegar; solo va en el pie.
-        let settings = SidebarMenu::new()
-            .child(self.item(Destination::Settings, cx))
+        let settings = AnimatedMenu::new(vec![self.item(Destination::Settings, cx)])
             .collapsed(collapsed)
             .render("settings-menu", window, cx)
             .into_any_element();
