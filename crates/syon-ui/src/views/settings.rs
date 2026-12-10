@@ -15,7 +15,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     App, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
-    WeakEntity, Window, div, prelude::*,
+    WeakEntity, Window, div,
 };
 use std::rc::Rc;
 use syon_app::{ConnectionStatus, UiSettings};
