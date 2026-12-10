@@ -28,7 +28,7 @@ use syon_engine::{AppCredentials, LoginOutcome, PlatformCredentials};
 
 /// Color de la etiqueta de estado.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Tone {
+pub(crate) enum Tone {
     /// Conectada.
     Good,
     /// En camino: conectando o reintentando.
@@ -51,7 +51,7 @@ pub(crate) fn status_text(status: ConnectionStatus) -> String {
 }
 
 /// Texto y color de la etiqueta de la conexión.
-fn status_label(status: ConnectionStatus) -> (String, Tone) {
+pub(crate) fn status_label(status: ConnectionStatus) -> (String, Tone) {
     match status {
         ConnectionStatus::Disconnected => (t!("connections-status-disconnected"), Tone::Idle),
         ConnectionStatus::Connecting => (t!("connections-status-connecting"), Tone::Pending),

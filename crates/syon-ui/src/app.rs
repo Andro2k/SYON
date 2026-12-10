@@ -2,6 +2,7 @@
 
 use crate::i18n::t;
 use crate::{
+    appearance,
     bridge::{EngineBridge, Signal, gpui_point},
     models::UiState,
     shell::{Shell, Wiring},
@@ -36,6 +37,8 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
                 }
             })
             .detach();
+            // La carpeta de temas va junto a `settings.toml`; hay que tomarla antes de entregar el engine al puente.
+            appearance::watch_themes(engine.paths().config_dir().join("themes"), cx);
             let signal = Arc::new(Signal::new());
             let (bridge, receiver, settings) = match EngineBridge::start(engine, signal.clone()) {
                 Ok(started) => started,
@@ -45,6 +48,7 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
                     return;
                 }
             };
+            let ui = settings.ui.clone();
             let state = cx.new(|_| UiState::new(settings));
             let pump = gpui_point::attach(cx, &state, receiver, signal);
             let wiring = Wiring {
@@ -67,13 +71,16 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
                 ..WindowOptions::default()
             };
             if let Err(error) = gpui_kit::open_window(options, cx, |window, cx| {
-                // D6: el tema sigue al del sistema.
-                Theme::sync_system_appearance(Some(&mut *window), cx);
+                // El tema, el idioma y el segundo plano salen de `[ui]`; por defecto el tema sigue al del sistema (D6).
+                appearance::apply(&ui, Some(&mut *window), cx);
                 // En Linux el tema real llega después de abrir la ventana, desde el portal del escritorio; sin observarlo
-                // se queda en claro. También sigue los cambios hechos con la aplicación en marcha.
+                // se queda en claro. También sigue los cambios hechos con la aplicación en marcha, pero solo si no se
+                // eligió un tema concreto.
                 window
                     .observe_window_appearance(|window, cx| {
-                        Theme::sync_system_appearance(Some(window), cx);
+                        if appearance::follows_system_theme(cx) {
+                            Theme::sync_system_appearance(Some(window), cx);
+                        }
                     })
                     .detach();
                 window.on_window_should_close(cx, confirm_exit);
@@ -85,10 +92,21 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
         });
 }
 
-/// Se llama cuando se pide cerrar la ventana: abre un aviso con icono y devuelve `false` para que la ventana siga
-/// abierta. Solo al confirmar se cierra, y al cerrarse la última ventana termina la aplicación.
+/// Se llama cuando se pide cerrar la ventana y devuelve `false` para que la ventana siga abierta. Con el segundo plano
+/// activado la minimiza y SYON sigue funcionando; si no, pide confirmar la salida.
 pub(crate) fn confirm_exit(window: &mut Window, cx: &mut App) -> bool {
-    // Pedir cerrar con el aviso ya abierto no apila otro.
+    if appearance::keeps_in_background(cx) {
+        window.minimize_window();
+    } else {
+        ask_to_quit(window, cx);
+    }
+    false
+}
+
+/// Abre un aviso con icono para confirmar la salida. Solo al confirmar se cierra la ventana, y al cerrarse la última
+/// ventana termina la aplicación.
+pub(crate) fn ask_to_quit(window: &mut Window, cx: &mut App) {
+    // Pedir salir con el aviso ya abierto no apila otro.
     if !window.has_active_dialog(cx) {
         window.open_alert_dialog(cx, |alert, _, cx| {
             alert
@@ -109,5 +127,4 @@ pub(crate) fn confirm_exit(window: &mut Window, cx: &mut App) -> bool {
                 })
         });
     }
-    false
 }

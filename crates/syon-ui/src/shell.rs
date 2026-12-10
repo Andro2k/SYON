@@ -6,6 +6,7 @@ use crate::i18n::t;
 use crate::press::pressable;
 use crate::{
     app::{WINDOW_TITLE, confirm_exit},
+    appearance,
     bridge::EngineBridge,
     models::UiState,
     router::Destination,
@@ -13,6 +14,7 @@ use crate::{
     toasts::{Toast, ToastLevel},
     views::{
         chat::ChatView, commands::CommandsView, connections::ConnectionsView, rewards::RewardsView,
+        settings::SettingsView,
     },
 };
 use gpui_kit::component::{
@@ -29,6 +31,7 @@ use gpui_kit::{
     Window, div, prelude::*, px,
 };
 use std::rc::Rc;
+use syon_app::UiSettings;
 use syon_engine::PlatformCredentials;
 
 /// Ancho de la barra lateral desplegada.
@@ -95,10 +98,15 @@ pub(crate) struct Shell {
     commands: Entity<CommandsView>,
     rewards: Entity<RewardsView>,
     status: Entity<StatusInfo>,
+    settings: Entity<SettingsView>,
+    /// Los ajustes de la interfaz que ya se aplicaron (tema, idioma y segundo plano).
+    applied_ui: UiSettings,
     _bridge: Rc<EngineBridge>,
     _pump: Task<()>,
     /// Observa los modelos para mostrar los avisos de eventos; soltarla deja de mostrarlos.
     _toasts: Subscription,
+    /// Observa los modelos para aplicar los ajustes de la interfaz cuando cambian.
+    _ui: Subscription,
 }
 
 impl Shell {
@@ -128,6 +136,15 @@ impl Shell {
             let state = state.clone();
             cx.new(|cx| StatusInfo::new(state, cx))
         };
+        // El tema, el idioma y el segundo plano se aplican cuando los ajustes de la interfaz cambian, vengan de la
+        // pantalla de ajustes o de recargar `settings.toml`.
+        let ui = cx.observe_in(&state, window, Self::apply_ui);
+        let applied_ui = state.read(cx).settings.settings.ui.clone();
+        let settings = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            let shell = cx.weak_entity();
+            cx.new(|cx| SettingsView::new(state, bridge, shell, cx))
+        };
         let connections = {
             let bridge = Rc::clone(&bridge);
             cx.new(|cx| ConnectionsView::new(state, bridge, credentials, cx))
@@ -142,7 +159,20 @@ impl Shell {
             status,
             _bridge: bridge,
             _pump: pump,
+            settings,
+            applied_ui,
             _toasts: toasts,
+            _ui: ui,
+        }
+    }
+
+    /// Aplica el tema, el idioma y el segundo plano cuando los ajustes de la interfaz cambian: solo entonces, no con cada
+    /// cambio del modelo.
+    fn apply_ui(&mut self, state: Entity<UiState>, window: &mut Window, cx: &mut Context<Self>) {
+        let ui = state.read(cx).settings.settings.ui.clone();
+        if ui != self.applied_ui {
+            appearance::apply(&ui, Some(window), cx);
+            self.applied_ui = ui;
         }
     }
 
@@ -158,7 +188,7 @@ impl Shell {
         }
     }
 
-    fn select(&mut self, destination: Destination, cx: &mut Context<Self>) {
+    pub(crate) fn select(&mut self, destination: Destination, cx: &mut Context<Self>) {
         self.destination = destination;
         cx.notify();
     }
@@ -273,6 +303,10 @@ impl Render for Shell {
             Destination::Rewards => div()
                 .size_full()
                 .child(self.rewards.clone())
+                .into_any_element(),
+            Destination::Settings => div()
+                .size_full()
+                .child(self.settings.clone())
                 .into_any_element(),
             other => self.skeleton(other, cx).into_any_element(),
         };

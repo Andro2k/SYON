@@ -37,7 +37,7 @@ use std::{
 };
 use syon_app::{
     AdminError, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit, NewMapping,
-    NewReward, RewardStore, Settings,
+    NewReward, RewardStore, Settings, UiSettings,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
@@ -598,6 +598,11 @@ impl EngineBridge {
     /// Guarda las reglas generales del chat y avisa igual que [`Self::save_commands`].
     pub fn save_chat_rules(&self, rules: ChatSettings) -> io::Result<()> {
         self.save_settings("reglas", |engine| engine.save_chat_rules(rules))
+    }
+
+    /// Guarda las preferencias de la interfaz (`[ui]`) y avisa igual que [`Self::save_commands`].
+    pub fn save_ui(&self, ui: UiSettings) -> io::Result<()> {
+        self.save_settings("interfaz", |engine| engine.save_ui(ui))
     }
 
     fn save_settings(

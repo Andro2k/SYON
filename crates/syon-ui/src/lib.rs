@@ -8,6 +8,7 @@
 #![warn(missing_docs)]
 
 mod app;
+mod appearance;
 mod assets;
 mod badge;
 pub mod bridge;

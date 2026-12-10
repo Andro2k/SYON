@@ -41,5 +41,5 @@ traiga tres por defecto.
 - Tocar `syon-app`, `syon-storage-toml`, `syon-engine` y `syon-ui`.
 - Los temas del usuario pueden estar mal formados: `ThemeRegistry` los ignora y los lista como fallidos; no rompen el
   arranque.
-- Los tres temas por defecto llevan licencias de sus autores originales (Catppuccin, Tokyo Night y Gruvbox son MIT; los
-  archivos de gpui-kit, Apache-2.0). `assets/themes/README.md` las menciona.
+- Los tres temas por defecto llevan las licencias de sus autores (Catppuccin y Gruvbox, MIT; Tokyo Night, Apache-2.0; y
+  los archivos de gpui-kit, Apache-2.0). `assets/themes/README.md` las menciona.

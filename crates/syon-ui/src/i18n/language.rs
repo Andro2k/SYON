@@ -36,7 +36,48 @@ impl Language {
     }
 
     /// Archivos `.ftl` del idioma, como `(nombre, texto)`.
+    /// Nombre del idioma en el propio idioma, para el selector de Ajustes.
+    pub(crate) const fn native_name(self) -> &'static str {
+        match self {
+            Self::Spanish => "Español",
+        }
+    }
+
+    /// El idioma que pide `[ui] language`: el código de uno de los que trae la aplicación. «system», un código
+    /// desconocido o vacío dan el idioma por defecto, porque hoy no hay otro que detectar del sistema.
+    pub(crate) fn from_setting(value: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|language| language.id().eq_ignore_ascii_case(value.trim()))
+            .unwrap_or(Self::DEFAULT)
+    }
+
     pub(super) fn sources(self) -> &'static [(&'static str, &'static str)] {
         generated::sources(self.id())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn el_ajuste_elige_un_idioma_que_trae_la_aplicacion() {
+        assert_eq!(Language::from_setting("es"), Language::Spanish);
+        assert_eq!(Language::from_setting(" ES "), Language::Spanish);
+    }
+
+    #[test]
+    fn sistema_o_un_idioma_desconocido_dan_el_idioma_por_defecto() {
+        assert_eq!(Language::from_setting("system"), Language::DEFAULT);
+        assert_eq!(Language::from_setting("klingon"), Language::DEFAULT);
+        assert_eq!(Language::from_setting(""), Language::DEFAULT);
+    }
+
+    #[test]
+    fn cada_idioma_tiene_nombre_propio() {
+        for language in Language::ALL {
+            assert!(!language.native_name().is_empty());
+        }
     }
 }
