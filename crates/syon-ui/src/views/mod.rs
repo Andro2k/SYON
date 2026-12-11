@@ -4,6 +4,7 @@
 pub(crate) mod chat;
 pub(crate) mod commands;
 pub(crate) mod connections;
+pub(crate) mod dashboard;
 pub(crate) mod rewards;
 pub(crate) mod settings;
 pub(crate) mod widgets;

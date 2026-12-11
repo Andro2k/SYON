@@ -14,7 +14,7 @@ use std::{
 use syon_app::UiSettings;
 
 /// Conjuntos de temas que trae la aplicación: nombre de archivo y contenido.
-const DEFAULT_THEMES: [(&str, &str); 5] = [
+const DEFAULT_THEMES: [(&str, &str); 6] = [
     (
         "catppuccin.json",
         include_str!("../../../assets/themes/catppuccin.json"),
@@ -35,7 +35,17 @@ const DEFAULT_THEMES: [(&str, &str); 5] = [
         "mellifluous.json",
         include_str!("../../../assets/themes/mellifluous.json"),
     ),
+    (
+        "rosa-pastel.json",
+        include_str!("../../../assets/themes/rosa-pastel.json"),
+    ),
 ];
+
+/// Archivo de la carpeta de temas que anota cuáles ya se copiaron.
+const INSTALLED: &str = ".instalados";
+
+/// Cuántos temas de [`DEFAULT_THEMES`] se copiaban antes de existir [`INSTALLED`].
+const BEFORE_INSTALLED: usize = 5;
 
 /// Los ajustes de la interfaz que están aplicados ahora, para que quien reacciona a un evento ajeno (la recarga de los
 /// temas, un cambio del aspecto del sistema) sepa qué tema se eligió.
@@ -48,17 +58,34 @@ struct KeepInBackground(bool);
 
 impl Global for KeepInBackground {}
 
-/// Crea la carpeta de temas con los que trae la aplicación, solo si todavía no existe: después no se vuelve a escribir
-/// nada, para respetar lo que el usuario edite o borre.
+/// Copia a la carpeta de temas los que trae la aplicación y aún no se habían copiado nunca. Los ya anotados no se vuelven
+/// a escribir, para respetar lo que el usuario edite o borre.
 pub(crate) fn install_default_themes(dir: &Path) -> io::Result<()> {
-    if dir.exists() {
-        return Ok(());
-    }
+    let existed = dir.exists();
     fs::create_dir_all(dir)?;
+    let marker = dir.join(INSTALLED);
+    let known = match fs::read_to_string(&marker) {
+        Ok(known) => known,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let before = if existed { BEFORE_INSTALLED } else { 0 };
+            DEFAULT_THEMES[..before]
+                .iter()
+                .map(|(name, _)| format!("{name}\n"))
+                .collect()
+        }
+        Err(error) => return Err(error),
+    };
     for (name, content) in DEFAULT_THEMES {
-        fs::write(dir.join(name), content)?;
+        let target = dir.join(name);
+        if !known.lines().any(|line| line == name) && !target.exists() {
+            fs::write(target, content)?;
+        }
     }
-    Ok(())
+    let all: String = DEFAULT_THEMES
+        .iter()
+        .map(|(name, _)| format!("{name}\n"))
+        .collect();
+    fs::write(marker, all)
 }
 
 /// Prepara la carpeta de temas y empieza a vigilarla. Un fallo no impide arrancar: se queda con los temas por defecto de
@@ -182,6 +209,17 @@ mod tests {
         for (name, content) in DEFAULT_THEMES {
             assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), content);
         }
+        let _ = fs::remove_dir_all(dir.parent().unwrap());
+    }
+
+    #[test]
+    fn una_carpeta_anterior_solo_recibe_los_temas_nuevos() {
+        let dir = temp_dir("themes-upgrade").join("themes");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        install_default_themes(&dir).unwrap();
+        assert!(dir.join("rosa-pastel.json").exists());
+        assert!(!dir.join("gruvbox.json").exists());
         let _ = fs::remove_dir_all(dir.parent().unwrap());
     }
 

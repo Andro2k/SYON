@@ -13,8 +13,8 @@ use crate::{
     status::StatusInfo,
     toasts::{Toast, ToastLevel},
     views::{
-        chat::ChatView, commands::CommandsView, connections::ConnectionsView, rewards::RewardsView,
-        settings::SettingsView, widgets::WidgetsView,
+        chat::ChatView, commands::CommandsView, connections::ConnectionsView,
+        dashboard::DashboardView, rewards::RewardsView, settings::SettingsView,
     },
 };
 use gpui_kit::component::{
@@ -48,6 +48,7 @@ fn title_bar() -> TitleBar {
 /// Icono de cada destino en la barra lateral.
 const fn icon(destination: Destination) -> IconName {
     match destination {
+        Destination::Dashboard => IconName::ChartPie,
         Destination::Chat => IconName::Inbox,
         Destination::Connections => IconName::Network,
         Destination::Commands => IconName::SquareTerminal,
@@ -135,6 +136,7 @@ pub(crate) struct Wiring {
 /// Vista raíz: barra lateral y página.
 pub(crate) struct Shell {
     destination: Destination,
+    dashboard: Entity<DashboardView>,
     /// Barra lateral plegada a solo iconos; empieza así, como un riel.
     collapsed: bool,
     chat: Entity<ChatView>,
@@ -194,12 +196,18 @@ impl Shell {
             let shell = cx.weak_entity();
             cx.new(|cx| SettingsView::new(state, bridge, shell, cx))
         };
+        let dashboard = {
+            let state = state.clone();
+            let shell = cx.weak_entity();
+            cx.new(|cx| DashboardView::new(state, shell, cx))
+        };
         let connections = {
             let bridge = Rc::clone(&bridge);
             cx.new(|cx| ConnectionsView::new(state, bridge, credentials, cx))
         };
         Self {
-            destination: Destination::Chat,
+            destination: Destination::Dashboard,
+            dashboard,
             collapsed: true,
             chat,
             connections,
@@ -337,6 +345,10 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let border = cx.theme().border;
         let content = match self.destination {
+            Destination::Dashboard => div()
+                .size_full()
+                .child(self.dashboard.clone())
+                .into_any_element(),
             Destination::Chat => div()
                 .size_full()
                 .child(self.chat.clone())
