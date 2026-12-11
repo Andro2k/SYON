@@ -18,8 +18,8 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    App, ClipboardItem, Context, Div, Entity, Hsla, IntoElement, ParentElement, Render,
-    SharedString, Styled, Subscription, Window, div, px, rgb,
+    App, AppContext as _, ClipboardItem, Context, Div, Entity, Hsla, IntoElement, ParentElement,
+    Render, SharedString, Styled, Subscription, Window, div, px, rgb,
 };
 use std::rc::Rc;
 use syon_domain::Platform;
@@ -176,13 +176,21 @@ impl Render for ConnectDialog {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let platform = self.platform;
         let (name, icon_path, color) = brand(platform);
-        let (login, start) = self.state.read(cx).connections.get(platform).map_or(
-            (LoginState::Idle, StartState::NotStarted),
-            |entry| (entry.login.clone(), entry.start.clone()),
-        );
+        let (login, start) = self
+            .state
+            .read(cx)
+            .connections
+            .get(platform)
+            .map_or((LoginState::Idle, StartState::NotStarted), |entry| {
+                (entry.login.clone(), entry.start.clone())
+            });
         let theme = cx.theme();
-        let (border, muted, primary, danger) =
-            (theme.border, theme.muted_foreground, theme.primary, theme.danger);
+        let (border, muted, primary, danger) = (
+            theme.border,
+            theme.muted_foreground,
+            theme.primary,
+            theme.danger,
+        );
         let busy = login_in_progress(&login)
             || (self.requested
                 && matches!(start, StartState::NotStarted)
@@ -264,7 +272,12 @@ impl Render for ConnectDialog {
             body = body.child(
                 v_flex()
                     .gap_1()
-                    .child(div().text_sm().font_semibold().child(t!("connect-channel-label")))
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_semibold()
+                            .child(t!("connect-channel-label")),
+                    )
                     .child(Input::new(input)),
             );
         }

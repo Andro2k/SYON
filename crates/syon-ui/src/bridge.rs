@@ -41,8 +41,8 @@ use syon_app::{
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
-    AppCredentials, Engine, LoginError, LoginOutcome, MusicHandle, OverlayPage, PlatformCredentials,
-    PlatformStart, RewardOutcome, overlay_urls,
+    AppCredentials, Engine, LoginError, LoginOutcome, MusicHandle, OverlayPage,
+    PlatformCredentials, PlatformStart, RewardOutcome, overlay_urls,
 };
 
 /// Nombre con el que el puente se suscribe al bus; aparece en `EventBus::stats` y en el registro.
@@ -629,10 +629,12 @@ impl EngineBridge {
                 });
                 drop(guard);
                 match login {
-                    Ok(outcome) => sender.send(UiMessage::Login {
-                        platform,
-                        state: LoginState::Done(outcome),
-                    }),
+                    Ok(outcome) => {
+                        sender.send(UiMessage::Login {
+                            platform,
+                            state: LoginState::Done(outcome),
+                        });
+                    }
                     Err(error) => {
                         let reason = error.to_string();
                         sender.send(UiMessage::Login {

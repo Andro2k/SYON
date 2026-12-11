@@ -59,7 +59,10 @@ fn save_ui_escribe_la_seccion_ui_conserva_el_resto_y_no_pisa_un_archivo_invalido
     );
     engine.save_platform(Platform::Twitch, true, None).unwrap();
     assert!(engine.settings().twitch.enabled);
-    assert!(!engine.stop_platform(Platform::Kick), "no había conector que detener");
+    assert!(
+        !engine.stop_platform(Platform::Kick),
+        "no había conector que detener"
+    );
 
     // Con una sección inválida en disco: no se guarda nada, porque guardar la cambiaría por sus valores por defecto.
     let invalid = "schema_version = 1\n\n[tts]\nqueue_size = \"muchos\"\n";
