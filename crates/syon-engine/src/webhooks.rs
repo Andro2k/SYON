@@ -86,6 +86,49 @@ pub struct WebhookStats {
     pub dropped: u64,
 }
 
+/// Cómo salió un envío de prueba (`WebhookEventType::Test`) a un destino. Nunca lleva la dirección, el secreto
+/// ni el cuerpo de la respuesta.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebhookTestReport {
+    /// `true` si el destino respondió con un 2xx.
+    pub ok: bool,
+    /// Estado HTTP, o `0` si no hubo respuesta.
+    pub status: u16,
+    /// Milisegundos que tardó el intento.
+    pub millis: u128,
+    /// Qué falló, sin datos sensibles; `None` si hubo respuesta.
+    pub detail: Option<String>,
+}
+
+impl WebhookTestReport {
+    /// Una prueba que no llegó a enviarse (no se pudo crear el cliente HTTP).
+    pub(crate) fn not_sent(detail: String) -> Self {
+        Self {
+            ok: false,
+            status: 0,
+            millis: 0,
+            detail: Some(detail),
+        }
+    }
+}
+
+/// Envía un evento `test` a `endpoint` una sola vez. No pasa por la cola y funciona aunque el destino esté
+/// desactivado.
+pub(crate) async fn send_test(
+    sender: &dyn WebhookSender,
+    endpoint: &WebhookEndpoint,
+) -> WebhookTestReport {
+    let started = Instant::now();
+    let event = crate::webhook_events::webhook_test_event();
+    let response = sender.send(endpoint, &event).await;
+    WebhookTestReport {
+        ok: response.is_success(),
+        status: response.status,
+        millis: started.elapsed().as_millis(),
+        detail: response.detail,
+    }
+}
+
 #[derive(Default)]
 struct Counters {
     delivered: AtomicU64,

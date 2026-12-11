@@ -52,4 +52,4 @@ pub use rewards::{LogOverlay, RewardObserver, RewardOutcome, RewardService};
 pub use subscriber::SubscriberStats;
 pub use tts::TtsHandle;
 pub use webhook_events::{generate_webhook_secret, new_webhook_endpoint_id, webhook_test_event};
-pub use webhooks::WebhookStats;
+pub use webhooks::{WebhookStats, WebhookTestReport};

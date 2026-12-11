@@ -16,14 +16,14 @@ use crate::{
     rewards::{LogOverlay, RewardObserver, RewardService, load_book},
     settings_loading::{read_settings, recover, recover_sections},
     tts::TtsService,
-    webhooks::{WebhookService, WebhookStats, load_endpoints},
+    webhooks::{WebhookService, WebhookStats, WebhookTestReport, load_endpoints, send_test},
 };
 use std::{error::Error, fmt, io, net::SocketAddr, path::PathBuf, sync::Arc, time::Instant};
 use syon_app::{
     AlertOverlay, AvatarKey, CatalogError, ChatCommand, ChatSender, ChatSettings, ConnectionStatus,
     EmoteImage, ImageError, NewReward, OverlayPublisher, PlatformConnector, PlatformReward,
     Resolution, RewardCatalog, RewardStore, Settings, SettingsStore as _, TtsSettings,
-    WebhookEndpointStore, WebhookStoreError,
+    WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -523,6 +523,22 @@ impl Engine {
             })?;
         service.reload(endpoints);
         Ok(service.active_endpoints())
+    }
+
+    /// El almacén de los destinos de webhooks (`webhooks.toml`), para que la interfaz los lea y los cambie con los
+    /// puertos de `syon-app` sin nombrar el adaptador de TOML. Después de guardar, [`Engine::reload_webhooks`] aplica el
+    /// cambio al servicio en marcha.
+    pub fn webhook_store(&self) -> Arc<dyn WebhookEndpointStore> {
+        Arc::new(TomlWebhookStore::new(self.paths.webhooks_file()))
+    }
+
+    /// Envía un evento `test` a `endpoint` y dice cómo respondió (diseño 014, sección 6). Espera al destino, así que
+    /// se llama desde un hilo propio y nunca desde una tarea asíncrona ni desde el hilo de dibujo.
+    pub fn send_webhook_test(&self, endpoint: &WebhookEndpoint) -> WebhookTestReport {
+        match ReqwestWebhookSender::new() {
+            Ok(sender) => self.runtime.block_on(send_test(&sender, endpoint)),
+            Err(error) => WebhookTestReport::not_sent(error.to_string()),
+        }
     }
 
     /// Estado de los webhooks salientes (pendientes, entregados, perdidos y descartados), o `None`
