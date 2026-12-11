@@ -1,8 +1,9 @@
 //! Perfiles de cliente de YouTube: los nombres, versiones y cabeceras con que el cliente se
 //! presenta. **Son lo que YouTube cambia cada pocas semanas** y no se fijan en el diseño: este es
-//! el único sitio donde se actualizan (diseño 011, sección 5). Los valores de abajo son los de
-//! referencia con que se escribió el cliente y **no se han contrastado con YouTube real**: eso lo
-//! hace el contraste en vivo del parche 6 del plan.
+//! el único sitio donde se actualizan (diseño 011, sección 5). Los de audio (`VISIONOS`,
+//! `IOS_PRODUCER` y `EMBEDDED`) llevan las versiones de julio de 2026 que usa Sonora, la referencia
+//! de ideas del ADR-0037, y son de los que YouTube sirvió sin PO token. **Desde SYON no se han
+//! contrastado con YouTube real** (P66): el registro dice qué cliente sirvió el audio.
 
 use serde_json::{Value, json};
 
@@ -41,14 +42,9 @@ pub(crate) struct ClientProfile {
     /// `User-Agent` de la petición.
     pub(crate) user_agent: &'static str,
     /// Campos extra del contexto del cliente (dispositivo y sistema, si los pide).
-    extra: &'static [(&'static str, ExtraValue)],
+    extra: &'static [(&'static str, &'static str)],
     /// Página que embebe el reproductor, para los clientes embebidos (`thirdParty.embedUrl`).
     embed_url: Option<&'static str>,
-}
-
-enum ExtraValue {
-    Text(&'static str),
-    Number(u32),
 }
 
 impl ClientProfile {
@@ -68,11 +64,7 @@ impl ClientProfile {
         });
         if let Some(object) = client.as_object_mut() {
             for (key, value) in self.extra {
-                let value = match value {
-                    ExtraValue::Text(text) => json!(text),
-                    ExtraValue::Number(number) => json!(number),
-                };
-                object.insert((*key).to_owned(), value);
+                object.insert((*key).to_owned(), json!(value));
             }
         }
         let mut context = json!({ "client": client });
@@ -93,62 +85,55 @@ pub(crate) const SEARCH_CLIENT: ClientProfile = ClientProfile {
     embed_url: None,
 };
 
-/// Cliente de invitado de realidad virtual: de los que YouTube servía con direcciones directas y sin
-/// PO token. Es el primero que se prueba.
-pub(crate) const ANDROID_VR: ClientProfile = ClientProfile {
-    name: "ANDROID_VR",
-    version: "1.65.10",
-    header_id: "28",
-    user_agent: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+/// Cliente de la aplicación de visionOS: da direcciones directas de audio y no pide PO token. Es el
+/// primero que se prueba.
+pub(crate) const VISIONOS: ClientProfile = ClientProfile {
+    name: "VISIONOS",
+    version: "1.02",
+    header_id: "101",
+    user_agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
     extra: &[
-        ("deviceMake", ExtraValue::Text("Oculus")),
-        ("deviceModel", ExtraValue::Text("Quest 3")),
-        ("osName", ExtraValue::Text("Android")),
-        ("osVersion", ExtraValue::Text("12L")),
-        ("androidSdkVersion", ExtraValue::Number(32)),
+        ("deviceMake", "Apple"),
+        ("deviceModel", "RealityDevice17,1"),
+        ("osName", "visionOS"),
+        ("osVersion", "26.5.23O471"),
     ],
     embed_url: None,
 };
 
-/// Cliente de la aplicación de iOS. Se deja el último: sus direcciones suelen exigir un PO token.
-pub(crate) const IOS: ClientProfile = ClientProfile {
-    name: "IOS",
-    version: "20.10.4",
-    header_id: "5",
-    user_agent: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+/// Cliente de la aplicación YouTube Studio de iPhone: direcciones directas y sin PO token, también
+/// para un vídeo hecho para niños, que el de visionOS rechaza.
+pub(crate) const IOS_PRODUCER: ClientProfile = ClientProfile {
+    name: "IOS_PRODUCER",
+    version: "0.147.945",
+    header_id: "92",
+    user_agent: "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
     extra: &[
-        ("deviceMake", ExtraValue::Text("Apple")),
-        ("deviceModel", ExtraValue::Text("iPhone16,2")),
-        ("osName", ExtraValue::Text("iPhone")),
-        ("osVersion", ExtraValue::Text("18.3.2.22D82")),
+        ("deviceMake", "Apple"),
+        ("deviceModel", "iPhone16,2"),
+        ("osName", "iPhone"),
+        ("osVersion", "18.3.2.22D82"),
     ],
     embed_url: None,
 };
 
-/// Cliente de la aplicación de televisión.
-pub(crate) const TV: ClientProfile = ClientProfile {
-    name: "TVHTML5",
-    version: "7.20250101.00.00",
-    header_id: "7",
-    user_agent: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+/// Reproductor incrustado en una página de terceros. Devuelve las direcciones con la firma cifrada
+/// y sin PO token (D10), así que necesita el script del reproductor. Se presenta embebido en una
+/// página que no es de YouTube, como el cliente de referencia.
+pub(crate) const EMBEDDED: ClientProfile = ClientProfile {
+    name: "WEB_EMBEDDED_PLAYER",
+    version: "2.20260708.00.00",
+    header_id: "56",
+    user_agent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)",
     extra: &[],
-    embed_url: None,
-};
-
-/// Cliente de televisión embebido en una página de terceros.
-pub(crate) const TV_EMBEDDED: ClientProfile = ClientProfile {
-    name: "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
-    version: "2.0",
-    header_id: "85",
-    user_agent: "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
-    extra: &[],
-    embed_url: Some("https://www.youtube.com/"),
+    embed_url: Some("https://www.reddit.com/"),
 };
 
 /// Los clientes con que se pide el audio, en orden: si uno responde que no se puede reproducir (la
-/// respuesta cambia de un cliente a otro) se prueba el siguiente. Qué cliente sirve direcciones
-/// directas lo cambia YouTube sin aviso, así que esta lista es lo primero que se retoca.
-pub(crate) const PLAYER_CLIENTS: [&ClientProfile; 4] = [&ANDROID_VR, &TV, &TV_EMBEDDED, &IOS];
+/// respuesta cambia de un cliente a otro) se prueba el siguiente. Primero los de direcciones
+/// directas y al final el que las da cifradas. Qué cliente sirve lo cambia YouTube sin aviso, así
+/// que esta lista es lo primero que se retoca.
+pub(crate) const PLAYER_CLIENTS: [&ClientProfile; 3] = [&VISIONOS, &IOS_PRODUCER, &EMBEDDED];
 
 #[cfg(test)]
 mod tests {
@@ -156,40 +141,32 @@ mod tests {
 
     #[test]
     fn el_contexto_lleva_nombre_version_idioma_y_los_campos_extra() {
-        let context = ANDROID_VR.context();
-        assert_eq!(context["client"]["clientName"], "ANDROID_VR");
-        assert_eq!(context["client"]["clientVersion"], ANDROID_VR.version);
+        let context = VISIONOS.context();
+        assert_eq!(context["client"]["clientName"], "VISIONOS");
+        assert_eq!(context["client"]["clientVersion"], VISIONOS.version);
         assert_eq!(context["client"]["hl"], "es");
-        assert_eq!(context["client"]["androidSdkVersion"], 32);
+        assert_eq!(context["client"]["osName"], "visionOS");
         assert_eq!(SEARCH_CLIENT.context()["client"]["clientName"], "WEB");
-        assert!(ANDROID_VR.context().get("thirdParty").is_none());
-        assert!(TV_EMBEDDED.is_embedded());
-        assert!(!ANDROID_VR.is_embedded() && !TV.is_embedded() && !IOS.is_embedded());
+        assert!(VISIONOS.context().get("thirdParty").is_none());
+        assert!(EMBEDDED.is_embedded());
+        assert!(!VISIONOS.is_embedded() && !IOS_PRODUCER.is_embedded());
         assert_eq!(
-            TV_EMBEDDED.context()["thirdParty"]["embedUrl"],
-            "https://www.youtube.com/"
+            EMBEDDED.context()["thirdParty"]["embedUrl"],
+            "https://www.reddit.com/"
         );
     }
 
     #[test]
     fn los_clientes_de_audio_se_prueban_en_orden_y_se_distinguen() {
         let names: Vec<&str> = PLAYER_CLIENTS.iter().map(|client| client.name).collect();
-        assert_eq!(
-            names,
-            [
-                "ANDROID_VR",
-                "TVHTML5",
-                "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
-                "IOS"
-            ]
-        );
+        assert_eq!(names, ["VISIONOS", "IOS_PRODUCER", "WEB_EMBEDDED_PLAYER"]);
         let mut ids: Vec<&str> = PLAYER_CLIENTS
             .iter()
             .map(|client| client.header_id)
             .collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids.len(), 4, "cada cliente tiene su propio número");
+        assert_eq!(ids.len(), 3, "cada cliente tiene su propio número");
         for client in PLAYER_CLIENTS {
             assert!(!client.version.is_empty() && !client.user_agent.is_empty());
             assert_eq!(client.context()["client"]["clientName"], client.name);

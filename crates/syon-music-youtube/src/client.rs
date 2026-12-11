@@ -682,7 +682,7 @@ impl TrackSource for YoutubeClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::profiles::{ANDROID_VR, TV};
+    use crate::profiles::{IOS_PRODUCER, VISIONOS};
     use crate::test_support::{FakeServer, Reply, Request, serve, serve_player_pages};
     use std::sync::{
         Arc,
@@ -828,7 +828,7 @@ mod tests {
         assert_eq!(found.title, "Título");
         let body: Value = serde_json::from_slice(&server.requests()[0].body).unwrap();
         assert_eq!(body["videoId"], ID);
-        assert_eq!(body["context"]["client"]["clientName"], ANDROID_VR.name);
+        assert_eq!(body["context"]["client"]["clientName"], VISIONOS.name);
     }
 
     #[tokio::test]
@@ -992,7 +992,7 @@ mod tests {
         );
         assert_eq!(
             server.count("/youtubei/v1/player"),
-            4,
+            PLAYER_CLIENTS.len(),
             "uno por cada cliente de la lista"
         );
     }
@@ -1146,7 +1146,7 @@ mod tests {
             let media = format!("http://{addr}/media");
             move |request: &Request| {
                 if request.path.starts_with("/youtubei/v1/player") {
-                    if client_name_of(request) == "ANDROID_VR" {
+                    if client_name_of(request) == "VISIONOS" {
                         login_required(Some("Sign in to confirm you’re not a bot"))
                     } else {
                         Reply::json(200, &player_json(&media, Some(23)))
@@ -1165,12 +1165,12 @@ mod tests {
             .filter(|request| request.path.starts_with("/youtubei/v1/player"))
             .map(client_name_of)
             .collect();
-        assert_eq!(clients, ["ANDROID_VR", "TVHTML5"]);
+        assert_eq!(clients, ["VISIONOS", "IOS_PRODUCER"]);
         let media = requests
             .iter()
             .find(|request| request.path.starts_with("/media"))
             .unwrap();
-        assert_eq!(media.headers["user-agent"], TV.user_agent);
+        assert_eq!(media.headers["user-agent"], IOS_PRODUCER.user_agent);
     }
 
     #[tokio::test]
@@ -1178,7 +1178,7 @@ mod tests {
         let server = serve(|addr| {
             move |request: &Request| {
                 if request.path.starts_with("/youtubei/v1/player") {
-                    let media = if client_name_of(request) == "ANDROID_VR" {
+                    let media = if client_name_of(request) == "VISIONOS" {
                         format!("http://{addr}/rejected")
                     } else {
                         format!("http://{addr}/media")
@@ -1228,7 +1228,7 @@ mod tests {
             .filter(|request| request.path.starts_with("/youtubei/v1/player"))
             .map(client_name_of)
             .collect();
-        assert_eq!(names, ["ANDROID_VR", "ANDROID_VR"]);
+        assert_eq!(names, ["VISIONOS", "VISIONOS"]);
     }
 
     #[tokio::test]
@@ -1249,8 +1249,8 @@ mod tests {
         );
         assert_eq!(
             server.count("/youtubei/v1/player"),
-            4,
-            "los cuatro clientes"
+            PLAYER_CLIENTS.len(),
+            "todos los clientes"
         );
     }
 
@@ -1290,7 +1290,7 @@ mod tests {
                     return reply;
                 }
                 if request.path.starts_with("/youtubei/v1/player") {
-                    if client_name_of(request) != "TVHTML5_SIMPLY_EMBEDDED_PLAYER" {
+                    if client_name_of(request) != "WEB_EMBEDDED_PLAYER" {
                         return login_required(Some("Sign in to confirm"));
                     }
                     let cipher = format!(
@@ -1327,7 +1327,7 @@ mod tests {
             .into_iter()
             .find(|r| {
                 r.path.starts_with("/youtubei/v1/player")
-                    && client_name_of(r) == "TVHTML5_SIMPLY_EMBEDDED_PLAYER"
+                    && client_name_of(r) == "WEB_EMBEDDED_PLAYER"
             })
             .unwrap();
         let body: Value = serde_json::from_slice(&embedded.body).unwrap();
@@ -1356,7 +1356,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn si_no_se_puede_leer_el_script_el_cliente_embebido_se_salta_y_sigue_el_siguiente() {
+    async fn si_no_se_puede_leer_el_script_el_cliente_embebido_se_salta() {
         let server = serve(|_| {
             |request: &Request| {
                 if request.path.starts_with("/iframe_api") {
@@ -1374,8 +1374,8 @@ mod tests {
                 "YouTube exige iniciar sesión: Sign in to confirm".into()
             )
         );
-        // ANDROID_VR, TV e IOS piden el reproductor; el embebido no llegó a pedirlo.
-        assert_eq!(server.count("/youtubei/v1/player"), 3);
+        // VISIONOS e IOS_PRODUCER piden el reproductor; el embebido no llegó a pedirlo.
+        assert_eq!(server.count("/youtubei/v1/player"), 2);
         assert_eq!(server.count("/iframe_api"), 1);
     }
 
