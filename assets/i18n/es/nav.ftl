@@ -5,7 +5,6 @@ nav-commands = Comandos
 nav-rewards = Recompensas
 nav-music = Música
 nav-voice = Voz
-nav-webhooks = Webhooks
 nav-widgets = Widgets
 nav-settings = Ajustes
 

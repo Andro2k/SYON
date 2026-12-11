@@ -8,6 +8,9 @@ settings-connections-description = Conecta cada plataforma por separado. Lo que 
 settings-connections-connect = Conectar
 settings-connections-disconnect = Desconectar
 
+settings-webhooks-group = Webhooks salientes
+settings-webhooks-description = Avisa de suscripciones, seguidores, canjes y más a Discord o a tu propio receptor, con cola, reintentos y firma HMAC.
+
 settings-theme-group = Tema
 settings-theme-title = Tema
 settings-theme-description = Sigue al del sistema o elige uno de la carpeta themes, junto a settings.toml.

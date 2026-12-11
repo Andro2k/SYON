@@ -11,6 +11,7 @@ use crate::{
     views::{
         connect_dialog::ConnectDialog,
         connections::{Tone, login_label, platform_name, start_lines, status_label},
+        webhooks::WebhooksPanel,
     },
 };
 use gpui_kit::component::{
@@ -39,6 +40,8 @@ pub(crate) struct SettingsView {
     credentials: PlatformCredentials,
     /// Plataformas cuya sesión guardada no tiene todos los permisos que SYON pide ahora.
     outdated: Vec<Platform>,
+    /// Los webhooks salientes: cuelgan de la página de conexiones, no tienen pantalla propia.
+    webhooks: Entity<WebhooksPanel>,
     /// Redibuja la pantalla cuando cambian los modelos (el estado de las conexiones y los ajustes recargados).
     _changes: Subscription,
 }
@@ -66,11 +69,16 @@ impl SettingsView {
             }
             cx.notify();
         });
+        let webhooks = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| WebhooksPanel::new(state, bridge, cx))
+        };
         let mut view = Self {
             state,
             bridge,
             credentials,
             outdated: Vec::new(),
+            webhooks,
             _changes: changes,
         };
         view.check_permissions();
@@ -165,6 +173,15 @@ impl SettingsView {
                     .title(t!("settings-connections-group"))
                     .description(t!("settings-connections-description"))
                     .items(items),
+            )
+            .group(
+                SettingGroup::new()
+                    .title(t!("settings-webhooks-group"))
+                    .description(t!("settings-webhooks-description"))
+                    .item(SettingItem::render({
+                        let panel = self.webhooks.clone();
+                        move |_, _, _| panel.clone()
+                    })),
             )
     }
 

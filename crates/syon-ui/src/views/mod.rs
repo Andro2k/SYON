@@ -8,4 +8,5 @@ pub(crate) mod connections;
 pub(crate) mod dashboard;
 pub(crate) mod rewards;
 pub(crate) mod settings;
+pub(crate) mod webhooks;
 pub(crate) mod widgets;

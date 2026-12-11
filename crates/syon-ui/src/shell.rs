@@ -54,7 +54,6 @@ const fn icon(destination: Destination) -> IconName {
         Destination::Rewards => IconName::Heart,
         Destination::Music => IconName::Play,
         Destination::Voice => IconName::Mic,
-        Destination::Webhooks => IconName::ExternalLink,
         Destination::Widgets => IconName::LayoutDashboard,
         Destination::Settings => IconName::Settings,
     }
