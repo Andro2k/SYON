@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 2026-12-09. Se actualiza en el mismo parche que completa un paso del
+Última actualización: 2026-12-11. Se actualiza en el mismo parche que completa un paso del
 plan (regla 7 de [AGENTS.md](../AGENTS.md)), para que cualquier persona o IA pueda retomar
 el trabajo sin depender de una conversación.
 
@@ -41,6 +41,7 @@ instancia y no se reescriben. Un frente que se deja a medias pasa a «Pausado (e
 | Diálogo de comandos: nombre limpio, variables como tokens, previsualización, roles múltiples, regex y respuesta en el origen (P95) | Hecho ([WT-0.9.0_40](walkthroughs/WT-0.9.0_40.md)): sin compilar, lo verifica el autor | `syon-app`, `syon-storage-toml`, `syon-engine`, `syon-ui` | Claude-C |
 | Interfaz (F9): pantalla de comandos con barra de herramientas, filtros en las cabeceras, diálogo por pestañas y espera por comando, sin reglas generales, a petición del autor (P94) | Hecho ([WT-0.9.0_39](walkthroughs/WT-0.9.0_39.md)): sin compilar, lo verifica el autor | `syon-app`, `syon-storage-toml`, `syon-engine`, `syon-ui` | Claude-C |
 | Interfaz (F9): panel de inicio con el resumen de la sesión y tema Rosa Pastel claro y oscuro, a petición del autor (P96) | Hecho ([WT-0.9.0_42](walkthroughs/WT-0.9.0_42.md)): sin compilar, lo verifica el autor | `syon-ui` | Claude-C |
+| Interfaz (F9): webhooks salientes dentro de Ajustes → Conexiones, sin pantalla propia, a petición del autor | Hecho ([WT-0.9.0_44](walkthroughs/WT-0.9.0_44.md)): sin compilar, lo verifica el autor | `syon-ui` y `syon-engine` (solo `webhook_store` y `send_webhook_test`) | Claude-C |
 | Avatares de los usuarios del chat, última parte: dibujarlos en el chat (P91) | Hecho ([WT-0.9.0_38](walkthroughs/WT-0.9.0_38.md)): sin compilar, lo verifica el autor | `crates/syon-ui/` (`src/models.rs`, `src/bridge.rs`, `src/views/chat.rs`, `README.md`), `docs/estado.md` (solo mis filas) y `docs/walkthroughs/WT-0.9.0_38.md` (reservado) | Claude-B |
 | Avatares de los usuarios del chat, tercera parte: descarga y resolución (puerto `AvatarFetcher`, `AvatarResolver` y descargador HTTP) y su conexión al engine (P91) | Hecho ([WT-0.9.0_37](walkthroughs/WT-0.9.0_37.md)): `syon-app` y `syon-assets-http` compilados, con clippy y pruebas; el módulo del engine, comprobado aparte; `syon-engine` sin compilar entero | `crates/syon-app/` (`src/avatar_fetcher.rs` y `src/avatar_resolver.rs` nuevos, `lib.rs`), `crates/syon-assets-http/` (`src/avatars.rs` nuevo, `lib.rs`, `src/store.rs` solo la visibilidad de `describe`), `crates/syon-engine/` (`src/avatars.rs` nuevo, `lib.rs`, `src/engine.rs` solo para el servicio, los directorios y `fetch_avatar`), `docs/estado.md` (solo mis filas) y `docs/walkthroughs/WT-0.9.0_37.md` (reservado) | Claude-B |
 | Recompensas: ver y editar las de la plataforma con su color, y aviso en Conexiones cuando faltan permisos, a petición del autor | Hecho ([WT-0.9.0_36](walkthroughs/WT-0.9.0_36.md)): el autor confirma que compila | `crates/syon-app/`, `syon-platform-kick/`, `syon-platform-twitch/`, `syon-engine/`, `syon-ui/`, textos y documentación | Claude-C |
