@@ -16,7 +16,10 @@ use gpui_kit::component::{
     button::{Button, ButtonVariant, ButtonVariants as _},
     checkbox::Checkbox,
     h_flex,
-    input::{Input, InputEvent, InputState, NumberInput, Textarea, TextareaState},
+    input::{
+        InlineToken, Input, InputContent, InputEvent, InputState, InputToken, NumberInput,
+        Textarea, TextareaState,
+    },
     menu::{DropdownMenu as _, PopupMenuItem},
     select::{Select, SelectState},
     switch::Switch,
@@ -27,10 +30,11 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    AnyElement, App, Context, Entity, IntoElement, ParentElement, Pixels, Render, SharedString,
-    Styled, Subscription, WeakEntity, Window, div, prelude::*, px, rgb,
+    AnyElement, App, Context, Entity, FontWeight, HighlightStyle, IntoElement, ParentElement,
+    Pixels, Render, SharedString, Styled, StyledText, Subscription, WeakEntity, Window, div,
+    prelude::*, px, rgb,
 };
-use std::rc::Rc;
+use std::{ops::Range, rc::Rc};
 use syon_app::{ChatCommand, MAX_COMMAND_COOLDOWN_SECONDS, MinimumChatRole, check_commands};
 use syon_domain::Platform;
 
@@ -52,12 +56,72 @@ fn role_label(role: MinimumChatRole) -> String {
     }
 }
 
-/// Separa el campo de alias por comas, sin huecos y sin el prefijo si se escribió.
-fn parse_aliases(text: &str, prefix: &str) -> Vec<String> {
+/// Deja solo letras y números; los espacios pasan a `_` y el resto se descarta.
+fn sanitize_name(text: &str) -> String {
+    text.chars()
+        .filter_map(|c| match c {
+            c if c.is_alphanumeric() => Some(c),
+            c if c.is_whitespace() || c == '_' => Some('_'),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Separa el campo de alias por comas y limpia cada uno como un nombre.
+fn parse_aliases(text: &str) -> Vec<String> {
     text.split(',')
-        .map(|alias| without_prefix(alias, prefix))
+        .map(|alias| sanitize_name(alias.trim()))
         .filter(|alias| !alias.is_empty())
         .collect()
+}
+
+/// Variables que el engine sustituye en la respuesta.
+const VARIABLES: [&str; 3] = ["{user}", "{platform}", "{args}"];
+
+/// Dónde aparece cada variable en `text`, en orden.
+fn variable_ranges(text: &str) -> Vec<(Range<usize>, &'static str)> {
+    let mut found: Vec<_> = VARIABLES
+        .into_iter()
+        .flat_map(|variable| {
+            text.match_indices(variable)
+                .map(move |(start, _)| (start..start + variable.len(), variable))
+        })
+        .collect();
+    found.sort_by_key(|(range, _)| range.start);
+    found
+}
+
+/// La respuesta con valores de ejemplo y el tramo que ocupa cada uno.
+fn preview(response: &str, platform: &str) -> (String, Vec<Range<usize>>) {
+    let (mut text, mut ranges, mut done) = (String::new(), Vec::new(), 0);
+    for (range, variable) in variable_ranges(response) {
+        text.push_str(&response[done..range.start]);
+        let value = match variable {
+            "{user}" => "Espectador",
+            "{platform}" => platform,
+            _ => "hola a todos",
+        };
+        ranges.push(text.len()..text.len() + value.len());
+        text.push_str(value);
+        done = range.end;
+    }
+    text.push_str(&response[done..]);
+    (text, ranges)
+}
+
+/// Convierte en token cada variable del campo, se haya escrito, pegado o cargado.
+fn mark_variables(state: &mut TextareaState, cx: &mut Context<TextareaState>) {
+    let value = state.value();
+    let content = variable_ranges(&value).into_iter().try_fold(
+        InputContent::new(value.clone()),
+        |content, (range, variable)| {
+            content.with_token(range, InlineToken::new(variable, variable))
+        },
+    );
+    // Falla solo con el cursor dentro de una variable; el siguiente cambio lo vuelve a intentar.
+    if let Ok(content) = content {
+        state.set_tokens(content, cx).ok();
+    }
 }
 
 /// El nombre tal como se guarda: sin espacios alrededor ni prefijo.
@@ -655,6 +719,7 @@ struct CommandForm {
     origins: Vec<Platform>,
     destinations: Vec<Platform>,
     error: Option<String>,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl CommandForm {
@@ -696,7 +761,30 @@ impl CommandForm {
                 cx,
             )
         });
+        response.update(cx, mark_variables);
+        let subscriptions = vec![
+            cx.subscribe_in(&name, window, |_, name, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::Change) {
+                    name.update(cx, |state, cx| {
+                        let value = state.value();
+                        let clean = sanitize_name(&value);
+                        if clean != value.as_ref() {
+                            let cursor = sanitize_name(&value[..state.cursor()]).len();
+                            state.set_value(clean, window, cx);
+                            state.set_selected_range(cursor..cursor, cx);
+                        }
+                    });
+                }
+            }),
+            cx.subscribe(&response, |_, response, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    response.update(cx, mark_variables);
+                    cx.notify();
+                }
+            }),
+        ];
         Self {
+            _subscriptions: subscriptions,
             state,
             bridge,
             index,
@@ -714,7 +802,7 @@ impl CommandForm {
     }
 
     /// El comando que describen los campos, o por qué no se puede armar.
-    fn command(&self, prefix: &str, cx: &App) -> Result<ChatCommand, String> {
+    fn command(&self, cx: &App) -> Result<ChatCommand, String> {
         let cooldown_seconds = self
             .cooldown
             .read(cx)
@@ -729,8 +817,8 @@ impl CommandForm {
             .and_then(|index| ROLES.get(index.row).copied())
             .unwrap_or_default();
         Ok(ChatCommand {
-            name: without_prefix(&self.name.read(cx).value(), prefix),
-            aliases: parse_aliases(&self.aliases.read(cx).value(), prefix),
+            name: sanitize_name(self.name.read(cx).value().trim()),
+            aliases: parse_aliases(&self.aliases.read(cx).value()),
             // El chat no admite saltos de línea.
             response: self
                 .response
@@ -750,7 +838,7 @@ impl CommandForm {
     /// Valida contra el resto de comandos; si todo vale, guarda y cierra el diálogo.
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let prefix = self.state.read(cx).settings.settings.chat.prefix.clone();
-        let result = self.command(&prefix, cx).and_then(|command| {
+        let result = self.command(cx).and_then(|command| {
             let commands = with_command(current(&self.state, cx), self.index, command);
             check_commands(&prefix, &commands)?;
             self.bridge
@@ -796,6 +884,66 @@ impl CommandForm {
         row
     }
 
+    /// Botones que insertan una variable donde está el cursor.
+    fn variable_buttons(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let mut row = h_flex().gap_2().items_center().child(
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(t!("commands-variables")),
+        );
+        for (index, variable) in VARIABLES.into_iter().enumerate() {
+            row = row.child(
+                Button::new(("command-variable", index))
+                    .outline()
+                    .xsmall()
+                    .label(variable)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.response.update(cx, |state, cx| {
+                            let token = InlineToken::new(variable, variable);
+                            state.replace_with_token(token, window, cx).ok();
+                            state.focus(window, cx);
+                        });
+                        cx.notify();
+                    })),
+            );
+        }
+        row
+    }
+
+    /// Cómo se verá la respuesta en el chat, con las variables resaltadas.
+    fn preview(&self, cx: &App) -> impl IntoElement + use<> {
+        let theme = cx.theme();
+        let platform = PLATFORMS
+            .into_iter()
+            .find(|platform| self.origins.is_empty() || self.origins.contains(platform))
+            .map_or_else(String::new, |platform| brand(platform).0.to_lowercase());
+        let (text, ranges) = preview(&self.response.read(cx).value(), &platform);
+        let style = HighlightStyle {
+            color: Some(theme.primary),
+            font_weight: Some(FontWeight::BOLD),
+            ..HighlightStyle::default()
+        };
+        v_flex()
+            .gap_1()
+            .p_2()
+            .rounded(theme.radius)
+            .border_1()
+            .border_color(theme.border)
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(t!("commands-preview")),
+            )
+            .child(
+                div().text_sm().child(
+                    StyledText::new(text)
+                        .with_highlights(ranges.into_iter().map(|range| (range, style))),
+                ),
+            )
+    }
+
     fn general(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let muted = cx.theme().muted_foreground;
         let prefix = self.state.read(cx).settings.settings.chat.prefix.clone();
@@ -804,13 +952,9 @@ impl CommandForm {
             .child(label(t!("commands-name")))
             .child(Input::new(&self.name).prefix(div().text_color(muted).child(prefix)))
             .child(label(t!("commands-response")))
-            .child(Textarea::new(&self.response))
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(t!("commands-variables")),
-            )
+            .child(Textarea::new(&self.response).token(|token, _, _| InputToken::new(token)))
+            .child(self.variable_buttons(cx))
+            .child(self.preview(cx))
             .child(
                 h_flex()
                     .gap_3()
@@ -906,8 +1050,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn los_alias_se_separan_por_comas_sin_huecos_ni_prefijo() {
-        assert_eq!(parse_aliases(" !a, ,b,", "!"), ["a", "b"]);
+    fn los_alias_se_separan_por_comas_y_se_limpian() {
+        assert_eq!(parse_aliases(" !a, ,b c,"), ["a", "b_c"]);
+    }
+
+    #[test]
+    fn el_nombre_solo_admite_letras_numeros_y_guion_bajo() {
+        assert_eq!(sanitize_name("!mi año-2 $ok"), "mi_año2_ok");
+    }
+
+    #[test]
+    fn la_previsualizacion_sustituye_y_marca_las_variables() {
+        let (text, ranges) = preview("Hola {user} en {platform}", "kick");
+        assert_eq!(text, "Hola Espectador en kick");
+        assert_eq!(ranges, [5..15, 19..23]);
     }
 
     #[test]
