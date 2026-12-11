@@ -14,7 +14,8 @@ use std::{
     sync::Arc,
 };
 use syon_app::{
-    AvatarFormat, AvatarKey, ConnectionStatus, EmoteImage, PlatformReward, RewardMapping, Settings,
+    AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, EmoteImage, PlatformReward,
+    RewardMapping, Settings,
 };
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
 use syon_engine::{LoginOutcome, NowPlayingInfo, OverlayPage};
@@ -644,11 +645,101 @@ impl AvatarsModel {
     }
 }
 
+/// Tope de participantes distintos que se cuentan en una sesión.
+const MAX_CHATTERS: usize = 10_000;
+
+/// Contadores de lo visto en el chat desde que se abrió la aplicación.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SessionStats {
+    messages: [u64; PLATFORMS.len()],
+    chatters: HashMap<(Platform, String), u64>,
+    commands: HashMap<String, u64>,
+}
+
+impl SessionStats {
+    /// Cuenta un mensaje del chat; lo que escribe el propio bot no cuenta.
+    fn record(&mut self, event: &Event, chat: &ChatSettings) {
+        let EventKind::Chat(message) = &event.kind else {
+            return;
+        };
+        if message.is_self == Some(true) {
+            return;
+        }
+        self.messages[platform_slot(event.platform)] += 1;
+        let key = (event.platform, message.author.name.clone());
+        if self.chatters.len() < MAX_CHATTERS || self.chatters.contains_key(&key) {
+            *self.chatters.entry(key).or_default() += 1;
+        }
+        let Some(word) = message
+            .text
+            .strip_prefix(&chat.prefix)
+            .and_then(|rest| rest.split_whitespace().next())
+        else {
+            return;
+        };
+        let used = chat.commands.iter().find(|command| {
+            command.enabled
+                && std::iter::once(&command.name)
+                    .chain(&command.aliases)
+                    .any(|name| name.eq_ignore_ascii_case(word))
+        });
+        if let Some(command) = used {
+            *self.commands.entry(command.name.clone()).or_default() += 1;
+        }
+    }
+
+    /// Mensajes recibidos de `platform`.
+    pub fn messages(&self, platform: Platform) -> u64 {
+        self.messages[platform_slot(platform)]
+    }
+
+    /// Mensajes recibidos de todas las plataformas.
+    pub fn total_messages(&self) -> u64 {
+        self.messages.iter().sum()
+    }
+
+    /// Personas distintas que escribieron.
+    pub fn participants(&self) -> usize {
+        self.chatters.len()
+    }
+
+    /// Veces que alguien pidió un comando.
+    pub fn command_uses(&self) -> u64 {
+        self.commands.values().sum()
+    }
+
+    /// Quienes más escribieron, de más a menos.
+    pub fn top_chatters(&self, limit: usize) -> Vec<(Platform, &str, u64)> {
+        let mut top: Vec<_> = self
+            .chatters
+            .iter()
+            .map(|((platform, name), count)| (*platform, name.as_str(), *count))
+            .collect();
+        top.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.1.cmp(b.1)));
+        top.truncate(limit);
+        top
+    }
+
+    /// Comandos más pedidos, de más a menos.
+    pub fn top_commands(&self, limit: usize) -> Vec<(&str, u64)> {
+        let mut top: Vec<_> = self
+            .commands
+            .iter()
+            .map(|(name, count)| (name.as_str(), *count))
+            .collect();
+        top.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        top.truncate(limit);
+        top
+    }
+}
+
 /// Todo lo que dibujan las vistas.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UiState {
     /// Chat unificado.
     pub chat: ChatModel,
+    /// Contadores de la sesión.
+    pub session: SessionStats,
     /// Conexiones e inicios de sesión.
     pub connections: ConnectionsModel,
     /// Ajustes.
@@ -674,6 +765,7 @@ impl UiState {
     pub fn new(settings: Settings) -> Self {
         Self {
             chat: ChatModel::new(CHAT_CAPACITY),
+            session: SessionStats::default(),
             connections: ConnectionsModel::default(),
             settings: SettingsModel::new(settings),
             rewards: RewardsModel::default(),
@@ -781,6 +873,7 @@ impl UiState {
     /// Aplica un evento al chat y, si merece un aviso, lo deja en la cola. Un aviso nuevo cuenta como cambio: la
     /// ventana se entera de que hay algo que mostrar por el redibujado.
     fn apply_event(&mut self, event: &Arc<Event>) -> bool {
+        self.session.record(event, &self.settings.settings.chat);
         let chat_changed = self.chat.apply(event);
         match Toast::from_event(event) {
             Some(toast) => {
