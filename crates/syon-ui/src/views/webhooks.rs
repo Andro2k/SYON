@@ -25,8 +25,8 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
-    Window, div, px,
+    AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled,
+    Subscription, Window, div, px,
 };
 use std::{collections::BTreeSet, io, rc::Rc};
 use syon_app::{SUBSCRIBABLE_WEBHOOK_EVENTS, WebhookEventType, WebhookFormat, WebhookPlatform};
@@ -272,9 +272,8 @@ impl WebhooksPanel {
                         Switch::new(("webhook-enabled", index))
                             .checked(row.enabled)
                             .on_click(cx.listener(move |this, checked: &bool, _, cx| {
-                                let result = this
-                                    .bridge
-                                    .set_webhook_enabled(id_toggle.clone(), *checked);
+                                let result =
+                                    this.bridge.set_webhook_enabled(id_toggle.clone(), *checked);
                                 this.note(result);
                                 cx.notify();
                             })),
@@ -401,13 +400,11 @@ struct WebhookForm {
 
 impl WebhookForm {
     fn new(bridge: Rc<EngineBridge>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let name = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(t!("webhooks-form-name-hint"))
-        });
+        let name =
+            cx.new(|cx| InputState::new(window, cx).placeholder(t!("webhooks-form-name-hint")));
         let url = cx.new(|cx| InputState::new(window, cx).placeholder("https://"));
-        let secret = cx.new(|cx| {
-            InputState::new(window, cx).default_value(generate_webhook_secret())
-        });
+        let secret =
+            cx.new(|cx| InputState::new(window, cx).default_value(generate_webhook_secret()));
         Self {
             bridge,
             name,

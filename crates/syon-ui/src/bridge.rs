@@ -901,7 +901,9 @@ impl EngineBridge {
 
     /// Quita un destino. Avisa igual que [`Self::add_webhook`].
     pub fn remove_webhook(&self, id: String) -> io::Result<()> {
-        self.change_webhooks("webhook-baja", move |store| webhook_admin::remove(store, &id))
+        self.change_webhooks("webhook-baja", move |store| {
+            webhook_admin::remove(store, &id)
+        })
     }
 
     /// Envía un evento de prueba al destino `id` en un hilo propio. Avisa `WebhookTest` con `Sending` al empezar y con
@@ -934,9 +936,7 @@ impl EngineBridge {
     fn change_webhooks(
         &self,
         name: &str,
-        change: impl FnOnce(&dyn WebhookEndpointStore) -> Result<(), WebhookAdminError>
-        + Send
-        + 'static,
+        change: impl FnOnce(&dyn WebhookEndpointStore) -> Result<(), WebhookAdminError> + Send + 'static,
     ) -> io::Result<()> {
         self.spawn_task(name, move |engine, sender| {
             let guard = engine.read().unwrap_or_else(PoisonError::into_inner);

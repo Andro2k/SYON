@@ -204,7 +204,9 @@ mod tests {
         bad_url.url = "no es una dirección".to_owned();
         assert!(matches!(
             add(&store, bad_url, "a1".to_owned()),
-            Err(WebhookAdminError::Endpoint(WebhookEndpointError::InvalidUrl(_)))
+            Err(WebhookAdminError::Endpoint(
+                WebhookEndpointError::InvalidUrl(_)
+            ))
         ));
         let mut no_events = form("Casa");
         no_events.events.clear();

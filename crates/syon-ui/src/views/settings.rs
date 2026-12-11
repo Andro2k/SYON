@@ -22,8 +22,8 @@ use gpui_kit::component::{
     tag::Tag,
 };
 use gpui_kit::{
-    App, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
-    Window, div,
+    App, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled,
+    Subscription, Window, div,
 };
 use std::rc::Rc;
 use syon_app::{ConnectionStatus, UiSettings};
