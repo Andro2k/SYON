@@ -37,7 +37,7 @@ use std::{
 };
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit,
-    NewMapping, NewReward, RewardStore, Settings, UiSettings,
+    NewMapping, NewReward, OverlaySettings, RewardStore, Settings, UiSettings,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
@@ -610,6 +610,12 @@ impl EngineBridge {
     /// Guarda las preferencias de la interfaz (`[ui]`) y avisa igual que [`Self::save_commands`].
     pub fn save_ui(&self, ui: UiSettings) -> io::Result<()> {
         self.save_settings("interfaz", |engine| engine.save_ui(ui))
+    }
+
+    /// Guarda la sección `[overlay]` (widgets y apariencia) y avisa igual que [`Self::save_commands`]. El servidor y los
+    /// widgets la leen al arrancar: lo guardado se aplica al reiniciar SYON.
+    pub fn save_overlay(&self, overlay: OverlaySettings) -> io::Result<()> {
+        self.save_settings("overlays", |engine| engine.save_overlay(overlay))
     }
 
     fn save_settings(

@@ -6,7 +6,7 @@ nav-rewards = Recompensas
 nav-music = Música
 nav-voice = Voz
 nav-webhooks = Webhooks
-nav-overlays = Overlays
+nav-widgets = Widgets
 nav-settings = Ajustes
 
 group-live = En directo

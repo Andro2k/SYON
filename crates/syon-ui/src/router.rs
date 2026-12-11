@@ -19,8 +19,8 @@ pub(crate) enum Destination {
     Voice,
     /// Webhooks salientes.
     Webhooks,
-    /// Direcciones de los overlays para OBS.
-    Overlays,
+    /// Widgets del overlay para OBS: sugerencias, los once widgets y la configuración de cada uno.
+    Widgets,
     /// Ajustes de la aplicación.
     Settings,
 }
@@ -35,7 +35,7 @@ impl Destination {
         Self::Music,
         Self::Voice,
         Self::Webhooks,
-        Self::Overlays,
+        Self::Widgets,
     ];
 
     /// Título de la pantalla, también etiqueta de la barra lateral.
@@ -48,7 +48,7 @@ impl Destination {
             Self::Music => t!("nav-music"),
             Self::Voice => t!("nav-voice"),
             Self::Webhooks => t!("nav-webhooks"),
-            Self::Overlays => t!("nav-overlays"),
+            Self::Widgets => t!("nav-widgets"),
             Self::Settings => t!("nav-settings"),
         }
     }
@@ -62,7 +62,7 @@ impl Destination {
             | Self::Music
             | Self::Voice
             | Self::Webhooks
-            | Self::Overlays => {
+            | Self::Widgets => {
                 t!("group-content")
             }
             Self::Settings => t!("group-app"),
