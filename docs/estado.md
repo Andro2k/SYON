@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 2026-12-09. Se actualiza en el mismo parche que completa un paso del
+Última actualización: 2026-12-11. Se actualiza en el mismo parche que completa un paso del
 plan (regla 7 de [AGENTS.md](../AGENTS.md)), para que cualquier persona o IA pueda retomar
 el trabajo sin depender de una conversación.
 
@@ -36,6 +36,7 @@ instancia y no se reescriben. Un frente que se deja a medias pasa a «Pausado (e
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Música (F7): paso 1 de la opción B de P66, a petición del autor: clientes de invitado sin PO token al estilo de Sonora (VisionOS, IOS_PRODUCER y el embebido), `visitorData` y cabeceras del servidor de audio | En curso: reserva `WT-0.7.0_13` | `crates/syon-music-youtube/` (`src/profiles.rs`, `src/client.rs`, `src/parse.rs` y `README.md`), `docs/designs/011-musica-y-playlists.md` (solo una nota en D5), `docs/estado.md` (solo mis filas y P97) y `docs/walkthroughs/WT-0.7.0_13.md` (reservado); no toca `crates/syon-ui/` ni `crates/syon-engine/` | Claude-B |
 | Interfaz (F9): pantalla de Widgets (antes «Overlays», parche 11 del diseño 016 dentro de P65): carrusel de sugerencias, los once widgets en cuadrícula y, al abrir uno, su configuración con una vista previa dibujada (D4), y `Engine::save_overlay` para guardarla, a petición del autor | Hecho ([WT-0.9.0_41](walkthroughs/WT-0.9.0_41.md)): sin compilar ni probar, a petición del autor, lo verifica él | `crates/syon-engine/` (`src/settings_loading.rs`, solo `save_overlay`, y `tests/engine_overlay_settings.rs` nuevo), `crates/syon-ui/` (`src/views/widgets.rs` nuevo, `views/mod.rs`, `router.rs`, `shell.rs`, `bridge.rs` solo `save_overlay`, `assets.rs` solo los iconos extra, `README.md`), `assets/i18n/es/` (`widgets.ftl` nuevo y `nav.ftl`), `docs/estado.md` (solo mis filas) y `docs/walkthroughs/WT-0.9.0_41.md` (reservado); no toca `engine.rs` ni `lib.rs` del engine (P71) | Claude-B |
 | Diálogo de comandos: nombre limpio, variables como tokens, previsualización, roles múltiples, regex y respuesta en el origen (P95) | Hecho ([WT-0.9.0_40](walkthroughs/WT-0.9.0_40.md)): sin compilar, lo verifica el autor | `syon-app`, `syon-storage-toml`, `syon-engine`, `syon-ui` | Claude-C |
 | Interfaz (F9): pantalla de comandos con barra de herramientas, filtros en las cabeceras, diálogo por pestañas y espera por comando, sin reglas generales, a petición del autor (P94) | Hecho ([WT-0.9.0_39](walkthroughs/WT-0.9.0_39.md)): sin compilar, lo verifica el autor | `syon-app`, `syon-storage-toml`, `syon-engine`, `syon-ui` | Claude-C |
