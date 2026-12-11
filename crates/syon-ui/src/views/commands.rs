@@ -817,7 +817,7 @@ impl CommandForm {
                     name.update(cx, |state, cx| {
                         let value = state.value();
                         let clean = sanitize_name(&value);
-                        if clean != value.as_ref() {
+                        if clean.as_str() != &*value {
                             let cursor = sanitize_name(&value[..state.cursor()]).len();
                             state.set_value(clean, window, cx);
                             state.set_selected_range(cursor..cursor, cx);
@@ -869,7 +869,7 @@ impl CommandForm {
             .filter(|role| {
                 labels
                     .iter()
-                    .any(|label| label.as_ref() == role_label(*role))
+                    .any(|label| *label == SharedString::from(role_label(*role)))
             })
             .collect();
         if self.platforms.is_empty() {

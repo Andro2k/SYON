@@ -96,10 +96,6 @@ struct CommandSection {
     enabled: bool,
     #[serde(default)]
     platforms: Vec<String>,
-    #[serde(default)]
-    /// Ya no se usa (se responde donde se pidió); se lee para no rechazar archivos anteriores.
-    #[serde(skip_serializing)]
-    destinations: Vec<String>,
     /// Forma anterior de `allowed_roles`; solo se lee.
     #[serde(default = "everyone_name", skip_serializing)]
     minimum_role: String,
@@ -183,7 +179,6 @@ impl From<&ChatSettings> for ChatSection {
                             .to_string()
                         })
                         .collect(),
-                    destinations: Vec::new(),
                     minimum_role: everyone_name(),
                     allowed_roles: Some(
                         command
