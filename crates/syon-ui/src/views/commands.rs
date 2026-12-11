@@ -227,7 +227,7 @@ fn role_tag(role: MinimumChatRole) -> Tag {
         MinimumChatRole::Moderator => Tag::warning(),
         MinimumChatRole::Broadcaster => Tag::danger(),
     };
-    tag.outline().small().child(role_label(role))
+    tag.rounded_full().small().child(role_label(role))
 }
 
 /// Datos y dibujo de la tabla de comandos.
@@ -869,7 +869,7 @@ impl CommandForm {
             .filter(|role| {
                 labels
                     .iter()
-                    .any(|label| *label == SharedString::from(role_label(*role)))
+                    .any(|label| label.as_ref() == role_label(*role))
             })
             .collect();
         if self.platforms.is_empty() {
