@@ -26,17 +26,20 @@ use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
     ActiveTheme, Icon, IconName, Selectable as _, Sizable as _, StyledExt, WindowExt as _,
     avatar::Avatar,
+    badge::Badge,
     bubble::{Bubble, BubbleVariant},
     button::{Button, ButtonVariants, DropdownButton},
     h_flex,
     input::{Input, InputEvent, InputState},
     menu::PopupMenuItem,
-    message::{Message, MessageAlignment, MessageContent, MessageFooter, MessageHeader},
+    message::{
+        Message, MessageAlignment, MessageAvatar, MessageContent, MessageFooter, MessageHeader,
+    },
     message_scroller::{MessageScroller, MessageScrollerState},
     v_flex,
 };
 use gpui_kit::{
-    AnyElement, App, Context, Entity, Hsla, Image, ImageFormat, IntoElement, ObjectFit,
+    AnyElement, App, Context, Entity, Hsla, Image, ImageFormat, IntoElement, ObjectFit, Overflow,
     ParentElement, Render, Role, SharedString, Styled, Subscription, Window, div, img, prelude::*,
     px, rgb,
 };
@@ -44,6 +47,44 @@ use jiff::tz::TimeZone;
 use std::{path::Path, rc::Rc, sync::Arc};
 use syon_app::{AvatarFormat, AvatarKey, ChatSegment, EmoteImage, split_message};
 use syon_domain::{ChatEmote, ChatRoles, Platform};
+
+/// Tiempo máximo entre dos mensajes seguidos del mismo usuario para agruparlos (2 minutos).
+const GROUP_WINDOW_MS: i64 = 2 * 60 * 1000;
+
+/// Posición de una fila dentro de una racha de mensajes consecutivos del mismo autor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct GroupPos {
+    /// Hay un mensaje previo del mismo grupo justo encima.
+    continues_prev: bool,
+    /// Hay un mensaje siguiente del mismo grupo justo debajo.
+    continues_next: bool,
+}
+
+impl GroupPos {
+    const fn is_first(self) -> bool {
+        !self.continues_prev
+    }
+
+    const fn is_last(self) -> bool {
+        !self.continues_next
+    }
+}
+
+/// Indica si `current` continúa el grupo visual de `previous`.
+fn same_message_group(previous: &ChatLine, current: &ChatLine) -> bool {
+    if previous.platform != current.platform || previous.is_self != current.is_self {
+        return false;
+    }
+    let same_author = match (&previous.author_id, &current.author_id) {
+        (Some(a), Some(b)) => a == b,
+        _ => previous.author == current.author,
+    };
+    let delta_ms = current
+        .received_at
+        .as_unix_ms()
+        .saturating_sub(previous.received_at.as_unix_ms());
+    same_author && (0..=GROUP_WINDOW_MS).contains(&delta_ms)
+}
 
 /// Nombre de la plataforma en la interfaz.
 const fn platform_label(platform: Platform) -> &'static str {
@@ -270,11 +311,12 @@ fn message_body(
     row
 }
 
-/// Una fila del chat: avatar, cabecera con autor, plataforma y roles, burbuja con el texto (con sus emotes) y, si la
-/// plataforma lo borró, un pie que lo dice. Los mensajes de la cuenta propia van a la derecha.
+/// Una fila del chat: avatar con badge de plataforma, cabecera con autor, roles y hora, burbuja con el texto (con sus
+/// emotes) y, si la plataforma lo borró, un pie que lo dice. Los mensajes seguidos del mismo usuario se agrupan.
 fn chat_row(
     index: usize,
     line: &ChatLine,
+    group: GroupPos,
     images: &EmoteImagesModel,
     avatars: &AvatarsModel,
     cx: &App,
@@ -282,42 +324,6 @@ fn chat_row(
     let theme = cx.theme();
     let muted = theme.muted_foreground;
     let own = line.is_self == Some(true);
-    let name_color: Option<Hsla> = line
-        .color
-        .as_deref()
-        .and_then(parse_hex_color)
-        .map(|hex| rgb(hex).into());
-
-    let mut author = div()
-        .font_semibold()
-        .child(SharedString::from(line.author.clone()));
-    if let Some(color) = name_color {
-        author = author.text_color(color);
-    }
-    let (platform_name, platform_icon, platform_color) = brand(line.platform);
-    let mut header = MessageHeader::new().child(author).child(icon_badge(
-        ("chat-platform", index),
-        Icon::default().path(platform_icon).size_3p5(),
-        rgb(platform_color).into(),
-        platform_name,
-    ));
-    for (slot, role) in role_badges(line.roles).into_iter().enumerate() {
-        header = header.child(icon_badge(
-            ("chat-role", index * 4 + slot),
-            Icon::new(role.icon).size_3p5(),
-            rgb(role.color).into(),
-            role.label,
-        ));
-    }
-    header = header.child(
-        div()
-            .text_xs()
-            .text_color(muted)
-            .child(SharedString::from(clock(
-                line.received_at.as_unix_ms(),
-                &TimeZone::system(),
-            ))),
-    );
 
     let text = div()
         .min_w(px(0.0))
@@ -332,6 +338,13 @@ fn chat_row(
         BubbleVariant::Secondary
     };
 
+    let mut avatar_slot = MessageAvatar::new().bg(Hsla::transparent_black());
+    if group.is_last() {
+        avatar_slot.style().overflow.x = Some(Overflow::Visible);
+        avatar_slot.style().overflow.y = Some(Overflow::Visible);
+        avatar_slot = avatar_slot.child(author_avatar(line, avatars));
+    };
+
     let mut message = Message::new()
         .id(("chat-line", index))
         .role(Role::ListItem)
@@ -341,9 +354,46 @@ fn chat_row(
             MessageAlignment::Start
         })
         .px_3()
-        .avatar(author_avatar(line, avatars))
-        .header(header)
+        .when(group.is_first(), |this| this.pt_1p5())
+        .when(!group.is_first(), |this| this.pt_0p5())
+        .when(group.is_last(), |this| this.pb_1p5())
+        .when(!group.is_last(), |this| this.pb_0p5())
+        .avatar_slot(avatar_slot)
         .content(MessageContent::new().bubble(Bubble::new().with_variant(variant).child(text)));
+
+    if group.is_first() {
+        let name_color: Option<Hsla> = line
+            .color
+            .as_deref()
+            .and_then(parse_hex_color)
+            .map(|hex| rgb(hex).into());
+        let mut author = div()
+            .font_semibold()
+            .child(SharedString::from(line.author.clone()));
+        if let Some(color) = name_color {
+            author = author.text_color(color);
+        }
+        let mut header = MessageHeader::new().child(author);
+        for (slot, role) in role_badges(line.roles).into_iter().enumerate() {
+            header = header.child(icon_badge(
+                ("chat-role", index * 4 + slot),
+                Icon::new(role.icon).size_3p5(),
+                rgb(role.color).into(),
+                role.label,
+            ));
+        }
+        header = header.child(
+            div()
+                .text_xs()
+                .text_color(muted)
+                .child(SharedString::from(clock(
+                    line.received_at.as_unix_ms(),
+                    &TimeZone::system(),
+                ))),
+        );
+        message = message.header(header);
+    }
+
     if line.deleted {
         message = message.footer(MessageFooter::new().child(t!("chat-deleted-by-platform")));
     }
@@ -365,18 +415,23 @@ const fn image_format(format: AvatarFormat) -> ImageFormat {
     }
 }
 
-/// El avatar del autor de `line`: su imagen si ya llegó, y si no las iniciales de su nombre.
-fn author_avatar(line: &ChatLine, avatars: &AvatarsModel) -> Avatar {
+/// El avatar del autor de `line` con el badge de su plataforma en la esquina inferior derecha.
+fn author_avatar(line: &ChatLine, avatars: &AvatarsModel) -> Badge {
     let avatar = Avatar::new()
         .name(SharedString::from(line.author.clone()))
         .size_8();
-    match avatar_key(line).and_then(|key| avatars.image(&key)) {
+    let avatar = match avatar_key(line).and_then(|key| avatars.image(&key)) {
         Some(image) => avatar.src(Arc::new(Image::from_bytes(
             image_format(image.format),
             image.bytes.to_vec(),
         ))),
         None => avatar,
-    }
+    };
+    let (_, platform_icon, platform_color) = brand(line.platform);
+    Badge::new()
+        .icon(Icon::default().path(platform_icon).size_2p5())
+        .color(rgb(platform_color))
+        .child(avatar)
 }
 
 /// Pide al engine las imágenes de los emotes de las últimas `count` filas visibles que aún no se han pedido. El modelo
@@ -700,9 +755,16 @@ impl Render for ChatView {
         let state = self.state.clone();
         let feed = MessageScroller::new("chat-feed", self.scroller.clone(), move |index, _, cx| {
             let model = state.read(cx);
-            match model.chat.visible_at(index).cloned() {
+            match model.chat.visible_at(index) {
                 Some(line) => {
-                    chat_row(index, &line, &model.images, &model.avatars, cx).into_any_element()
+                    let prev = index.checked_sub(1).and_then(|i| model.chat.visible_at(i));
+                    let next = model.chat.visible_at(index + 1);
+                    let group = GroupPos {
+                        continues_prev: prev.is_some_and(|p| same_message_group(p, line)),
+                        continues_next: next.is_some_and(|n| same_message_group(line, n)),
+                    };
+                    chat_row(index, line, group, &model.images, &model.avatars, cx)
+                        .into_any_element()
                 }
                 None => div().into_any_element(),
             }
@@ -719,6 +781,7 @@ impl Render for ChatView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use syon_domain::MessageId;
 
     fn snap(filter: ChatFilter, len: usize, evicted: u64) -> Snapshot {
         Snapshot {
@@ -726,6 +789,36 @@ mod tests {
             len,
             evicted,
         }
+    }
+
+    fn sample_line(platform: Platform, author: &str, unix_ms: i64) -> ChatLine {
+        ChatLine {
+            platform,
+            id: MessageId::new("msg-1"),
+            author_id: Some(format!("id-{author}")),
+            author: author.to_owned(),
+            color: None,
+            roles: ChatRoles::default(),
+            text: "hola".to_owned(),
+            emotes: Vec::new(),
+            received_at: syon_domain::Timestamp::from_unix_ms(unix_ms),
+            is_self: Some(false),
+            deleted: false,
+        }
+    }
+
+    #[test]
+    fn mensajes_seguidos_del_mismo_autor_y_plataforma_se_agrupan() {
+        let first = sample_line(Platform::Twitch, "soyelandro", 1_000);
+        let second = sample_line(Platform::Twitch, "soyelandro", 30_000);
+        let late = sample_line(Platform::Twitch, "soyelandro", 1_000 + GROUP_WINDOW_MS + 1);
+        let other_platform = sample_line(Platform::Kick, "soyelandro", 30_000);
+        let other_author = sample_line(Platform::Twitch, "UnAndroFake", 30_000);
+
+        assert!(same_message_group(&first, &second));
+        assert!(!same_message_group(&first, &late));
+        assert!(!same_message_group(&first, &other_platform));
+        assert!(!same_message_group(&first, &other_author));
     }
 
     #[test]
