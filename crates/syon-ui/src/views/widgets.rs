@@ -1239,9 +1239,7 @@ fn preview(widget: Widget, values: &FormValues) -> AnyElement {
                     ),
             )
             .into_any_element(),
-        Widget::Clock => card()
-            .child(big(jiff::Zoned::now().strftime("%H:%M").to_string()))
-            .into_any_element(),
+        Widget::Clock => card().child(big("14:30".to_owned())).into_any_element(),
         Widget::Timer => card()
             .child(label(t!("widget-timer")))
             .child(big("04:59".to_owned()))
