@@ -36,12 +36,13 @@ use gpui_kit::component::{
         Message, MessageAlignment, MessageAvatar, MessageContent, MessageFooter, MessageHeader,
     },
     message_scroller::{MessageScroller, MessageScrollerState},
+    tag::Tag,
     v_flex,
 };
 use gpui_kit::{
     AnyElement, App, Context, Entity, Hsla, Image, ImageFormat, IntoElement, ObjectFit, Overflow,
-    ParentElement, Render, Role, SharedString, Styled, Subscription, Window, div, img, prelude::*,
-    px, rgb,
+    ParentElement, Render, Role, SharedString, StyleRefinement, Styled, Subscription, Window, div,
+    img, prelude::*, px, rgb,
 };
 use jiff::tz::TimeZone;
 use std::{path::Path, rc::Rc, sync::Arc};
@@ -135,6 +136,33 @@ fn parse_hex_color(text: &str) -> Option<u32> {
         return None;
     }
     u32::from_str_radix(digits, 16).ok()
+}
+
+/// Calcula (fondo, texto, borde) con contraste garantizado en tema claro y oscuro.
+fn author_tag_colors(hex: u32, is_dark: bool) -> (Hsla, Hsla, Hsla) {
+    let base: Hsla = rgb(hex).into();
+    let mut fg = base;
+    fg.l = if is_dark {
+        fg.l.max(0.72)
+    } else {
+        fg.l.min(0.34)
+    };
+    (base.opacity(0.14), fg, base.opacity(0.32))
+}
+
+/// Etiqueta con el nombre del autor, legible tanto en tema claro como oscuro.
+fn author_tag(author: &str, color: Option<&str>, is_dark: bool) -> Tag {
+    let tag = match color.and_then(parse_hex_color) {
+        Some(hex) => {
+            let (bg, fg, border) = author_tag_colors(hex, is_dark);
+            Tag::custom(bg, fg, border)
+        }
+        None => Tag::secondary(),
+    };
+    tag.small()
+        .font_semibold()
+        .rounded_full()
+        .child(SharedString::from(author.to_owned()))
 }
 
 /// Roles del autor, en español y de mayor a menor peso.
@@ -323,6 +351,7 @@ fn chat_row(
 ) -> impl IntoElement {
     let theme = cx.theme();
     let muted = theme.muted_foreground;
+    let is_dark = theme.is_dark();
     let own = line.is_self == Some(true);
 
     let text = div()
@@ -343,7 +372,7 @@ fn chat_row(
         avatar_slot.style().overflow.x = Some(Overflow::Visible);
         avatar_slot.style().overflow.y = Some(Overflow::Visible);
         avatar_slot = avatar_slot.child(author_avatar(line, avatars));
-    };
+    }
 
     let mut message = Message::new()
         .id(("chat-line", index))
@@ -353,27 +382,23 @@ fn chat_row(
         } else {
             MessageAlignment::Start
         })
+        .with_stack_style(StyleRefinement::default().gap_1())
         .px_3()
-        .when(group.is_first(), |this| this.pt_1p5())
+        .when(group.is_first(), |this| this.pt_2())
         .when(!group.is_first(), |this| this.pt_0p5())
-        .when(group.is_last(), |this| this.pb_1p5())
+        .when(group.is_last(), |this| this.pb_2())
         .when(!group.is_last(), |this| this.pb_0p5())
         .avatar_slot(avatar_slot)
-        .content(MessageContent::new().bubble(Bubble::new().with_variant(variant).child(text)));
+        .content(
+            MessageContent::new().bubble(Bubble::new().with_variant(variant).py_1().child(text)),
+        );
 
     if group.is_first() {
-        let name_color: Option<Hsla> = line
-            .color
-            .as_deref()
-            .and_then(parse_hex_color)
-            .map(|hex| rgb(hex).into());
-        let mut author = div()
-            .font_semibold()
-            .child(SharedString::from(line.author.clone()));
-        if let Some(color) = name_color {
-            author = author.text_color(color);
-        }
-        let mut header = MessageHeader::new().child(author);
+        let mut header = MessageHeader::new().items_center().child(author_tag(
+            &line.author,
+            line.color.as_deref(),
+            is_dark,
+        ));
         for (slot, role) in role_badges(line.roles).into_iter().enumerate() {
             header = header.child(icon_badge(
                 ("chat-role", index * 4 + slot),
@@ -419,7 +444,7 @@ const fn image_format(format: AvatarFormat) -> ImageFormat {
 fn author_avatar(line: &ChatLine, avatars: &AvatarsModel) -> Badge {
     let avatar = Avatar::new()
         .name(SharedString::from(line.author.clone()))
-        .size_8();
+        .size_10();
     let avatar = match avatar_key(line).and_then(|key| avatars.image(&key)) {
         Some(image) => avatar.src(Arc::new(Image::from_bytes(
             image_format(image.format),
@@ -428,8 +453,17 @@ fn author_avatar(line: &ChatLine, avatars: &AvatarsModel) -> Badge {
         None => avatar,
     };
     let (_, platform_icon, platform_color) = brand(line.platform);
+    let icon_color = match line.platform {
+        Platform::Kick => rgb(0x000000),
+        Platform::Twitch => rgb(0xffffff),
+    };
     Badge::new()
-        .icon(Icon::default().path(platform_icon).size_2p5())
+        .icon(
+            Icon::default()
+                .path(platform_icon)
+                .size_2p5()
+                .text_color(icon_color),
+        )
         .color(rgb(platform_color))
         .child(avatar)
 }
@@ -769,6 +803,7 @@ impl Render for ChatView {
                 None => div().into_any_element(),
             }
         })
+        .with_row_style(StyleRefinement::default().pb_0())
         .with_jump_button_label(t!("chat-jump-to-latest"));
         v_flex()
             .size_full()
