@@ -4,31 +4,41 @@
 //! recargaron, así que el interruptor y el selector reflejan siempre lo guardado.
 
 use crate::{
-    appearance, bridge::EngineBridge, i18n::t, models::UiState, router::Destination, shell::Shell,
-    views::connections::status_label,
+    appearance,
+    bridge::EngineBridge,
+    i18n::t,
+    models::{LoginState, UiState},
+    views::{
+        connect_dialog::ConnectDialog,
+        connections::{Tone, login_label, platform_name, start_lines, status_label},
+    },
 };
 use gpui_kit::component::{
-    ActiveTheme as _, IconName, Sizable as _,
+    IconName, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     setting::{SettingField, SettingGroup, SettingItem, SettingPage, Settings},
+    tag::Tag,
 };
 use gpui_kit::{
     App, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
-    WeakEntity, Window, div,
+    Window, div,
 };
 use std::rc::Rc;
 use syon_app::{ConnectionStatus, UiSettings};
 use syon_domain::Platform;
+use syon_engine::PlatformCredentials;
 
 /// Las plataformas que se muestran en la página de conexiones, en este orden.
-const PLATFORMS: [(Platform, &str); 2] = [(Platform::Kick, "Kick"), (Platform::Twitch, "Twitch")];
+const PLATFORMS: [Platform; 2] = [Platform::Kick, Platform::Twitch];
 
 /// Vista de la pantalla de ajustes.
 pub(crate) struct SettingsView {
     state: Entity<UiState>,
     bridge: Rc<EngineBridge>,
-    shell: WeakEntity<Shell>,
+    credentials: PlatformCredentials,
+    /// Plataformas cuya sesión guardada no tiene todos los permisos que SYON pide ahora.
+    outdated: Vec<Platform>,
     /// Redibuja la pantalla cuando cambian los modelos (el estado de las conexiones y los ajustes recargados).
     _changes: Subscription,
 }
@@ -37,60 +47,117 @@ impl SettingsView {
     pub(crate) fn new(
         state: Entity<UiState>,
         bridge: Rc<EngineBridge>,
-        shell: WeakEntity<Shell>,
+        credentials: PlatformCredentials,
         cx: &mut Context<Self>,
     ) -> Self {
-        let changes = cx.observe(&state, |_, _, cx| cx.notify());
-        Self {
+        // El archivo de credenciales solo se relee cuando cambia algún inicio de sesión.
+        let mut logins = Vec::new();
+        let changes = cx.observe(&state, move |this: &mut Self, state, cx| {
+            let current: Vec<_> = state
+                .read(cx)
+                .connections
+                .entries()
+                .iter()
+                .map(|entry| entry.login.clone())
+                .collect();
+            if current != logins {
+                logins = current;
+                this.check_permissions();
+            }
+            cx.notify();
+        });
+        let mut view = Self {
             state,
             bridge,
-            shell,
+            credentials,
+            outdated: Vec::new(),
             _changes: changes,
+        };
+        view.check_permissions();
+        view
+    }
+
+    fn check_permissions(&mut self) {
+        for platform in PLATFORMS {
+            if let Some(missing) = self.bridge.missing_permissions(platform) {
+                self.outdated.retain(|other| *other != platform);
+                if missing {
+                    self.outdated.push(platform);
+                }
+            }
         }
     }
 
-    /// Una fila por plataforma, con su estado y un botón que lleva a la pantalla de conexiones.
-    fn connections_page(&self) -> SettingPage {
-        let items = PLATFORMS
-            .into_iter()
-            .enumerate()
-            .map(|(ix, (platform, name))| {
-                let state = self.state.clone();
-                let shell = self.shell.clone();
-                SettingItem::new(
-                    name,
-                    SettingField::render(move |_, _, cx| {
-                        let status = state
-                            .read(cx)
-                            .connections
-                            .get(platform)
-                            .map_or(ConnectionStatus::Disconnected, |entry| entry.status);
-                        let (label, _) = status_label(status);
-                        let shell = shell.clone();
-                        h_flex()
-                            .gap_3()
-                            .items_center()
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(label),
-                            )
-                            .child(
-                                Button::new(("settings-manage", ix))
-                                    .small()
-                                    .label(t!("settings-connections-manage"))
-                                    .on_click(move |_, _, cx| {
-                                        shell
-                                            .update(cx, |shell, cx| {
-                                                shell.select(Destination::Connections, cx);
-                                            })
-                                            .ok();
-                                    }),
-                            )
-                    }),
-                )
-            });
+    /// Una fila por plataforma: su estado, lo que le pasa y su botón de conectar o desconectar (ADR-0045).
+    fn connections_page(&self, cx: &App) -> SettingPage {
+        let items = PLATFORMS.into_iter().map(|platform| {
+            let name = platform_name(platform);
+            let entry = self.state.read(cx).connections.get(platform).cloned();
+            let status = entry
+                .as_ref()
+                .map_or(ConnectionStatus::Disconnected, |entry| entry.status);
+            let mut lines = Vec::new();
+            if let Some(entry) = &entry {
+                if !matches!(entry.login, LoginState::Idle) {
+                    lines.push(login_label(&entry.login));
+                }
+                lines.extend(start_lines(&entry.start));
+            }
+            if self.outdated.contains(&platform) {
+                lines.push(t!("connections-missing-permissions", platform = name));
+            }
+            let (state, bridge, credentials) = (
+                self.state.clone(),
+                Rc::clone(&self.bridge),
+                self.credentials.clone(),
+            );
+            let item = SettingItem::new(
+                name,
+                SettingField::render(move |_, _, _| {
+                    let (label, tone) = status_label(status);
+                    let tag = match tone {
+                        Tone::Good => Tag::success(),
+                        Tone::Pending => Tag::warning(),
+                        Tone::Idle => Tag::secondary(),
+                    }
+                    .child(label);
+                    let button = if status == ConnectionStatus::Disconnected {
+                        let (state, bridge, credentials) =
+                            (state.clone(), Rc::clone(&bridge), credentials.clone());
+                        Button::new(("settings-connect", platform as usize))
+                            .small()
+                            .primary()
+                            .label(t!("settings-connections-connect"))
+                            .on_click(move |_, window, cx| {
+                                ConnectDialog::open(
+                                    platform,
+                                    state.clone(),
+                                    Rc::clone(&bridge),
+                                    credentials.clone(),
+                                    window,
+                                    cx,
+                                );
+                            })
+                    } else {
+                        let bridge = Rc::clone(&bridge);
+                        Button::new(("settings-disconnect", platform as usize))
+                            .small()
+                            .label(t!("settings-connections-disconnect"))
+                            .on_click(move |_, _, _| {
+                                if let Err(error) = bridge.disconnect_platform(platform) {
+                                    log::warn!("conexiones: no se pudo desconectar: {error}");
+                                }
+                            })
+                    };
+                    h_flex().gap_3().items_center().child(tag).child(button)
+                }),
+            );
+            if lines.is_empty() {
+                item
+            } else {
+                item.description(lines.join(" "))
+            }
+        });
         SettingPage::new(t!("settings-page-connections"))
             .icon(IconName::Network)
             .group(
@@ -217,7 +284,7 @@ impl Render for SettingsView {
             .size_full()
             .min_h_0()
             .child(Settings::new("syon-settings").pages([
-                self.connections_page(),
+                self.connections_page(cx),
                 self.appearance_page(cx),
                 self.general_page(),
             ]))

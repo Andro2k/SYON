@@ -13,9 +13,8 @@ use crate::{
     status::StatusInfo,
     toasts::{Toast, ToastLevel},
     views::{
-        chat::ChatView, commands::CommandsView, connections::ConnectionsView,
-        dashboard::DashboardView, rewards::RewardsView, settings::SettingsView,
-        widgets::WidgetsView,
+        chat::ChatView, commands::CommandsView, dashboard::DashboardView, rewards::RewardsView,
+        settings::SettingsView, widgets::WidgetsView,
     },
 };
 use gpui_kit::component::{
@@ -51,7 +50,6 @@ const fn icon(destination: Destination) -> IconName {
     match destination {
         Destination::Dashboard => IconName::ChartPie,
         Destination::Chat => IconName::Inbox,
-        Destination::Connections => IconName::Network,
         Destination::Commands => IconName::SquareTerminal,
         Destination::Rewards => IconName::Heart,
         Destination::Music => IconName::Play,
@@ -141,7 +139,6 @@ pub(crate) struct Shell {
     /// Barra lateral plegada a solo iconos; empieza así, como un riel.
     collapsed: bool,
     chat: Entity<ChatView>,
-    connections: Entity<ConnectionsView>,
     commands: Entity<CommandsView>,
     rewards: Entity<RewardsView>,
     widgets: Entity<WidgetsView>,
@@ -192,26 +189,20 @@ impl Shell {
         // pantalla de ajustes o de recargar `settings.toml`.
         let ui = cx.observe_in(&state, window, Self::apply_ui);
         let applied_ui = state.read(cx).settings.settings.ui.clone();
-        let settings = {
-            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
-            let shell = cx.weak_entity();
-            cx.new(|cx| SettingsView::new(state, bridge, shell, cx))
-        };
         let dashboard = {
             let state = state.clone();
             let shell = cx.weak_entity();
             cx.new(|cx| DashboardView::new(state, shell, cx))
         };
-        let connections = {
+        let settings = {
             let bridge = Rc::clone(&bridge);
-            cx.new(|cx| ConnectionsView::new(state, bridge, credentials, cx))
+            cx.new(|cx| SettingsView::new(state, bridge, credentials, cx))
         };
         Self {
             destination: Destination::Dashboard,
             dashboard,
             collapsed: true,
             chat,
-            connections,
             commands,
             rewards,
             widgets,
@@ -353,10 +344,6 @@ impl Render for Shell {
             Destination::Chat => div()
                 .size_full()
                 .child(self.chat.clone())
-                .into_any_element(),
-            Destination::Connections => div()
-                .size_full()
-                .child(self.connections.clone())
                 .into_any_element(),
             Destination::Commands => div()
                 .size_full()

@@ -3,6 +3,7 @@
 
 pub(crate) mod chat;
 pub(crate) mod commands;
+pub(crate) mod connect_dialog;
 pub(crate) mod connections;
 pub(crate) mod dashboard;
 pub(crate) mod rewards;

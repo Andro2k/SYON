@@ -113,7 +113,7 @@ impl DashboardView {
                     .label(t!("dashboard-manage"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.shell
-                            .update(cx, |shell, cx| shell.select(Destination::Connections, cx))
+                            .update(cx, |shell, cx| shell.select(Destination::Settings, cx))
                             .ok();
                     })),
             ))
