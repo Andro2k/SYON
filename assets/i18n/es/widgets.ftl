@@ -1,0 +1,84 @@
+# Pantalla de Widgets: sugerencias, los once widgets del overlay y la configuración de cada uno con su vista previa.
+
+widget-shoutout = Shoutout
+widget-shoutout-description = Presenta otro canal con su avatar y su enlace.
+widget-emote-combo = Combo de emotes
+widget-emote-combo-description = Celebra cuando el chat repite el mismo emote.
+widget-poll = Encuesta
+widget-poll-description = Muestra la encuesta en vivo con sus votos.
+widget-deaths = Contador de muertes
+widget-deaths-description = Lleva la cuenta de las muertes de la partida.
+widget-score = Marcador
+widget-score-description = Victorias y derrotas de la sesión.
+widget-pinned = Mensaje fijado
+widget-pinned-description = Muestra el mensaje fijado del chat.
+widget-chatters = Top de chatters
+widget-chatters-description = Quiénes más escribieron hoy en el chat.
+widget-clock = Reloj
+widget-clock-description = La hora local, siempre a la vista.
+widget-timer = Temporizador
+widget-timer-description = Una cuenta atrás que se maneja desde el chat.
+widget-stopwatch = Cronómetro
+widget-stopwatch-description = Mide el tiempo de un reto o una partida.
+widget-emote-explosion = Explosión de emotes
+widget-emote-explosion-description = Los emotes del chat salen disparados por la pantalla.
+
+widgets-server-running = Servidor en { $addr } · { $count ->
+    [one] 1 pantalla conectada
+   *[other] { $count } pantallas conectadas
+}
+widgets-server-stopped = El servidor de overlays no está en marcha (¿el puerto está ocupado?).
+widgets-server-disabled = El servidor de overlays está desactivado en los ajustes.
+widgets-suggestions = Sugerencias
+widgets-all = Todos los widgets
+widgets-on = Activo
+widgets-off = Inactivo
+widgets-configure = Configurar
+widgets-back = Widgets
+widgets-enabled = Mostrar este widget
+widgets-field-command = Comando del chat (sin prefijo)
+widgets-field-shoutout-response = Respuesta en el chat ({"{"}channel{"}"} y {"{"}link{"}"})
+widgets-field-min-combo = Repeticiones para el combo
+widgets-field-combo-timeout = Segundos entre repeticiones
+widgets-field-top-count = Cuántos se muestran
+widgets-field-retained-days = Días que se conservan
+widgets-field-bot-users = Bots que no cuentan (separados por comas)
+widgets-field-include-commands = Contar también los comandos
+widgets-field-min-emotes = Emotes en un mensaje para dispararla
+widgets-field-particles = Partículas
+widgets-field-platforms = Plataformas que la disparan
+widgets-field-role = Quién puede usar los comandos
+widgets-role-everyone = Todos
+widgets-role-subscriber = Suscriptores
+widgets-role-vip = VIP
+widgets-role-moderator = Moderadores
+widgets-role-broadcaster = Solo tú
+widgets-shared = Común a todos los widgets.
+widgets-appearance = Apariencia
+widgets-theme-dark = Oscuro
+widgets-theme-light = Claro
+widgets-theme-minimal = Mínimo
+widgets-size = Tamaño (%)
+widgets-url = Dirección para OBS
+widgets-url-hint = Añádela como fuente de navegador. Lleva el token: no la compartas.
+widgets-url-missing = No hay dirección: no se pudo leer el token de los overlays.
+widgets-copy = Copiar dirección
+widgets-copied = Copiada
+widgets-open-browser = Abrir en el navegador
+widgets-save = Guardar
+widgets-saved = Guardado. Se aplica al reiniciar SYON.
+widgets-save-failed = No se guardó: { $reason }
+widgets-launch-failed = No se pudo guardar: { $error }
+widgets-form-invalid-number = «{ $field }» debe ser un número entero.
+widgets-form-empty = «{ $field }» no puede quedar vacío.
+widgets-form-no-platforms = Elige al menos una plataforma.
+widgets-preview = Vista previa
+widgets-preview-hint = Aproximación con datos de ejemplo; la página real se ve con «Abrir en el navegador».
+
+widgets-sample-deaths = Muertes
+widgets-sample-wins = Victorias
+widgets-sample-losses = Derrotas
+widgets-sample-total = 1 204 mensajes hoy
+widgets-sample-poll = ¿Qué jugamos después?
+widgets-sample-pinned = ¡Bienvenidos al directo!
+widgets-sample-shoutout = Visita el canal de

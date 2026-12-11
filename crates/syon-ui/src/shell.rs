@@ -56,7 +56,7 @@ const fn icon(destination: Destination) -> IconName {
         Destination::Music => IconName::Play,
         Destination::Voice => IconName::Mic,
         Destination::Webhooks => IconName::ExternalLink,
-        Destination::Overlays => IconName::LayoutDashboard,
+        Destination::Widgets => IconName::LayoutDashboard,
         Destination::Settings => IconName::Settings,
     }
 }
@@ -143,6 +143,7 @@ pub(crate) struct Shell {
     connections: Entity<ConnectionsView>,
     commands: Entity<CommandsView>,
     rewards: Entity<RewardsView>,
+    widgets: Entity<WidgetsView>,
     status: Entity<StatusInfo>,
     settings: Entity<SettingsView>,
     /// Los ajustes de la interfaz que ya se aplicaron (tema, idioma y segundo plano).
@@ -174,6 +175,10 @@ impl Shell {
         let rewards = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| RewardsView::new(state, bridge, window, cx))
+        };
+        let widgets = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| WidgetsView::new(state, bridge, cx))
         };
         // Los avisos de eventos (seguidor, suscripción, canje, directo) salen arriba a la derecha, sea cual sea la
         // pantalla abierta: por eso los muestra el armazón y no una vista.
@@ -208,6 +213,7 @@ impl Shell {
             connections,
             commands,
             rewards,
+            widgets,
             status,
             _bridge: bridge,
             _pump: pump,
@@ -358,6 +364,10 @@ impl Render for Shell {
             Destination::Rewards => div()
                 .size_full()
                 .child(self.rewards.clone())
+                .into_any_element(),
+            Destination::Widgets => div()
+                .size_full()
+                .child(self.widgets.clone())
                 .into_any_element(),
             Destination::Settings => div()
                 .size_full()

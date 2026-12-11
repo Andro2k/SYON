@@ -3,6 +3,9 @@
 
 use std::collections::HashSet;
 
+/// Espera máxima de un comando, en segundos.
+pub const MAX_COMMAND_COOLDOWN_SECONDS: u64 = 3600;
+
 /// Comprueba nombre, alias y respuesta de un comando. `seen` acumula, en minúsculas, los nombres y alias de los
 /// comandos ya comprobados para rechazar repetidos. El error explica el problema en español.
 pub fn check_command(
@@ -42,6 +45,22 @@ pub fn check_command(
 pub fn check_commands(prefix: &str, commands: &[crate::ChatCommand]) -> Result<(), String> {
     let mut seen = HashSet::new();
     commands.iter().try_for_each(|command| {
+        if command.cooldown_seconds > MAX_COMMAND_COOLDOWN_SECONDS {
+            return Err(format!(
+                "chat.commands.{}.cooldown_seconds: no puede superar {MAX_COMMAND_COOLDOWN_SECONDS}",
+                command.name
+            ));
+        }
+        if command
+            .pattern
+            .as_ref()
+            .is_some_and(|pattern| pattern.trim().is_empty() || pattern.chars().count() > 500)
+        {
+            return Err(format!(
+                "chat.commands.{}.pattern: vacío o demasiado largo",
+                command.name
+            ));
+        }
         check_command(
             prefix,
             &command.name,

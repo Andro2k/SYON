@@ -1,5 +1,6 @@
+use regex::{Regex, RegexBuilder};
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     time::{Duration, Instant},
 };
 use syon_app::{ChatCommand, ChatSettings, ChatUserFilter, MinimumChatRole};
@@ -27,6 +28,8 @@ pub(crate) struct ChatAutomation {
     prior_send: [Option<Instant>; 2],
     echoes: VecDeque<(Platform, String, Option<String>, Instant)>,
     unknown_identity_skips: u64,
+    /// Expresiones regulares ya compiladas; `None` si no son válidas.
+    patterns: HashMap<String, Option<Regex>>,
 }
 
 impl ChatAutomation {
@@ -61,27 +64,15 @@ impl ChatAutomation {
         if self.duplicate(event.platform, message, now) || filtered(settings, message) {
             return None;
         }
-        let (name, args) = parse_command(&settings.prefix, &message.text)?;
-        let command = settings.commands.iter().find(|command| {
-            command.enabled && names(command).any(|candidate| candidate.eq_ignore_ascii_case(name))
-        })?;
-        if !command.platforms.is_empty() && !command.platforms.contains(&event.platform) {
-            return None;
-        }
-        if !authorized(command.minimum_role, message.roles) {
-            return None;
-        }
+        let (command, args) = self.matching(settings, event.platform, message)?;
         let user_key = message
             .author_id
             .as_deref()
             .unwrap_or_default()
             .to_lowercase();
         let command_key = command.name.to_lowercase();
-        if self.cooldowns.iter().any(|(platform, user, name, at)| {
-            *platform == event.platform
-                && user == &user_key
-                && name == &command_key
-                && now.duration_since(*at) < Duration::from_secs(settings.command_cooldown_seconds)
+        if self.cooldowns.iter().any(|(platform, user, name, until)| {
+            *platform == event.platform && user == &user_key && name == &command_key && now < *until
         }) {
             return None;
         }
@@ -108,13 +99,14 @@ impl ChatAutomation {
             return None;
         }
         let response_key = text.to_lowercase();
-        let destinations = if command.destinations.is_empty() {
-            vec![event.platform]
-        } else {
-            command.destinations.clone()
-        };
-        let platforms: Vec<_> = destinations
-            .into_iter()
+        // La espera general de respuestas iguales nunca alarga la que se eligió para este comando.
+        let response_wait = Duration::from_secs(
+            settings
+                .response_cooldown_seconds
+                .min(command.cooldown_seconds),
+        );
+        // Se responde en la plataforma donde se pidió.
+        let platforms: Vec<_> = std::iter::once(event.platform)
             .filter(|platform| {
                 let index = platform_index(*platform);
                 let interval_elapsed = self.last_send[index].is_none_or(|at| {
@@ -128,8 +120,7 @@ impl ChatAutomation {
                         .any(|(recent_platform, value, at)| {
                             *recent_platform == *platform
                                 && value == &response_key
-                                && now.duration_since(*at)
-                                    < Duration::from_secs(settings.response_cooldown_seconds)
+                                && now.duration_since(*at) < response_wait
                         });
                 interval_elapsed && response_elapsed
             })
@@ -137,8 +128,12 @@ impl ChatAutomation {
         if platforms.is_empty() {
             return None;
         }
-        self.cooldowns
-            .push_back((event.platform, user_key, command_key, now));
+        self.cooldowns.push_back((
+            event.platform,
+            user_key,
+            command_key,
+            now + Duration::from_secs(command.cooldown_seconds),
+        ));
         for platform in &platforms {
             self.response_cooldowns
                 .push_back((*platform, response_key.clone(), now));
@@ -150,6 +145,44 @@ impl ChatAutomation {
             self.response_cooldowns.pop_front();
         }
         Some(ChatResponse { platforms, text })
+    }
+
+    /// El comando que activa `message` en `platform` y sus argumentos. Un nombre o alias gana a una
+    /// expresión regular, que recibe como argumentos el mensaje entero.
+    fn matching<'a>(
+        &mut self,
+        settings: &'a ChatSettings,
+        platform: Platform,
+        message: &'a ChatMessage,
+    ) -> Option<(&'a ChatCommand, &'a str)> {
+        let usable = |command: &ChatCommand| {
+            command.enabled
+                && (command.platforms.is_empty() || command.platforms.contains(&platform))
+                && allows(&command.allowed_roles, message.roles)
+        };
+        if let Some((name, args)) = parse_command(&settings.prefix, &message.text)
+            && let Some(command) = settings.commands.iter().find(|command| {
+                command.pattern.is_none()
+                    && names(command).any(|candidate| candidate.eq_ignore_ascii_case(name))
+            })
+        {
+            return usable(command).then_some((command, args));
+        }
+        let command = settings.commands.iter().find(|command| {
+            usable(command)
+                && command.pattern.as_ref().is_some_and(|pattern| {
+                    self.patterns
+                        .entry(pattern.clone())
+                        .or_insert_with(|| {
+                            compile(pattern)
+                                .inspect_err(|error| log::warn!("engine: regex ignorada: {error}"))
+                                .ok()
+                        })
+                        .as_ref()
+                        .is_some_and(|regex| regex.is_match(&message.text))
+                })
+        })?;
+        Some((command, message.text.as_str()))
     }
 
     /// Devuelve el hueco entre envíos de `platform` cuando el envío decidido en `decided_at` falló.
@@ -265,14 +298,8 @@ impl ChatAutomation {
         {
             self.fingerprints.pop_front();
         }
-        let cooldown_ttl = Duration::from_secs(settings.command_cooldown_seconds);
-        while self
-            .cooldowns
-            .front()
-            .is_some_and(|(_, _, _, at)| now.duration_since(*at) >= cooldown_ttl)
-        {
-            self.cooldowns.pop_front();
-        }
+        // Cada comando tiene su espera, así que no vencen en el orden en que entraron.
+        self.cooldowns.retain(|(_, _, _, until)| now < *until);
         while self.cooldowns.len() > MAX_TRACKED {
             self.cooldowns.pop_front();
         }
@@ -331,6 +358,39 @@ pub(crate) fn parse_command<'a>(prefix: &str, text: &'a str) -> Option<(&'a str,
         return None;
     }
     Some((name, body[split..].trim()))
+}
+
+fn compile(pattern: &str) -> Result<Regex, String> {
+    let regex = RegexBuilder::new(pattern)
+        .size_limit(1 << 20)
+        .build()
+        .map_err(|error| error.to_string())?;
+    if regex.is_match("") {
+        return Err("coincide con un texto vacío: respondería a cualquier mensaje".to_owned());
+    }
+    Ok(regex)
+}
+
+/// Comprueba que `pattern` sirve para activar un comando.
+///
+/// # Errors
+///
+/// Explica el fallo de sintaxis, o que la expresión coincidiría con cualquier mensaje.
+pub fn check_pattern(pattern: &str) -> Result<(), String> {
+    compile(pattern).map(drop)
+}
+
+/// Si `roles` permite usar un comando limitado a `allowed`.
+fn allows(allowed: &[MinimumChatRole], roles: ChatRoles) -> bool {
+    allowed.is_empty()
+        || roles.broadcaster
+        || allowed.iter().any(|role| match role {
+            MinimumChatRole::Everyone => true,
+            MinimumChatRole::Subscriber => roles.subscriber,
+            MinimumChatRole::Vip => roles.vip,
+            MinimumChatRole::Moderator => roles.moderator,
+            MinimumChatRole::Broadcaster => false,
+        })
 }
 
 /// Si `roles` alcanza el nivel `minimum`. La jerarquía es acumulativa: cada nivel incluye a los de arriba.
@@ -432,8 +492,12 @@ mod tests {
             response: "Hola {user} {platform} {args}".into(),
             enabled: true,
             platforms: vec![],
-            destinations: vec![],
-            minimum_role: role,
+            allowed_roles: match role {
+                MinimumChatRole::Everyone => vec![],
+                role => vec![role],
+            },
+            pattern: None,
+            cooldown_seconds: 5,
         }
     }
 
@@ -740,7 +804,7 @@ mod tests {
     }
 
     #[test]
-    fn enfriamientos_se_aplican_en_la_plataforma_de_destino() {
+    fn se_responde_donde_se_pide_y_alli_se_aplica_el_enfriamiento() {
         let now = Instant::now();
         let mut settings = ChatSettings {
             duplicate_window_seconds: 1,
@@ -749,12 +813,12 @@ mod tests {
             ..ChatSettings::default()
         };
         let mut configured = command(MinimumChatRole::Everyone);
-        configured.destinations = vec![Platform::Kick];
         configured.response = "respuesta fija".into();
         settings.commands.push(configured);
         let mut automation = ChatAutomation::default();
 
-        let first = event("!saluda", "first", ChatRoles::default());
+        let mut first = event("!saluda", "first", ChatRoles::default());
+        first.platform = Platform::Kick;
         assert_eq!(
             automation
                 .process(&settings, &first, now)
@@ -849,5 +913,24 @@ mod tests {
         let mut automation = ChatAutomation::default();
         let input = event("!saluda", "5", ChatRoles::default());
         assert!(automation.process(&settings, &input, now).is_some());
+    }
+
+    #[test]
+    fn una_regex_activa_el_comando_en_cualquier_parte_del_mensaje() {
+        let mut configured = command(MinimumChatRole::Everyone);
+        configured.pattern = Some(r"(?i)\bdiscord\b".into());
+        let settings = ChatSettings {
+            commands: vec![configured],
+            ..ChatSettings::default()
+        };
+        let message = event("pasa el Discord porfa", "regex", ChatRoles::default());
+        let mut automation = ChatAutomation::default();
+        assert!(
+            automation
+                .process(&settings, &message, Instant::now())
+                .is_some()
+        );
+        assert!(check_pattern("(").is_err());
+        assert!(check_pattern("a*").is_err());
     }
 }

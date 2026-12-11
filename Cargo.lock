@@ -8025,6 +8025,7 @@ dependencies = [
  "jiff 1.1.1",
  "log",
  "rand 0.10.4",
+ "regex",
  "syon-app",
  "syon-assets-http",
  "syon-domain",
