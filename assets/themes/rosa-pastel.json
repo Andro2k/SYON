@@ -1,0 +1,173 @@
+{
+  "$schema": "https://github.com/longbridge/gpui-kit/raw/refs/heads/main/.theme-schema.json",
+  "name": "Rosa Pastel",
+  "author": "SYON",
+  "themes": [
+    {
+      "name": "Rosa Pastel Light",
+      "mode": "light",
+      "shadow": false,
+      "colors": {
+        "background": "#FFF8FA",
+        "foreground": "#4A2B38",
+        "border": "#F2CFDB",
+        "input.border": "#F2CFDB",
+        "ring": "#B4416A",
+        "caret": "#B4416A",
+        "muted.background": "#FDEFF3",
+        "muted.foreground": "#856371",
+        "popover.background": "#FDEFF3",
+        "popover.foreground": "#4A2B38",
+        "accent.background": "#F8D5E1",
+        "accent.foreground": "#4A2B38",
+        "primary.background": "#B4416A",
+        "primary.foreground": "#FFFFFF",
+        "primary.hover.background": "#9E3359",
+        "primary.active.background": "#9E3359",
+        "secondary.background": "#FBE3EB",
+        "secondary.foreground": "#4A2B38",
+        "secondary.hover.background": "#F8D5E1",
+        "secondary.active.background": "#F8D5E1",
+        "list.active.background": "#B4416A26",
+        "list.active.border": "#B4416A",
+        "list.hover.background": "#FBE3EB",
+        "list.even.background": "#FDEFF3",
+        "table.head.background": "#FDEFF3",
+        "table.head.foreground": "#856371",
+        "table.hover.background": "#FBE3EB",
+        "table.row.border": "#F2CFDB",
+        "sidebar.background": "#FDEFF3",
+        "sidebar.foreground": "#4A2B38",
+        "sidebar.border": "#F2CFDB",
+        "sidebar.accent.background": "#F8D5E1",
+        "sidebar.accent.foreground": "#4A2B38",
+        "title_bar.background": "#FDEFF3",
+        "title_bar.border": "#F2CFDB",
+        "status_bar.background": "#FDEFF3",
+        "tab_bar.background": "#FDEFF3",
+        "tab.background": "#FDEFF3",
+        "tab.foreground": "#856371",
+        "tab.active.background": "#FFF8FA",
+        "tab.active.foreground": "#4A2B38",
+        "switch.background": "#F2CFDB",
+        "switch.thumb.background": "#FFFFFF",
+        "selection.background": "#B4416A4D",
+        "link": "#B4416A",
+        "scrollbar.background": "#FFF8FA00",
+        "scrollbar.thumb.background": "#F2CFDB",
+        "base.red": "#C0364B",
+        "base.green": "#2F7D55",
+        "base.yellow": "#96660F",
+        "base.blue": "#4363B0",
+        "base.magenta": "#B4416A",
+        "base.cyan": "#1F7480"
+      },
+      "highlight": {
+        "editor.foreground": "#4A2B38",
+        "editor.background": "#FFF8FA",
+        "editor.active_line.background": "#FDEFF3",
+        "editor.line_number": "#856371",
+        "syntax": {
+          "keyword": {
+            "color": "#B4416A"
+          },
+          "string": {
+            "color": "#2F7D55"
+          },
+          "function": {
+            "color": "#4363B0"
+          },
+          "number": {
+            "color": "#96660F"
+          },
+          "comment": {
+            "color": "#856371"
+          }
+        }
+      }
+    },
+    {
+      "name": "Rosa Pastel Dark",
+      "mode": "dark",
+      "shadow": false,
+      "colors": {
+        "background": "#1F181C",
+        "foreground": "#F6E4EB",
+        "border": "#44323C",
+        "input.border": "#44323C",
+        "ring": "#F5A9C4",
+        "caret": "#F5A9C4",
+        "muted.background": "#261D22",
+        "muted.foreground": "#B99BA8",
+        "popover.background": "#261D22",
+        "popover.foreground": "#F6E4EB",
+        "accent.background": "#40303A",
+        "accent.foreground": "#F6E4EB",
+        "primary.background": "#F5A9C4",
+        "primary.foreground": "#3D1727",
+        "primary.hover.background": "#F8BDD2",
+        "primary.active.background": "#F8BDD2",
+        "secondary.background": "#30242B",
+        "secondary.foreground": "#F6E4EB",
+        "secondary.hover.background": "#40303A",
+        "secondary.active.background": "#40303A",
+        "list.active.background": "#F5A9C426",
+        "list.active.border": "#F5A9C4",
+        "list.hover.background": "#30242B",
+        "list.even.background": "#261D22",
+        "table.head.background": "#261D22",
+        "table.head.foreground": "#B99BA8",
+        "table.hover.background": "#30242B",
+        "table.row.border": "#44323C",
+        "sidebar.background": "#261D22",
+        "sidebar.foreground": "#F6E4EB",
+        "sidebar.border": "#44323C",
+        "sidebar.accent.background": "#40303A",
+        "sidebar.accent.foreground": "#F6E4EB",
+        "title_bar.background": "#261D22",
+        "title_bar.border": "#44323C",
+        "status_bar.background": "#261D22",
+        "tab_bar.background": "#261D22",
+        "tab.background": "#261D22",
+        "tab.foreground": "#B99BA8",
+        "tab.active.background": "#1F181C",
+        "tab.active.foreground": "#F6E4EB",
+        "switch.background": "#44323C",
+        "switch.thumb.background": "#FFFFFF",
+        "selection.background": "#F5A9C44D",
+        "link": "#F5A9C4",
+        "scrollbar.background": "#1F181C00",
+        "scrollbar.thumb.background": "#44323C",
+        "base.red": "#F28B96",
+        "base.green": "#9AD9B2",
+        "base.yellow": "#F2D08A",
+        "base.blue": "#A9C1F5",
+        "base.magenta": "#F5A9C4",
+        "base.cyan": "#9BDCE0"
+      },
+      "highlight": {
+        "editor.foreground": "#F6E4EB",
+        "editor.background": "#1F181C",
+        "editor.active_line.background": "#261D22",
+        "editor.line_number": "#B99BA8",
+        "syntax": {
+          "keyword": {
+            "color": "#F5A9C4"
+          },
+          "string": {
+            "color": "#9AD9B2"
+          },
+          "function": {
+            "color": "#A9C1F5"
+          },
+          "number": {
+            "color": "#F2D08A"
+          },
+          "comment": {
+            "color": "#B99BA8"
+          }
+        }
+      }
+    }
+  ]
+}
