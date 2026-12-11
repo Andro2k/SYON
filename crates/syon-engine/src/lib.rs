@@ -34,6 +34,7 @@ mod webhooks;
 mod widgets;
 
 pub use chat::{ChatHandle, SendResult};
+pub use commands::check_pattern;
 pub use credentials::{AppCredentials, PlatformCredentials};
 pub use engine::{Engine, StartError};
 pub use event_bus::EventBus;

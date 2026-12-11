@@ -51,6 +51,16 @@ pub fn check_commands(prefix: &str, commands: &[crate::ChatCommand]) -> Result<(
                 command.name
             ));
         }
+        if command
+            .pattern
+            .as_ref()
+            .is_some_and(|pattern| pattern.trim().is_empty() || pattern.chars().count() > 500)
+        {
+            return Err(format!(
+                "chat.commands.{}.pattern: vacío o demasiado largo",
+                command.name
+            ));
+        }
         check_command(
             prefix,
             &command.name,

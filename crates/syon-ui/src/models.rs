@@ -806,7 +806,7 @@ fn replace<T: PartialEq>(slot: &mut T, value: T) -> bool {
 mod tests {
     use super::*;
     use crate::toasts::Change;
-    use syon_app::{ChatCommand, MinimumChatRole, RewardDisplay, RewardKey};
+    use syon_app::{ChatCommand, RewardDisplay, RewardKey};
     use syon_domain::{ChatMessage, User};
 
     fn chat_event(platform: Platform, id: &str, text: &str) -> Event {
@@ -1063,8 +1063,8 @@ mod tests {
             response: "hola".to_owned(),
             enabled: true,
             platforms: Vec::new(),
-            destinations: Vec::new(),
-            minimum_role: MinimumChatRole::default(),
+            allowed_roles: Vec::new(),
+            pattern: None,
             cooldown_seconds: 5,
         });
         let reload = |settings: &Settings| UiMessage::SettingsReloaded {

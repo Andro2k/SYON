@@ -15,13 +15,13 @@ use gpui_kit::component::{
     StyledExt, WindowExt as _,
     button::{Button, ButtonVariant, ButtonVariants as _},
     checkbox::Checkbox,
+    combobox::{Combobox, ComboboxState},
     h_flex,
     input::{
         InlineToken, Input, InputContent, InputEvent, InputState, InputToken, NumberInput,
-        Textarea, TextareaState,
+        TextDecoration, Textarea, TextareaState,
     },
     menu::{DropdownMenu as _, PopupMenuItem},
-    select::{Select, SelectState},
     switch::Switch,
     tab::{Tab, TabBar},
     table::{Column, DataTable, TableDelegate, TableState},
@@ -37,6 +37,14 @@ use gpui_kit::{
 use std::{ops::Range, rc::Rc};
 use syon_app::{ChatCommand, MAX_COMMAND_COOLDOWN_SECONDS, MinimumChatRole, check_commands};
 use syon_domain::Platform;
+use syon_engine::check_pattern;
+
+const ASSIGNABLE_ROLES: [MinimumChatRole; 4] = [
+    MinimumChatRole::Subscriber,
+    MinimumChatRole::Vip,
+    MinimumChatRole::Moderator,
+    MinimumChatRole::Broadcaster,
+];
 
 const ROLES: [MinimumChatRole; 5] = [
     MinimumChatRole::Everyone,
@@ -133,6 +141,7 @@ fn without_prefix(name: &str, prefix: &str) -> String {
 /// Filtros de las cabeceras; `None` no filtra.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 struct Filters {
+    /// `Everyone` deja los comandos sin restricción.
     role: Option<MinimumChatRole>,
     platform: Option<Platform>,
     enabled: Option<bool>,
@@ -141,15 +150,17 @@ struct Filters {
 /// Si `command` pasa los filtros y su nombre, algún alias o la respuesta contienen `query`.
 fn is_shown(command: &ChatCommand, filters: Filters, query: &str, prefix: &str) -> bool {
     let query = without_prefix(query, prefix).to_lowercase();
-    filters.role.is_none_or(|role| command.minimum_role == role)
-        && filters.platform.is_none_or(|platform| {
-            command.platforms.is_empty() || command.platforms.contains(&platform)
-        })
-        && filters
-            .enabled
-            .is_none_or(|enabled| command.enabled == enabled)
+    filters.role.is_none_or(|role| match role {
+        MinimumChatRole::Everyone => command.allowed_roles.is_empty(),
+        role => command.allowed_roles.contains(&role),
+    }) && filters.platform.is_none_or(|platform| {
+        command.platforms.is_empty() || command.platforms.contains(&platform)
+    }) && filters
+        .enabled
+        .is_none_or(|enabled| command.enabled == enabled)
         && std::iter::once(&command.name)
             .chain(&command.aliases)
+            .chain(&command.pattern)
             .chain(std::iter::once(&command.response))
             .any(|text| text.to_lowercase().contains(&query))
 }
@@ -180,7 +191,7 @@ const COOLDOWN: usize = 5;
 const ENABLED: usize = 6;
 
 /// Ancho de todas las columnas menos la de la respuesta, que ocupa el resto.
-const OTHER_COLUMNS: f32 = 160.0 + 180.0 + 150.0 + 130.0 + 90.0 + 100.0 + 42.0;
+const OTHER_COLUMNS: f32 = 160.0 + 180.0 + 210.0 + 130.0 + 90.0 + 74.0 + 42.0;
 const MIN_RESPONSE: f32 = 220.0;
 
 fn columns(response: Pixels) -> Vec<Column> {
@@ -191,12 +202,21 @@ fn columns(response: Pixels) -> Vec<Column> {
         Column::new("name", t!("commands-column-name")).width(px(160.0)),
         Column::new("response", t!("commands-response")).width(response),
         Column::new("aliases", t!("commands-column-aliases")).width(px(180.0)),
-        Column::new("role", t!("commands-column-role")).width(px(150.0)),
+        Column::new("role", t!("commands-column-role")).width(px(210.0)),
         Column::new("platforms", t!("commands-column-platforms")).width(px(130.0)),
         locked(Column::new("cooldown", t!("commands-column-cooldown")).width(px(90.0))),
         pinned_right(Column::new("enabled", t!("commands-column-enabled")).width(px(74.0))),
         pinned_right(Column::new("options", "").width(px(42.0))),
     ]
+}
+
+/// Los roles del comando, o «Todos» si no tiene restricción.
+fn shown_roles(command: &ChatCommand) -> Vec<MinimumChatRole> {
+    if command.allowed_roles.is_empty() {
+        vec![MinimumChatRole::Everyone]
+    } else {
+        command.allowed_roles.clone()
+    }
 }
 
 fn role_tag(role: MinimumChatRole) -> Tag {
@@ -224,6 +244,9 @@ struct CommandsTable {
 
 impl CommandsTable {
     fn aliases(&self, command: &ChatCommand) -> String {
+        if let Some(pattern) = &command.pattern {
+            return format!("RegEx: {pattern}");
+        }
         if command.aliases.is_empty() {
             return "-".to_owned();
         }
@@ -253,7 +276,11 @@ impl CommandsTable {
                         role: Some(role),
                         ..current
                     };
-                    (role_label(role), filters)
+                    let label = match role {
+                        MinimumChatRole::Everyone => t!("commands-filter-unrestricted"),
+                        role => role_label(role),
+                    };
+                    (label, filters)
                 }))
                 .collect(),
             ),
@@ -404,7 +431,9 @@ impl TableDelegate for CommandsTable {
             RESPONSE => text(command.response.clone()).into_any_element(),
             ALIASES => text(self.aliases(command)).into_any_element(),
             ROLE => h_flex()
-                .child(role_tag(command.minimum_role))
+                .gap_1()
+                .overflow_hidden()
+                .children(shown_roles(command).into_iter().map(role_tag))
                 .into_any_element(),
             PLATFORM => {
                 let mut row = h_flex().gap_2();
@@ -433,7 +462,11 @@ impl TableDelegate for CommandsTable {
             NAME => format!("{}{}", self.prefix, command.name),
             RESPONSE => command.response.clone(),
             ALIASES => self.aliases(command),
-            ROLE => role_label(command.minimum_role),
+            ROLE => shown_roles(command)
+                .into_iter()
+                .map(role_label)
+                .collect::<Vec<_>>()
+                .join(", "),
             COOLDOWN => format!("{} s", command.cooldown_seconds),
             _ => return None,
         };
@@ -714,10 +747,11 @@ struct CommandForm {
     aliases: Entity<InputState>,
     response: Entity<TextareaState>,
     cooldown: Entity<InputState>,
-    role: Entity<SelectState<Vec<SharedString>>>,
+    roles: Entity<ComboboxState<Vec<SharedString>>>,
+    pattern: Entity<TextareaState>,
+    use_pattern: bool,
     enabled: bool,
-    origins: Vec<Platform>,
-    destinations: Vec<Platform>,
+    platforms: Vec<Platform>,
     error: Option<String>,
     _subscriptions: Vec<Subscription>,
 }
@@ -750,19 +784,34 @@ impl CommandForm {
                 .max(MAX_COMMAND_COOLDOWN_SECONDS as f64)
                 .default_value(cooldown)
         });
-        let minimum = command.map(|c| c.minimum_role).unwrap_or_default();
-        let selected = ROLES.iter().position(|role| *role == minimum);
-        let roles: Vec<SharedString> = ROLES.iter().map(|role| role_label(*role).into()).collect();
-        let role = cx.new(|cx| {
-            SelectState::new(
-                roles,
-                selected.map(|row| IndexPath::default().row(row)),
-                window,
-                cx,
-            )
+        let selected = ASSIGNABLE_ROLES
+            .iter()
+            .enumerate()
+            .filter(|(_, role)| command.is_some_and(|c| c.allowed_roles.contains(role)))
+            .map(|(row, _)| IndexPath::new(row))
+            .collect();
+        let labels: Vec<SharedString> = ASSIGNABLE_ROLES
+            .iter()
+            .map(|role| role_label(*role).into())
+            .collect();
+        let roles = cx.new(|cx| ComboboxState::new(labels, selected, window, cx).multiple(true));
+        let saved = command.and_then(|c| c.pattern.clone());
+        let use_pattern = saved.is_some();
+        let pattern = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .rows(4)
+                .placeholder(r"(?i)\b(hola|buenas)\b")
+                .default_value(saved.unwrap_or_default())
         });
+        pattern.update(cx, highlight_pattern);
         response.update(cx, mark_variables);
         let subscriptions = vec![
+            cx.subscribe(&pattern, |_, pattern, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    pattern.update(cx, highlight_pattern);
+                    cx.notify();
+                }
+            }),
             cx.subscribe_in(&name, window, |_, name, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::Change) {
                     name.update(cx, |state, cx| {
@@ -793,10 +842,14 @@ impl CommandForm {
             aliases,
             response,
             cooldown,
-            role,
+            roles,
+            pattern,
+            use_pattern,
             enabled: command.is_none_or(|c| c.enabled),
-            origins: command.map(|c| c.platforms.clone()).unwrap_or_default(),
-            destinations: command.map(|c| c.destinations.clone()).unwrap_or_default(),
+            // Sin lista guardada vale para todas: se muestran todas marcadas.
+            platforms: command
+                .filter(|c| !c.platforms.is_empty())
+                .map_or_else(|| PLATFORMS.to_vec(), |c| c.platforms.clone()),
             error: None,
         }
     }
@@ -810,12 +863,25 @@ impl CommandForm {
             .trim()
             .parse::<u64>()
             .map_err(|_| t!("commands-cooldown-invalid"))?;
-        let minimum_role = self
-            .role
-            .read(cx)
-            .selected_index(cx)
-            .and_then(|index| ROLES.get(index.row).copied())
-            .unwrap_or_default();
+        let labels = self.roles.read(cx).selected_values();
+        let allowed_roles = ASSIGNABLE_ROLES
+            .into_iter()
+            .filter(|role| {
+                labels
+                    .iter()
+                    .any(|label| label.as_ref() == role_label(*role))
+            })
+            .collect();
+        if self.platforms.is_empty() {
+            return Err(t!("commands-platforms-required"));
+        }
+        let pattern = if self.use_pattern {
+            let pattern = self.pattern.read(cx).value().replace(['\r', '\n'], "");
+            check_pattern(&pattern)?;
+            Some(pattern)
+        } else {
+            None
+        };
         Ok(ChatCommand {
             name: sanitize_name(self.name.read(cx).value().trim()),
             aliases: parse_aliases(&self.aliases.read(cx).value()),
@@ -828,9 +894,14 @@ impl CommandForm {
                 .trim()
                 .to_owned(),
             enabled: self.enabled,
-            platforms: self.origins.clone(),
-            destinations: self.destinations.clone(),
-            minimum_role,
+            // Todas marcadas se guarda como lista vacía.
+            platforms: if PLATFORMS.iter().all(|p| self.platforms.contains(p)) {
+                Vec::new()
+            } else {
+                self.platforms.clone()
+            },
+            allowed_roles,
+            pattern,
             cooldown_seconds,
         })
     }
@@ -854,28 +925,17 @@ impl CommandForm {
         }
     }
 
-    fn platforms(&self, origin: bool, cx: &mut Context<Self>) -> impl IntoElement {
-        let selected = if origin {
-            &self.origins
-        } else {
-            &self.destinations
-        };
-        let id = if origin { "origin" } else { "destination" };
+    fn platform_boxes(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let mut row = h_flex().gap_4();
         for (index, platform) in PLATFORMS.into_iter().enumerate() {
             row = row.child(
-                Checkbox::new((id, index))
+                Checkbox::new(("command-platform-box", index))
                     .label(brand(platform).0)
-                    .checked(selected.contains(&platform))
+                    .checked(self.platforms.contains(&platform))
                     .on_click(cx.listener(move |this, checked: &bool, _, cx| {
-                        let list = if origin {
-                            &mut this.origins
-                        } else {
-                            &mut this.destinations
-                        };
-                        list.retain(|other| *other != platform);
+                        this.platforms.retain(|other| *other != platform);
                         if *checked {
-                            list.push(platform);
+                            this.platforms.push(platform);
                         }
                         cx.notify();
                     })),
@@ -916,7 +976,7 @@ impl CommandForm {
         let theme = cx.theme();
         let platform = PLATFORMS
             .into_iter()
-            .find(|platform| self.origins.is_empty() || self.origins.contains(platform))
+            .find(|platform| self.platforms.contains(platform))
             .map_or_else(String::new, |platform| brand(platform).0.to_lowercase());
         let (text, ranges) = preview(&self.response.read(cx).value(), &platform);
         let style = HighlightStyle {
@@ -970,7 +1030,7 @@ impl CommandForm {
                             .flex_1()
                             .gap_1()
                             .child(label(t!("commands-role")))
-                            .child(Select::new(&self.role)),
+                            .child(Combobox::new(&self.roles).placeholder(t!("commands-everyone"))),
                     ),
             )
             .child(
@@ -985,15 +1045,88 @@ impl CommandForm {
     }
 
     fn advanced(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let (muted, danger) = (cx.theme().muted_foreground, cx.theme().danger);
+        let value = self.pattern.read(cx).value();
+        let invalid = (!value.is_empty())
+            .then(|| check_pattern(&value).err())
+            .flatten();
         v_flex()
             .gap_2()
             .child(label(t!("commands-aliases")))
-            .child(Input::new(&self.aliases))
-            .child(label(t!("commands-origin")))
-            .child(self.platforms(true, cx))
-            .child(label(t!("commands-destination")))
-            .child(self.platforms(false, cx))
+            .child(Input::new(&self.aliases).disabled(self.use_pattern))
+            .child(label(t!("commands-platforms")))
+            .child(self.platform_boxes(cx))
+            .child(
+                Checkbox::new("command-use-pattern")
+                    .label(t!("commands-use-pattern"))
+                    .checked(self.use_pattern)
+                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                        this.use_pattern = *checked;
+                        cx.notify();
+                    })),
+            )
+            .when(self.use_pattern, |this| {
+                this.child(Textarea::new(&self.pattern))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(t!("commands-pattern-help")),
+                    )
+                    .when_some(invalid, |this, error| {
+                        this.child(div().text_xs().text_color(danger).child(error))
+                    })
+            })
     }
+}
+
+/// Colorea la sintaxis de la expresión regular del campo.
+fn highlight_pattern(state: &mut TextareaState, cx: &mut Context<TextareaState>) {
+    let theme = cx.theme();
+    let colors = [theme.warning, theme.info, theme.success, theme.danger];
+    let decorations = pattern_spans(&state.value())
+        .into_iter()
+        .map(|(range, part)| {
+            let style = HighlightStyle {
+                color: Some(colors[part as usize]),
+                ..HighlightStyle::default()
+            };
+            TextDecoration::new(range, style)
+        })
+        .collect();
+    state.set_decorations(decorations, cx);
+}
+
+/// Clase de cada trozo resaltado de una expresión regular.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum PatternPart {
+    Escape,
+    Group,
+    Quantifier,
+    Anchor,
+}
+
+/// Escapes, grupos, cuantificadores y anclas de `pattern`; el resto es texto literal.
+fn pattern_spans(pattern: &str) -> Vec<(Range<usize>, PatternPart)> {
+    let mut spans = Vec::new();
+    let mut chars = pattern.char_indices();
+    while let Some((start, c)) = chars.next() {
+        let mut end = start + c.len_utf8();
+        let part = match c {
+            '\\' => {
+                if let Some((at, next)) = chars.next() {
+                    end = at + next.len_utf8();
+                }
+                PatternPart::Escape
+            }
+            '(' | ')' | '|' | '[' | ']' => PatternPart::Group,
+            '*' | '+' | '?' | '{' | '}' => PatternPart::Quantifier,
+            '^' | '$' | '.' => PatternPart::Anchor,
+            _ => continue,
+        };
+        spans.push((start..end, part));
+    }
+    spans
 }
 
 fn label(text: String) -> gpui_kit::Div {
@@ -1020,7 +1153,7 @@ impl Render for CommandForm {
             .gap_3()
             .child(tabs)
             // Alto mínimo común para que el diálogo no salte al cambiar de pestaña.
-            .child(div().min_h(px(340.0)).child(body))
+            .child(div().min_h(px(460.0)).child(body))
             .when_some(self.error.clone(), |this, error| {
                 this.child(div().text_color(danger).child(error))
             })
@@ -1067,6 +1200,15 @@ mod tests {
     }
 
     #[test]
+    fn la_regex_se_trocea_por_su_sintaxis() {
+        let parts = pattern_spans(r"\ba+");
+        assert_eq!(
+            parts,
+            [(0..2, PatternPart::Escape), (3..4, PatternPart::Quantifier)]
+        );
+    }
+
+    #[test]
     fn la_busqueda_y_los_filtros_se_combinan() {
         let command = ChatCommand {
             name: "discord".to_owned(),
@@ -1074,8 +1216,8 @@ mod tests {
             response: "Enlace".to_owned(),
             enabled: true,
             platforms: vec![Platform::Kick],
-            destinations: Vec::new(),
-            minimum_role: MinimumChatRole::Vip,
+            allowed_roles: vec![MinimumChatRole::Vip],
+            pattern: None,
             cooldown_seconds: 5,
         };
         let none = Filters::default();

@@ -97,9 +97,16 @@ struct CommandSection {
     #[serde(default)]
     platforms: Vec<String>,
     #[serde(default)]
+    /// Ya no se usa (se responde donde se pidió); se lee para no rechazar archivos anteriores.
+    #[serde(skip_serializing)]
     destinations: Vec<String>,
-    #[serde(default = "everyone_name")]
+    /// Forma anterior de `allowed_roles`; solo se lee.
+    #[serde(default = "everyone_name", skip_serializing)]
     minimum_role: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    allowed_roles: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pattern: Option<String>,
     /// Ausente en los archivos anteriores: se usa `chat.command_cooldown_seconds`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     cooldown_seconds: Option<u64>,
@@ -119,6 +126,18 @@ struct UserFilterSection {
     author_id: Option<String>,
     name: Option<String>,
 }
+/// Traduce el nivel mínimo de los archivos anteriores a la lista de roles que lo alcanzaban.
+fn roles_from_minimum(minimum: MinimumChatRole) -> Vec<MinimumChatRole> {
+    use MinimumChatRole::{Broadcaster, Everyone, Moderator, Subscriber, Vip};
+    match minimum {
+        Everyone => Vec::new(),
+        Subscriber => vec![Subscriber, Vip, Moderator],
+        Vip => vec![Vip, Moderator],
+        Moderator => vec![Moderator],
+        Broadcaster => vec![Broadcaster],
+    }
+}
+
 fn parse_role(name: &str) -> Option<MinimumChatRole> {
     match name {
         "everyone" => Some(MinimumChatRole::Everyone),
@@ -164,8 +183,16 @@ impl From<&ChatSettings> for ChatSection {
                             .to_string()
                         })
                         .collect(),
-                    destinations: command.destinations.iter().map(platform_name).collect(),
-                    minimum_role: role_name(command.minimum_role),
+                    destinations: Vec::new(),
+                    minimum_role: everyone_name(),
+                    allowed_roles: Some(
+                        command
+                            .allowed_roles
+                            .iter()
+                            .map(|role| role_name(*role))
+                            .collect(),
+                    ),
+                    pattern: command.pattern.clone(),
                     cooldown_seconds: Some(command.cooldown_seconds),
                 })
                 .collect(),
@@ -244,14 +271,26 @@ impl TryFrom<ChatSection> for ChatSettings {
                     platforms.push(parsed);
                 }
             }
-            let destinations =
-                parse_platforms(&command.destinations, &command.name, "destinations")?;
             let minimum_role = parse_role(&command.minimum_role).ok_or_else(|| {
                 format!(
                     "chat.commands.{}.minimum_role: rol desconocido {}",
                     command.name, command.minimum_role
                 )
             })?;
+            let allowed_roles = match &command.allowed_roles {
+                Some(names) => names
+                    .iter()
+                    .map(|name| {
+                        parse_role(name).ok_or_else(|| {
+                            format!(
+                                "chat.commands.{}.allowed_roles: rol desconocido {name}",
+                                command.name
+                            )
+                        })
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+                None => roles_from_minimum(minimum_role),
+            };
             let cooldown_seconds = command
                 .cooldown_seconds
                 .unwrap_or(section.command_cooldown_seconds);
@@ -267,8 +306,8 @@ impl TryFrom<ChatSection> for ChatSettings {
                 response: command.response,
                 enabled: command.enabled,
                 platforms,
-                destinations,
-                minimum_role,
+                allowed_roles,
+                pattern: command.pattern,
                 cooldown_seconds,
             });
         }
@@ -499,19 +538,6 @@ fn platform_name(platform: &Platform) -> String {
         Platform::Twitch => "twitch",
     }
     .into()
-}
-
-fn parse_platforms(values: &[String], name: &str, field: &str) -> Result<Vec<Platform>, String> {
-    values
-        .iter()
-        .map(|platform| match platform.as_str() {
-            "kick" => Ok(Platform::Kick),
-            "twitch" => Ok(Platform::Twitch),
-            _ => Err(format!(
-                "chat.commands.{name}.{field}: plataforma desconocida {platform}"
-            )),
-        })
-        .collect()
 }
 
 /// Nombre del nivel de log tal como se escribe en el archivo.

@@ -605,8 +605,8 @@ mod tests {
             response: "Hola {user}: {args}".into(),
             enabled: true,
             platforms: vec![Platform::Kick, Platform::Twitch],
-            destinations: vec![Platform::Twitch],
-            minimum_role: MinimumChatRole::Moderator,
+            allowed_roles: vec![MinimumChatRole::Vip, MinimumChatRole::Moderator],
+            pattern: Some(r"(?i)\bhola\b".to_owned()),
             cooldown_seconds: 30,
         });
         settings.chat.ignored_users.push(ChatUserFilter {

@@ -406,7 +406,7 @@ const fn platform_name(platform: Platform) -> &'static str {
 mod tests {
     use super::*;
     use std::path::PathBuf;
-    use syon_app::{MinimumChatRole, RewardDisplay, RewardKey};
+    use syon_app::{RewardDisplay, RewardKey};
     use syon_domain::{ChatMessage, ChatRoles, MessageId, Timestamp, User};
 
     fn command(name: &str, enabled: bool) -> ChatCommand {
@@ -416,8 +416,8 @@ mod tests {
             response: "hola".to_owned(),
             enabled,
             platforms: Vec::new(),
-            destinations: Vec::new(),
-            minimum_role: MinimumChatRole::default(),
+            allowed_roles: Vec::new(),
+            pattern: None,
             cooldown_seconds: 5,
         }
     }

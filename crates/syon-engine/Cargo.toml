@@ -27,6 +27,7 @@ log.workspace = true
 env_logger.workspace = true
 jiff.workspace = true
 rand.workspace = true
+regex.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
