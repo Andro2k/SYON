@@ -2,6 +2,16 @@ use std::{error::Error, fmt};
 use syon_app::KickSettings;
 use syon_domain::Platform;
 use syon_platform_kick::KickChannel;
+use syon_platform_twitch as twitch;
+
+/// Los permisos de la cuenta que SYON pide al iniciar sesión en `platform`, tal como los llama la plataforma. La
+/// interfaz los explica a la persona antes de pedirle que autorice (ADR-0045).
+pub const fn required_scopes(platform: Platform) -> &'static [&'static str] {
+    match platform {
+        Platform::Kick => &syon_platform_kick::DEFAULT_SCOPES,
+        Platform::Twitch => &twitch::DEFAULT_SCOPES,
+    }
+}
 
 /// Resultado de arrancar una plataforma activada en los ajustes (diseño 003, sección 5).
 #[derive(Debug)]
@@ -129,6 +139,18 @@ mod tests {
             enabled: true,
             channel: channel.to_owned(),
             ..KickSettings::default()
+        }
+    }
+
+    #[test]
+    fn cada_plataforma_pide_permisos_sin_repetir() {
+        for platform in [Platform::Kick, Platform::Twitch] {
+            let scopes = required_scopes(platform);
+            assert!(!scopes.is_empty(), "{platform:?}");
+            let mut sorted = scopes.to_vec();
+            sorted.sort_unstable();
+            sorted.dedup();
+            assert_eq!(sorted.len(), scopes.len(), "{platform:?}");
         }
     }
 

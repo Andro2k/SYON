@@ -46,6 +46,7 @@ pub use overlay_token::{OverlayTokenFileError, load_or_create as load_or_create_
 pub use paths::{AppPaths, PathsError};
 pub use platforms::{
     CatalogStart, CatalogStartError, PlatformStart, PlatformStartError, PlatformStartWarning,
+    required_scopes,
 };
 pub use rewards::{LogOverlay, RewardObserver, RewardOutcome, RewardService};
 pub use subscriber::SubscriberStats;
