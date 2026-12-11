@@ -20,8 +20,10 @@
 use crate::i18n::t;
 use crate::models::{
     AvatarImage, BusLoad, CatalogState, ChatSendReport, EmoteImageState, LoginState, MappingsState,
-    MusicModel, OverlaysModel, RewardActivity, StartState,
+    MusicModel, OverlaysModel, RewardActivity, StartState, WebhookRow, WebhookTestState,
+    WebhooksState,
 };
+use crate::webhook_admin::{self, NewWebhook, WebhookAdminError};
 use std::{
     future::Future,
     io,
@@ -38,11 +40,12 @@ use std::{
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit,
     NewMapping, NewReward, OverlaySettings, RewardStore, Settings, UiSettings,
+    WebhookEndpointStore,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
     AppCredentials, Engine, LoginError, LoginOutcome, MusicHandle, OverlayPage,
-    PlatformCredentials, PlatformStart, RewardOutcome, overlay_urls,
+    PlatformCredentials, PlatformStart, RewardOutcome, new_webhook_endpoint_id, overlay_urls,
 };
 
 /// Nombre con el que el puente se suscribe al bus; aparece en `EventBus::stats` y en el registro.
@@ -162,6 +165,17 @@ pub enum UiMessage {
     RewardMappings(MappingsState),
     /// Un alta, edición o baja de asociación no se pudo hacer; el texto dice por qué.
     RewardMappingFailed(String),
+    /// Los destinos de webhooks que hay guardados ahora.
+    Webhooks(WebhooksState),
+    /// Un alta, baja o interruptor de un destino no se pudo hacer; el texto dice por qué.
+    WebhookFailed(String),
+    /// Cómo va el envío de prueba a un destino.
+    WebhookTest {
+        /// Identificador del destino.
+        id: String,
+        /// Nuevo estado.
+        state: WebhookTestState,
+    },
     /// Qué hizo SYON con un canje.
     RewardActivity(RewardActivity),
     /// Llegó la imagen de un emote, o falló.
@@ -859,6 +873,88 @@ impl EngineBridge {
         })
     }
 
+    /// Lee los destinos de `webhooks.toml` y avisa `Webhooks`.
+    pub fn load_webhooks(&self) -> io::Result<()> {
+        self.spawn_task("webhooks", |engine, sender| {
+            let store = engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .webhook_store();
+            sender.send(UiMessage::Webhooks(read_webhooks(store.as_ref())));
+        })
+    }
+
+    /// Añade un destino nuevo (activo). Si sale bien, el servicio de webhooks aplica la lista y la interfaz recibe la
+    /// que quedó guardada (`Webhooks`); si no, recibe el motivo (`WebhookFailed`) y no se guardó nada.
+    pub fn add_webhook(&self, new: NewWebhook) -> io::Result<()> {
+        self.change_webhooks("webhook-alta", move |store| {
+            webhook_admin::add(store, new, new_webhook_endpoint_id())
+        })
+    }
+
+    /// Activa o desactiva un destino. Avisa igual que [`Self::add_webhook`].
+    pub fn set_webhook_enabled(&self, id: String, enabled: bool) -> io::Result<()> {
+        self.change_webhooks("webhook-interruptor", move |store| {
+            webhook_admin::set_enabled(store, &id, enabled)
+        })
+    }
+
+    /// Quita un destino. Avisa igual que [`Self::add_webhook`].
+    pub fn remove_webhook(&self, id: String) -> io::Result<()> {
+        self.change_webhooks("webhook-baja", move |store| webhook_admin::remove(store, &id))
+    }
+
+    /// Envía un evento de prueba al destino `id` en un hilo propio. Avisa `WebhookTest` con `Sending` al empezar y con
+    /// `Done` al terminar, o `WebhookFailed` si el destino ya no existe.
+    pub fn test_webhook(&self, id: String) -> io::Result<()> {
+        self.spawn_task("webhook-prueba", move |engine, sender| {
+            let guard = engine.read().unwrap_or_else(PoisonError::into_inner);
+            let endpoint = match webhook_admin::find(guard.webhook_store().as_ref(), &id) {
+                Ok(endpoint) => endpoint,
+                Err(error) => {
+                    sender.send(UiMessage::WebhookFailed(error.to_string()));
+                    return;
+                }
+            };
+            sender.send(UiMessage::WebhookTest {
+                id: id.clone(),
+                state: WebhookTestState::Sending,
+            });
+            let report = guard.send_webhook_test(&endpoint);
+            drop(guard);
+            sender.send(UiMessage::WebhookTest {
+                id,
+                state: WebhookTestState::Done(report),
+            });
+        })
+    }
+
+    /// Hace un cambio sobre los destinos en un hilo propio. Si sale bien, el servicio aplica la lista nueva y la
+    /// interfaz recibe la que quedó guardada; si no, recibe el motivo y no se guardó nada.
+    fn change_webhooks(
+        &self,
+        name: &str,
+        change: impl FnOnce(&dyn WebhookEndpointStore) -> Result<(), WebhookAdminError>
+        + Send
+        + 'static,
+    ) -> io::Result<()> {
+        self.spawn_task(name, move |engine, sender| {
+            let guard = engine.read().unwrap_or_else(PoisonError::into_inner);
+            let store = guard.webhook_store();
+            let message = match change(store.as_ref()) {
+                Ok(()) => {
+                    if let Err(error) = guard.reload_webhooks() {
+                        log::warn!("webhooks: no se aplicó el cambio en caliente: {error}");
+                    }
+                    UiMessage::Webhooks(read_webhooks(store.as_ref()))
+                }
+                Err(error) => UiMessage::WebhookFailed(error.to_string()),
+            };
+            drop(guard);
+            sender.send(message);
+        })
+    }
+
     /// Pide al engine la imagen de cada emote de `emotes` (la baja a la caché si falta) en un hilo propio, y avisa
     /// `EmoteImage` por cada uno al terminar. Quien llama pide solo los que `EmoteImagesModel::request` devolvió, para
     /// no repetir.
@@ -963,6 +1059,14 @@ impl EngineBridge {
 impl Drop for EngineBridge {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+/// Lee los destinos de webhooks del almacén como los dibuja la interfaz: sin dirección ni secreto.
+fn read_webhooks(store: &dyn WebhookEndpointStore) -> WebhooksState {
+    match store.load() {
+        Ok(endpoints) => WebhooksState::Loaded(endpoints.iter().map(WebhookRow::from).collect()),
+        Err(error) => WebhooksState::Failed(error.to_string()),
     }
 }
 

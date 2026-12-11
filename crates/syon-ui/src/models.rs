@@ -15,10 +15,10 @@ use std::{
 };
 use syon_app::{
     AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, EmoteImage, PlatformReward,
-    RewardMapping, Settings,
+    RewardMapping, Settings, WebhookEndpoint, WebhookEventType, WebhookFormat, WebhookPlatform,
 };
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
-use syon_engine::{LoginOutcome, NowPlayingInfo, OverlayPage};
+use syon_engine::{LoginOutcome, NowPlayingInfo, OverlayPage, WebhookTestReport};
 
 /// Mensajes que conserva el chat: al llegar más, se descartan los más antiguos.
 pub const CHAT_CAPACITY: usize = 5_000;
@@ -408,6 +408,114 @@ pub enum MappingsState {
     Failed(String),
 }
 
+/// Un destino de webhook tal como lo dibuja la interfaz. No lleva la dirección ni el secreto: de la dirección solo se
+/// ve el host, igual que en el registro y en `syon webhooks list`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebhookRow {
+    /// Identificador estable del destino.
+    pub id: String,
+    /// Nombre que le puso la persona.
+    pub name: String,
+    /// Host de la dirección, en minúsculas y sin puerto.
+    pub host: String,
+    /// `true` si la dirección usa `https`.
+    pub https: bool,
+    /// Formato de la carga.
+    pub format: WebhookFormat,
+    /// Eventos que recibe, en el orden del tipo.
+    pub events: Vec<WebhookEventType>,
+    /// Orígenes de los que recibe eventos, en el orden del tipo.
+    pub platforms: Vec<WebhookPlatform>,
+    /// `true` si las cargas se firman con un secreto.
+    pub signed: bool,
+    /// Interruptor del destino.
+    pub enabled: bool,
+}
+
+impl From<&WebhookEndpoint> for WebhookRow {
+    fn from(endpoint: &WebhookEndpoint) -> Self {
+        Self {
+            id: endpoint.id.clone(),
+            name: endpoint.name.clone(),
+            host: endpoint.url.host().to_owned(),
+            https: endpoint.url.is_https(),
+            format: endpoint.format,
+            events: endpoint.events.iter().copied().collect(),
+            platforms: endpoint.platforms.iter().copied().collect(),
+            signed: endpoint.secret.is_some(),
+            enabled: endpoint.enabled,
+        }
+    }
+}
+
+/// Lo que se sabe de `webhooks.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum WebhooksState {
+    /// Todavía no se leyó.
+    #[default]
+    Idle,
+    /// Los destinos guardados, en el orden del archivo.
+    Loaded(Vec<WebhookRow>),
+    /// No se pudo leer; el texto dice por qué.
+    Failed(String),
+}
+
+/// Cómo va el envío de prueba a un destino.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WebhookTestState {
+    /// Se está enviando.
+    Sending,
+    /// Terminó; el informe dice cómo respondió el destino.
+    Done(WebhookTestReport),
+}
+
+/// Webhooks salientes: los destinos, el último error de un cambio y el resultado de la última prueba de cada uno.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct WebhooksModel {
+    state: WebhooksState,
+    /// Por qué falló el último cambio (alta, baja o interruptor).
+    error: Option<String>,
+    tests: HashMap<String, WebhookTestState>,
+}
+
+impl WebhooksModel {
+    /// Los destinos leídos.
+    pub fn state(&self) -> &WebhooksState {
+        &self.state
+    }
+
+    /// Cambia los destinos leídos. Una lectura nueva borra el error del último cambio y las pruebas de destinos que ya
+    /// no existen.
+    pub fn set_state(&mut self, state: WebhooksState) {
+        if let WebhooksState::Loaded(rows) = &state {
+            self.tests
+                .retain(|id, _| rows.iter().any(|row| &row.id == id));
+        }
+        self.state = state;
+        self.error = None;
+    }
+
+    /// Por qué falló el último cambio, si falló.
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    /// Anota por qué falló un cambio.
+    pub fn set_error(&mut self, error: String) {
+        self.error = Some(error);
+    }
+
+    /// Cómo va la última prueba del destino `id`, si se probó.
+    pub fn test(&self, id: &str) -> Option<&WebhookTestState> {
+        self.tests.get(id)
+    }
+
+    /// Anota cómo va la prueba del destino `id`.
+    pub fn set_test(&mut self, id: String, state: WebhookTestState) {
+        self.tests.insert(id, state);
+    }
+}
+
 /// Recompensas: las asociaciones, el catálogo de cada plataforma y los canjes recientes.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RewardsModel {
@@ -746,6 +854,8 @@ pub struct UiState {
     pub settings: SettingsModel,
     /// Recompensas.
     pub rewards: RewardsModel,
+    /// Destinos de webhooks salientes.
+    pub webhooks: WebhooksModel,
     /// Música.
     pub music: MusicModel,
     /// Overlays.
@@ -769,6 +879,7 @@ impl UiState {
             connections: ConnectionsModel::default(),
             settings: SettingsModel::new(settings),
             rewards: RewardsModel::default(),
+            webhooks: WebhooksModel::default(),
             music: MusicModel::default(),
             overlays: OverlaysModel::default(),
             bus: BusLoad::default(),
@@ -836,6 +947,18 @@ impl UiState {
             }
             UiMessage::RewardMappingFailed(reason) => {
                 self.rewards.set_error(reason);
+                true
+            }
+            UiMessage::Webhooks(state) => {
+                self.webhooks.set_state(state);
+                true
+            }
+            UiMessage::WebhookFailed(reason) => {
+                self.webhooks.set_error(reason);
+                true
+            }
+            UiMessage::WebhookTest { id, state } => {
+                self.webhooks.set_test(id, state);
                 true
             }
             UiMessage::RewardActivity(activity) => {

@@ -20,5 +20,6 @@ mod shell;
 mod status;
 pub mod toasts;
 mod views;
+pub mod webhook_admin;
 
 pub use app::run;
