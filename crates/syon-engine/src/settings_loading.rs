@@ -2,7 +2,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-use syon_app::{Settings, SettingsError, SettingsStore, UiSettings};
+use syon_app::{OverlaySettings, Settings, SettingsError, SettingsStore, UiSettings};
 use syon_storage_toml::TomlSettingsStore;
 
 use crate::engine::Engine;
@@ -101,6 +101,18 @@ impl Engine {
     /// archivo tal como está en disco y no escribe nada si no se puede leer, si tiene secciones inválidas (guardarlo las
     /// cambiaría por sus valores por defecto) o si el resultado no sería válido; devuelve los avisos de la recarga.
     pub fn save_ui(&mut self, ui: UiSettings) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| settings.ui = ui)
+    }
+
+    /// Guarda la sección `[overlay]` (servidor, apariencia y widgets) con las mismas garantías que [`Self::save_ui`].
+    /// El servidor y los widgets leen sus ajustes al arrancar: lo guardado se aplica al reiniciar SYON.
+    pub fn save_overlay(&mut self, overlay: OverlaySettings) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| settings.overlay = overlay)
+    }
+
+    /// Parte del archivo tal como está en disco, le aplica `edit`, lo valida, lo escribe y recarga. No escribe nada si
+    /// el archivo no se puede leer, si tiene secciones inválidas o si el resultado no sería válido.
+    fn save_edited(&mut self, edit: impl FnOnce(&mut Settings)) -> Result<Vec<String>, String> {
         let store = TomlSettingsStore::new(self.paths().settings_file());
         let load = store.load().map_err(|error| error.to_string())?;
         if !load.warnings.is_empty() {
@@ -110,7 +122,7 @@ impl Engine {
             ));
         }
         let mut settings = load.settings;
-        settings.ui = ui;
+        edit(&mut settings);
         TomlSettingsStore::check(&settings)?;
         store.save(&settings).map_err(|error| error.to_string())?;
         self.reload_settings()
