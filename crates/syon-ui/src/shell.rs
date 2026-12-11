@@ -15,6 +15,7 @@ use crate::{
     views::{
         chat::ChatView, commands::CommandsView, connections::ConnectionsView,
         dashboard::DashboardView, rewards::RewardsView, settings::SettingsView,
+        widgets::WidgetsView,
     },
 };
 use gpui_kit::component::{
