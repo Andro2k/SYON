@@ -10,6 +10,8 @@ use crate::{
 use reqwest::{Client, Response, StatusCode, Url, redirect};
 use serde_json::{Value, json};
 use std::{
+    collections::hash_map::RandomState,
+    hash::BuildHasher,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -212,15 +214,22 @@ impl YoutubeClient {
         id: &VideoId,
         profile: &ClientProfile,
     ) -> Result<PlayerInfo, TrackSourceError> {
-        let mut body =
-            json!({ "videoId": id.as_str(), "contentCheckOk": true, "racyCheckOk": true });
+        let mut body = json!({
+            "videoId": id.as_str(),
+            "contentCheckOk": true,
+            "racyCheckOk": true,
+            "cpn": nonce(),
+            "playbackContext": {
+                "contentPlaybackContext": { "vis": 0, "splay": false, "lactMilliseconds": "-1" }
+            },
+        });
         // Un cliente embebido devuelve la firma cifrada: hace falta el script del reproductor,
         // tanto para pedir con su `signatureTimestamp` como para descifrarla (D10).
         let script = if profile.is_embedded() {
             let script = self.script().await?;
             if let Some(timestamp) = script.signature_timestamp() {
-                body["playbackContext"] =
-                    json!({ "contentPlaybackContext": { "signatureTimestamp": timestamp } });
+                body["playbackContext"]["contentPlaybackContext"]["signatureTimestamp"] =
+                    json!(timestamp);
             }
             Some(script)
         } else {
@@ -621,6 +630,22 @@ enum ChunkError {
     Failed(TrackSourceError),
 }
 
+/// El `cpn` de una petición de reproductor: 16 caracteres al azar del alfabeto de YouTube, como el
+/// que genera un cliente real para cada reproducción. No es un secreto: solo ha de variar.
+fn nonce() -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(16);
+    for round in 0..2u8 {
+        // `RandomState` se siembra al azar en cada proceso y en cada instancia.
+        let bits = RandomState::new().hash_one(round);
+        for index in 0..8 {
+            let position = usize::try_from((bits >> (index * 6)) & 63).unwrap_or(0);
+            out.push(char::from(ALPHABET[position]));
+        }
+    }
+    out
+}
+
 /// El valor, ya decodificado, del parámetro `key` de la consulta de una dirección.
 fn query_param(url: &str, key: &str) -> Option<String> {
     Url::parse(url)
@@ -905,6 +930,36 @@ mod tests {
         let body: Value = serde_json::from_slice(&player.body).unwrap();
         assert_eq!(body["videoId"], ID);
         assert_eq!(body["context"]["client"]["clientName"], VISIONOS.name);
+    }
+
+    #[tokio::test]
+    async fn el_reproductor_se_pide_con_un_cpn_distinto_cada_vez_y_el_contexto_de_reproduccion() {
+        let server = media_server(Some(23)).await;
+        let client = client(&server, 10);
+        client.lookup(&id()).await.unwrap();
+        client.lookup(&id()).await.unwrap();
+        let bodies: Vec<Value> = server
+            .requests()
+            .iter()
+            .filter(|request| request.path.starts_with("/youtubei/v1/player"))
+            .map(|request| serde_json::from_slice(&request.body).unwrap())
+            .collect();
+        let cpns: Vec<&str> = bodies
+            .iter()
+            .map(|body| body["cpn"].as_str().unwrap())
+            .collect();
+        assert_eq!(cpns.len(), 2);
+        assert_ne!(cpns[0], cpns[1]);
+        for cpn in cpns {
+            assert_eq!(cpn.len(), 16);
+            assert!(
+                cpn.bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+            );
+        }
+        let playback = &bodies[0]["playbackContext"]["contentPlaybackContext"];
+        assert_eq!(playback["vis"], 0);
+        assert_eq!(playback["lactMilliseconds"], "-1");
     }
 
     const VISITOR: &str = "CgtVisitanteInicial12345";
@@ -1550,7 +1605,11 @@ mod tests {
             .find(|r| r.path.starts_with("/youtubei/v1/player"))
             .unwrap();
         let first_body: Value = serde_json::from_slice(&first.body).unwrap();
-        assert!(first_body.get("playbackContext").is_none());
+        assert!(
+            first_body["playbackContext"]["contentPlaybackContext"]
+                .get("signatureTimestamp")
+                .is_none()
+        );
     }
 
     #[tokio::test]
