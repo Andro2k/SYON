@@ -23,9 +23,11 @@ pub(crate) const PLAYER_ID_PAGE: &str = "/iframe_api";
 pub(crate) const VISITOR_PAGE: &str = "/sw.js_data";
 
 /// Ruta del script del reproductor para un identificador de ocho caracteres hexadecimales, que
-/// `player_id_from` ya validó. Cambia cuando YouTube reorganiza sus rutas: se actualiza aquí.
+/// `player_id_from` ya validó. Es la variante de televisión: la función `n` de la de escritorio
+/// dejó de resolverse fuera de un navegador (la que lee yt-dlp y la referencia de ideas). Cambia
+/// cuando YouTube reorganiza sus rutas: se actualiza aquí.
 pub(crate) fn player_script_path(player_id: &str) -> String {
-    format!("/s/player/{player_id}/player_ias.vflset/en_US/base.js")
+    format!("/s/player/{player_id}/tv-player-ias.vflset/tv-player-ias.js")
 }
 
 /// Parte fija de la miniatura de una pista: `{THUMBNAIL_BASE}/{id}/hqdefault.jpg`. Es una
@@ -170,6 +172,14 @@ mod tests {
         assert_eq!(
             EMBEDDED.context(None)["thirdParty"]["embedUrl"],
             "https://www.reddit.com/"
+        );
+    }
+
+    #[test]
+    fn el_script_del_reproductor_es_el_de_la_variante_de_television() {
+        assert_eq!(
+            player_script_path("ab12cd34"),
+            "/s/player/ab12cd34/tv-player-ias.vflset/tv-player-ias.js"
         );
     }
 

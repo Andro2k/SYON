@@ -6,6 +6,7 @@ use crate::{
         API_BASE, ClientProfile, PLAYER_CLIENTS, PLAYER_ID_PAGE, SEARCH_CLIENT, SEARCH_VIDEOS_ONLY,
         SITE_BASE, VISIONOS, VISITOR_PAGE, player_script_path,
     },
+    solver::Solver,
 };
 use reqwest::{Client, Response, StatusCode, Url, redirect};
 use serde_json::{Value, json};
@@ -37,12 +38,14 @@ const MAX_PAGE_BYTES: u64 = 1024 * 1024;
 /// Tope de bytes del script del reproductor (pesa unos pocos MB).
 const MAX_SCRIPT_BYTES: u64 = 12 * 1024 * 1024;
 
-/// Ajustes de la descarga que las pruebas acortan.
+/// Ajustes que las pruebas sustituyen: los de la descarga, que acortan, y el solver del script del
+/// reproductor, que cambian por uno que no cuesta segundos.
 #[derive(Debug, Clone, Copy)]
 struct Tuning {
     chunk_bytes: u64,
     attempts: u32,
     retry_delay: Duration,
+    solver: Solver,
 }
 
 impl Tuning {
@@ -50,6 +53,7 @@ impl Tuning {
         chunk_bytes: CHUNK_BYTES,
         attempts: ATTEMPTS,
         retry_delay: RETRY_DELAY,
+        solver: Solver::EJS,
     };
 }
 
@@ -271,25 +275,27 @@ impl YoutubeClient {
         Ok(info)
     }
 
-    /// Descifra la firma y reescribe el parámetro `n` de una dirección de un cliente embebido,
-    /// con las dos funciones del script del reproductor. Si el script no trae la de `n`, la
-    /// dirección se queda como está: YouTube la ralentizará o la rechazará, y entonces el
+    /// Descifra la firma y reescribe el parámetro `n` de una dirección de un cliente que necesita
+    /// el script del reproductor, con el solver, en una sola pasada. Si no se puede reescribir `n`,
+    /// la dirección se queda como está: YouTube la ralentizará o la rechazará, y entonces el
     /// cliente pasa al siguiente.
     async fn resolve_stream(
         mut stream: AudioStream,
         script: &PlayerScript,
     ) -> Result<AudioStream, TrackSourceError> {
-        if let Some(cipher) = stream.cipher.take() {
-            let signature = script.decipher(&cipher.signature).await?;
+        let n = query_param(&stream.url, "n");
+        let cipher = stream.cipher.take();
+        let solved = script
+            .solve(
+                cipher.as_ref().map(|cipher| cipher.signature.as_str()),
+                n.as_deref(),
+            )
+            .await?;
+        if let (Some(cipher), Some(signature)) = (cipher, solved.signature) {
             stream.url = with_query_param(&stream.url, &cipher.param, &signature)?;
         }
-        if let Some(n) = query_param(&stream.url, "n") {
-            match script.transform_n(&n).await {
-                Ok(transformed) => {
-                    stream.url = with_query_param(&stream.url, "n", &transformed)?;
-                }
-                Err(error) => log::warn!("música: no se pudo reescribir el parámetro n: {error}"),
-            }
+        if let Some(n) = solved.n {
+            stream.url = with_query_param(&stream.url, "n", &n)?;
         }
         Ok(stream)
     }
@@ -367,19 +373,19 @@ impl YoutubeClient {
             )
             .await
             .map_err(unavailable)?;
-        let script = tokio::task::spawn_blocking(move || PlayerScript::parse(&source))
-            .await
-            .map_err(|_| {
-                TrackSourceError::Unavailable("el motor de JavaScript se detuvo".into())
-            })?;
-        let missing = script.missing();
-        if missing.is_empty() {
-            log::info!("música: script del reproductor {player_id} leído");
-        } else {
-            log::warn!(
-                "música: del script del reproductor {player_id} no se encontró: {}",
-                missing.join(", ")
-            );
+        let started = std::time::Instant::now();
+        let script = PlayerScript::load(self.tuning.solver, source).await;
+        match script.failure() {
+            None => log::info!(
+                "música: script del reproductor {player_id} preparado en {:.1} s",
+                started.elapsed().as_secs_f32()
+            ),
+            Some(reason) => log::warn!(
+                "música: no se pudo preparar el script del reproductor {player_id}: {reason}"
+            ),
+        }
+        if script.signature_timestamp().is_none() {
+            log::warn!("música: el script del reproductor {player_id} no trae signatureTimestamp");
         }
         let script = Arc::new(script);
         self.scripts.set_script(player_id, Arc::clone(&script));
@@ -862,6 +868,7 @@ mod tests {
                 chunk_bytes,
                 attempts: 3,
                 retry_delay: Duration::ZERO,
+                solver: Solver::STUB,
             },
         )
     }
@@ -1668,8 +1675,8 @@ mod tests {
                     }]);
                     Reply::json(200, &response)
                 } else if request.path.starts_with("/media")
-                    && request.path.contains("sig=feacbd")
-                    && request.path.contains("n=cbabeta")
+                    && request.path.contains("sig=hgfedcba")
+                    && request.path.contains("n=abcX")
                 {
                     ranged(&audio(), request, true)
                 } else {
@@ -1756,7 +1763,7 @@ mod tests {
                     Reply {
                         status: 200,
                         headers: Vec::new(),
-                        body: b"var x=1;".to_vec(),
+                        body: b"BROKEN".to_vec(),
                     }
                 } else {
                     login_required(None)
