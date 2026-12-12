@@ -2,6 +2,16 @@ use std::{error::Error, fmt};
 use syon_app::KickSettings;
 use syon_domain::Platform;
 use syon_platform_kick::KickChannel;
+use syon_platform_twitch as twitch;
+
+/// Los permisos de la cuenta que SYON pide al iniciar sesión en `platform`, tal como los llama la plataforma. La
+/// interfaz los explica a la persona antes de pedirle que autorice (ADR-0045).
+pub const fn required_scopes(platform: Platform) -> &'static [&'static str] {
+    match platform {
+        Platform::Kick => &syon_platform_kick::DEFAULT_SCOPES,
+        Platform::Twitch => &twitch::DEFAULT_SCOPES,
+    }
+}
 
 /// Resultado de arrancar una plataforma activada en los ajustes (diseño 003, sección 5).
 #[derive(Debug)]
@@ -108,6 +118,28 @@ impl fmt::Display for CatalogStartError {
 
 impl Error for CatalogStartError {}
 
+/// Guarda en los ajustes de Kick el canal de la cuenta que inició sesión (el `slug` de
+/// `GET /channels`). Los ids de la conexión, `channel_id` y `chatroom_id`, son los que da
+/// `kick.com/api/v2/channels/<slug>` y con los que el conector se suscribe a `channel.{id}` y
+/// `chatrooms.{chatroom_id}.v2`: no son el `broadcaster_user_id` de la API oficial, que sirve para
+/// enviar mensajes y que el emisor resuelve por su cuenta. Por eso no se tocan, salvo que el canal
+/// cambie: los del anterior ya no valen y el conector los vuelve a consultar.
+pub(crate) fn apply_kick_identity(
+    settings: &mut KickSettings,
+    slug: &str,
+    ids: Option<syon_platform_kick::KickChannelIds>,
+) {
+    if settings.channel != slug {
+        slug.clone_into(&mut settings.channel);
+        settings.channel_id = None;
+        settings.chatroom_id = None;
+    }
+    if let Some(ids) = ids {
+        settings.channel_id = Some(ids.channel_id);
+        settings.chatroom_id = Some(ids.chatroom_id);
+    }
+}
+
 /// Canal de Kick que indican los ajustes. Un nombre vacío o en blanco cuenta como ausente.
 pub(crate) fn kick_channel(settings: &KickSettings) -> Result<KickChannel, PlatformStartError> {
     let slug = settings.channel.trim();
@@ -129,6 +161,18 @@ mod tests {
             enabled: true,
             channel: channel.to_owned(),
             ..KickSettings::default()
+        }
+    }
+
+    #[test]
+    fn cada_plataforma_pide_permisos_sin_repetir() {
+        for platform in [Platform::Kick, Platform::Twitch] {
+            let scopes = required_scopes(platform);
+            assert!(!scopes.is_empty(), "{platform:?}");
+            let mut sorted = scopes.to_vec();
+            sorted.sort_unstable();
+            sorted.dedup();
+            assert_eq!(sorted.len(), scopes.len(), "{platform:?}");
         }
     }
 
@@ -177,6 +221,44 @@ mod tests {
         let text = PlatformStartWarning::AnonymousWithoutCredentials.to_string();
         assert!(text.contains("credenciales"), "{text}");
         assert!(text.contains("comandos"), "{text}");
+    }
+
+    #[test]
+    fn la_identidad_oauth_del_mismo_canal_conserva_los_ids_de_la_conexion() {
+        let mut kick = settings("ana");
+        kick.channel_id = Some(7);
+        kick.chatroom_id = Some(9);
+        apply_kick_identity(&mut kick, "ana", None);
+        assert_eq!(kick.channel, "ana");
+        assert_eq!((kick.channel_id, kick.chatroom_id), (Some(7), Some(9)));
+    }
+
+    #[test]
+    fn la_identidad_oauth_de_otro_canal_borra_los_ids_del_anterior() {
+        let mut kick = settings("ana");
+        kick.channel_id = Some(7);
+        kick.chatroom_id = Some(9);
+        apply_kick_identity(&mut kick, "otra", None);
+        assert_eq!(kick.channel, "otra");
+        assert_eq!((kick.channel_id, kick.chatroom_id), (None, None));
+    }
+
+    #[test]
+    fn la_identidad_oauth_sobre_ajustes_vacios_guarda_canal_e_ids_capturados() {
+        let mut kick = settings("");
+        apply_kick_identity(
+            &mut kick,
+            "ana",
+            Some(syon_platform_kick::KickChannelIds {
+                channel_id: 31201771,
+                chatroom_id: 30913450,
+            }),
+        );
+        assert_eq!(kick.channel, "ana");
+        assert_eq!(
+            (kick.channel_id, kick.chatroom_id),
+            (Some(31201771), Some(30913450))
+        );
     }
 
     #[test]

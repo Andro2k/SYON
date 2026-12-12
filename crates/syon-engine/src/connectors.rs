@@ -29,6 +29,20 @@ impl ConnectorRegistry {
             .collect()
     }
 
+    /// Pide detenerse a los conectores de `platform` y los quita del registro, para poder volver a arrancarla.
+    /// Devuelve si había alguno. Las demás plataformas no se tocan.
+    pub(crate) fn stop_and_remove(&mut self, platform: Platform) -> bool {
+        let before = self.connectors.len();
+        self.connectors.retain(|connector| {
+            let found = connector.platform() == platform;
+            if found {
+                connector.stop();
+            }
+            !found
+        });
+        self.connectors.len() != before
+    }
+
     /// Pide a todos los conectores que se detengan. Puede llamarse más de una vez.
     pub(crate) fn stop_all(&self) {
         for connector in &self.connectors {
@@ -88,6 +102,25 @@ mod tests {
                 (Platform::Kick, ConnectionStatus::Connected)
             ]
         );
+    }
+
+    #[test]
+    fn stop_and_remove_solo_toca_a_la_plataforma_pedida() {
+        let mut registry = ConnectorRegistry::default();
+        let (kick, kick_stops) = fake(Platform::Kick);
+        let (twitch, twitch_stops) = fake(Platform::Twitch);
+        registry.add(kick);
+        registry.add(twitch);
+        assert!(registry.stop_and_remove(Platform::Kick));
+        assert_eq!(*kick_stops.lock().unwrap(), 1);
+        assert_eq!(*twitch_stops.lock().unwrap(), 0);
+        assert!(!registry.contains(Platform::Kick));
+        assert!(registry.contains(Platform::Twitch));
+        // Quitada, se puede volver a registrar; y quitar una que no está no hace nada.
+        registry.add(fake(Platform::Kick).0);
+        assert!(registry.contains(Platform::Kick));
+        assert!(registry.stop_and_remove(Platform::Kick));
+        assert!(!registry.stop_and_remove(Platform::Kick));
     }
 
     #[test]

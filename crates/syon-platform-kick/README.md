@@ -126,6 +126,8 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 - `KickChannel::new("slug")` consulta los ids del canal a Kick. Con `id` y `chatroom_id` indicados la
   conexión no depende de esa consulta (Kick a veces responde 403): se usan tal cual, pero se pregunta una
   vez al arrancar y se avisa en el registro si no coinciden con los de Kick, sin corregirlos.
+  Las peticiones HTTP del conector llevan un `User-Agent` de navegador: Kick está detrás de Cloudflare, que
+  responde 403 a las que llegan sin uno y dejaba la conexión sin poder resolver el canal.
 
 ### OAuth 2.1 ([ADR-0014](../../docs/adr/0014-oauth-de-kick.md))
 

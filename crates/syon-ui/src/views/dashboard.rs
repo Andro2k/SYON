@@ -9,9 +9,7 @@ use crate::{
     shell::Shell,
     views::connections::{Tone, status_label},
 };
-use gpui_kit::component::{
-    ActiveTheme, Icon, Sizable as _, StyledExt, button::Button, h_flex, tag::Tag, v_flex,
-};
+use gpui_kit::component::{ActiveTheme, Icon, StyledExt, button::Button, h_flex, tag::Tag, v_flex};
 use gpui_kit::{
     App, Context, Div, Entity, IntoElement, ParentElement, Render, Styled, Subscription,
     WeakEntity, Window, div, prelude::*, px, relative, rgb,
@@ -87,7 +85,7 @@ impl DashboardView {
                 Tone::Pending => Tag::warning(),
                 Tone::Idle => Tag::secondary(),
             }
-            .small()
+            .rounded_full()
             .child(text)
         });
         card(cx)
@@ -115,7 +113,7 @@ impl DashboardView {
                     .label(t!("dashboard-manage"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.shell
-                            .update(cx, |shell, cx| shell.select(Destination::Connections, cx))
+                            .update(cx, |shell, cx| shell.select(Destination::Settings, cx))
                             .ok();
                     })),
             ))

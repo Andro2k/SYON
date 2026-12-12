@@ -13,8 +13,11 @@ use crate::{
     status::StatusInfo,
     toasts::{Toast, ToastLevel},
     views::{
-        chat::ChatView, commands::CommandsView, connections::ConnectionsView,
-        dashboard::DashboardView, rewards::RewardsView, settings::SettingsView,
+        chat::ChatView,
+        commands::CommandsView,
+        dashboard::DashboardView,
+        rewards::RewardsView,
+        settings::{AppInfo, SettingsView},
         widgets::WidgetsView,
     },
 };
@@ -51,12 +54,10 @@ const fn icon(destination: Destination) -> IconName {
     match destination {
         Destination::Dashboard => IconName::ChartPie,
         Destination::Chat => IconName::Inbox,
-        Destination::Connections => IconName::Network,
         Destination::Commands => IconName::SquareTerminal,
         Destination::Rewards => IconName::Heart,
         Destination::Music => IconName::Play,
         Destination::Voice => IconName::Mic,
-        Destination::Webhooks => IconName::ExternalLink,
         Destination::Widgets => IconName::LayoutDashboard,
         Destination::Settings => IconName::Settings,
     }
@@ -132,6 +133,8 @@ pub(crate) struct Wiring {
     pub(crate) pump: Task<()>,
     /// Credenciales de la aplicación de cada plataforma.
     pub(crate) credentials: PlatformCredentials,
+    /// Carpetas y versión de la aplicación, para la pantalla de ajustes.
+    pub(crate) info: AppInfo,
 }
 
 /// Vista raíz: barra lateral y página.
@@ -141,7 +144,6 @@ pub(crate) struct Shell {
     /// Barra lateral plegada a solo iconos; empieza así, como un riel.
     collapsed: bool,
     chat: Entity<ChatView>,
-    connections: Entity<ConnectionsView>,
     commands: Entity<CommandsView>,
     rewards: Entity<RewardsView>,
     widgets: Entity<WidgetsView>,
@@ -164,6 +166,7 @@ impl Shell {
             state,
             pump,
             credentials,
+            info,
         } = wiring;
         let chat = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
@@ -192,26 +195,20 @@ impl Shell {
         // pantalla de ajustes o de recargar `settings.toml`.
         let ui = cx.observe_in(&state, window, Self::apply_ui);
         let applied_ui = state.read(cx).settings.settings.ui.clone();
-        let settings = {
-            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
-            let shell = cx.weak_entity();
-            cx.new(|cx| SettingsView::new(state, bridge, shell, cx))
-        };
         let dashboard = {
             let state = state.clone();
             let shell = cx.weak_entity();
             cx.new(|cx| DashboardView::new(state, shell, cx))
         };
-        let connections = {
+        let settings = {
             let bridge = Rc::clone(&bridge);
-            cx.new(|cx| ConnectionsView::new(state, bridge, credentials, cx))
+            cx.new(|cx| SettingsView::new(state, bridge, credentials, info, cx))
         };
         Self {
             destination: Destination::Dashboard,
             dashboard,
             collapsed: true,
             chat,
-            connections,
             commands,
             rewards,
             widgets,
@@ -353,10 +350,6 @@ impl Render for Shell {
             Destination::Chat => div()
                 .size_full()
                 .child(self.chat.clone())
-                .into_any_element(),
-            Destination::Connections => div()
-                .size_full()
-                .child(self.connections.clone())
                 .into_any_element(),
             Destination::Commands => div()
                 .size_full()

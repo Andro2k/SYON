@@ -1,12 +1,10 @@
 # Barra lateral, cabecera de la página y esqueleto de las pantallas que aún no existen.
 nav-dashboard = Panel
 nav-chat = Chat
-nav-connections = Conexiones
 nav-commands = Comandos
 nav-rewards = Recompensas
 nav-music = Música
 nav-voice = Voz
-nav-webhooks = Webhooks
 nav-widgets = Widgets
 nav-settings = Ajustes
 

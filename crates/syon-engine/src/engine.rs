@@ -11,19 +11,19 @@ use crate::{
     kick_session::KickSession,
     music::MusicService,
     overlay::{OverlayAlerts, OverlayRuntime},
-    platforms::kick_channel,
+    platforms::{apply_kick_identity, kick_channel},
     reward_catalog::RewardCatalogs,
     rewards::{LogOverlay, RewardObserver, RewardService, load_book},
     settings_loading::{read_settings, recover, recover_sections},
     tts::TtsService,
-    webhooks::{WebhookService, WebhookStats, load_endpoints},
+    webhooks::{WebhookService, WebhookStats, WebhookTestReport, load_endpoints, send_test},
 };
 use std::{error::Error, fmt, io, net::SocketAddr, path::PathBuf, sync::Arc, time::Instant};
 use syon_app::{
     AlertOverlay, AvatarKey, CatalogError, ChatCommand, ChatSender, ChatSettings, ConnectionStatus,
     EmoteImage, ImageError, NewReward, OverlayPublisher, PlatformConnector, PlatformReward,
     Resolution, RewardCatalog, RewardStore, Settings, SettingsStore as _, TtsSettings,
-    WebhookEndpointStore, WebhookStoreError,
+    WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -525,6 +525,22 @@ impl Engine {
         Ok(service.active_endpoints())
     }
 
+    /// El almacén de los destinos de webhooks (`webhooks.toml`), para que la interfaz los lea y los cambie con los
+    /// puertos de `syon-app` sin nombrar el adaptador de TOML. Después de guardar, [`Engine::reload_webhooks`] aplica el
+    /// cambio al servicio en marcha.
+    pub fn webhook_store(&self) -> Arc<dyn WebhookEndpointStore> {
+        Arc::new(TomlWebhookStore::new(self.paths.webhooks_file()))
+    }
+
+    /// Envía un evento `test` a `endpoint` y dice cómo respondió (diseño 014, sección 6). Espera al destino, así que
+    /// se llama desde un hilo propio y nunca desde una tarea asíncrona ni desde el hilo de dibujo.
+    pub fn send_webhook_test(&self, endpoint: &WebhookEndpoint) -> WebhookTestReport {
+        match ReqwestWebhookSender::new() {
+            Ok(sender) => self.runtime.block_on(send_test(&sender, endpoint)),
+            Err(error) => WebhookTestReport::not_sent(error.to_string()),
+        }
+    }
+
     /// Estado de los webhooks salientes (pendientes, entregados, perdidos y descartados), o `None`
     /// si el servicio no pudo arrancar.
     pub fn webhook_stats(&self) -> Option<WebhookStats> {
@@ -565,22 +581,60 @@ impl Engine {
         on_login_url: impl Fn(Platform, &str),
     ) -> Vec<PlatformStart> {
         let mut results = Vec::new();
-        if self.settings.kick.enabled {
-            let outcome = self.start_kick(credentials.kick.as_ref());
-            // Kick lee sin credenciales, así que arranca igual; pero sin ellas no hay emisor ni
-            // identidad propia y los comandos no responden (P25): se avisa como hace Twitch.
-            let warnings = if outcome.is_ok() && credentials.kick.is_none() {
-                vec![PlatformStartWarning::AnonymousWithoutCredentials]
-            } else {
-                Vec::new()
-            };
-            results.push(report(Platform::Kick, outcome, warnings));
-        }
-        if self.settings.twitch.enabled {
-            let outcome = self.start_twitch(credentials.twitch.as_ref(), &on_login_url);
-            results.push(report(Platform::Twitch, outcome, Vec::new()));
+        for platform in [Platform::Kick, Platform::Twitch] {
+            if self.is_enabled(platform) {
+                results.push(self.start_platform(platform, credentials, &on_login_url));
+            }
         }
         results
+    }
+
+    /// Arranca solo `platform`, aunque no esté activada en los ajustes: es lo que hace el botón de conectar de cada
+    /// plataforma (ADR-0045). Hace lo mismo que [`Engine::start_platforms`] con una plataforma y tiene sus mismas
+    /// condiciones de llamada: bloquea el hilo y debe hacerse fuera de un runtime asíncrono. Si ya hay un conector de
+    /// esa plataforma, el resultado es [`PlatformStartError::AlreadyRunning`].
+    pub fn start_platform(
+        &mut self,
+        platform: Platform,
+        credentials: &PlatformCredentials,
+        on_login_url: &impl Fn(Platform, &str),
+    ) -> PlatformStart {
+        match platform {
+            Platform::Kick => {
+                let outcome = self.start_kick(credentials.kick.as_ref());
+                // Kick lee sin credenciales, así que arranca igual; pero sin ellas no hay emisor ni
+                // identidad propia y los comandos no responden (P25): se avisa como hace Twitch.
+                let warnings = if outcome.is_ok() && credentials.kick.is_none() {
+                    vec![PlatformStartWarning::AnonymousWithoutCredentials]
+                } else {
+                    Vec::new()
+                };
+                report(Platform::Kick, outcome, warnings)
+            }
+            Platform::Twitch => {
+                let outcome = self.start_twitch(credentials.twitch.as_ref(), on_login_url);
+                report(Platform::Twitch, outcome, Vec::new())
+            }
+        }
+    }
+
+    /// Detiene el conector de `platform` y lo quita del registro, para poder volver a arrancarla con
+    /// [`Engine::start_platform`]. Devuelve si había uno. Los emisores de chat y los catálogos que registró al
+    /// arrancar se quedan (ADR-0045).
+    pub fn stop_platform(&mut self, platform: Platform) -> bool {
+        let stopped = self.connectors.stop_and_remove(platform);
+        if platform == Platform::Kick {
+            self.kick_session = None;
+        }
+        stopped
+    }
+
+    /// Si los ajustes piden arrancar `platform` con las demás.
+    const fn is_enabled(&self, platform: Platform) -> bool {
+        match platform {
+            Platform::Kick => self.settings.kick.enabled,
+            Platform::Twitch => self.settings.twitch.enabled,
+        }
     }
 
     /// Prepara solo el catálogo de recompensas de cada plataforma de `platforms`, sin arrancar su conector ni
@@ -709,7 +763,33 @@ impl Engine {
         if self.connectors.contains(Platform::Kick) {
             return Err(PlatformStartError::AlreadyRunning);
         }
-        let channel = kick_channel(&self.settings.kick)?;
+        let channel = match kick_channel(&self.settings.kick) {
+            Ok(channel) => channel,
+            Err(PlatformStartError::MissingChannel) => {
+                if let Some(app) = app {
+                    let config = kick::KickAppConfig::new(&app.client_id, &app.client_secret);
+                    let store = Arc::new(TomlCredentialStore::new(self.paths.credentials_file()));
+                    let restored = self
+                        .block_outside_runtime(async {
+                            let oauth =
+                                kick::OAuthClient::new(config).map_err(|e| e.to_string())?;
+                            kick::TokenManager::try_restore(oauth, store)
+                                .await
+                                .map_err(|e| e.to_string())
+                        })
+                        .and_then(|res| res)
+                        .map_err(PlatformStartError::Login)?;
+                    if let Some((tokens, _source)) = restored {
+                        let tokens = Arc::new(tokens);
+                        self.sync_kick_identity(&tokens, None)
+                            .map_err(PlatformStartError::Login)?;
+                        let _ = self.reload_settings();
+                    }
+                }
+                kick_channel(&self.settings.kick)?
+            }
+            Err(error) => return Err(error),
+        };
         let session = KickSession::new(channel.slug.clone(), channel.own_user_id.clone());
         let sink = Arc::new(self.bus.clone());
         let connector = kick::KickConnector::start(&self.runtime.handle().clone(), channel, sink)
@@ -856,12 +936,57 @@ impl Engine {
     ) -> Result<(Arc<kick::TokenManager>, kick::Source), String> {
         let config = kick::KickAppConfig::new(&app.client_id, &app.client_secret);
         let store = Arc::new(TomlCredentialStore::new(self.paths.credentials_file()));
-        self.block_outside_runtime(async {
-            let oauth = kick::OAuthClient::new(config)?;
-            kick::TokenManager::start(oauth, store, on_url).await
-        })?
-        .map(|(tokens, source)| (Arc::new(tokens), source))
-        .map_err(|error| error.to_string())
+        let (tokens, source, captured_ids) = self
+            .block_outside_runtime(async {
+                let oauth = kick::OAuthClient::new(config)?;
+                kick::TokenManager::start_capturing_channel(oauth, store, on_url).await
+            })?
+            .map(|(tokens, source, captured_ids)| (Arc::new(tokens), source, captured_ids))
+            .map_err(|error| error.to_string())?;
+        if matches!(source, kick::Source::NewLogin) {
+            self.sync_kick_identity(&tokens, captured_ids)?;
+        }
+        Ok((tokens, source))
+    }
+
+    /// Resuelve automáticamente el canal dueño del token OAuth de Kick (`GET /users` y `GET /channels`) y
+    /// guarda su `slug` como `channel` en `settings.toml`. No guarda el `broadcaster_user_id` como `channel_id`:
+    /// el conector necesita el `channel.id` y el `chatroom.id` de `kick.com/api/v2`, que resuelve él (ver
+    /// [`apply_kick_identity`]).
+    fn sync_kick_identity(
+        &self,
+        tokens: &Arc<kick::TokenManager>,
+        captured_ids: Option<kick::KickChannelIds>,
+    ) -> Result<(), String> {
+        let identity = self.block_outside_runtime(async {
+            let api = kick::KickApi::new().map_err(|error| error.to_string())?;
+            let token = tokens
+                .access_token()
+                .await
+                .map_err(|error| error.to_string())?;
+            match api.current_identity(&token).await {
+                Ok(identity) => Ok(identity),
+                Err(kick::ApiError::Unauthorized) => {
+                    let refreshed = tokens
+                        .force_refresh()
+                        .await
+                        .map_err(|error| error.to_string())?;
+                    api.current_identity(&refreshed)
+                        .await
+                        .map_err(|error| error.to_string())
+                }
+                Err(error) => Err(error.to_string()),
+            }
+        })??;
+        let store = TomlSettingsStore::new(self.paths.settings_file());
+        let load = store.load().map_err(|error| error.to_string())?;
+        if load.warnings.is_empty() {
+            let mut settings = load.settings;
+            apply_kick_identity(&mut settings.kick, &identity.slug, captured_ids);
+            TomlSettingsStore::check(&settings)?;
+            store.save(&settings).map_err(|error| error.to_string())?;
+        }
+        Ok(())
     }
 
     /// Con el conector de Kick en marcha, pasa sus servicios a la sesión `tokens`; sin él no hay nada que

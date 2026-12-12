@@ -71,7 +71,7 @@ pub(crate) fn warning_line(
 pub fn ui() -> ExitCode {
     match start_engine() {
         Ok(engine) => {
-            syon_ui::run(engine, credentials::all());
+            syon_ui::run(engine, credentials::all(), env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }
         Err(code) => code,
