@@ -238,7 +238,7 @@ impl YoutubeClient {
         });
         // Un cliente embebido devuelve la firma cifrada: hace falta el script del reproductor,
         // tanto para pedir con su `signatureTimestamp` como para descifrarla (D10).
-        let script = if profile.is_embedded() {
+        let script = if profile.needs_script() {
             let script = self.script().await?;
             if let Some(timestamp) = script.signature_timestamp() {
                 body["playbackContext"]["contentPlaybackContext"]["signatureTimestamp"] =
@@ -1654,13 +1654,18 @@ mod tests {
     /// Servidor donde solo el cliente embebido sirve audio, con la firma cifrada y el parámetro
     /// `n` por reescribir; el servidor de medios solo entrega si llegan ya descifrados.
     async fn embedded_server() -> FakeServer {
+        ciphered_server("WEB_EMBEDDED_PLAYER").await
+    }
+
+    /// Como [`embedded_server`], pero sirve el cliente que se diga.
+    async fn ciphered_server(serving: &'static str) -> FakeServer {
         serve(|addr| {
             move |request: &Request| {
                 if let Some(reply) = serve_player_pages(request) {
                     return reply;
                 }
                 if request.path.starts_with("/youtubei/v1/player") {
-                    if client_name_of(request) != "WEB_EMBEDDED_PLAYER" {
+                    if client_name_of(request) != serving {
                         return login_required(Some("Sign in to confirm"));
                     }
                     let cipher = format!(
@@ -1720,6 +1725,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn el_cliente_de_tv_samsung_tambien_descifra_con_el_script_del_reproductor() {
+        let server = ciphered_server("TVHTML5").await;
+        let audio_in = client(&server, 100).open(&track(), 1024).await.unwrap();
+        assert_eq!(audio_in.as_bytes(), audio().as_slice());
+        let tv = server
+            .requests()
+            .into_iter()
+            .find(|r| r.path.starts_with("/youtubei/v1/player") && client_name_of(r) == "TVHTML5")
+            .unwrap();
+        let body: Value = serde_json::from_slice(&tv.body).unwrap();
+        assert_eq!(
+            body["playbackContext"]["contentPlaybackContext"]["signatureTimestamp"],
+            20123
+        );
+        assert!(body["context"].get("thirdParty").is_none());
+        // El embebido no llegó a pedirse: TV Samsung sirvió antes.
+        assert!(!server.requests().iter().any(|r| {
+            r.path.starts_with("/youtubei/v1/player") && client_name_of(r) == "WEB_EMBEDDED_PLAYER"
+        }));
+    }
+
+    #[tokio::test]
     async fn el_script_del_reproductor_se_pide_una_sola_vez_para_varias_pistas() {
         let server = embedded_server().await;
         let client = client(&server, 100);
@@ -1748,9 +1775,10 @@ mod tests {
                 "YouTube exige iniciar sesión: Sign in to confirm".into()
             )
         );
-        // VISIONOS e IOS_PRODUCER piden el reproductor; el embebido no llegó a pedirlo.
+        // VISIONOS e IOS_PRODUCER piden el reproductor; TV Samsung y el embebido no llegaron a
+        // pedirlo, y cada uno intentó averiguar el identificador del script.
         assert_eq!(server.count("/youtubei/v1/player"), 2);
-        assert_eq!(server.count("/iframe_api"), 1);
+        assert_eq!(server.count("/iframe_api"), 2);
     }
 
     #[tokio::test]
