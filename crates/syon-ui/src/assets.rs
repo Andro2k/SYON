@@ -38,7 +38,8 @@ icon_assets!(
         Pause,
         SkipForward,
         VolumeX,
-        Webhook
+        Webhook,
+        FolderPlus
     ]
 );
 
