@@ -16,6 +16,7 @@ use crate::{
         chat::ChatView,
         commands::CommandsView,
         dashboard::DashboardView,
+        music::MusicView,
         rewards::RewardsView,
         settings::{AppInfo, SettingsView},
         widgets::WidgetsView,
@@ -146,6 +147,7 @@ pub(crate) struct Shell {
     chat: Entity<ChatView>,
     commands: Entity<CommandsView>,
     rewards: Entity<RewardsView>,
+    music: Entity<MusicView>,
     widgets: Entity<WidgetsView>,
     status: Entity<StatusInfo>,
     settings: Entity<SettingsView>,
@@ -180,6 +182,10 @@ impl Shell {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| RewardsView::new(state, bridge, window, cx))
         };
+        let music = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| MusicView::new(state, bridge, window, cx))
+        };
         let widgets = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| WidgetsView::new(state, bridge, cx))
@@ -211,6 +217,7 @@ impl Shell {
             chat,
             commands,
             rewards,
+            music,
             widgets,
             status,
             _bridge: bridge,
@@ -358,6 +365,10 @@ impl Render for Shell {
             Destination::Rewards => div()
                 .size_full()
                 .child(self.rewards.clone())
+                .into_any_element(),
+            Destination::Music => div()
+                .size_full()
+                .child(self.music.clone())
                 .into_any_element(),
             Destination::Widgets => div()
                 .size_full()
