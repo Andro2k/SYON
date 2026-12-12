@@ -144,7 +144,7 @@ impl YoutubeClient {
         profile: &ClientProfile,
         mut body: Value,
         visitor: Option<&str>,
-    ) -> Result<Value, TrackSourceError> {
+    ) -> Result<Value, ApiError> {
         body["context"] = profile.context(visitor);
         let url = self.checked_url(&format!("{}/{method}?prettyPrint=false", self.api_base))?;
         let mut request = self
@@ -162,14 +162,11 @@ impl YoutubeClient {
             .await
             .map_err(|error| TrackSourceError::Network(short(&error)))?;
         if !response.status().is_success() {
-            return Err(TrackSourceError::Network(format!(
-                "YouTube respondió {}",
-                response.status().as_u16()
-            )));
+            return Err(ApiError::Status(response.status().as_u16()));
         }
         let bytes = read_limited(response, MAX_API_BYTES).await?;
-        serde_json::from_slice(&bytes)
-            .map_err(|_| TrackSourceError::Unreadable("la respuesta no es JSON".into()))
+        Ok(serde_json::from_slice(&bytes)
+            .map_err(|_| TrackSourceError::Unreadable("la respuesta no es JSON".into()))?)
     }
 
     /// Pide el reproductor de un vídeo con cada cliente de [`PLAYER_CLIENTS`], por orden, hasta que
@@ -250,7 +247,8 @@ impl YoutubeClient {
         let visitor = self.visitor().await;
         let mut response = self
             .post_api("player", profile, body.clone(), visitor.as_deref())
-            .await?;
+            .await
+            .map_err(player_failure)?;
         // Si YouTube rechazó al visitante, la respuesta trae el que sí admite: se adopta y la
         // petición se repite una sola vez. Uno igual al ya usado no cambiaría nada.
         if let Some(issued) =
@@ -263,7 +261,8 @@ impl YoutubeClient {
             self.adopt_visitor(issued.clone());
             response = self
                 .post_api("player", profile, body, Some(&issued))
-                .await?;
+                .await
+                .map_err(player_failure)?;
         }
         let mut info = parse_player(id, &response, script.is_some())?;
         if let Some(script) = script {
@@ -643,6 +642,40 @@ enum ChunkError {
     Retry(TrackSourceError),
     /// No se puede seguir.
     Failed(TrackSourceError),
+}
+
+/// Por qué falló una petición a la API: el estado HTTP que respondió, que el reproductor necesita
+/// para decidir si prueba otro cliente, u otra causa.
+enum ApiError {
+    Status(u16),
+    Other(TrackSourceError),
+}
+
+impl From<TrackSourceError> for ApiError {
+    fn from(error: TrackSourceError) -> Self {
+        Self::Other(error)
+    }
+}
+
+impl From<ApiError> for TrackSourceError {
+    fn from(error: ApiError) -> Self {
+        match error {
+            ApiError::Status(code) => Self::Network(format!("YouTube respondió {code}")),
+            ApiError::Other(error) => error,
+        }
+    }
+}
+
+/// El error de una petición `player`. Un 4xx (salvo el 429, que limita por cuenta y no por cliente)
+/// lo da ese cliente a ese vídeo, y otro cliente puede servirlo: no cuenta como fallo de red y deja
+/// paso al siguiente. Un 5xx, el 429 y los fallos de transporte siguen cortando la búsqueda.
+fn player_failure(error: ApiError) -> TrackSourceError {
+    match error {
+        ApiError::Status(code) if (400..500).contains(&code) && code != 429 => {
+            TrackSourceError::Unavailable(format!("YouTube respondió {code} a este cliente"))
+        }
+        other => other.into(),
+    }
 }
 
 /// El `cpn` de una petición de reproductor: 16 caracteres al azar del alfabeto de YouTube, como el
@@ -1467,6 +1500,38 @@ mod tests {
             .find(|request| request.path.starts_with("/media"))
             .unwrap();
         assert_eq!(media.headers["user-agent"], IOS_PRODUCER.user_agent);
+    }
+
+    #[tokio::test]
+    async fn si_el_reproductor_responde_4xx_a_un_cliente_se_prueba_el_siguiente() {
+        let server = serve(|addr| {
+            let media = format!("http://{addr}/media");
+            move |request: &Request| {
+                if request.path.starts_with("/youtubei/v1/player") {
+                    if client_name_of(request) == "VISIONOS" {
+                        Reply::status(400)
+                    } else {
+                        Reply::json(200, &player_json(&media, Some(23)))
+                    }
+                } else {
+                    ranged(&audio(), request, true)
+                }
+            }
+        })
+        .await;
+        let audio_in = client(&server, 100).open(&track(), 1024).await.unwrap();
+        assert_eq!(audio_in.as_bytes(), audio().as_slice());
+    }
+
+    #[tokio::test]
+    async fn un_429_del_reproductor_no_se_prueba_con_otro_cliente() {
+        let server = serve(|_| |_: &Request| Reply::status(429)).await;
+        let error = client(&server, 100).open(&track(), 1024).await.unwrap_err();
+        assert_eq!(
+            error,
+            TrackSourceError::Network("YouTube respondió 429".into())
+        );
+        assert_eq!(server.count("/youtubei/v1/player"), 1);
     }
 
     #[tokio::test]
