@@ -114,6 +114,15 @@ impl fmt::Display for MusicStoreError {
 
 impl Error for MusicStoreError {}
 
+/// Una pista del historial con las veces que sonó.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TopTrack {
+    /// La pista.
+    pub track: Track,
+    /// Cuántas veces sonó o se saltó (las que fallaron no cuentan).
+    pub plays: u32,
+}
+
 /// Puerto de almacenamiento de la música: la cola y el volumen entre arranques, el historial, las
 /// playlists y las búsquedas ya resueltas. Solo guarda datos de pistas, nunca audio. Un fallo se
 /// devuelve siempre: no hay copia en memoria que haga pasar por guardado lo que no lo está.
@@ -129,6 +138,12 @@ pub trait MusicStore: Send + Sync {
 
     /// Las últimas pistas del historial, de la más nueva a la más antigua.
     fn recent_history(&self, limit: usize) -> Result<Vec<HistoryEntry>, MusicStoreError>;
+
+    /// Las pistas que más veces sonaron en el historial (sin contar las que fallaron), de más a menos y, a igualdad, la
+    /// más reciente primero, con sus datos de la última vez que sonaron. Por defecto no hay ranking.
+    fn top_tracks(&self, _limit: usize) -> Result<Vec<TopTrack>, MusicStoreError> {
+        Ok(Vec::new())
+    }
 
     /// Las playlists guardadas, por nombre.
     fn list_playlists(&self) -> Result<Vec<PlaylistSummary>, MusicStoreError>;

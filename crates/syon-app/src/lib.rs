@@ -58,7 +58,7 @@ pub use music_player::{MAX_VOLUME, MusicPlayFuture, MusicPlayer, MusicPlayerErro
 pub use music_source::{TrackSource, TrackSourceError, TrackSourceFuture};
 pub use music_store::{
     MAX_PLAYLIST_NAME_CHARS, MAX_PLAYLIST_TRACKS, MusicState, MusicStore, MusicStoreError,
-    Playlist, PlaylistNameError, PlaylistSummary,
+    Playlist, PlaylistNameError, PlaylistSummary, TopTrack,
 };
 pub use overlay::{
     NowPlaying, OverlayChatLine, OverlayEvent, OverlayPublisher, OverlayToken, OverlayTokenError,
