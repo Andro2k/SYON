@@ -609,24 +609,22 @@ impl Render for WebhookForm {
             );
         }
 
-        let mut form = v_flex()
-            .gap_2()
-            .child(label(t!("webhooks-form-name")))
-            .child(Input::new(&self.name))
-            .child(label(t!("webhooks-form-url")))
-            .child(Input::new(&self.url))
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(if matches!(self.mode, FormMode::New) {
+        let mut form =
+            v_flex()
+                .gap_2()
+                .child(label(t!("webhooks-form-name")))
+                .child(Input::new(&self.name))
+                .child(label(t!("webhooks-form-url")))
+                .child(Input::new(&self.url))
+                .child(div().text_xs().text_color(muted).child(
+                    if matches!(self.mode, FormMode::New) {
                         t!("webhooks-form-url-hint")
                     } else {
                         t!("webhooks-form-url-edit-hint")
-                    }),
-            )
-            .child(label(t!("webhooks-form-format")))
-            .child(formats);
+                    },
+                ))
+                .child(label(t!("webhooks-form-format")))
+                .child(formats);
         if self.format == WebhookFormat::Generic {
             let secret = self.secret.clone();
             let (hint, signed) = match &self.mode {

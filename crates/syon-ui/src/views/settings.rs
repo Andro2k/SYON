@@ -142,12 +142,7 @@ fn platform_card(card: &PlatformCard, actions: &ConnectionActions, cx: &App) -> 
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(
-                            Icon::default()
-                                .path(icon)
-                                .size_6()
-                                .text_color(brand_color),
-                        ),
+                        .child(Icon::default().path(icon).size_6().text_color(brand_color)),
                 )
                 .child(
                     v_flex()
@@ -258,7 +253,11 @@ impl SettingsView {
                         lines.push((login_label(&entry.login), failed));
                     }
                     let failed = matches!(entry.start, StartState::Failed(_));
-                    lines.extend(start_lines(&entry.start).into_iter().map(|line| (line, failed)));
+                    lines.extend(
+                        start_lines(&entry.start)
+                            .into_iter()
+                            .map(|line| (line, failed)),
+                    );
                 }
                 if self.outdated.contains(&platform) {
                     lines.push((t!("connections-missing-permissions", platform = name), true));
