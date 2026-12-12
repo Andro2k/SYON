@@ -1,7 +1,7 @@
 use crate::{
-    AppCredentials, AppPaths, CatalogStart, CatalogStartError, ChatHandle, EventBus, LoggingConfig,
-    LoggingError, LoginError, LoginOutcome, MusicHandle, PlatformCredentials, PlatformStart,
-    PlatformStartError, PlatformStartWarning, TtsHandle,
+    AppCredentials, AppPaths, BlockingMusic, CatalogStart, CatalogStartError, ChatHandle, EventBus,
+    LoggingConfig, LoggingError, LoginError, LoginOutcome, MusicHandle, PlatformCredentials,
+    PlatformStart, PlatformStartError, PlatformStartWarning, TtsHandle,
     avatars::AvatarService,
     chat::SenderRegistry,
     commands::ChatAutomation,
@@ -285,6 +285,13 @@ impl Engine {
     /// saltarlas, pausarlas y cambiar el volumen igual que los espectadores desde el chat.
     pub fn music(&self) -> Option<MusicHandle> {
         self.music.as_ref().map(MusicService::handle)
+    }
+
+    /// Como [`Engine::music`], pero con las operaciones que consultan YouTube esperando la respuesta, para la interfaz y
+    /// otros hilos que no corren en el runtime asíncrono.
+    pub fn music_blocking(&self) -> Option<BlockingMusic> {
+        self.music()
+            .map(|music| BlockingMusic::new(music, self.runtime_handle()))
     }
 
     /// Entrada al runtime asíncrono. Los adaptadores lanzan en él sus tareas; no crean runtimes

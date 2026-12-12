@@ -40,7 +40,9 @@ pub use engine::{Engine, StartError};
 pub use event_bus::EventBus;
 pub use logging::{LoggingConfig, LoggingError, init as init_logging};
 pub use login::{LoginError, LoginOutcome};
-pub use music::{MusicError, MusicHandle, NowPlayingInfo, PlaylistError, PlaylistPlay, Requested};
+pub use music::{
+    BlockingMusic, MusicError, MusicHandle, NowPlayingInfo, PlaylistError, PlaylistPlay, Requested,
+};
 pub use overlay::{OverlayPage, OverlayUrls, overlay_urls};
 pub use overlay_token::{OverlayTokenFileError, load_or_create as load_or_create_overlay_token};
 pub use paths::{AppPaths, PathsError};

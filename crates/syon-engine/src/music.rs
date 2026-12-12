@@ -13,6 +13,7 @@ use std::{
     collections::HashMap,
     error::Error,
     fmt,
+    ops::Deref,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -469,6 +470,48 @@ fn shorten(text: &str) -> String {
     plain(text).chars().take(MAX_REPLY_TEXT_CHARS).collect()
 }
 
+/// El manejador de la música para quien no corre en el runtime asíncrono, como la interfaz: lo mismo que
+/// [`MusicHandle`] (se usa con `Deref`) más las dos operaciones que consultan YouTube, que aquí esperan la respuesta.
+/// Esas dos bloquean el hilo que las llama: se usan desde un hilo propio, nunca desde una tarea asíncrona ni desde
+/// el hilo de dibujo.
+#[derive(Clone)]
+pub struct BlockingMusic {
+    music: MusicHandle,
+    runtime: Handle,
+}
+
+impl BlockingMusic {
+    pub(crate) fn new(music: MusicHandle, runtime: Handle) -> Self {
+        Self { music, runtime }
+    }
+
+    /// Como [`MusicHandle::request`], esperando a que la fuente responda.
+    pub fn request_blocking(
+        &self,
+        text: &str,
+        requester: Option<Requester>,
+    ) -> Result<Requested, MusicError> {
+        self.runtime.block_on(self.music.request(text, requester))
+    }
+
+    /// Como [`MusicHandle::add_to_playlist`], esperando a que la fuente responda.
+    pub fn add_to_playlist_blocking(
+        &self,
+        name: &str,
+        text: &str,
+    ) -> Result<Track, PlaylistError> {
+        self.runtime.block_on(self.music.add_to_playlist(name, text))
+    }
+}
+
+impl Deref for BlockingMusic {
+    type Target = MusicHandle;
+
+    fn deref(&self) -> &MusicHandle {
+        &self.music
+    }
+}
+
 /// Manejador de la música. Es barato de clonar: las copias comparten la cola y el trabajador.
 #[derive(Clone)]
 pub struct MusicHandle {
@@ -571,6 +614,16 @@ impl MusicHandle {
         playlist.tracks.push(track.clone());
         self.core.store.save_playlist(&playlist)?;
         Ok(track)
+    }
+
+    /// Borra la playlist `name` con todas sus pistas. No toca la cola.
+    pub fn delete_playlist(&self, name: &str) -> Result<(), PlaylistError> {
+        let name = Playlist::new(name).map_err(PlaylistError::Name)?;
+        if self.core.store.delete_playlist(name.name())? {
+            Ok(())
+        } else {
+            Err(PlaylistError::NotFound)
+        }
     }
 
     /// Quita la pista en esa posición (desde 1) de la playlist y la devuelve.
