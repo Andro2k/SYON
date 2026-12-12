@@ -15,8 +15,8 @@ use std::{
 };
 use syon_app::{
     AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, EmoteImage, PlatformReward,
-    PlaylistSummary, QueueEntry, RewardMapping, Settings, Track, WebhookEndpoint,
-    WebhookEventType, WebhookFormat, WebhookPlatform,
+    PlaylistSummary, QueueEntry, RewardMapping, Settings, Track, WebhookEndpoint, WebhookEventType,
+    WebhookFormat, WebhookPlatform,
 };
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
 use syon_engine::{LoginOutcome, NowPlayingInfo, OverlayPage, WebhookTestReport};

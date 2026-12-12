@@ -495,12 +495,9 @@ impl BlockingMusic {
     }
 
     /// Como [`MusicHandle::add_to_playlist`], esperando a que la fuente responda.
-    pub fn add_to_playlist_blocking(
-        &self,
-        name: &str,
-        text: &str,
-    ) -> Result<Track, PlaylistError> {
-        self.runtime.block_on(self.music.add_to_playlist(name, text))
+    pub fn add_to_playlist_blocking(&self, name: &str, text: &str) -> Result<Track, PlaylistError> {
+        self.runtime
+            .block_on(self.music.add_to_playlist(name, text))
     }
 }
 

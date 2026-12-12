@@ -144,8 +144,9 @@ impl MusicView {
         }
         let current = self.volume.read(cx).value().end().round() as i64;
         if current != i64::from(volume) {
-            self.volume
-                .update(cx, |slider, cx| slider.set_value(f32::from(volume), window, cx));
+            self.volume.update(cx, |slider, cx| {
+                slider.set_value(f32::from(volume), window, cx)
+            });
         }
     }
 
@@ -218,38 +219,32 @@ impl MusicView {
         let muted = cx.theme().muted_foreground;
         let danger = cx.theme().danger;
         let mut panel = card(cx);
-        panel = match &music.now_playing {
-            Some(playing) => {
-                let track = &playing.entry.track;
-                let mut title = h_flex().gap_2().items_center().child(
-                    div()
-                        .text_xl()
-                        .font_semibold()
-                        .truncate()
-                        .child(SharedString::from(track.title.clone())),
-                );
-                if playing.paused {
-                    title = title.child(Tag::warning().child(t!("music-paused")));
-                }
-                panel
-                    .child(title)
-                    .child(
+        panel =
+            match &music.now_playing {
+                Some(playing) => {
+                    let track = &playing.entry.track;
+                    let mut title = h_flex().gap_2().items_center().child(
                         div()
-                            .text_color(muted)
+                            .text_xl()
+                            .font_semibold()
                             .truncate()
-                            .child(SharedString::from(format!(
-                                "{} · {}",
-                                track.artist,
-                                clock(track.duration)
-                            ))),
-                    )
-                    .child(div().text_sm().text_color(muted).child(t!(
-                        "music-requested-by",
-                        name = requested_by(&playing.entry)
-                    )))
-            }
-            None => panel.child(div().text_color(muted).child(t!("music-nothing-playing"))),
-        };
+                            .child(SharedString::from(track.title.clone())),
+                    );
+                    if playing.paused {
+                        title = title.child(Tag::warning().child(t!("music-paused")));
+                    }
+                    panel
+                        .child(title)
+                        .child(div().text_color(muted).truncate().child(SharedString::from(
+                            format!("{} · {}", track.artist, clock(track.duration)),
+                        )))
+                        .child(div().text_sm().text_color(muted).child(t!(
+                            "music-requested-by",
+                            name = requested_by(&playing.entry)
+                        )))
+                }
+                None => panel.child(div().text_color(muted).child(t!("music-nothing-playing"))),
+            };
         let playing = music.now_playing.as_ref();
         let paused = playing.is_some_and(|playing| playing.paused);
         let has_track = playing.is_some();
@@ -332,7 +327,12 @@ impl MusicView {
                 .child(t!("music-queue-title", count = music.queue.len())),
         );
         if music.queue.is_empty() {
-            panel = panel.child(div().text_sm().text_color(muted).child(t!("music-queue-empty")));
+            panel = panel.child(
+                div()
+                    .text_sm()
+                    .text_color(muted)
+                    .child(t!("music-queue-empty")),
+            );
         }
         for (index, entry) in music.queue.iter().enumerate() {
             panel = panel.child(
@@ -355,17 +355,13 @@ impl MusicView {
                                     .truncate()
                                     .child(SharedString::from(entry.track.title.clone())),
                             )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(muted)
-                                    .truncate()
-                                    .child(SharedString::from(format!(
-                                        "{} · {}",
-                                        entry.track.artist,
-                                        clock(entry.track.duration)
-                                    ))),
-                            ),
+                            .child(div().text_xs().text_color(muted).truncate().child(
+                                SharedString::from(format!(
+                                    "{} · {}",
+                                    entry.track.artist,
+                                    clock(entry.track.duration)
+                                )),
+                            )),
                     )
                     .child(Tag::secondary().outline().child(requested_by(entry))),
             );
@@ -618,7 +614,12 @@ impl Render for MusicView {
             h_flex()
                 .gap_4()
                 .items_start()
-                .child(div().flex_1().min_w(px(0.0)).child(self.queue_card(&music, cx)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .child(self.queue_card(&music, cx)),
+                )
                 .child(div().flex_1().min_w(px(0.0)).child(self.playlists_card(cx))),
         )
         .into_any_element()
