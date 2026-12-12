@@ -43,3 +43,11 @@ music-feedback-deleted = Playlist { $name } borrada.
 music-feedback-added = «{ $title }» añadida a { $name }.
 music-feedback-removed = «{ $title }» quitada de { $name }.
 music-feedback-playlist-queued = { $name }: { $queued } en la cola, { $skipped } sin entrar.
+
+music-up-next = A continuación
+music-recent-title = Reproducidas hace poco
+music-recent-empty = Aún no ha sonado nada. Lo que suene aparecerá aquí.
+music-click-to-queue = Toca una carátula para ponerla otra vez en la cola.
+music-trending-title = Tendencias
+music-trending-empty = Todavía no hay suficientes reproducciones para un ranking.
+music-plays = { $count } reproducciones

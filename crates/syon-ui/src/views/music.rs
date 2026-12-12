@@ -17,16 +17,20 @@ use gpui_kit::component::{
     button::{Button, ButtonVariant, ButtonVariants as _},
     h_flex,
     input::{Input, InputState},
+    progress::Progress,
     slider::{Slider, SliderEvent, SliderState},
     tag::Tag,
     v_flex,
 };
 use gpui_kit::{
-    App, Context, Div, Entity, IntoElement, ParentElement, Render, SharedString, Styled,
-    Subscription, Window, div, prelude::*, px,
+    App, Context, Div, Entity, IntoElement, ObjectFit, ParentElement, Render, SharedString, Styled,
+    Subscription, Window, div, img, prelude::*, px,
 };
-use std::{io, rc::Rc, time::Duration};
-use syon_app::{QueueEntry, Track};
+use std::{io, path::Path, rc::Rc, time::Duration};
+use syon_app::{QueueEntry, Track, VideoId};
+
+/// Pistas de la cola de las que se pide la carátula.
+const QUEUE_COVERS: usize = 10;
 
 /// Una duración como `m:ss`, o `h:mm:ss` si pasa de una hora.
 fn clock(duration: Duration) -> String {
@@ -71,6 +75,9 @@ pub(crate) struct MusicView {
     pending_volume: Option<u8>,
     /// Por qué no se pudo lanzar la última orden (el hilo no arrancó).
     launch_error: Option<String>,
+    /// La pista que sonaba cuando se pidieron por última vez las recientes y el ranking (`None` si aún no se pidieron):
+    /// cuando cambia, vuelven a pedirse.
+    last_track: Option<Option<VideoId>>,
     _observe: Subscription,
     _volume_events: Subscription,
 }
@@ -97,6 +104,8 @@ impl MusicView {
         });
         let observe = cx.observe_in(&state, window, |this, state, window, cx| {
             this.sync_volume(state.read(cx).music.volume, window, cx);
+            this.refresh_history(cx);
+            this.request_covers(cx);
             cx.notify();
         });
         let volume_events = cx.subscribe(&volume, |this, _, event: &SliderEvent, cx| {
@@ -117,11 +126,13 @@ impl MusicView {
             volume,
             pending_volume: None,
             launch_error: None,
+            last_track: None,
             _observe: observe,
             _volume_events: volume_events,
         };
         let result = view.bridge.load_music_library(None);
         view.note(result);
+        view.refresh_history(cx);
         let current = view.state.read(cx).music.volume;
         view.sync_volume(current, window, cx);
         view
@@ -215,43 +226,146 @@ impl MusicView {
         });
     }
 
+    /// Vuelve a leer las pistas recientes y el ranking cuando cambia la pista que suena (y la primera vez).
+    fn refresh_history(&mut self, cx: &mut Context<Self>) {
+        let current = self
+            .state
+            .read(cx)
+            .music
+            .now_playing
+            .as_ref()
+            .map(|playing| playing.entry.track.id.clone());
+        if self.last_track.as_ref() == Some(&current) {
+            return;
+        }
+        self.last_track = Some(current);
+        if let Err(error) = self.bridge.load_music_history() {
+            self.note(Err(error));
+        }
+    }
+
+    /// Pide al engine las carátulas que se van a dibujar y aún no se han pedido.
+    fn request_covers(&mut self, cx: &mut Context<Self>) {
+        let wanted: Vec<Track> = {
+            let model = self.state.read(cx);
+            let mut wanted = Vec::new();
+            if let Some(playing) = &model.music.now_playing {
+                wanted.push(playing.entry.track.clone());
+            }
+            wanted.extend(
+                model
+                    .music
+                    .queue
+                    .iter()
+                    .take(QUEUE_COVERS)
+                    .map(|entry| entry.track.clone()),
+            );
+            wanted.extend(model.music_history.recent.iter().cloned());
+            wanted.extend(model.music_history.top.iter().map(|top| top.track.clone()));
+            wanted
+        };
+        let to_fetch = self
+            .state
+            .update(cx, |state, _| state.covers.request(wanted));
+        if to_fetch.is_empty() {
+            return;
+        }
+        if let Err(error) = self.bridge.fetch_covers(to_fetch) {
+            self.note(Err(error));
+        }
+    }
+
+    /// La carátula de `track` en un cuadrado de `size` píxeles, o un recuadro con una nota si aún no está.
+    fn cover(&self, track: Option<&Track>, size: f32, cx: &App) -> Div {
+        let theme = cx.theme();
+        let frame = div()
+            .size(px(size))
+            .flex_none()
+            .rounded_lg()
+            .overflow_hidden()
+            .bg(theme.muted);
+        let path = track
+            .and_then(|track| self.state.read(cx).covers.path(&track.id))
+            .map(Path::to_path_buf);
+        match path {
+            Some(path) => frame.child(img(path).size_full().object_fit(ObjectFit::Cover)),
+            None => frame
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(theme.muted_foreground)
+                .child("♪"),
+        }
+    }
+
+    /// Título de una sección, en mayúsculas pequeñas.
+    fn section_title(text: String, cx: &App) -> Div {
+        div()
+            .text_xs()
+            .font_semibold()
+            .text_color(cx.theme().muted_foreground)
+            .child(text.to_uppercase())
+    }
+
     fn now_playing(&self, music: &MusicModel, cx: &mut Context<Self>) -> Div {
         let muted = cx.theme().muted_foreground;
         let danger = cx.theme().danger;
-        let mut panel = card(cx);
-        panel =
-            match &music.now_playing {
-                Some(playing) => {
-                    let track = &playing.entry.track;
-                    let mut title = h_flex().gap_2().items_center().child(
-                        div()
-                            .text_xl()
-                            .font_semibold()
-                            .truncate()
-                            .child(SharedString::from(track.title.clone())),
-                    );
-                    if playing.paused {
-                        title = title.child(Tag::warning().child(t!("music-paused")));
-                    }
-                    panel
-                        .child(title)
-                        .child(div().text_color(muted).truncate().child(SharedString::from(
-                            format!("{} · {}", track.artist, clock(track.duration)),
-                        )))
-                        .child(div().text_sm().text_color(muted).child(t!(
-                            "music-requested-by",
-                            name = requested_by(&playing.entry)
-                        )))
-                }
-                None => panel.child(div().text_color(muted).child(t!("music-nothing-playing"))),
-            };
+        let secondary = cx.theme().secondary;
         let playing = music.now_playing.as_ref();
         let paused = playing.is_some_and(|playing| playing.paused);
         let has_track = playing.is_some();
-        panel = panel.child(
+
+        let mut info = v_flex().flex_1().min_w(px(0.0)).gap_1();
+        match playing {
+            Some(playing) => {
+                let track = &playing.entry.track;
+                let mut title = h_flex().gap_2().items_center().child(
+                    div()
+                        .text_2xl()
+                        .font_semibold()
+                        .truncate()
+                        .child(SharedString::from(track.title.clone())),
+                );
+                if playing.paused {
+                    title = title.child(Tag::warning().child(t!("music-paused")));
+                }
+                let elapsed = playing.position.unwrap_or_default();
+                let percent = if track.duration.is_zero() {
+                    0.0
+                } else {
+                    (elapsed.as_secs_f32() / track.duration.as_secs_f32() * 100.0).clamp(0.0, 100.0)
+                };
+                info = info
+                    .child(title)
+                    .child(
+                        div()
+                            .text_color(muted)
+                            .truncate()
+                            .child(SharedString::from(track.artist.clone())),
+                    )
+                    .child(div().text_sm().text_color(muted).child(t!(
+                        "music-requested-by",
+                        name = requested_by(&playing.entry)
+                    )))
+                    .child(Progress::new("music-progress").value(percent))
+                    .child(
+                        h_flex()
+                            .justify_between()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(clock(elapsed))
+                            .child(clock(track.duration)),
+                    );
+            }
+            None => {
+                info = info.child(div().text_color(muted).child(t!("music-nothing-playing")));
+            }
+        }
+        info = info.child(
             h_flex()
                 .gap_2()
                 .items_center()
+                .pt_1()
                 .child(pressable(
                     "press-music-pause",
                     Button::new("music-pause")
@@ -279,9 +393,9 @@ impl MusicView {
                             cx.notify();
                         })),
                 ))
-                .child(div().w(px(24.0)))
+                .child(div().w(px(16.0)))
                 .child(div().text_sm().text_color(muted).child(t!("music-volume")))
-                .child(div().w(px(220.0)).child(Slider::new(&self.volume)))
+                .child(div().w(px(180.0)).child(Slider::new(&self.volume)))
                 .child(
                     div()
                         .w(px(44.0))
@@ -289,12 +403,127 @@ impl MusicView {
                         .child(format!("{}%", self.pending_volume.unwrap_or(music.volume))),
                 ),
         );
+
+        let mut panel = card(cx).child(
+            h_flex()
+                .gap_4()
+                .items_start()
+                .child(self.cover(playing.map(|playing| &playing.entry.track), 128.0, cx))
+                .child(info),
+        );
         if let Some(failure) = &music.failure {
             panel = panel.child(
                 div()
                     .text_sm()
                     .text_color(danger)
                     .child(t!("music-last-failure", reason = failure.as_str())),
+            );
+        }
+        let next = music.queue.first();
+        panel = panel.child(Self::section_title(t!("music-up-next"), cx));
+        panel.child(match next {
+            Some(entry) => h_flex()
+                .gap_3()
+                .items_center()
+                .p_2()
+                .rounded_lg()
+                .bg(secondary)
+                .child(self.cover(Some(&entry.track), 40.0, cx))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .truncate()
+                        .child(SharedString::from(format!(
+                            "{} - {}",
+                            entry.track.title, entry.track.artist
+                        ))),
+                )
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(muted)
+                        .child(clock(entry.track.duration)),
+                ),
+            None => h_flex()
+                .p_2()
+                .text_sm()
+                .text_color(muted)
+                .child(t!("music-queue-empty")),
+        })
+    }
+
+    /// Cuadrícula de las últimas pistas con su carátula; tocar una la pone en la cola.
+    fn recent_card(&self, cx: &mut Context<Self>) -> Div {
+        let muted = cx.theme().muted_foreground;
+        let recent = self.state.read(cx).music_history.recent.clone();
+        let mut panel = card(cx).child(Self::section_title(t!("music-recent-title"), cx));
+        if recent.is_empty() {
+            return panel.child(div().text_sm().text_color(muted).child(t!("music-recent-empty")));
+        }
+        let mut grid = h_flex().gap_3().flex_wrap();
+        for (index, track) in recent.into_iter().enumerate() {
+            let cover = self.cover(Some(&track), 96.0, cx);
+            let caption = SharedString::from(track.title.clone());
+            grid = grid.child(
+                v_flex()
+                    .id(("music-recent", index))
+                    .w(px(96.0))
+                    .gap_1()
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let result = this.bridge.music_enqueue(track.clone());
+                        this.note(result);
+                        cx.notify();
+                    }))
+                    .child(cover)
+                    .child(div().text_xs().truncate().child(caption)),
+            );
+        }
+        panel = panel.child(grid);
+        panel.child(div().text_xs().text_color(muted).child(t!("music-click-to-queue")))
+    }
+
+    /// Las pistas que más veces sonaron, con su puesto; tocar una la pone en la cola.
+    fn trending_card(&self, cx: &mut Context<Self>) -> Div {
+        let muted = cx.theme().muted_foreground;
+        let secondary = cx.theme().secondary;
+        let top = self.state.read(cx).music_history.top.clone();
+        let mut panel = card(cx).child(Self::section_title(t!("music-trending-title"), cx));
+        if top.is_empty() {
+            return panel
+                .child(div().text_sm().text_color(muted).child(t!("music-trending-empty")));
+        }
+        for (index, item) in top.into_iter().enumerate() {
+            let cover = self.cover(Some(&item.track), 40.0, cx);
+            let label = SharedString::from(format!("{} - {}", item.track.title, item.track.artist));
+            let plays = t!("music-plays", count = item.plays);
+            let track = item.track;
+            panel = panel.child(
+                h_flex()
+                    .id(("music-trending", index))
+                    .gap_3()
+                    .items_center()
+                    .p_2()
+                    .rounded_lg()
+                    .bg(secondary)
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let result = this.bridge.music_enqueue(track.clone());
+                        this.note(result);
+                        cx.notify();
+                    }))
+                    .child(cover)
+                    .child(div().flex_1().min_w(px(0.0)).truncate().child(label))
+                    .child(div().text_xs().text_color(muted).child(plays))
+                    .child(
+                        div()
+                            .w(px(32.0))
+                            .text_sm()
+                            .font_semibold()
+                            .text_color(muted)
+                            .child(format!("#{}", index + 1)),
+                    ),
             );
         }
         panel
@@ -346,6 +575,7 @@ impl MusicView {
                             .text_color(muted)
                             .child((index + 1).to_string()),
                     )
+                    .child(self.cover(Some(&entry.track), 36.0, cx))
                     .child(
                         v_flex()
                             .flex_1()
@@ -593,6 +823,8 @@ impl Render for MusicView {
         }
         page = page
             .child(self.now_playing(&music, cx))
+            .child(self.recent_card(cx))
+            .child(self.trending_card(cx))
             .child(self.request_row(cx));
         let line = match (&self.launch_error, &feedback) {
             (Some(error), _) => Some((error.clone(), danger)),
