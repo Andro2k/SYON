@@ -15,8 +15,8 @@ use std::{
 };
 use syon_app::{
     AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, EmoteImage, PlatformReward,
-    PlaylistSummary, QueueEntry, RewardMapping, Settings, TopTrack, Track, VideoId, WebhookEndpoint,
-    WebhookEventType, WebhookFormat, WebhookPlatform,
+    PlaylistSummary, QueueEntry, RewardMapping, Settings, TopTrack, Track, VideoId,
+    WebhookEndpoint, WebhookEventType, WebhookFormat, WebhookPlatform,
 };
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
 use syon_engine::{LoginOutcome, NowPlayingInfo, OverlayPage, WebhookTestReport};
@@ -692,7 +692,8 @@ impl CoversModel {
         let mut to_fetch = Vec::new();
         for track in wanted {
             if track.thumbnail.is_some() && !self.images.contains_key(&track.id) {
-                self.images.insert(track.id.clone(), EmoteImageState::Loading);
+                self.images
+                    .insert(track.id.clone(), EmoteImageState::Loading);
                 to_fetch.push(track);
             }
         }
@@ -1640,7 +1641,10 @@ mod tests {
         assert_eq!(first, vec![con.clone()]);
         assert!(again.is_empty());
         assert!(covers.path(&con.id).is_none());
-        assert!(covers.set(con.id.clone(), EmoteImageState::Ready(PathBuf::from("a.jpg"))));
+        assert!(covers.set(
+            con.id.clone(),
+            EmoteImageState::Ready(PathBuf::from("a.jpg"))
+        ));
         assert_eq!(covers.path(&con.id), Some(Path::new("a.jpg")));
         assert!(covers.request([sin]).is_empty());
     }

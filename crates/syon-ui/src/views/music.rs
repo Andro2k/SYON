@@ -459,7 +459,12 @@ impl MusicView {
         let recent = self.state.read(cx).music_history.recent.clone();
         let mut panel = card(cx).child(Self::section_title(t!("music-recent-title"), cx));
         if recent.is_empty() {
-            return panel.child(div().text_sm().text_color(muted).child(t!("music-recent-empty")));
+            return panel.child(
+                div()
+                    .text_sm()
+                    .text_color(muted)
+                    .child(t!("music-recent-empty")),
+            );
         }
         let mut grid = h_flex().gap_3().flex_wrap();
         for (index, track) in recent.into_iter().enumerate() {
@@ -481,7 +486,12 @@ impl MusicView {
             );
         }
         panel = panel.child(grid);
-        panel.child(div().text_xs().text_color(muted).child(t!("music-click-to-queue")))
+        panel.child(
+            div()
+                .text_xs()
+                .text_color(muted)
+                .child(t!("music-click-to-queue")),
+        )
     }
 
     /// Las pistas que más veces sonaron, con su puesto; tocar una la pone en la cola.
@@ -491,8 +501,12 @@ impl MusicView {
         let top = self.state.read(cx).music_history.top.clone();
         let mut panel = card(cx).child(Self::section_title(t!("music-trending-title"), cx));
         if top.is_empty() {
-            return panel
-                .child(div().text_sm().text_color(muted).child(t!("music-trending-empty")));
+            return panel.child(
+                div()
+                    .text_sm()
+                    .text_color(muted)
+                    .child(t!("music-trending-empty")),
+            );
         }
         for (index, item) in top.into_iter().enumerate() {
             let cover = self.cover(Some(&item.track), 40.0, cx);

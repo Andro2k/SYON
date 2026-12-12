@@ -22,8 +22,8 @@ use std::{error::Error, fmt, io, net::SocketAddr, path::PathBuf, sync::Arc, time
 use syon_app::{
     AlertOverlay, AvatarKey, CatalogError, ChatCommand, ChatSender, ChatSettings, ConnectionStatus,
     EmoteImage, ImageError, NewReward, OverlayPublisher, PlatformConnector, PlatformReward,
-    Resolution, RewardCatalog, RewardStore, Settings, SettingsStore as _, TtsSettings,
-    VideoId, WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
+    Resolution, RewardCatalog, RewardStore, Settings, SettingsStore as _, TtsSettings, VideoId,
+    WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -365,7 +365,8 @@ impl Engine {
         url: String,
         done: impl FnOnce(Result<PathBuf, ImageError>) + Send + 'static,
     ) {
-        self.images.fetch_cover(self.runtime.handle(), id, url, done);
+        self.images
+            .fetch_cover(self.runtime.handle(), id, url, done);
     }
 
     /// Plataformas con envío de chat disponible en este momento.
