@@ -187,6 +187,11 @@ impl YoutubeClient {
         for (index, profile) in PLAYER_CLIENTS.iter().enumerate().skip(start) {
             match self.player_with(id, profile).await {
                 Ok(info) => {
+                    log::info!(
+                        "música: el cliente {} dio el audio de {}",
+                        profile.name,
+                        id.as_str()
+                    );
                     return Ok(Resolved {
                         info,
                         user_agent: profile.user_agent,
@@ -197,7 +202,13 @@ impl YoutubeClient {
                     error @ (TrackSourceError::NotFound
                     | TrackSourceError::TooLarge { .. }
                     | TrackSourceError::Network(_)),
-                ) => return Err(error),
+                ) => {
+                    log::warn!(
+                        "música: el cliente {} falló y no se prueba otro: {error}",
+                        profile.name
+                    );
+                    return Err(error);
+                }
                 Err(error) => {
                     log::warn!(
                         "música: el cliente {} no sirvió el audio: {error}",
