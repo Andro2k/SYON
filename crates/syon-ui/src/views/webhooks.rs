@@ -11,8 +11,9 @@ use crate::{
     i18n::t,
     models::{UiState, WebhookRow, WebhookTestState, WebhooksState},
     press::pressable,
-    webhook_admin::{self, NewWebhook},
+    webhook_admin::{self, EditWebhook, NewWebhook, SecretChange},
 };
+use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, StyledExt as _,
     WindowExt as _,
@@ -151,6 +152,20 @@ impl WebhooksPanel {
         });
     }
 
+    /// Abre el formulario con lo que ya tiene el destino `row`. La dirección y el secreto guardados no se muestran: lo
+    /// que se deje vacío se conserva.
+    fn open_edit(&mut self, row: &WebhookRow, window: &mut Window, cx: &mut Context<Self>) {
+        let bridge = Rc::clone(&self.bridge);
+        let row = row.clone();
+        let form = cx.new(|cx| WebhookForm::edit(bridge, &row, window, cx));
+        window.open_dialog(cx, move |dialog, _, _| {
+            dialog
+                .title(t!("webhooks-edit-title", name = row.name.as_str()))
+                .width(px(560.0))
+                .child(form.clone())
+        });
+    }
+
     fn confirm_remove(
         &mut self,
         id: String,
@@ -215,6 +230,7 @@ impl WebhooksPanel {
         }
         let (id_toggle, id_test, id_remove) = (row.id.clone(), row.id.clone(), row.id.clone());
         let name_remove = row.name.clone();
+        let row_edit = row.clone();
         let mut details = v_flex()
             .flex_1()
             .min_w(px(0.0))
@@ -262,7 +278,7 @@ impl WebhooksPanel {
             .border_1()
             .border_color(border)
             .rounded_lg()
-            .child(Icon::new(IconName::ExternalLink).size_5().text_color(muted))
+            .child(Icon::new(CatalogIcon::Webhook).size_5().text_color(muted))
             .child(details)
             .child(
                 v_flex()
@@ -290,6 +306,15 @@ impl WebhooksPanel {
                                         let result = this.bridge.test_webhook(id_test.clone());
                                         this.note(result);
                                         cx.notify();
+                                    })),
+                            ))
+                            .child(pressable(
+                                ("press-webhook-edit", index),
+                                Button::new(("webhook-edit", index))
+                                    .small()
+                                    .label(t!("webhooks-edit"))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.open_edit(&row_edit, window, cx);
                                     })),
                             ))
                             .child(pressable(
@@ -394,8 +419,20 @@ struct WebhookForm {
     format: WebhookFormat,
     events: BTreeSet<WebhookEventType>,
     platforms: BTreeSet<WebhookPlatform>,
+    /// Qué se está haciendo: crear un destino o cambiar uno que ya existe.
+    mode: FormMode,
+    /// Dejar de firmar (solo al editar un destino firmado).
+    remove_secret: bool,
     /// Por qué no se pudo guardar lo escrito.
     error: Option<String>,
+}
+
+/// Para qué se abrió el formulario.
+enum FormMode {
+    /// Un destino nuevo.
+    New,
+    /// Los cambios del destino `id`, que `signed` dice si firma.
+    Edit { id: String, signed: bool },
 }
 
 impl WebhookForm {
@@ -413,7 +450,64 @@ impl WebhookForm {
             format: WebhookFormat::Generic,
             events: BTreeSet::new(),
             platforms: PLATFORMS.into_iter().collect(),
+            mode: FormMode::New,
+            remove_secret: false,
             error: None,
+        }
+    }
+
+    /// El formulario con lo que ya tiene `row`. Dirección y secreto empiezan vacíos y, vacíos, se conservan.
+    fn edit(
+        bridge: Rc<EngineBridge>,
+        row: &WebhookRow,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let name = row.name.clone();
+        let name = cx.new(|cx| InputState::new(window, cx).default_value(name));
+        let keep_url = t!("webhooks-form-url-keep", host = row.host.as_str());
+        let url = cx.new(|cx| InputState::new(window, cx).placeholder(keep_url));
+        let keep_secret = if row.signed {
+            t!("webhooks-form-secret-keep")
+        } else {
+            t!("webhooks-form-secret-none")
+        };
+        let secret = cx.new(|cx| InputState::new(window, cx).placeholder(keep_secret));
+        Self {
+            bridge,
+            name,
+            url,
+            secret,
+            format: row.format,
+            events: row.events.iter().copied().collect(),
+            platforms: row.platforms.iter().copied().collect(),
+            mode: FormMode::Edit {
+                id: row.id.clone(),
+                signed: row.signed,
+            },
+            remove_secret: false,
+            error: None,
+        }
+    }
+
+    /// Los cambios que la persona hizo sobre un destino que ya existe.
+    fn edit_values(&self, cx: &Context<Self>) -> EditWebhook {
+        let text = |input: &Entity<InputState>| input.read(cx).value().trim().to_owned();
+        let url = text(&self.url);
+        let secret = text(&self.secret);
+        EditWebhook {
+            name: text(&self.name),
+            url: (!url.is_empty()).then_some(url),
+            format: self.format,
+            events: self.events.clone(),
+            platforms: self.platforms.clone(),
+            secret: if self.remove_secret {
+                SecretChange::Remove
+            } else if secret.is_empty() {
+                SecretChange::Keep
+            } else {
+                SecretChange::Set(secret)
+            },
         }
     }
 
@@ -431,14 +525,28 @@ impl WebhookForm {
     }
 
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let new = self.values(cx);
         // Se comprueba aquí lo que se puede saber sin leer el archivo, para avisar sin cerrar el diálogo.
-        if let Err(error) = webhook_admin::build_endpoint(new.clone(), "nuevo".to_owned()) {
-            self.error = Some(error.to_string());
-            cx.notify();
-            return;
-        }
-        match self.bridge.add_webhook(new) {
+        let launched = match &self.mode {
+            FormMode::New => {
+                let new = self.values(cx);
+                if let Err(error) = webhook_admin::build_endpoint(new.clone(), "nuevo".to_owned()) {
+                    self.error = Some(error.to_string());
+                    cx.notify();
+                    return;
+                }
+                self.bridge.add_webhook(new)
+            }
+            FormMode::Edit { id, .. } => {
+                let edit = self.edit_values(cx);
+                if let Err(error) = webhook_admin::precheck_edit(&edit) {
+                    self.error = Some(error.to_string());
+                    cx.notify();
+                    return;
+                }
+                self.bridge.edit_webhook(id.clone(), edit)
+            }
+        };
+        match launched {
             Ok(()) => window.close_dialog(cx),
             Err(error) => {
                 self.error = Some(t!("webhooks-launch-failed", error = error.to_string()));
@@ -511,20 +619,48 @@ impl Render for WebhookForm {
                 div()
                     .text_xs()
                     .text_color(muted)
-                    .child(t!("webhooks-form-url-hint")),
+                    .child(if matches!(self.mode, FormMode::New) {
+                        t!("webhooks-form-url-hint")
+                    } else {
+                        t!("webhooks-form-url-edit-hint")
+                    }),
             )
             .child(label(t!("webhooks-form-format")))
             .child(formats);
         if self.format == WebhookFormat::Generic {
+            let secret = self.secret.clone();
+            let (hint, signed) = match &self.mode {
+                FormMode::New => (t!("webhooks-form-secret-hint"), false),
+                FormMode::Edit { signed, .. } => (t!("webhooks-form-secret-edit-hint"), *signed),
+            };
+            let mut secret_row = h_flex()
+                .gap_2()
+                .child(div().flex_1().child(Input::new(&self.secret)))
+                .child(pressable(
+                    "press-webhook-secret-new",
+                    Button::new("webhook-secret-new")
+                        .label(t!("webhooks-form-secret-generate"))
+                        .on_click(move |_, window, cx| {
+                            secret.update(cx, |input, cx| {
+                                input.set_value(generate_webhook_secret(), window, cx);
+                            });
+                        }),
+                ));
+            if signed {
+                secret_row = secret_row.child(
+                    Checkbox::new("webhook-secret-remove")
+                        .label(t!("webhooks-form-secret-remove"))
+                        .checked(self.remove_secret)
+                        .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                            this.remove_secret = *checked;
+                            cx.notify();
+                        })),
+                );
+            }
             form = form
                 .child(label(t!("webhooks-form-secret")))
-                .child(Input::new(&self.secret))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(muted)
-                        .child(t!("webhooks-form-secret-hint")),
-                );
+                .child(secret_row)
+                .child(div().text_xs().text_color(muted).child(hint));
         }
         form = form
             .child(label(t!("webhooks-form-events")))

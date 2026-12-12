@@ -23,7 +23,7 @@ use crate::models::{
     MusicFeedback, MusicHistoryData, MusicLibraryData, MusicModel, OverlaysModel, PlaylistContents,
     RewardActivity, StartState, WebhookRow, WebhookTestState, WebhooksState,
 };
-use crate::webhook_admin::{self, NewWebhook, WebhookAdminError};
+use crate::webhook_admin::{self, EditWebhook, NewWebhook, WebhookAdminError};
 use std::{
     future::Future,
     io,
@@ -1205,6 +1205,14 @@ impl EngineBridge {
     pub fn add_webhook(&self, new: NewWebhook) -> io::Result<()> {
         self.change_webhooks("webhook-alta", move |store| {
             webhook_admin::add(store, new, new_webhook_endpoint_id())
+        })
+    }
+
+    /// Guarda los cambios de un destino que ya existe (conserva su dirección y su secreto si no se tocaron). Avisa igual
+    /// que [`Self::add_webhook`].
+    pub fn edit_webhook(&self, id: String, edit: EditWebhook) -> io::Result<()> {
+        self.change_webhooks("webhook-edicion", move |store| {
+            webhook_admin::edit(store, &id, edit)
         })
     }
 
