@@ -17,6 +17,11 @@ pub(crate) const SITE_BASE: &str = "https://www.youtube.com";
 /// Página que nombra el reproductor vigente: de su ruta (`…/s/player/<id>/…`) sale el identificador.
 pub(crate) const PLAYER_ID_PAGE: &str = "/iframe_api";
 
+/// Página que reparte los identificadores de visitante: sin uno, YouTube trata cada petición de
+/// audio como de un visitante anónimo desconocido y es más probable que pida confirmar que no es
+/// un robot. Es un host de la lista de `hosts.rs`.
+pub(crate) const VISITOR_PAGE: &str = "/sw.js_data";
+
 /// Ruta del script del reproductor para un identificador de ocho caracteres hexadecimales, que
 /// `player_id_from` ya validó. Cambia cuando YouTube reorganiza sus rutas: se actualiza aquí.
 pub(crate) fn player_script_path(player_id: &str) -> String {
@@ -54,8 +59,9 @@ impl ClientProfile {
         self.embed_url.is_some()
     }
 
-    /// El objeto `context` de la petición, con idioma español y región de EE. UU.
-    pub(crate) fn context(&self) -> Value {
+    /// El objeto `context` de la petición, con idioma español y región de EE. UU. y, si hay, el
+    /// identificador de visitante con que YouTube conoce a este cliente.
+    pub(crate) fn context(&self, visitor: Option<&str>) -> Value {
         let mut client = json!({
             "clientName": self.name,
             "clientVersion": self.version,
@@ -66,8 +72,15 @@ impl ClientProfile {
             for (key, value) in self.extra {
                 object.insert((*key).to_owned(), json!(value));
             }
+            if let Some(visitor) = visitor {
+                object.insert("visitorData".to_owned(), json!(visitor));
+            }
         }
-        let mut context = json!({ "client": client });
+        let mut context = json!({
+            "client": client,
+            "user": { "enableSafetyMode": false, "lockedSafetyMode": false },
+            "request": { "useSsl": true, "internalExperimentFlags": [] },
+        });
         if let Some(embed_url) = self.embed_url {
             context["thirdParty"] = json!({ "embedUrl": embed_url });
         }
@@ -141,19 +154,32 @@ mod tests {
 
     #[test]
     fn el_contexto_lleva_nombre_version_idioma_y_los_campos_extra() {
-        let context = VISIONOS.context();
+        let context = VISIONOS.context(None);
         assert_eq!(context["client"]["clientName"], "VISIONOS");
         assert_eq!(context["client"]["clientVersion"], VISIONOS.version);
         assert_eq!(context["client"]["hl"], "es");
         assert_eq!(context["client"]["osName"], "visionOS");
-        assert_eq!(SEARCH_CLIENT.context()["client"]["clientName"], "WEB");
-        assert!(VISIONOS.context().get("thirdParty").is_none());
+        assert_eq!(SEARCH_CLIENT.context(None)["client"]["clientName"], "WEB");
+        assert!(VISIONOS.context(None).get("thirdParty").is_none());
         assert!(EMBEDDED.is_embedded());
         assert!(!VISIONOS.is_embedded() && !IOS_PRODUCER.is_embedded());
         assert_eq!(
-            EMBEDDED.context()["thirdParty"]["embedUrl"],
+            EMBEDDED.context(None)["thirdParty"]["embedUrl"],
             "https://www.reddit.com/"
         );
+    }
+
+    #[test]
+    fn el_visitante_va_en_el_cliente_y_sin_el_no_hay_campo() {
+        let with = VISIONOS.context(Some("CgtVisitante123456789012"));
+        assert_eq!(with["client"]["visitorData"], "CgtVisitante123456789012");
+        assert!(
+            VISIONOS.context(None)["client"]
+                .get("visitorData")
+                .is_none()
+        );
+        assert_eq!(with["user"]["lockedSafetyMode"], false);
+        assert_eq!(with["request"]["useSsl"], true);
     }
 
     #[test]
@@ -169,7 +195,7 @@ mod tests {
         assert_eq!(ids.len(), 3, "cada cliente tiene su propio número");
         for client in PLAYER_CLIENTS {
             assert!(!client.version.is_empty() && !client.user_agent.is_empty());
-            assert_eq!(client.context()["client"]["clientName"], client.name);
+            assert_eq!(client.context(None)["client"]["clientName"], client.name);
         }
     }
 }

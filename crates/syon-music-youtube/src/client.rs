@@ -1,15 +1,18 @@
 use crate::{
     hosts::HostPolicy,
-    parse::{AudioStream, PlayerInfo, parse_player, parse_search},
+    parse::{AudioStream, PlayerInfo, issued_visitor, parse_player, parse_search, parse_visitor},
     player_script::{PlayerScript, ScriptStore, player_id_from},
     profiles::{
         API_BASE, ClientProfile, PLAYER_CLIENTS, PLAYER_ID_PAGE, SEARCH_CLIENT, SEARCH_VIDEOS_ONLY,
-        SITE_BASE, player_script_path,
+        SITE_BASE, VISIONOS, VISITOR_PAGE, player_script_path,
     },
 };
 use reqwest::{Client, Response, StatusCode, Url, redirect};
 use serde_json::{Value, json};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 use syon_app::{Track, TrackAudio, TrackSource, TrackSourceError, TrackSourceFuture, VideoId};
 
 /// Plazo de cada petición, también de cada rango de audio.
@@ -58,6 +61,9 @@ pub struct YoutubeClient {
     tuning: Tuning,
     /// El script del reproductor ya leído, compartido entre los clones del cliente.
     scripts: Arc<ScriptStore>,
+    /// El identificador de visitante con que YouTube conoce a este cliente, compartido entre los
+    /// clones. Vacío hasta la primera petición de audio.
+    visitor: Arc<Mutex<Option<String>>>,
 }
 
 impl YoutubeClient {
@@ -110,6 +116,7 @@ impl YoutubeClient {
             policy,
             tuning,
             scripts: Arc::new(ScriptStore::default()),
+            visitor: Arc::new(Mutex::new(None)),
         })
     }
 
@@ -126,21 +133,27 @@ impl YoutubeClient {
         }
     }
 
-    /// Pide un método de la API interna con el perfil de cliente dado y devuelve su JSON.
+    /// Pide un método de la API interna con el perfil de cliente dado y devuelve su JSON. Con un
+    /// `visitor`, el cliente se presenta con él en el contexto y en `X-Goog-Visitor-Id`.
     async fn post_api(
         &self,
         method: &str,
         profile: &ClientProfile,
         mut body: Value,
+        visitor: Option<&str>,
     ) -> Result<Value, TrackSourceError> {
-        body["context"] = profile.context();
+        body["context"] = profile.context(visitor);
         let url = self.checked_url(&format!("{}/{method}?prettyPrint=false", self.api_base))?;
-        let response = self
+        let mut request = self
             .http
             .post(url)
             .header("User-Agent", profile.user_agent)
             .header("X-YouTube-Client-Name", profile.header_id)
-            .header("X-YouTube-Client-Version", profile.version)
+            .header("X-YouTube-Client-Version", profile.version);
+        if let Some(visitor) = visitor {
+            request = request.header("X-Goog-Visitor-Id", visitor);
+        }
+        let response = request
             .json(&body)
             .send()
             .await
@@ -213,7 +226,24 @@ impl YoutubeClient {
         } else {
             None
         };
-        let response = self.post_api("player", profile, body).await?;
+        let visitor = self.visitor().await;
+        let mut response = self
+            .post_api("player", profile, body.clone(), visitor.as_deref())
+            .await?;
+        // Si YouTube rechazó al visitante, la respuesta trae el que sí admite: se adopta y la
+        // petición se repite una sola vez. Uno igual al ya usado no cambiaría nada.
+        if let Some(issued) =
+            issued_visitor(&response).filter(|issued| visitor.as_deref() != Some(issued.as_str()))
+        {
+            log::debug!(
+                "música: el cliente {} rechazó al visitante; se repite con el que YouTube emitió",
+                profile.name
+            );
+            self.adopt_visitor(issued.clone());
+            response = self
+                .post_api("player", profile, body, Some(&issued))
+                .await?;
+        }
         let mut info = parse_player(id, &response, script.is_some())?;
         if let Some(script) = script {
             info.stream = Self::resolve_stream(info.stream, &script).await?;
@@ -244,6 +274,40 @@ impl YoutubeClient {
         Ok(stream)
     }
 
+    /// El identificador de visitante: el que se recuerda o, si no hay, uno que se pide a YouTube.
+    /// Si no se consigue, el cliente se presenta sin él y se vuelve a intentar en la próxima
+    /// petición: un fallo aquí nunca impide pedir el audio.
+    async fn visitor(&self) -> Option<String> {
+        if let Some(known) = self.visitor.lock().ok().and_then(|slot| slot.clone()) {
+            return Some(known);
+        }
+        let url = format!("{}{VISITOR_PAGE}", self.site_base);
+        match self
+            .get_text(&url, MAX_PAGE_BYTES, VISIONOS.user_agent)
+            .await
+        {
+            Ok(page) => {
+                let visitor = parse_visitor(&page);
+                match &visitor {
+                    Some(visitor) => self.adopt_visitor(visitor.clone()),
+                    None => log::warn!("música: YouTube no dio un identificador de visitante"),
+                }
+                visitor
+            }
+            Err(error) => {
+                log::warn!("música: no se pudo pedir un visitante a YouTube: {error}");
+                None
+            }
+        }
+    }
+
+    /// Recuerda el identificador de visitante con que se piden las pistas desde ahora.
+    fn adopt_visitor(&self, visitor: String) {
+        if let Ok(mut slot) = self.visitor.lock() {
+            *slot = Some(visitor);
+        }
+    }
+
     /// El script del reproductor vigente: el que se recuerda o, si no hay, el que se baja y se
     /// lee. Un fallo es siempre «no disponible» para que se pruebe el cliente siguiente.
     async fn script(&self) -> Result<Arc<PlayerScript>, TrackSourceError> {
@@ -259,6 +323,7 @@ impl YoutubeClient {
                     .get_text(
                         &format!("{}{PLAYER_ID_PAGE}", self.site_base),
                         MAX_PAGE_BYTES,
+                        SEARCH_CLIENT.user_agent,
                     )
                     .await
                     .map_err(unavailable)?;
@@ -278,6 +343,7 @@ impl YoutubeClient {
             .get_text(
                 &format!("{}{}", self.site_base, player_script_path(&player_id)),
                 MAX_SCRIPT_BYTES,
+                SEARCH_CLIENT.user_agent,
             )
             .await
             .map_err(unavailable)?;
@@ -301,12 +367,17 @@ impl YoutubeClient {
     }
 
     /// Pide una página o un script de YouTube y devuelve su texto, sin pasar de `limit` bytes.
-    async fn get_text(&self, url: &str, limit: u64) -> Result<String, TrackSourceError> {
+    async fn get_text(
+        &self,
+        url: &str,
+        limit: u64,
+        user_agent: &str,
+    ) -> Result<String, TrackSourceError> {
         let url = self.checked_url(url)?;
         let response = self
             .http
             .get(url)
-            .header("User-Agent", SEARCH_CLIENT.user_agent)
+            .header("User-Agent", user_agent)
             .send()
             .await
             .map_err(|error| TrackSourceError::Network(short(&error)))?;
@@ -646,7 +717,7 @@ impl TrackSource for YoutubeClient {
     fn search<'a>(&'a self, query: &'a str) -> TrackSourceFuture<'a, Track> {
         Box::pin(async move {
             let body = json!({ "query": query, "params": SEARCH_VIDEOS_ONLY });
-            let response = self.post_api("search", &SEARCH_CLIENT, body).await?;
+            let response = self.post_api("search", &SEARCH_CLIENT, body, None).await?;
             parse_search(&response).ok_or(TrackSourceError::NotFound)
         })
     }
@@ -826,9 +897,142 @@ mod tests {
         let server = media_server(Some(23)).await;
         let found = client(&server, 10).lookup(&id()).await.unwrap();
         assert_eq!(found.title, "Título");
-        let body: Value = serde_json::from_slice(&server.requests()[0].body).unwrap();
+        let player = server
+            .requests()
+            .into_iter()
+            .find(|request| request.path.starts_with("/youtubei/v1/player"))
+            .unwrap();
+        let body: Value = serde_json::from_slice(&player.body).unwrap();
         assert_eq!(body["videoId"], ID);
         assert_eq!(body["context"]["client"]["clientName"], VISIONOS.name);
+    }
+
+    const VISITOR: &str = "CgtVisitanteInicial12345";
+    const ISSUED: &str = "CgtVisitanteEmitido67890";
+
+    /// Responde `sw.js_data` con un visitante y el reproductor según `player`.
+    fn visitor_page() -> Reply {
+        Reply {
+            status: 200,
+            headers: Vec::new(),
+            body: format!(r#")]}}'\n[[["US"],"{VISITOR}"]]"#).into_bytes(),
+        }
+    }
+
+    fn visitor_of(request: &Request) -> Option<String> {
+        request.headers.get("x-goog-visitor-id").cloned()
+    }
+
+    #[tokio::test]
+    async fn el_visitante_se_pide_una_vez_y_va_en_el_contexto_y_en_la_cabecera() {
+        let server = serve(|addr| {
+            let media = format!("http://{addr}/media");
+            move |request: &Request| {
+                if request.path.starts_with("/sw.js_data") {
+                    visitor_page()
+                } else if request.path.starts_with("/youtubei/v1/player") {
+                    Reply::json(200, &player_json(&media, Some(23)))
+                } else {
+                    ranged(&audio(), request, true)
+                }
+            }
+        })
+        .await;
+        let client = client(&server, 10);
+        client.lookup(&id()).await.unwrap();
+        client.lookup(&id()).await.unwrap();
+        assert_eq!(server.count("/sw.js_data"), 1, "se recuerda");
+        for player in server
+            .requests()
+            .iter()
+            .filter(|request| request.path.starts_with("/youtubei/v1/player"))
+        {
+            let body: Value = serde_json::from_slice(&player.body).unwrap();
+            assert_eq!(body["context"]["client"]["visitorData"], VISITOR);
+            assert_eq!(visitor_of(player).as_deref(), Some(VISITOR));
+        }
+    }
+
+    #[tokio::test]
+    async fn si_no_hay_visitante_el_audio_se_pide_igual_y_sin_el() {
+        let server = media_server(Some(23)).await;
+        client(&server, 10).lookup(&id()).await.unwrap();
+        let player = server
+            .requests()
+            .into_iter()
+            .find(|request| request.path.starts_with("/youtubei/v1/player"))
+            .unwrap();
+        assert_eq!(visitor_of(&player), None);
+        let body: Value = serde_json::from_slice(&player.body).unwrap();
+        assert!(body["context"]["client"].get("visitorData").is_none());
+    }
+
+    #[tokio::test]
+    async fn si_youtube_rechaza_al_visitante_se_adopta_el_que_emite_y_se_repite_una_vez() {
+        let server = serve(|addr| {
+            let media = format!("http://{addr}/media");
+            move |request: &Request| {
+                if request.path.starts_with("/sw.js_data") {
+                    visitor_page()
+                } else if request.path.starts_with("/youtubei/v1/player") {
+                    if visitor_of(request).as_deref() == Some(ISSUED) {
+                        Reply::json(200, &player_json(&media, Some(23)))
+                    } else {
+                        Reply::json(
+                            200,
+                            &json!({
+                                "playabilityStatus": { "status": "LOGIN_REQUIRED" },
+                                "responseContext": { "visitorData": ISSUED }
+                            }),
+                        )
+                    }
+                } else {
+                    ranged(&audio(), request, true)
+                }
+            }
+        })
+        .await;
+        let client = client(&server, 10);
+        client.lookup(&id()).await.unwrap();
+        let seen: Vec<Option<String>> = server
+            .requests()
+            .iter()
+            .filter(|request| request.path.starts_with("/youtubei/v1/player"))
+            .map(visitor_of)
+            .collect();
+        assert_eq!(seen, [Some(VISITOR.to_owned()), Some(ISSUED.to_owned())]);
+        // El visitante adoptado se queda para las peticiones siguientes.
+        client.lookup(&id()).await.unwrap();
+        assert_eq!(server.count("/sw.js_data"), 1);
+        assert_eq!(server.count("/youtubei/v1/player"), 3);
+    }
+
+    #[tokio::test]
+    async fn un_visitante_emitido_igual_al_usado_no_repite_la_peticion() {
+        let server = serve(|_| {
+            |request: &Request| {
+                if request.path.starts_with("/sw.js_data") {
+                    visitor_page()
+                } else if let Some(reply) = serve_player_pages(request) {
+                    reply
+                } else {
+                    Reply::json(
+                        200,
+                        &json!({
+                            "playabilityStatus": { "status": "LOGIN_REQUIRED" },
+                            "responseContext": { "visitorData": VISITOR }
+                        }),
+                    )
+                }
+            }
+        })
+        .await;
+        assert!(client(&server, 10).lookup(&id()).await.is_err());
+        assert_eq!(
+            server.count("/youtubei/v1/player"),
+            PLAYER_CLIENTS.len(),
+            "una petición por cliente, sin repetir"
+        );
     }
 
     #[tokio::test]
@@ -1007,6 +1211,8 @@ mod tests {
                 move |request: &Request| {
                     if request.path.starts_with("/youtubei/v1/player") {
                         Reply::json(200, &player_json(&media, Some(23)))
+                    } else if request.path.starts_with("/sw.js_data") {
+                        Reply::status(404)
                     } else if failures.fetch_add(1, Ordering::SeqCst) < 2 {
                         Reply::status(503)
                     } else {
@@ -1211,6 +1417,8 @@ mod tests {
                 move |request: &Request| {
                     if request.path.starts_with("/youtubei/v1/player") {
                         Reply::json(200, &player_json(&format!("http://{addr}/media"), Some(23)))
+                    } else if request.path.starts_with("/sw.js_data") {
+                        Reply::status(404)
                     } else if ranges.fetch_add(1, Ordering::SeqCst) == 1 {
                         Reply::status(403)
                     } else {
