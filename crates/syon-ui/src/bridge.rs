@@ -20,8 +20,8 @@
 use crate::i18n::t;
 use crate::models::{
     AvatarImage, BusLoad, CatalogState, ChatSendReport, EmoteImageState, LoginState, MappingsState,
-    MusicFeedback, MusicLibraryData, MusicModel, OverlaysModel, PlaylistContents, RewardActivity,
-    StartState, WebhookRow, WebhookTestState, WebhooksState,
+    MusicFeedback, MusicHistoryData, MusicLibraryData, MusicModel, OverlaysModel, PlaylistContents,
+    RewardActivity, StartState, WebhookRow, WebhookTestState, WebhooksState,
 };
 use crate::webhook_admin::{self, NewWebhook, WebhookAdminError};
 use std::{
@@ -39,7 +39,7 @@ use std::{
 };
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit,
-    NewMapping, NewReward, OverlaySettings, RewardStore, Settings, UiSettings,
+    NewMapping, NewReward, OverlaySettings, RewardStore, Settings, Track, UiSettings, VideoId,
     WebhookEndpointStore,
 };
 use syon_domain::{Event, EventKind, Platform};
@@ -48,6 +48,11 @@ use syon_engine::{
     PlatformCredentials, PlatformStart, PlaylistError, RewardOutcome, new_webhook_endpoint_id,
     overlay_urls,
 };
+
+/// Pistas recientes que lee la pantalla de música.
+const RECENT_TRACKS: usize = 6;
+/// Pistas del ranking que lee la pantalla de música.
+const TOP_TRACKS: usize = 5;
 
 /// Nombre con el que el puente se suscribe al bus; aparece en `EventBus::stats` y en el registro.
 pub const CONSUMER_NAME: &str = "ui";
@@ -166,6 +171,15 @@ pub enum UiMessage {
     RewardMappings(MappingsState),
     /// Un alta, edición o baja de asociación no se pudo hacer; el texto dice por qué.
     RewardMappingFailed(String),
+    /// Las pistas recientes y el ranking de la música.
+    MusicHistory(MusicHistoryData),
+    /// La carátula de una pista llegó (o no se pudo conseguir).
+    Cover {
+        /// Pista de la carátula.
+        id: VideoId,
+        /// Estado nuevo.
+        state: EmoteImageState,
+    },
     /// Las playlists guardadas y la que está abierta.
     MusicLibrary(MusicLibraryData),
     /// Cómo salió la última orden de música.
@@ -912,6 +926,64 @@ impl EngineBridge {
     pub fn music_request(&self, text: String) -> io::Result<()> {
         self.music_task("musica-pedir", move |music, sender| {
             let feedback = match music.request_blocking(&text, None) {
+                Ok(requested) => MusicFeedback {
+                    ok: true,
+                    text: t!(
+                        "music-feedback-queued",
+                        title = requested.track.title.as_str(),
+                        position = requested.position
+                    ),
+                },
+                Err(error) => MusicFeedback {
+                    ok: false,
+                    text: error.to_string(),
+                },
+            };
+            sender.send(UiMessage::MusicFeedback(feedback));
+        })
+    }
+
+    /// Lee las pistas recientes y el ranking y avisa `MusicHistory`.
+    pub fn load_music_history(&self) -> io::Result<()> {
+        self.music_task("musica-historial", |music, sender| {
+            sender.send(UiMessage::MusicHistory(MusicHistoryData {
+                recent: music.recent_tracks(RECENT_TRACKS),
+                top: music.top_tracks(TOP_TRACKS),
+                loaded: true,
+            }));
+        })
+    }
+
+    /// Pide al engine la carátula de cada pista de `tracks` (la lee de la caché o la baja de YouTube) y avisa `Cover`
+    /// por cada una al terminar. Quien llama pide solo las que `CoversModel::request` devolvió, para no repetir.
+    pub fn fetch_covers(&self, tracks: Vec<Track>) -> io::Result<()> {
+        if tracks.is_empty() {
+            return Ok(());
+        }
+        self.spawn_task("caratulas", move |engine, sender| {
+            let engine = engine.read().unwrap_or_else(PoisonError::into_inner);
+            for track in tracks {
+                let Some(url) = track.thumbnail else {
+                    continue;
+                };
+                let done_sender = sender.clone();
+                let id = track.id.clone();
+                engine.fetch_cover_image(track.id, url, move |result| {
+                    let state = match result {
+                        Ok(path) => EmoteImageState::Ready(path),
+                        Err(error) => EmoteImageState::Failed(error.to_string()),
+                    };
+                    done_sender.send(UiMessage::Cover { id, state });
+                });
+            }
+        })
+    }
+
+    /// Pone en la cola una pista que ya se conoce (de las recientes o del ranking), como pista del streamer. Avisa
+    /// `MusicFeedback`.
+    pub fn music_enqueue(&self, track: Track) -> io::Result<()> {
+        self.music_task("musica-encolar", move |music, sender| {
+            let feedback = match music.enqueue(track, None) {
                 Ok(requested) => MusicFeedback {
                     ok: true,
                     text: t!(

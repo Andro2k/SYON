@@ -15,8 +15,8 @@ use std::{
 };
 use syon_app::{
     AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, EmoteImage, PlatformReward,
-    PlaylistSummary, QueueEntry, RewardMapping, Settings, Track, WebhookEndpoint, WebhookEventType,
-    WebhookFormat, WebhookPlatform,
+    PlaylistSummary, QueueEntry, RewardMapping, Settings, TopTrack, Track, VideoId, WebhookEndpoint,
+    WebhookEventType, WebhookFormat, WebhookPlatform,
 };
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
 use syon_engine::{LoginOutcome, NowPlayingInfo, OverlayPage, WebhookTestReport};
@@ -659,6 +659,52 @@ impl MusicLibrary {
     }
 }
 
+/// Las pistas recientes y las más oídas, para las listas de la pantalla de música.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MusicHistoryData {
+    /// Las últimas pistas que sonaron, sin repetir, la más reciente primero.
+    pub recent: Vec<Track>,
+    /// Las que más veces sonaron, de más a menos.
+    pub top: Vec<TopTrack>,
+    /// `true` cuando ya se leyeron al menos una vez.
+    pub loaded: bool,
+}
+
+/// Carátulas de las pistas que la pantalla de música ha pedido. Usa los mismos estados que los emotes: se pide una
+/// vez por sesión y una carátula que falló no se vuelve a pedir.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CoversModel {
+    images: HashMap<VideoId, EmoteImageState>,
+}
+
+impl CoversModel {
+    /// Archivo de la carátula de `id`, si ya está lista.
+    pub fn path(&self, id: &VideoId) -> Option<&Path> {
+        match self.images.get(id) {
+            Some(EmoteImageState::Ready(path)) => Some(path),
+            _ => None,
+        }
+    }
+
+    /// Marca como `Loading` las pistas de `wanted` con miniatura que aún no se han pedido y las devuelve, sin
+    /// repetidas, para que quien llama las pida al engine.
+    pub fn request(&mut self, wanted: impl IntoIterator<Item = Track>) -> Vec<Track> {
+        let mut to_fetch = Vec::new();
+        for track in wanted {
+            if track.thumbnail.is_some() && !self.images.contains_key(&track.id) {
+                self.images.insert(track.id.clone(), EmoteImageState::Loading);
+                to_fetch.push(track);
+            }
+        }
+        to_fetch
+    }
+
+    /// Anota el resultado de pedir la carátula de `id`. `true` si cambió algo.
+    pub fn set(&mut self, id: VideoId, state: EmoteImageState) -> bool {
+        self.images.insert(id, state.clone()) != Some(state)
+    }
+}
+
 /// Los overlays: dónde escucha el servidor y las direcciones de sus páginas.
 #[derive(Clone, PartialEq, Eq, Default)]
 pub struct OverlaysModel {
@@ -924,6 +970,10 @@ pub struct UiState {
     pub music: MusicModel,
     /// Playlists y aviso de la última orden de música.
     pub music_library: MusicLibrary,
+    /// Pistas recientes y ranking de la música.
+    pub music_history: MusicHistoryData,
+    /// Carátulas de la música.
+    pub covers: CoversModel,
     /// Overlays.
     pub overlays: OverlaysModel,
     /// Eventos perdidos.
@@ -948,6 +998,8 @@ impl UiState {
             webhooks: WebhooksModel::default(),
             music: MusicModel::default(),
             music_library: MusicLibrary::default(),
+            music_history: MusicHistoryData::default(),
+            covers: CoversModel::default(),
             overlays: OverlaysModel::default(),
             bus: BusLoad::default(),
             images: EmoteImagesModel::default(),
@@ -1056,6 +1108,14 @@ impl UiState {
                 self.music_library.set_data(data);
                 true
             }
+            UiMessage::MusicHistory(data) => replace(
+                &mut self.music_history,
+                MusicHistoryData {
+                    loaded: true,
+                    ..data
+                },
+            ),
+            UiMessage::Cover { id, state } => self.covers.set(id, state),
             UiMessage::MusicFeedback(feedback) => {
                 self.music_library.set_feedback(feedback);
                 true
@@ -1559,6 +1619,30 @@ mod tests {
 
         assert!(changed);
         assert_eq!(state.images.path(&emote("25")), Some(Path::new("25.png")));
+    }
+
+    #[test]
+    fn las_caratulas_se_piden_una_vez_y_solo_si_la_pista_tiene_miniatura() {
+        let track = |id: &str, thumbnail: Option<&str>| Track {
+            id: VideoId::parse(id).unwrap(),
+            title: "t".to_owned(),
+            artist: "a".to_owned(),
+            duration: std::time::Duration::from_secs(1),
+            thumbnail: thumbnail.map(str::to_owned),
+        };
+        let mut covers = CoversModel::default();
+        let con = track("AAAAAAAAAAA", Some("https://i.ytimg.com/a.jpg"));
+        let sin = track("BBBBBBBBBBB", None);
+
+        let first = covers.request([con.clone(), sin.clone(), con.clone()]);
+        let again = covers.request([con.clone()]);
+
+        assert_eq!(first, vec![con.clone()]);
+        assert!(again.is_empty());
+        assert!(covers.path(&con.id).is_none());
+        assert!(covers.set(con.id.clone(), EmoteImageState::Ready(PathBuf::from("a.jpg"))));
+        assert_eq!(covers.path(&con.id), Some(Path::new("a.jpg")));
+        assert!(covers.request([sin]).is_empty());
     }
 
     #[test]
