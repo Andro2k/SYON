@@ -21,7 +21,7 @@ fn reward_media_is_published_by_registered_id() {
     fs::create_dir_all(&media).unwrap();
     let file = media.join("premio.png");
     fs::write(&file, b"contenido-del-medio").unwrap();
-    SqliteRewardStore::new(paths.rewards_file())
+    SqliteRewardStore::new(paths.database_file())
         .save(&[RewardMapping::new(
             RewardKey::new(Platform::Kick, "Premio").unwrap(),
             file.clone(),

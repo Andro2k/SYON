@@ -1,4 +1,7 @@
-use crate::db::{self, DbError};
+use crate::{
+    db::{self, DbError},
+    schema::{DATABASE_SCHEMA_VERSION, SCHEMA},
+};
 use rusqlite::{Row, TransactionBehavior, params, types::ValueRef};
 use std::{
     path::{Path, PathBuf},
@@ -10,27 +13,10 @@ use syon_app::{
 };
 use syon_domain::Platform;
 
-/// Versión del esquema de `rewards.sqlite3`, guardada en `PRAGMA user_version`. Una base de una versión
-/// posterior no se lee ni se sobrescribe.
-pub const SCHEMA_VERSION: i64 = 1;
-
-const CREATE_TABLE: &str = "CREATE TABLE IF NOT EXISTS rewards (
-    position INTEGER PRIMARY KEY,
-    platform TEXT NOT NULL,
-    title TEXT NOT NULL,
-    media TEXT NOT NULL,
-    volume REAL NOT NULL,
-    scale REAL NOT NULL,
-    pos_kind TEXT NOT NULL,
-    pos_x INTEGER,
-    pos_y INTEGER,
-    duration_ms INTEGER
-)";
-
 const SELECT: &str = "SELECT position, platform, title, media, volume, scale, pos_kind, pos_x, \
-    pos_y, duration_ms FROM rewards ORDER BY position";
+    pos_y, duration_ms FROM reward_mappings ORDER BY position";
 
-const INSERT: &str = "INSERT INTO rewards (position, platform, title, media, volume, scale, \
+const INSERT: &str = "INSERT INTO reward_mappings (position, platform, title, media, volume, scale, \
     pos_kind, pos_x, pos_y, duration_ms) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)";
 
 /// Guarda las asociaciones de recompensas en un archivo SQLite cuya ruta recibe por constructor: este tipo
@@ -70,8 +56,8 @@ impl SqliteRewardStore {
         let Some(connection) = db::open_read_only(&self.path)? else {
             return Ok(RewardsLoad::default());
         };
-        db::schema_version(&connection, SCHEMA_VERSION)?;
-        if !connection.table_exists(None, "rewards")? {
+        db::schema_version(&connection, DATABASE_SCHEMA_VERSION)?;
+        if !connection.table_exists(None, "reward_mappings")? {
             return Ok(RewardsLoad::default());
         }
         let mut statement = connection.prepare(SELECT)?;
@@ -90,9 +76,9 @@ impl SqliteRewardStore {
         let mut connection = db::open_read_write(&self.path)?;
         // Todo en una transacción: si algo falla, `Drop` la deshace y las asociaciones anteriores siguen.
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        db::schema_version(&transaction, SCHEMA_VERSION)?;
-        transaction.execute_batch(CREATE_TABLE)?;
-        transaction.execute("DELETE FROM rewards", [])?;
+        db::schema_version(&transaction, DATABASE_SCHEMA_VERSION)?;
+        transaction.execute_batch(SCHEMA)?;
+        transaction.execute("DELETE FROM reward_mappings", [])?;
         {
             let mut insert = transaction.prepare(INSERT)?;
             for (position, row) in (0_i64..).zip(rows) {
@@ -110,7 +96,7 @@ impl SqliteRewardStore {
                 ])?;
             }
         }
-        transaction.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION}"))?;
+        transaction.execute_batch(&format!("PRAGMA user_version = {DATABASE_SCHEMA_VERSION}"))?;
         transaction.commit()?;
         Ok(())
     }
@@ -362,7 +348,10 @@ mod tests {
     fn insert_raw(path: &Path, values: &str) {
         Connection::open(path)
             .unwrap()
-            .execute(&format!("INSERT INTO rewards VALUES ({values})"), [])
+            .execute(
+                &format!("INSERT INTO reward_mappings VALUES ({values})"),
+                [],
+            )
             .unwrap();
     }
 
@@ -578,7 +567,10 @@ mod tests {
         store.save(&[simple("Una")]).unwrap();
         Connection::open(dir.file())
             .unwrap()
-            .execute_batch(&format!("PRAGMA user_version = {}", SCHEMA_VERSION + 1))
+            .execute_batch(&format!(
+                "PRAGMA user_version = {}",
+                DATABASE_SCHEMA_VERSION + 1
+            ))
             .unwrap();
         let before = fs::read(dir.file()).unwrap();
         let load_error = store.load().unwrap_err();
@@ -605,7 +597,7 @@ mod tests {
         Connection::open(dir.file())
             .unwrap()
             .execute_batch(
-                "CREATE TRIGGER falla BEFORE INSERT ON rewards WHEN NEW.title = 'Bomba' \
+                "CREATE TRIGGER falla BEFORE INSERT ON reward_mappings WHEN NEW.title = 'Bomba' \
                  BEGIN SELECT RAISE(ABORT, 'no'); END",
             )
             .unwrap();

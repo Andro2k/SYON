@@ -24,7 +24,7 @@ fn port_conflict_warns_without_stopping_platforms() {
     fs::create_dir_all(&media).unwrap();
     let file = media.join("premio.png");
     fs::write(&file, b"x").unwrap();
-    SqliteRewardStore::new(paths.rewards_file())
+    SqliteRewardStore::new(paths.database_file())
         .save(&[RewardMapping::new(
             RewardKey::new(Platform::Kick, "Premio").unwrap(),
             file,

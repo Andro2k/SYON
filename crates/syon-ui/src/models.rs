@@ -425,7 +425,7 @@ pub struct RewardActivity {
     pub result: String,
 }
 
-/// Qué se sabe de las asociaciones recompensa → medio guardadas en `rewards.sqlite3`.
+/// Qué se sabe de las asociaciones recompensa → medio guardadas en `syon.sqlite3`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum MappingsState {
     /// Todavía no se leyeron.

@@ -16,7 +16,7 @@ use syon_app::{RewardBook, RewardKey, RewardStore};
 use syon_domain::Platform;
 use syon_engine::{
     AppPaths, CatalogStartError, Engine, LoginOutcome, OverlayUrls, PlatformStartError,
-    PlatformStartWarning, load_or_create_overlay_token, overlay_urls,
+    PlatformStartWarning, load_or_create_overlay_token, migrate_layout, overlay_urls,
 };
 use syon_storage_credentials::TomlWebhookStore;
 use syon_storage_sqlite::SqliteRewardStore;
@@ -45,6 +45,22 @@ fn start_engine() -> Result<Engine, ExitCode> {
         eprintln!("No se pudo arrancar SYON: {error}");
         failure()
     })
+}
+
+/// Carpetas para las órdenes que no arrancan el engine. Migra antes los archivos de versiones anteriores,
+/// para no leer ni escribir en una ubicación vacía.
+fn local_paths() -> Option<AppPaths> {
+    let paths = match AppPaths::from_system() {
+        Ok(paths) => paths,
+        Err(error) => {
+            eprintln!("No se pudieron resolver las carpetas de SYON: {error}");
+            return None;
+        }
+    };
+    for note in migrate_layout(&paths) {
+        eprintln!("{}", note.message);
+    }
+    Some(paths)
 }
 
 pub(crate) fn platform_label(platform: Platform) -> &'static str {
@@ -455,12 +471,8 @@ pub(crate) fn urls_text(urls: &OverlayUrls) -> String {
 
 /// `syon overlay urls|token --regenerate`: no arranca el engine ni abre el puerto.
 pub fn overlay(command: OverlayCommand) -> ExitCode {
-    let paths = match AppPaths::from_system() {
-        Ok(paths) => paths,
-        Err(error) => {
-            eprintln!("No se pudieron resolver las carpetas de SYON: {error}");
-            return failure();
-        }
+    let Some(paths) = local_paths() else {
+        return failure();
     };
     match command {
         OverlayCommand::Urls => match overlay_urls(&paths) {
@@ -497,16 +509,12 @@ pub fn overlay(command: OverlayCommand) -> ExitCode {
     }
 }
 
-/// `syon rewards list|add|remove`: gestiona `rewards.sqlite3` sin arrancar el engine ni las plataformas.
+/// `syon rewards list|add|remove`: gestiona `syon.sqlite3` sin arrancar el engine ni las plataformas.
 /// `syon webhooks`: gestiona `webhooks.toml` sin arrancar el engine. Un `syon run` en marcha no ve los
 /// cambios hasta que se escribe `/webhooks reload`.
 pub fn webhooks(command: WebhooksCommand) -> ExitCode {
-    let paths = match AppPaths::from_system() {
-        Ok(paths) => paths,
-        Err(error) => {
-            eprintln!("No se pudieron resolver las carpetas de SYON: {error}");
-            return failure();
-        }
+    let Some(paths) = local_paths() else {
+        return failure();
     };
     let sender = match ReqwestWebhookSender::new() {
         Ok(sender) => sender,
@@ -538,14 +546,10 @@ pub fn rewards(command: RewardsCommand) -> ExitCode {
     if let RewardsCommand::Available { platform } = command {
         return rewards_available(platform);
     }
-    let paths = match AppPaths::from_system() {
-        Ok(paths) => paths,
-        Err(error) => {
-            eprintln!("No se pudieron resolver las carpetas de SYON: {error}");
-            return failure();
-        }
+    let Some(paths) = local_paths() else {
+        return failure();
     };
-    let store = SqliteRewardStore::new(paths.rewards_file());
+    let store = SqliteRewardStore::new(paths.database_file());
     let ok = crate::rewards::execute(
         &store,
         command,
@@ -580,7 +584,7 @@ fn rewards_available(platform: Option<Platform>) -> ExitCode {
         eprintln!("No hay plataformas activadas. Indica una: syon rewards available <kick|twitch>");
         return failure();
     }
-    let store = SqliteRewardStore::new(engine.paths().rewards_file());
+    let store = SqliteRewardStore::new(engine.paths().database_file());
     let (book, _) =
         RewardBook::from_mappings(store.load().map(|load| load.mappings).unwrap_or_default());
     let mut all_listed = true;

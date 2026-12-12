@@ -14,6 +14,7 @@ mod event_bus;
 mod gif;
 mod images;
 mod kick_session;
+mod layout;
 mod log_file;
 mod logging;
 mod login;
@@ -42,6 +43,7 @@ pub use credentials::{AppCredentials, PlatformCredentials};
 pub use engine::{Engine, StartError};
 pub use event_bus::EventBus;
 pub use gif::ChatGif;
+pub use layout::{LayoutNote, migrate_layout};
 pub use logging::{LoggingConfig, LoggingError, init as init_logging};
 pub use login::{LoginError, LoginOutcome};
 pub use music::{

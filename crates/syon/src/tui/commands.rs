@@ -430,7 +430,7 @@ pub fn show_platform_rewards(
             return;
         }
     };
-    let store = SqliteRewardStore::new(engine.paths().rewards_file());
+    let store = SqliteRewardStore::new(engine.paths().database_file());
     let (book, _) =
         RewardBook::from_mappings(store.load().map(|load| load.mappings).unwrap_or_default());
     let text = available_text(platform, &rewards, |title| {
@@ -556,7 +556,7 @@ fn run_rewards(
         }
     };
     let mutates = !matches!(command, crate::cli::RewardsCommand::List);
-    let store = SqliteRewardStore::new(engine.paths().rewards_file());
+    let store = SqliteRewardStore::new(engine.paths().database_file());
     let mut out = Vec::new();
     let mut err = Vec::new();
     let ok = crate::rewards::execute(&store, command, &mut out, &mut err);

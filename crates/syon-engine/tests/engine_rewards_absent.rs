@@ -1,15 +1,16 @@
-//! Sin `rewards.sqlite3`, el engine arranca el servicio de recompensas vacío y no crea el archivo: solo lo
-//! crea quien guarda una asociación (diseño 008, sección 6). Vive en su propio binario porque
+//! Sin asociaciones guardadas, el engine arranca el servicio de recompensas vacío y no inventa ninguna (diseño 008, sección 6). Vive en su propio binario porque
 //! `Engine::start` instala el registro global del proceso. No usa la red.
 
 use std::{
     env, fs, thread,
     time::{Duration, Instant},
 };
+use syon_app::RewardStore;
 use syon_engine::{AppPaths, Engine};
+use syon_storage_sqlite::SqliteRewardStore;
 
 #[test]
-fn sin_archivo_el_engine_no_lo_crea() {
+fn sin_archivo_no_hay_asociaciones() {
     let root = env::temp_dir().join(format!("syon-engine-rewards-none-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
     let paths = AppPaths::under(&root);
@@ -30,6 +31,10 @@ fn sin_archivo_el_engine_no_lo_crea() {
         log.contains("recompensas: 0 asociaciones cargadas, 0 descartadas"),
         "{log}"
     );
-    assert!(!paths.rewards_file().exists());
+    // La base es compartida y otro servicio puede crearla: lo que no debe haber es asociaciones.
+    let load = SqliteRewardStore::new(paths.database_file())
+        .load()
+        .unwrap();
+    assert!(load.mappings.is_empty());
     let _ = fs::remove_dir_all(&root);
 }

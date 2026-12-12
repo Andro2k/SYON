@@ -829,7 +829,7 @@ pub(crate) struct MusicService {
 
 impl MusicService {
     /// Lanza la música con los adaptadores reales: el cliente de YouTube, el reproductor de
-    /// `rodio` y la base de datos `music.sqlite3`. Con `chat` avisa de las pistas que no pudo
+    /// `rodio` y la base de datos `syon.sqlite3`. Con `chat` avisa de las pistas que no pudo
     /// abrir y responde a los comandos de los espectadores.
     pub(crate) fn with_adapters(
         runtime: &Handle,
@@ -860,7 +860,7 @@ impl MusicService {
             MusicPorts {
                 source,
                 player: Arc::new(RodioMusicPlayer::new()),
-                store: Arc::new(SqliteMusicStore::new(paths.music_file())),
+                store: Arc::new(SqliteMusicStore::new(paths.database_file())),
                 overlay,
                 announce: Some(announcer),
             },

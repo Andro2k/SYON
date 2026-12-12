@@ -138,7 +138,7 @@ fn run_con_twitch_sin_credenciales_nombra_las_variables_y_sale_con_1() {
     assert!(err.contains("SYON_TWITCH_CLIENT_SECRET"), "{err}");
 }
 
-/// `syon rewards` con una carpeta personal falsa: añade, lista y quita contra un `rewards.sqlite3` real.
+/// `syon rewards` con una carpeta personal falsa: añade, lista y quita contra un `syon.sqlite3` real.
 #[cfg(unix)]
 fn rewards(home: &std::path::Path, args: &[&str]) -> Output {
     let mut all = vec!["rewards"];
@@ -164,7 +164,7 @@ fn rewards_add_list_remove_con_un_archivo_sqlite_real() {
     let output = rewards(&home, &["list"]);
     assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
     assert!(text(&output.stdout).contains("No hay asociaciones"));
-    assert!(!home.join(".SYON/data/rewards.sqlite3").exists());
+    assert!(!home.join(".SYON/data/syon.sqlite3").exists());
 
     let output = rewards(
         &home,
@@ -173,7 +173,7 @@ fn rewards_add_list_remove_con_un_archivo_sqlite_real() {
         ],
     );
     assert_eq!(output.status.code(), Some(0), "{}", text(&output.stderr));
-    assert!(home.join(".SYON/data/rewards.sqlite3").is_file());
+    assert!(home.join(".SYON/data/syon.sqlite3").is_file());
 
     let output = rewards(&home, &["list"]);
     let out = text(&output.stdout);
@@ -201,7 +201,7 @@ fn rewards_con_el_archivo_ilegible_sale_con_1_y_no_lo_toca() {
     let data = home.join(".SYON/data");
     std::fs::create_dir_all(&data).unwrap();
     let content = b"no es SQLite, es texto que no se debe perder".to_vec();
-    std::fs::write(data.join("rewards.sqlite3"), &content).unwrap();
+    std::fs::write(data.join("syon.sqlite3"), &content).unwrap();
     for args in [
         &["list"][..],
         &["add", "kick", "A", "/tmp/a.png"],
@@ -211,10 +211,7 @@ fn rewards_con_el_archivo_ilegible_sale_con_1_y_no_lo_toca() {
         assert_eq!(output.status.code(), Some(1), "{args:?}");
         assert!(text(&output.stderr).contains("No se pudieron leer las recompensas"));
     }
-    assert_eq!(
-        std::fs::read(data.join("rewards.sqlite3")).unwrap(),
-        content
-    );
+    assert_eq!(std::fs::read(data.join("syon.sqlite3")).unwrap(), content);
     let _ = std::fs::remove_dir_all(&home);
 }
 

@@ -129,7 +129,7 @@ impl OverlayRuntime {
             bus,
             server.publisher(),
             Arc::new(SqliteWidgetStateStore::new(
-                paths.widgets_file(),
+                paths.database_file(),
                 settings.overlay.widgets.chatters.retained_days,
             )),
             chat_handle,

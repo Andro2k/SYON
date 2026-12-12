@@ -1,4 +1,7 @@
-use crate::db::{self, DbError};
+use crate::{
+    db::{self, DbError},
+    schema::{DATABASE_SCHEMA_VERSION, SCHEMA},
+};
 use rusqlite::{Connection, TransactionBehavior, params};
 use std::{
     collections::BTreeSet,
@@ -8,24 +11,6 @@ use syon_app::{
     ChatterCount, ChatterDay, Score, WidgetPersistentState, WidgetStateError, WidgetStateStore,
 };
 use syon_domain::ChatRoles;
-
-/// Versión del esquema de `widgets.sqlite3`, guardada en `PRAGMA user_version`. Una base de una versión
-/// posterior no se lee ni se sobrescribe.
-pub const WIDGETS_SCHEMA_VERSION: i64 = 1;
-
-const CREATE_TABLES: &str = "CREATE TABLE IF NOT EXISTS counters (
-    name TEXT PRIMARY KEY,
-    value INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS chatters (
-    utc_day INTEGER NOT NULL,
-    position INTEGER NOT NULL,
-    name TEXT NOT NULL,
-    count INTEGER NOT NULL,
-    color TEXT,
-    roles INTEGER NOT NULL,
-    PRIMARY KEY (utc_day, position)
-)";
 
 const BROADCASTER: i64 = 1;
 const MODERATOR: i64 = 2;
@@ -64,12 +49,12 @@ impl SqliteWidgetStateStore {
         let Some(connection) = db::open_read_only(&self.path)? else {
             return Ok(WidgetPersistentState::default());
         };
-        db::schema_version(&connection, WIDGETS_SCHEMA_VERSION)?;
+        db::schema_version(&connection, DATABASE_SCHEMA_VERSION)?;
         let mut state = WidgetPersistentState::default();
-        if connection.table_exists(None, "counters")? {
+        if connection.table_exists(None, "widget_counters")? {
             read_counters(&connection, &mut state)?;
         }
-        if connection.table_exists(None, "chatters")? {
+        if connection.table_exists(None, "widget_chatters")? {
             state.chatter_days = read_chatters(&connection)?;
         }
         Ok(state)
@@ -80,23 +65,23 @@ impl SqliteWidgetStateStore {
         let mut connection = db::open_read_write(&self.path)?;
         // Todo en una transacción: si algo falla, `Drop` la deshace y el estado anterior sigue.
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        db::schema_version(&transaction, WIDGETS_SCHEMA_VERSION)?;
-        transaction.execute_batch(CREATE_TABLES)?;
-        transaction.execute("DELETE FROM counters", [])?;
-        transaction.execute("DELETE FROM chatters", [])?;
+        db::schema_version(&transaction, DATABASE_SCHEMA_VERSION)?;
+        transaction.execute_batch(SCHEMA)?;
+        transaction.execute("DELETE FROM widget_counters", [])?;
+        transaction.execute("DELETE FROM widget_chatters", [])?;
         for (name, value) in [
             ("deaths", state.deaths),
             ("wins", state.score.wins),
             ("losses", state.score.losses),
         ] {
             transaction.execute(
-                "INSERT INTO counters (name, value) VALUES (?1, ?2)",
+                "INSERT INTO widget_counters (name, value) VALUES (?1, ?2)",
                 params![name, to_i64(value)?],
             )?;
         }
         {
             let mut insert = transaction.prepare(
-                "INSERT INTO chatters (utc_day, position, name, count, color, roles) \
+                "INSERT INTO widget_chatters (utc_day, position, name, count, color, roles) \
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             )?;
             for day in state
@@ -116,7 +101,7 @@ impl SqliteWidgetStateStore {
                 }
             }
         }
-        transaction.execute_batch(&format!("PRAGMA user_version = {WIDGETS_SCHEMA_VERSION}"))?;
+        transaction.execute_batch(&format!("PRAGMA user_version = {DATABASE_SCHEMA_VERSION}"))?;
         transaction.commit()?;
         Ok(())
     }
@@ -169,7 +154,7 @@ fn read_counters(
     connection: &Connection,
     state: &mut WidgetPersistentState,
 ) -> Result<(), DbError> {
-    let mut statement = connection.prepare("SELECT name, value FROM counters")?;
+    let mut statement = connection.prepare("SELECT name, value FROM widget_counters")?;
     let mut rows = statement.query([])?;
     let mut score = Score::default();
     while let Some(row) = rows.next()? {
@@ -189,7 +174,7 @@ fn read_counters(
 
 fn read_chatters(connection: &Connection) -> Result<Vec<ChatterDay>, DbError> {
     let mut statement = connection.prepare(
-        "SELECT utc_day, name, count, color, roles FROM chatters ORDER BY utc_day, position",
+        "SELECT utc_day, name, count, color, roles FROM widget_chatters ORDER BY utc_day, position",
     )?;
     let mut rows = statement.query([])?;
     let mut days: Vec<ChatterDay> = Vec::new();
@@ -439,7 +424,7 @@ mod tests {
         connection
             .execute_batch(&format!(
                 "PRAGMA user_version = {}",
-                WIDGETS_SCHEMA_VERSION + 1
+                DATABASE_SCHEMA_VERSION + 1
             ))
             .unwrap();
         drop(connection);

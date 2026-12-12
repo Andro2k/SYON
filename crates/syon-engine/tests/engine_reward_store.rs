@@ -1,4 +1,4 @@
-//! `Engine::reward_store` da acceso al `rewards.sqlite3` del engine: lo que se guarda con los casos de uso de
+//! `Engine::reward_store` da acceso al `syon.sqlite3` del engine: lo que se guarda con los casos de uso de
 //! `syon-app` se lee de vuelta y `reload_rewards` lo aplica sin fallar.
 
 use std::{env, fs};
@@ -33,7 +33,7 @@ fn el_almacen_del_engine_guarda_y_devuelve_las_asociaciones() {
     )
     .unwrap();
     assert!(!added.replaced);
-    assert!(paths.rewards_file().is_file());
+    assert!(paths.database_file().is_file());
     engine.reload_rewards();
 
     let loaded = engine.reward_store().load().unwrap();

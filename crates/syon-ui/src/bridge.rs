@@ -917,7 +917,7 @@ impl EngineBridge {
         })
     }
 
-    /// Lee las asociaciones recompensa → medio de `rewards.sqlite3` y avisa `RewardMappings`.
+    /// Lee las asociaciones recompensa → medio de `syon.sqlite3` y avisa `RewardMappings`.
     pub fn load_reward_mappings(&self) -> io::Result<()> {
         self.spawn_task("asociaciones", |engine, sender| {
             let store = engine
@@ -1963,7 +1963,7 @@ mod tests {
             self.0
                 .clone()
                 .map_err(|()| syon_app::RewardStoreError::Invalid {
-                    path: "rewards.sqlite3".into(),
+                    path: "syon.sqlite3".into(),
                     detail: "ilegible".to_owned(),
                 })
         }

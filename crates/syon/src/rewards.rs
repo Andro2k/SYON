@@ -1,6 +1,6 @@
 //! `syon rewards list|add|edit|remove` (diseño 008, sección 8): gestiona las asociaciones recompensa → medio
 //! mientras no hay interfaz. Habla con el puerto `RewardStore`, así que se prueba sin SQLite ni consola;
-//! `commands::rewards` lo conecta con `rewards.sqlite3` y con `stdout` y `stderr`.
+//! `commands::rewards` lo conecta con `syon.sqlite3` y con `stdout` y `stderr`.
 
 use crate::{
     cli::{RewardAdd, RewardEdit, RewardsCommand},
@@ -198,7 +198,7 @@ fn report(error: &AdminError, action: &str, not_found: &str, err: &mut dyn Write
             let _ = writeln!(
                 err,
                 "No se modificó nada: guardar perdería {} asociaciones inválidas o repetidas. \
-                 Corrígelas o bórralas en rewards.sqlite3 y vuelve a intentarlo.",
+                 Corrígelas o bórralas en la tabla reward_mappings de syon.sqlite3 y vuelve a intentarlo.",
                 error.lost()
             );
         }
@@ -355,7 +355,7 @@ mod tests {
         fn load(&self) -> Result<RewardsLoad, RewardStoreError> {
             if self.unreadable {
                 return Err(RewardStoreError::Invalid {
-                    path: PathBuf::from("/datos/rewards.sqlite3"),
+                    path: PathBuf::from("/datos/syon.sqlite3"),
                     detail: "ilegible".to_owned(),
                 });
             }

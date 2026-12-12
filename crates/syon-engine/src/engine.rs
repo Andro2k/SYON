@@ -10,6 +10,7 @@ use crate::{
     images::ImageService,
     init_logging,
     kick_session::KickSession,
+    migrate_layout,
     music::MusicService,
     overlay::{OverlayAlerts, OverlayRuntime},
     platforms::{apply_kick_identity, kick_channel},
@@ -160,15 +161,15 @@ impl Engine {
     ///    secciones inválidas, el archivo se queda donde está y se copia como `settings.toml.invalid`.
     ///    En los dos casos se avisa en el registro. Es lo último que puede fallar, y después crea el
     ///    [`EventBus`].
-    /// 4. Arranca el [`RewardService`] con las asociaciones de `rewards.sqlite3` (diseño 008) y un
+    /// 4. Arranca el [`RewardService`] con las asociaciones de `syon.sqlite3` (diseño 008) y un
     ///    [`LogOverlay`], que solo registra la alerta cuando no hay servidor de overlays (paso 5). Esto no puede
     ///    hacer fallar `start`: sin archivo no se crea nada, y uno ilegible se avisa en el registro y se
     ///    arranca sin asociaciones, sin tocarlo. Las asociaciones se leen una vez, al arrancar: nadie llama a [`Engine::reload_rewards`] por ahora
-    ///    (decisión del autor, P39), así que un cambio de `rewards.sqlite3` lo aplica el siguiente arranque.
+    ///    (decisión del autor, P39), así que un cambio de `syon.sqlite3` lo aplica el siguiente arranque.
     /// 5. Arranca el servidor de overlays si `[overlay] enabled` es verdadero (diseño 009): lee o crea el
     ///    token, abre `127.0.0.1:<puerto>` antes de seguir y arranca el consumidor del chat y el de los
     ///    widgets (comandos, chatters del día, combo y explosión de emotes, encuesta y mensaje fijado, con su
-    ///    estado duradero en `widgets.sqlite3`). Un puerto
+    ///    estado duradero en `syon.sqlite3`). Un puerto
     ///    ocupado o un token ilegible se avisan en el registro y el engine sigue sin overlay, con las
     ///    plataformas funcionando. Si hay servidor, las alertas de recompensas van a él en vez de al
     ///    [`LogOverlay`] (el servicio de recompensas se arranca con el overlay ya decidido). Al soltar el
@@ -185,6 +186,9 @@ impl Engine {
         let loaded = read_settings(&TomlSettingsStore::new(&settings_file));
         let logging = LoggingConfig::from_env(&loaded.settings.logging, app_version);
         init_logging(&paths, &logging).map_err(StartError::Logging)?;
+        for note in migrate_layout(&paths) {
+            note.log();
+        }
         let runtime = Builder::new_multi_thread()
             .worker_threads(WORKER_THREADS)
             .thread_name("syon-worker")
@@ -247,7 +251,7 @@ impl Engine {
         let rewards = RewardService::start(
             runtime.handle(),
             &bus,
-            load_book(&SqliteRewardStore::new(paths.rewards_file())),
+            load_book(&SqliteRewardStore::new(paths.database_file())),
             alerts,
         );
         let webhooks = start_webhooks(runtime.handle(), &bus, &paths);
@@ -545,20 +549,20 @@ impl Engine {
         self.overlay.as_ref().map_or(0, OverlayRuntime::connections)
     }
 
-    /// El almacén de las asociaciones recompensa → medio (`rewards.sqlite3`), para que la interfaz las lea y las
+    /// El almacén de las asociaciones recompensa → medio (`syon.sqlite3`), para que la interfaz las lea y las
     /// cambie con los casos de uso de `syon-app` (`add_mapping`, `edit_mapping` y `remove_mapping`) sin nombrar el
     /// adaptador de SQLite. Después de guardar, [`Engine::reload_rewards`] aplica el cambio al servicio en marcha.
     pub fn reward_store(&self) -> Arc<dyn RewardStore> {
-        Arc::new(SqliteRewardStore::new(self.paths.rewards_file()))
+        Arc::new(SqliteRewardStore::new(self.paths.database_file()))
     }
 
-    /// Vuelve a leer las asociaciones de `rewards.sqlite3` y las aplica sin parar el servicio de
+    /// Vuelve a leer las asociaciones de `syon.sqlite3` y las aplica sin parar el servicio de
     /// recompensas (diseño 008, sección 5): los canjes que ya se estaban atendiendo usan las anteriores.
     /// Sirve cuando otro proceso o la interfaz de F9 cambió el archivo. Un archivo ilegible se avisa en el
     /// registro y deja el servicio sin asociaciones, sin tocarlo.
     pub fn reload_rewards(&self) {
         self.rewards.reload(load_book(&SqliteRewardStore::new(
-            self.paths.rewards_file(),
+            self.paths.database_file(),
         )));
     }
 
@@ -595,7 +599,7 @@ impl Engine {
     }
 
     /// Vuelve a leer `settings.toml` y aplica al vuelo los comandos y filtros de chat, las reglas de
-    /// lectura del TTS y las recompensas de `rewards.sqlite3`. Si el archivo tiene un error de
+    /// lectura del TTS y las recompensas de `syon.sqlite3`. Si el archivo tiene un error de
     /// sintaxis o lectura, conserva la configuración activa y devuelve el detalle.
     pub fn reload_settings(&mut self) -> Result<Vec<String>, String> {
         let settings_file = self.paths.settings_file();

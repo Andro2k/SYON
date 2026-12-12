@@ -1,4 +1,7 @@
-use crate::db::{self, DbError};
+use crate::{
+    db::{self, DbError},
+    schema::{DATABASE_SCHEMA_VERSION, SCHEMA},
+};
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use std::{
     path::{Path, PathBuf},
@@ -10,67 +13,11 @@ use syon_app::{
 };
 use syon_domain::{Platform, Timestamp};
 
-/// Versión del esquema de `music.sqlite3`, guardada en `PRAGMA user_version`. Una base de una versión
-/// posterior no se lee ni se sobrescribe.
-pub const MUSIC_SCHEMA_VERSION: i64 = 1;
-
 /// Pistas que conserva el historial; al pasarse, se descartan las más antiguas.
 const HISTORY_KEEP: i64 = 1_000;
 
 /// Búsquedas que conserva la caché; al pasarse, se descartan las más antiguas.
 const SEARCH_CACHE_KEEP: i64 = 500;
-
-const CREATE_TABLES: &str = "CREATE TABLE IF NOT EXISTS music_state (
-    key TEXT PRIMARY KEY,
-    value INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS queue (
-    position INTEGER PRIMARY KEY,
-    video_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    artist TEXT NOT NULL,
-    duration_ms INTEGER NOT NULL,
-    thumbnail TEXT,
-    platform TEXT,
-    author_id TEXT,
-    requester_name TEXT
-);
-CREATE TABLE IF NOT EXISTS history (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    finished_at_ms INTEGER NOT NULL,
-    outcome TEXT NOT NULL,
-    video_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    artist TEXT NOT NULL,
-    duration_ms INTEGER NOT NULL,
-    thumbnail TEXT,
-    platform TEXT,
-    author_id TEXT,
-    requester_name TEXT
-);
-CREATE TABLE IF NOT EXISTS playlists (
-    name_key TEXT PRIMARY KEY,
-    name TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS playlist_tracks (
-    name_key TEXT NOT NULL,
-    position INTEGER NOT NULL,
-    video_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    artist TEXT NOT NULL,
-    duration_ms INTEGER NOT NULL,
-    thumbnail TEXT,
-    PRIMARY KEY (name_key, position)
-);
-CREATE TABLE IF NOT EXISTS search_cache (
-    query_key TEXT PRIMARY KEY,
-    saved_at_ms INTEGER NOT NULL,
-    video_id TEXT NOT NULL,
-    title TEXT NOT NULL,
-    artist TEXT NOT NULL,
-    duration_ms INTEGER NOT NULL,
-    thumbnail TEXT
-)";
 
 /// Guarda lo de la música (cola y volumen, historial, playlists y búsquedas resueltas) en un archivo
 /// SQLite aparte de las recompensas y los widgets. Solo guarda datos de pistas, nunca audio. Como los
@@ -103,7 +50,7 @@ impl SqliteMusicStore {
         let Some(connection) = db::open_read_only(&self.path)? else {
             return Ok(empty);
         };
-        db::schema_version(&connection, MUSIC_SCHEMA_VERSION)?;
+        db::schema_version(&connection, DATABASE_SCHEMA_VERSION)?;
         query(&connection)
     }
 
@@ -114,10 +61,10 @@ impl SqliteMusicStore {
     ) -> Result<T, DbError> {
         let mut connection = db::open_read_write(&self.path)?;
         let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        db::schema_version(&transaction, MUSIC_SCHEMA_VERSION)?;
-        transaction.execute_batch(CREATE_TABLES)?;
+        db::schema_version(&transaction, DATABASE_SCHEMA_VERSION)?;
+        transaction.execute_batch(SCHEMA)?;
         let value = change(&transaction)?;
-        transaction.execute_batch(&format!("PRAGMA user_version = {MUSIC_SCHEMA_VERSION}"))?;
+        transaction.execute_batch(&format!("PRAGMA user_version = {DATABASE_SCHEMA_VERSION}"))?;
         transaction.commit()?;
         Ok(value)
     }
@@ -137,10 +84,10 @@ impl MusicStore for SqliteMusicStore {
                     .optional()?;
                 state.volume = volume.map(volume_from_db).transpose()?;
             }
-            if connection.table_exists(None, "queue")? {
+            if connection.table_exists(None, "music_queue")? {
                 let mut statement = connection.prepare(
                     "SELECT video_id, title, artist, duration_ms, thumbnail, \
-                     platform, author_id, requester_name FROM queue ORDER BY position",
+                     platform, author_id, requester_name FROM music_queue ORDER BY position",
                 )?;
                 let mut rows = statement.query([])?;
                 while let Some(row) = rows.next()? {
@@ -161,9 +108,9 @@ impl MusicStore for SqliteMusicStore {
                     params![i64::from(volume)],
                 )?;
             }
-            transaction.execute("DELETE FROM queue", [])?;
+            transaction.execute("DELETE FROM music_queue", [])?;
             let mut insert = transaction.prepare(
-                "INSERT INTO queue (position, video_id, title, artist, duration_ms, thumbnail, \
+                "INSERT INTO music_queue (position, video_id, title, artist, duration_ms, thumbnail, \
                  platform, author_id, requester_name) \
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             )?;
@@ -191,7 +138,7 @@ impl MusicStore for SqliteMusicStore {
             let (platform, author_id, name) = requester_columns(entry.entry.requester.as_ref());
             let track = &entry.entry.track;
             transaction.execute(
-                "INSERT INTO history (finished_at_ms, outcome, video_id, title, artist, \
+                "INSERT INTO music_history (finished_at_ms, outcome, video_id, title, artist, \
                  duration_ms, thumbnail, platform, author_id, requester_name) \
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
                 params![
@@ -208,8 +155,8 @@ impl MusicStore for SqliteMusicStore {
                 ],
             )?;
             transaction.execute(
-                "DELETE FROM history WHERE id NOT IN \
-                 (SELECT id FROM history ORDER BY id DESC LIMIT ?1)",
+                "DELETE FROM music_history WHERE id NOT IN \
+                 (SELECT id FROM music_history ORDER BY id DESC LIMIT ?1)",
                 params![HISTORY_KEEP],
             )?;
             Ok(())
@@ -223,12 +170,12 @@ impl MusicStore for SqliteMusicStore {
         }
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         self.read(Vec::new(), |connection| {
-            if !connection.table_exists(None, "history")? {
+            if !connection.table_exists(None, "music_history")? {
                 return Ok(Vec::new());
             }
             let mut statement = connection.prepare(
                 "SELECT video_id, title, artist, duration_ms, thumbnail, platform, author_id, \
-                 requester_name, finished_at_ms, outcome FROM history ORDER BY id DESC LIMIT ?1",
+                 requester_name, finished_at_ms, outcome FROM music_history ORDER BY id DESC LIMIT ?1",
             )?;
             let mut rows = statement.query(params![limit])?;
             let mut history = Vec::new();
@@ -250,13 +197,13 @@ impl MusicStore for SqliteMusicStore {
         }
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         self.read(Vec::new(), |connection| {
-            if !connection.table_exists(None, "history")? {
+            if !connection.table_exists(None, "music_history")? {
                 return Ok(Vec::new());
             }
             // MAX(id) en la lista hace que SQLite tome el resto de columnas de la última vez que sonó la pista.
             let mut statement = connection.prepare(
                 "SELECT video_id, title, artist, duration_ms, thumbnail, COUNT(*) AS plays, MAX(id) AS last \
-                 FROM history WHERE outcome <> 'failed' GROUP BY video_id \
+                 FROM music_history WHERE outcome <> 'failed' GROUP BY video_id \
                  ORDER BY plays DESC, last DESC LIMIT ?1",
             )?;
             let mut rows = statement.query(params![limit])?;
@@ -275,14 +222,14 @@ impl MusicStore for SqliteMusicStore {
 
     fn list_playlists(&self) -> Result<Vec<PlaylistSummary>, MusicStoreError> {
         self.read(Vec::new(), |connection| {
-            if !connection.table_exists(None, "playlists")?
-                || !connection.table_exists(None, "playlist_tracks")?
+            if !connection.table_exists(None, "music_playlists")?
+                || !connection.table_exists(None, "music_playlist_tracks")?
             {
                 return Ok(Vec::new());
             }
             let mut statement = connection.prepare(
-                "SELECT p.name, COUNT(t.position) FROM playlists p \
-                 LEFT JOIN playlist_tracks t ON t.name_key = p.name_key \
+                "SELECT p.name, COUNT(t.position) FROM music_playlists p \
+                 LEFT JOIN music_playlist_tracks t ON t.name_key = p.name_key \
                  GROUP BY p.name_key ORDER BY p.name_key",
             )?;
             let mut rows = statement.query([])?;
@@ -304,14 +251,14 @@ impl MusicStore for SqliteMusicStore {
     fn load_playlist(&self, name: &str) -> Result<Option<Playlist>, MusicStoreError> {
         let key = name_key(name);
         self.read(None, |connection| {
-            if !connection.table_exists(None, "playlists")?
-                || !connection.table_exists(None, "playlist_tracks")?
+            if !connection.table_exists(None, "music_playlists")?
+                || !connection.table_exists(None, "music_playlist_tracks")?
             {
                 return Ok(None);
             }
             let stored: Option<String> = connection
                 .query_row(
-                    "SELECT name FROM playlists WHERE name_key = ?1",
+                    "SELECT name FROM music_playlists WHERE name_key = ?1",
                     params![key],
                     |row| row.get(0),
                 )
@@ -323,7 +270,7 @@ impl MusicStore for SqliteMusicStore {
                 DbError::Invalid("la base de datos trae un nombre de playlist no válido".to_owned())
             })?;
             let mut statement = connection.prepare(
-                "SELECT video_id, title, artist, duration_ms, thumbnail FROM playlist_tracks \
+                "SELECT video_id, title, artist, duration_ms, thumbnail FROM music_playlist_tracks \
                  WHERE name_key = ?1 ORDER BY position",
             )?;
             let mut rows = statement.query(params![key])?;
@@ -344,16 +291,16 @@ impl MusicStore for SqliteMusicStore {
         let key = name_key(playlist.name());
         self.write(|transaction| {
             transaction.execute(
-                "INSERT INTO playlists (name_key, name) VALUES (?1, ?2) \
+                "INSERT INTO music_playlists (name_key, name) VALUES (?1, ?2) \
                  ON CONFLICT (name_key) DO UPDATE SET name = excluded.name",
                 params![key, playlist.name()],
             )?;
             transaction.execute(
-                "DELETE FROM playlist_tracks WHERE name_key = ?1",
+                "DELETE FROM music_playlist_tracks WHERE name_key = ?1",
                 params![key],
             )?;
             let mut insert = transaction.prepare(
-                "INSERT INTO playlist_tracks (name_key, position, video_id, title, artist, \
+                "INSERT INTO music_playlist_tracks (name_key, position, video_id, title, artist, \
                  duration_ms, thumbnail) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             )?;
             for (position, track) in (0_i64..).zip(&playlist.tracks) {
@@ -376,11 +323,13 @@ impl MusicStore for SqliteMusicStore {
         let key = name_key(name);
         self.write(|transaction| {
             transaction.execute(
-                "DELETE FROM playlist_tracks WHERE name_key = ?1",
+                "DELETE FROM music_playlist_tracks WHERE name_key = ?1",
                 params![key],
             )?;
-            let deleted =
-                transaction.execute("DELETE FROM playlists WHERE name_key = ?1", params![key])?;
+            let deleted = transaction.execute(
+                "DELETE FROM music_playlists WHERE name_key = ?1",
+                params![key],
+            )?;
             Ok(deleted > 0)
         })
         .map_err(store_error)
@@ -393,11 +342,11 @@ impl MusicStore for SqliteMusicStore {
     ) -> Result<Option<Track>, MusicStoreError> {
         let key = name_key(query);
         self.read(None, |connection| {
-            if !connection.table_exists(None, "search_cache")? {
+            if !connection.table_exists(None, "music_search_cache")? {
                 return Ok(None);
             }
             let mut statement = connection.prepare(
-                "SELECT video_id, title, artist, duration_ms, thumbnail FROM search_cache \
+                "SELECT video_id, title, artist, duration_ms, thumbnail FROM music_search_cache \
                  WHERE query_key = ?1 AND saved_at_ms >= ?2",
             )?;
             let mut rows = statement.query(params![key, newer_than.as_unix_ms()])?;
@@ -415,7 +364,7 @@ impl MusicStore for SqliteMusicStore {
         let key = name_key(query);
         self.write(|transaction| {
             transaction.execute(
-                "INSERT OR REPLACE INTO search_cache \
+                "INSERT OR REPLACE INTO music_search_cache \
                  (query_key, saved_at_ms, video_id, title, artist, duration_ms, thumbnail) \
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
                 params![
@@ -429,8 +378,8 @@ impl MusicStore for SqliteMusicStore {
                 ],
             )?;
             transaction.execute(
-                "DELETE FROM search_cache WHERE query_key NOT IN \
-                 (SELECT query_key FROM search_cache ORDER BY saved_at_ms DESC, query_key LIMIT ?1)",
+                "DELETE FROM music_search_cache WHERE query_key NOT IN \
+                 (SELECT query_key FROM music_search_cache ORDER BY saved_at_ms DESC, query_key LIMIT ?1)",
                 params![SEARCH_CACHE_KEEP],
             )?;
             Ok(())
@@ -693,7 +642,8 @@ mod tests {
         let dir = TempDir::new();
         let store = store(&dir);
         let mut raro = entry(A, None);
-        raro.track.title = "canción 日本語 \"comillas\" 'simples'; DROP TABLE queue;--".into();
+        raro.track.title =
+            "canción 日本語 \"comillas\" 'simples'; DROP TABLE music_queue;--".into();
         let state = MusicState {
             volume: Some(0),
             queue: vec![entry(C, None), raro, entry(B, None)],
@@ -996,7 +946,7 @@ mod tests {
             .unwrap();
         Connection::open(dir.file())
             .unwrap()
-            .execute("UPDATE queue SET video_id = 'secreto/privado'", [])
+            .execute("UPDATE music_queue SET video_id = 'secreto/privado'", [])
             .unwrap();
         let MusicStoreError::Store(detail) = store.load_state().unwrap_err();
         assert!(detail.contains("identificador de vídeo"), "{detail}");
@@ -1033,10 +983,10 @@ mod tests {
         store.record_history(&history(A, 1)).unwrap();
         let connection = Connection::open(dir.file()).unwrap();
         connection
-            .execute("UPDATE queue SET platform = 'youtube'", [])
+            .execute("UPDATE music_queue SET platform = 'youtube'", [])
             .unwrap();
         connection
-            .execute("UPDATE history SET outcome = 'explotó'", [])
+            .execute("UPDATE music_history SET outcome = 'explotó'", [])
             .unwrap();
         assert!(store.load_state().is_err());
         assert!(store.recent_history(1).is_err());

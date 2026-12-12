@@ -9,13 +9,11 @@ use std::{
 /// (ADR-0020). En Windows es una carpeta visible: el punto es solo parte del nombre.
 const APP_DIR: &str = ".SYON";
 const SETTINGS_FILE: &str = "settings.toml";
+const DATABASE_FILE: &str = "syon.sqlite3";
 const LOG_FILE: &str = "syon.log";
 const CREDENTIALS_FILE: &str = "credentials.toml";
-const REWARDS_FILE: &str = "rewards.sqlite3";
 const WEBHOOKS_FILE: &str = "webhooks.toml";
 const OVERLAY_TOKEN_FILE: &str = "overlay-token";
-const WIDGETS_FILE: &str = "widgets.sqlite3";
-const MUSIC_FILE: &str = "music.sqlite3";
 
 /// Carpetas donde SYON guarda sus archivos: configuración, datos y caché.
 ///
@@ -97,10 +95,10 @@ impl AppPaths {
         self.data_dir.join(CREDENTIALS_FILE)
     }
 
-    /// Base de datos de las asociaciones de recompensas (`rewards.sqlite3`, en la carpeta de datos). Son
-    /// datos del usuario y no preferencias, así que no viven en `settings.toml` (ADR-0023).
-    pub fn rewards_file(&self) -> PathBuf {
-        self.data_dir.join(REWARDS_FILE)
+    /// Base de datos única (`syon.sqlite3`, en la carpeta de datos): música, asociaciones de recompensas y
+    /// estado de los widgets (ADR-0048).
+    pub fn database_file(&self) -> PathBuf {
+        self.data_dir.join(DATABASE_FILE)
     }
 
     /// Archivo de los destinos de los webhooks salientes (`webhooks.toml`, en la carpeta de datos, junto a
@@ -114,19 +112,6 @@ impl AppPaths {
     /// sesión, no una preferencia, así que no vive en `settings.toml`.
     pub fn overlay_token_file(&self) -> PathBuf {
         self.data_dir.join(OVERLAY_TOKEN_FILE)
-    }
-
-    /// Base de datos del estado duradero de los widgets (`widgets.sqlite3`, en la carpeta de datos):
-    /// muertes, marcador y chatters por día. Va aparte de las recompensas (diseño 009, sección 7).
-    pub fn widgets_file(&self) -> PathBuf {
-        self.data_dir.join(WIDGETS_FILE)
-    }
-
-    /// Base de datos de la música (`music.sqlite3`, en la carpeta de datos): la cola guardada, el
-    /// volumen, el historial, las búsquedas recientes y las listas de reproducción (diseño 011,
-    /// sección 8).
-    pub fn music_file(&self) -> PathBuf {
-        self.data_dir.join(MUSIC_FILE)
     }
 }
 
@@ -169,17 +154,10 @@ mod tests {
             paths.credentials_file(),
             Path::new("/raiz/data/credentials.toml")
         );
-        assert_eq!(
-            paths.rewards_file(),
-            Path::new("/raiz/data/rewards.sqlite3")
-        );
+        assert_eq!(paths.database_file(), Path::new("/raiz/data/syon.sqlite3"));
         assert_eq!(
             paths.overlay_token_file(),
             Path::new("/raiz/data/overlay-token")
-        );
-        assert_eq!(
-            paths.widgets_file(),
-            Path::new("/raiz/data/widgets.sqlite3")
         );
         assert_eq!(paths.webhooks_file(), Path::new("/raiz/data/webhooks.toml"));
     }
@@ -261,7 +239,7 @@ mod tests {
             "credentials.toml"
         );
         assert_eq!(paths.credentials_file().parent(), Some(paths.data_dir()));
-        assert_eq!(paths.rewards_file().file_name().unwrap(), "rewards.sqlite3");
-        assert_eq!(paths.rewards_file().parent(), Some(paths.data_dir()));
+        assert_eq!(paths.database_file().file_name().unwrap(), "syon.sqlite3");
+        assert_eq!(paths.database_file().parent(), Some(paths.data_dir()));
     }
 }
