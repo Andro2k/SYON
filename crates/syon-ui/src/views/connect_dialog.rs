@@ -331,7 +331,7 @@ impl Render for ConnectDialog {
             .child(
                 Button::new("connect-how")
                     .w(px(FOOTER_BUTTON_WIDTH))
-                    .icon(IconName::Play)
+                    .icon(IconName::ExternalLink)
                     .label(t!("connect-how"))
                     .on_click(move |_, _, cx| cx.open_url(docs_url(platform))),
             )

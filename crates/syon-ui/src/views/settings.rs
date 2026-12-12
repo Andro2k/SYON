@@ -260,9 +260,8 @@ impl SettingsView {
                 // Cada línea dice si es un problema (se pinta en rojo) o solo un dato.
                 let mut lines = Vec::new();
                 if let Some(entry) = &entry {
-                    if !matches!(entry.login, LoginState::Idle) {
-                        let failed = matches!(entry.login, LoginState::Failed(_));
-                        lines.push((login_label(&entry.login), failed));
+                    if matches!(entry.login, LoginState::Failed(_)) {
+                        lines.push((login_label(&entry.login), true));
                     }
                     let failed = matches!(entry.start, StartState::Failed(_));
                     lines.extend(
