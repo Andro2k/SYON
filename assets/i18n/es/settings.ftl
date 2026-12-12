@@ -27,3 +27,32 @@ settings-background-description = Al cerrar la ventana, SYON se minimiza y sigue
 settings-quit-title = Salir de SYON
 settings-quit-description = Detiene las plataformas y cierra la aplicación.
 settings-quit-button = Salir
+
+settings-open = Abrir
+settings-open-folder = Abrir carpeta
+settings-show-file = Mostrar archivo
+
+settings-theme-folder-title = Importar temas
+settings-theme-folder-description = Copia un tema (.json, formato de GPUI Kit) a la carpeta themes y aparece en la lista sin reiniciar.
+
+settings-files-group = Archivos
+settings-files-description = Dónde guarda SYON su configuración y su registro.
+settings-files-config-title = Carpeta de configuración
+settings-files-settings-title = Archivo de ajustes
+settings-files-log-title = Registro de diagnóstico
+
+settings-page-about = Acerca de
+settings-about-description = Las herramientas de un streamer de Kick y Twitch en una sola aplicación: chat, comandos, recompensas, música, voz y widgets para OBS.
+settings-about-version-title = Versión
+settings-about-links-group = Enlaces
+settings-about-repository-title = Repositorio de GitHub
+settings-about-repository-description = Código fuente, incidencias y novedades del proyecto.
+settings-about-docs-title = Documentación
+settings-about-docs-description = Los diseños, las decisiones y el estado del proyecto.
+settings-about-license-title = Licencia
+settings-about-license-description = GNU GPL v3 o posterior.
+settings-about-credits-group = Créditos
+settings-about-ui-title = Interfaz
+settings-about-ui-description = Dibujada con GPUI y los componentes de GPUI Kit.
+settings-about-themes-title = Temas incluidos
+settings-about-themes-description = Catppuccin, Gruvbox y Tokyo Night, tomados de gpui-kit.

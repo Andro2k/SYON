@@ -6,6 +6,7 @@ use crate::{
     bridge::{EngineBridge, Signal, gpui_point},
     models::UiState,
     shell::{Shell, Wiring},
+    views::settings::AppInfo,
 };
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Theme, WindowExt as _, button::ButtonVariant,
@@ -25,7 +26,7 @@ const MIN_HEIGHT: f32 = 600.0;
 
 /// Abre la ventana de SYON con el engine dado y no vuelve hasta que se cierra la última ventana. `credentials` son las
 /// credenciales de la aplicación de cada plataforma, ya resueltas por el binario, para iniciar sesión desde la ventana.
-pub fn run(engine: Engine, credentials: PlatformCredentials) {
+pub fn run(engine: Engine, credentials: PlatformCredentials, version: &'static str) {
     gpui_kit::application()
         .with_assets(crate::assets::AppAssets)
         .run(move |cx: &mut App| {
@@ -37,7 +38,12 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
                 }
             })
             .detach();
-            // La carpeta de temas va junto a `settings.toml`; hay que tomarla antes de entregar el engine al puente.
+            // Las rutas de la aplicación y la carpeta de temas (junto a `settings.toml`) hay que tomarlas antes de
+            // entregar el engine al puente.
+            let info = AppInfo {
+                paths: engine.paths().clone(),
+                version,
+            };
             appearance::watch_themes(engine.paths().config_dir().join("themes"), cx);
             let signal = Arc::new(Signal::new());
             let (bridge, receiver, settings) = match EngineBridge::start(engine, signal.clone()) {
@@ -58,6 +64,7 @@ pub fn run(engine: Engine, credentials: PlatformCredentials) {
                 state,
                 pump,
                 credentials,
+                info,
             };
             if reconnect
                 && let Err(error) = wiring.bridge.start_platforms(wiring.credentials.clone())

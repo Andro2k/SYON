@@ -14,7 +14,8 @@ use crate::{
     toasts::{Toast, ToastLevel},
     views::{
         chat::ChatView, commands::CommandsView, dashboard::DashboardView, rewards::RewardsView,
-        settings::SettingsView, widgets::WidgetsView,
+        settings::{AppInfo, SettingsView},
+        widgets::WidgetsView,
     },
 };
 use gpui_kit::component::{
@@ -129,6 +130,8 @@ pub(crate) struct Wiring {
     pub(crate) pump: Task<()>,
     /// Credenciales de la aplicación de cada plataforma.
     pub(crate) credentials: PlatformCredentials,
+    /// Carpetas y versión de la aplicación, para la pantalla de ajustes.
+    pub(crate) info: AppInfo,
 }
 
 /// Vista raíz: barra lateral y página.
@@ -160,6 +163,7 @@ impl Shell {
             state,
             pump,
             credentials,
+            info,
         } = wiring;
         let chat = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
@@ -195,7 +199,7 @@ impl Shell {
         };
         let settings = {
             let bridge = Rc::clone(&bridge);
-            cx.new(|cx| SettingsView::new(state, bridge, credentials, cx))
+            cx.new(|cx| SettingsView::new(state, bridge, credentials, info, cx))
         };
         Self {
             destination: Destination::Dashboard,
