@@ -2,13 +2,15 @@
 //! el almacén que las baja a la caché y las pide por la interfaz sin bloquearla.
 
 use std::{path::PathBuf, sync::Arc};
-use syon_app::{EmoteImage, ImageError, ImageStore};
-use syon_assets_http::HttpImageStore;
+use syon_app::{CoverStore, EmoteImage, ImageError, ImageStore, VideoId};
+use syon_assets_http::{HttpCoverStore, HttpImageStore};
 use tokio::runtime::Handle;
 
 /// Pide imágenes de emotes a un [`ImageStore`] desde el runtime del engine.
 pub(crate) struct ImageService {
     store: Option<Arc<dyn ImageStore>>,
+    /// Carátulas de la música en `<caché>/covers`.
+    covers: Option<Arc<dyn CoverStore>>,
 }
 
 impl ImageService {
@@ -24,13 +26,46 @@ impl ImageService {
                 None
             }
         };
-        Self { store }
+        let covers = match HttpCoverStore::new(cache_dir) {
+            Ok(store) => Some(Arc::new(store) as Arc<dyn CoverStore>),
+            Err(error) => {
+                log::warn!(
+                    "imágenes: no se pudo crear el cliente HTTP, la música no tendrá carátulas: {error}"
+                );
+                None
+            }
+        };
+        Self { store, covers }
     }
 
     /// Con un almacén dado, para las pruebas.
     #[cfg(test)]
     fn with_store(store: Arc<dyn ImageStore>) -> Self {
-        Self { store: Some(store) }
+        Self {
+            store: Some(store),
+            covers: None,
+        }
+    }
+
+    /// Pide la carátula de la pista `id`, que se baja de `url`, y entrega el resultado a `done` desde una tarea del
+    /// runtime, sin bloquear a quien llama. Sin almacén, `done` recibe el error enseguida.
+    pub(crate) fn fetch_cover(
+        &self,
+        handle: &Handle,
+        id: VideoId,
+        url: String,
+        done: impl FnOnce(Result<PathBuf, ImageError>) + Send + 'static,
+    ) {
+        let Some(covers) = &self.covers else {
+            done(Err(ImageError::Unreachable(
+                "el cliente HTTP no está disponible".to_owned(),
+            )));
+            return;
+        };
+        let covers = Arc::clone(covers);
+        handle.spawn(async move {
+            done(covers.fetch(&id, &url).await);
+        });
     }
 
     /// Pide la imagen de `emote` y entrega el resultado a `done` desde una tarea del runtime, sin bloquear a quien llama.
@@ -115,7 +150,10 @@ mod tests {
 
     #[tokio::test]
     async fn sin_almacen_avisa_enseguida() {
-        let service = ImageService { store: None };
+        let service = ImageService {
+            store: None,
+            covers: None,
+        };
         let (tx, rx) = oneshot::channel();
 
         service.fetch(&Handle::current(), emote(), move |result| {

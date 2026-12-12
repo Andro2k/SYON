@@ -23,7 +23,7 @@ use syon_app::{
     AlertOverlay, AvatarKey, CatalogError, ChatCommand, ChatSender, ChatSettings, ConnectionStatus,
     EmoteImage, ImageError, NewReward, OverlayPublisher, PlatformConnector, PlatformReward,
     Resolution, RewardCatalog, RewardStore, Settings, SettingsStore as _, TtsSettings,
-    WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
+    VideoId, WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -354,6 +354,18 @@ impl Engine {
         done: impl FnOnce(Result<PathBuf, ImageError>) + Send + 'static,
     ) {
         self.images.fetch(self.runtime.handle(), emote, done);
+    }
+
+    /// Pide la carátula de una pista de la música y entrega la ruta del archivo (o el error) a `done`, desde el runtime
+    /// del engine y sin bloquear a quien llama. La baja de `url` (solo se aceptan los CDN de YouTube) si aún no está en
+    /// `~/.SYON/cache/covers`.
+    pub fn fetch_cover_image(
+        &self,
+        id: VideoId,
+        url: String,
+        done: impl FnOnce(Result<PathBuf, ImageError>) + Send + 'static,
+    ) {
+        self.images.fetch_cover(self.runtime.handle(), id, url, done);
     }
 
     /// Plataformas con envío de chat disponible en este momento.
