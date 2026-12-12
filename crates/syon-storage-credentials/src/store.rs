@@ -30,6 +30,16 @@ impl TomlCredentialStore {
         &self.path
     }
 
+    /// Token de sesión de los overlays (sección `[overlay]`), sin validar. Es un secreto.
+    pub fn overlay_token(&self) -> Result<Option<String>, CredentialError> {
+        Ok(self.read()?.overlay_token())
+    }
+
+    /// Guarda el token de los overlays sin tocar las sesiones de las plataformas.
+    pub fn save_overlay_token(&self, token: &str) -> Result<(), CredentialError> {
+        self.modify(|file| file.set_overlay_token(token))
+    }
+
     fn io_error(&self, source: io::Error) -> CredentialError {
         CredentialError::Io {
             path: self.path.clone(),
@@ -58,18 +68,23 @@ impl TomlCredentialStore {
         format::parse(&text).map_err(|detail| self.invalid(detail))
     }
 
-    /// Cambia la sección de `platform` y reescribe el archivo de forma atómica. Un archivo
-    /// existente pero inválido no se sobrescribe.
+    /// Aplica `change` al contenido y reescribe el archivo de forma atómica. Un archivo existente pero
+    /// inválido no se sobrescribe.
+    fn modify(&self, change: impl FnOnce(&mut CredentialsFile)) -> Result<(), CredentialError> {
+        let _guard = WRITE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut file = self.read()?;
+        change(&mut file);
+        let content = format::render(&mut file).map_err(|error| self.invalid(error))?;
+        write_atomic(&self.path, &content).map_err(|error| self.io_error(error))
+    }
+
+    /// Cambia la sección de `platform`.
     fn update(
         &self,
         platform: Platform,
         credentials: Option<&Credentials>,
     ) -> Result<(), CredentialError> {
-        let _guard = WRITE_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut file = self.read()?;
-        file.set(platform, credentials);
-        let content = format::render(&mut file).map_err(|error| self.invalid(error))?;
-        write_atomic(&self.path, &content).map_err(|error| self.io_error(error))
+        self.modify(|file| file.set(platform, credentials))
     }
 }
 

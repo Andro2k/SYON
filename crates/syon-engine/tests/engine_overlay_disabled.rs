@@ -31,7 +31,7 @@ fn disabled_overlay_does_not_bind() {
         std::net::TcpListener::bind(("127.0.0.1", port)).is_ok(),
         "el overlay desactivado abrió el puerto"
     );
-    assert!(!exists(&paths.overlay_token_file()));
+    assert!(!exists(&paths.credentials_file()));
     let log = wait_for_log(&paths, "engine: overlay desactivado en los ajustes");
     assert!(
         log.contains("engine: overlay desactivado en los ajustes"),

@@ -13,7 +13,6 @@ const DATABASE_FILE: &str = "syon.sqlite3";
 const LOG_FILE: &str = "syon.log";
 const CREDENTIALS_FILE: &str = "credentials.toml";
 const WEBHOOKS_FILE: &str = "webhooks.toml";
-const OVERLAY_TOKEN_FILE: &str = "overlay-token";
 
 /// Carpetas donde SYON guarda sus archivos: configuración, datos y caché.
 ///
@@ -89,7 +88,7 @@ impl AppPaths {
         self.data_dir.join(LOG_FILE)
     }
 
-    /// Archivo de tokens de las plataformas (`credentials.toml`, en la carpeta de datos). Los
+    /// Archivo de tokens de las plataformas y del overlay (`credentials.toml`, en la carpeta de datos). Los
     /// tokens son estado y no preferencias, así que viven junto al log y no con los ajustes.
     pub fn credentials_file(&self) -> PathBuf {
         self.data_dir.join(CREDENTIALS_FILE)
@@ -106,12 +105,6 @@ impl AppPaths {
     /// (ADR-0034).
     pub fn webhooks_file(&self) -> PathBuf {
         self.data_dir.join(WEBHOOKS_FILE)
-    }
-
-    /// Archivo con el token de los overlays (`overlay-token`, en la carpeta de datos). Es un secreto de
-    /// sesión, no una preferencia, así que no vive en `settings.toml`.
-    pub fn overlay_token_file(&self) -> PathBuf {
-        self.data_dir.join(OVERLAY_TOKEN_FILE)
     }
 }
 
@@ -155,10 +148,6 @@ mod tests {
             Path::new("/raiz/data/credentials.toml")
         );
         assert_eq!(paths.database_file(), Path::new("/raiz/data/syon.sqlite3"));
-        assert_eq!(
-            paths.overlay_token_file(),
-            Path::new("/raiz/data/overlay-token")
-        );
         assert_eq!(paths.webhooks_file(), Path::new("/raiz/data/webhooks.toml"));
     }
 

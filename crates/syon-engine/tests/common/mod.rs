@@ -11,6 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 use syon_engine::AppPaths;
+use syon_storage_credentials::TomlCredentialStore;
 
 /// Un puerto libre de loopback: se abre y se suelta.
 pub fn free_port() -> u16 {
@@ -31,12 +32,12 @@ pub fn write_overlay_settings(paths: &AppPaths, enabled: bool, port: u16) {
     .unwrap();
 }
 
-/// Token que el engine guardó en su archivo.
+/// Token que el engine guardó en `credentials.toml`.
 pub fn read_token(paths: &AppPaths) -> String {
-    fs::read_to_string(paths.overlay_token_file())
+    TomlCredentialStore::new(paths.credentials_file())
+        .overlay_token()
         .unwrap()
-        .trim()
-        .to_owned()
+        .unwrap()
 }
 
 /// `GET` con `Host` y token correctos; devuelve la respuesta entera (cabeceras y cuerpo).

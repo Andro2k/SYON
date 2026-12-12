@@ -71,7 +71,7 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
   resultado de cada canje (`RewardOutcome`: sin asociación, archivo ausente, enviada al overlay…); `syon run`
   lo usa para decirlo por la consola.
 - Servidor de overlays ([diseño 009](../../docs/designs/009-servidor-de-overlays.md)): si `[overlay] enabled` es
-  verdadero (lo es por defecto), `Engine::start` lee o crea el token (`data/overlay-token`, 128 bits, modo `0600`
+  verdadero (lo es por defecto), `Engine::start` lee o crea el token (sección `[overlay]` de `data/credentials.toml`, 128 bits, modo `0600`
   en Unix; `load_or_create_overlay_token`), abre `127.0.0.1:<puerto>` con
   [`syon-overlay-http`](../syon-overlay-http/README.md) **antes de seguir** y arranca `overlay_chat`, un
   consumidor del bus que convierte cada mensaje de chat en una línea para las pantallas (emotes, color y roles;
