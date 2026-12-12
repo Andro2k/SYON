@@ -24,7 +24,7 @@ mod session;
 mod test_support;
 mod token;
 
-pub use api::{KickApi, SentChat};
+pub use api::{AuthenticatedChannel, AuthenticatedIdentity, KickApi, SentChat};
 pub use avatars::KickAvatarDirectory;
 pub use catalog::KickRewardCatalog;
 pub use config::{DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, KickAppConfig};

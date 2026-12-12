@@ -616,10 +616,12 @@ impl EngineBridge {
                     state: StartState::Failed(reason),
                 });
             };
-            if platform == Platform::Kick {
+            if platform == Platform::Kick
+                && let Some(channel) = channel.as_deref()
+            {
                 let mut guard = engine.write().unwrap_or_else(PoisonError::into_inner);
                 let enabled = guard.settings().kick.enabled;
-                if let Err(reason) = guard.save_platform(platform, enabled, channel.as_deref()) {
+                if let Err(reason) = guard.save_platform(platform, enabled, Some(channel)) {
                     drop(guard);
                     fail(reason);
                     return;
@@ -661,6 +663,9 @@ impl EngineBridge {
                 }
             }
             let mut guard = engine.write().unwrap_or_else(PoisonError::into_inner);
+            if platform == Platform::Kick {
+                let _ = guard.reload_settings();
+            }
             let start = guard.start_platform(platform, &credentials, &|which, url| {
                 sender.send(UiMessage::Login {
                     platform: which,

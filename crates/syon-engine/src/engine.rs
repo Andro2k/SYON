@@ -763,7 +763,33 @@ impl Engine {
         if self.connectors.contains(Platform::Kick) {
             return Err(PlatformStartError::AlreadyRunning);
         }
-        let channel = kick_channel(&self.settings.kick)?;
+        let channel = match kick_channel(&self.settings.kick) {
+            Ok(channel) => channel,
+            Err(PlatformStartError::MissingChannel) => {
+                if let Some(app) = app {
+                    let config = kick::KickAppConfig::new(&app.client_id, &app.client_secret);
+                    let store = Arc::new(TomlCredentialStore::new(self.paths.credentials_file()));
+                    let restored = self
+                        .block_outside_runtime(async {
+                            let oauth =
+                                kick::OAuthClient::new(config).map_err(|e| e.to_string())?;
+                            kick::TokenManager::try_restore(oauth, store)
+                                .await
+                                .map_err(|e| e.to_string())
+                        })
+                        .and_then(|res| res)
+                        .map_err(PlatformStartError::Login)?;
+                    if let Some((tokens, _source)) = restored {
+                        let tokens = Arc::new(tokens);
+                        self.sync_kick_identity(&tokens)
+                            .map_err(PlatformStartError::Login)?;
+                        let _ = self.reload_settings();
+                    }
+                }
+                kick_channel(&self.settings.kick)?
+            }
+            Err(error) => return Err(error),
+        };
         let session = KickSession::new(channel.slug.clone(), channel.own_user_id.clone());
         let sink = Arc::new(self.bus.clone());
         let connector = kick::KickConnector::start(&self.runtime.handle().clone(), channel, sink)
@@ -910,12 +936,57 @@ impl Engine {
     ) -> Result<(Arc<kick::TokenManager>, kick::Source), String> {
         let config = kick::KickAppConfig::new(&app.client_id, &app.client_secret);
         let store = Arc::new(TomlCredentialStore::new(self.paths.credentials_file()));
-        self.block_outside_runtime(async {
-            let oauth = kick::OAuthClient::new(config)?;
-            kick::TokenManager::start(oauth, store, on_url).await
-        })?
-        .map(|(tokens, source)| (Arc::new(tokens), source))
-        .map_err(|error| error.to_string())
+        let (tokens, source) = self
+            .block_outside_runtime(async {
+                let oauth = kick::OAuthClient::new(config)?;
+                kick::TokenManager::start(oauth, store, on_url).await
+            })?
+            .map(|(tokens, source)| (Arc::new(tokens), source))
+            .map_err(|error| error.to_string())?;
+        if matches!(source, kick::Source::NewLogin) {
+            self.sync_kick_identity(&tokens)?;
+        }
+        Ok((tokens, source))
+    }
+
+    /// Resuelve automáticamente el usuario y el canal dueño del token OAuth de Kick (`GET /users` y
+    /// `GET /channels`) y guarda `channel` (`slug`) y `channel_id` (`broadcaster_user_id`) en `settings.toml`.
+    fn sync_kick_identity(&self, tokens: &Arc<kick::TokenManager>) -> Result<(), String> {
+        let identity = self.block_outside_runtime(async {
+            let api = kick::KickApi::new().map_err(|error| error.to_string())?;
+            let token = tokens
+                .access_token()
+                .await
+                .map_err(|error| error.to_string())?;
+            match api.current_identity(&token).await {
+                Ok(identity) => Ok(identity),
+                Err(kick::ApiError::Unauthorized) => {
+                    let refreshed = tokens
+                        .force_refresh()
+                        .await
+                        .map_err(|error| error.to_string())?;
+                    api.current_identity(&refreshed)
+                        .await
+                        .map_err(|error| error.to_string())
+                }
+                Err(error) => Err(error.to_string()),
+            }
+        })??;
+        let store = TomlSettingsStore::new(self.paths.settings_file());
+        let load = store.load().map_err(|error| error.to_string())?;
+        if load.warnings.is_empty() {
+            let mut settings = load.settings;
+            let changed_channel = settings.kick.channel != identity.slug
+                || settings.kick.channel_id != Some(identity.broadcaster_user_id);
+            settings.kick.channel = identity.slug;
+            settings.kick.channel_id = Some(identity.broadcaster_user_id);
+            if changed_channel {
+                settings.kick.chatroom_id = None;
+            }
+            TomlSettingsStore::check(&settings)?;
+            store.save(&settings).map_err(|error| error.to_string())?;
+        }
+        Ok(())
     }
 
     /// Con el conector de Kick en marcha, pasa sus servicios a la sesión `tokens`; sin él no hay nada que

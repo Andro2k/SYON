@@ -13,9 +13,7 @@ use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     WindowExt as _,
     button::{Button, ButtonVariants as _},
-    h_flex,
-    input::{Input, InputState},
-    v_flex,
+    h_flex, v_flex,
 };
 use gpui_kit::{
     App, AppContext as _, ClipboardItem, Context, Div, Entity, Hsla, IntoElement, ParentElement,
@@ -71,11 +69,9 @@ pub(crate) struct ConnectDialog {
     state: Entity<UiState>,
     bridge: Rc<EngineBridge>,
     credentials: PlatformCredentials,
-    /// Canal que se escucha; solo en Kick.
-    channel: Option<Entity<InputState>>,
     /// Si ya se pidió conectar desde este diálogo.
     requested: bool,
-    /// Por qué no se pudo pedir (canal vacío, no se pudo lanzar la orden).
+    /// Por qué no se pudo pedir (no se pudo lanzar la orden).
     error: Option<String>,
     _observe: Subscription,
 }
@@ -104,14 +100,6 @@ impl ConnectDialog {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let channel = (platform == Platform::Kick).then(|| {
-            let saved = state.read(cx).settings.settings.kick.channel.clone();
-            cx.new(|cx| {
-                InputState::new(window, cx)
-                    .placeholder(t!("connect-channel-placeholder"))
-                    .default_value(saved)
-            })
-        });
         // Se cierra solo al quedar conectada la plataforma que se pidió; mientras tanto, se redibuja con cada paso.
         let observe = cx.observe_in(&state, window, |this: &mut Self, state, window, cx| {
             let started = state
@@ -130,7 +118,6 @@ impl ConnectDialog {
             state,
             bridge,
             credentials,
-            channel,
             requested: false,
             error: None,
             _observe: observe,
@@ -144,24 +131,12 @@ impl ConnectDialog {
         }
     }
 
-    /// Pide conectar: valida el canal de Kick y lanza la conexión.
+    /// Pide conectar: inicia OAuth y resuelve el canal automáticamente al completar la autorización.
     fn allow(&mut self, cx: &mut Context<Self>) {
-        let channel = match &self.channel {
-            Some(input) => {
-                let value = input.read(cx).value().trim().to_owned();
-                if value.is_empty() {
-                    self.error = Some(t!("connect-channel-required"));
-                    cx.notify();
-                    return;
-                }
-                Some(value)
-            }
-            None => None,
-        };
         self.error = None;
         match self
             .bridge
-            .connect_platform(self.platform, self.credentials.clone(), channel)
+            .connect_platform(self.platform, self.credentials.clone(), None)
         {
             Ok(()) => self.requested = true,
             Err(error) => {
@@ -195,8 +170,20 @@ impl Render for ConnectDialog {
             || (self.requested
                 && matches!(start, StartState::NotStarted)
                 && !matches!(login, LoginState::Failed(_)));
-        // Kick también lee el chat sin credenciales de la aplicación; Twitch no arranca sin ellas.
-        let can_connect = platform == Platform::Kick || self.app_credentials().is_some();
+        let has_saved_kick_channel = !self
+            .state
+            .read(cx)
+            .settings
+            .settings
+            .kick
+            .channel
+            .trim()
+            .is_empty();
+        // Kick usa OAuth para detectar el canal automáticamente (o usa el canal ya guardado en settings.toml).
+        let can_connect = match platform {
+            Platform::Kick => self.app_credentials().is_some() || has_saved_kick_channel,
+            Platform::Twitch => self.app_credentials().is_some(),
+        };
 
         let header = v_flex()
             .items_center()
@@ -267,20 +254,6 @@ impl Render for ConnectDialog {
             .child(div().h(px(1.0)).bg(border))
             .child(div().font_semibold().child(t!("connect-wants")))
             .child(permissions);
-
-        if let Some(input) = &self.channel {
-            body = body.child(
-                v_flex()
-                    .gap_1()
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_semibold()
-                            .child(t!("connect-channel-label")),
-                    )
-                    .child(Input::new(input)),
-            );
-        }
 
         if let Some(url) = browser_url(&login) {
             let url = url.to_owned();
