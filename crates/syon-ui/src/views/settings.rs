@@ -313,7 +313,7 @@ impl SettingsView {
     }
 
     /// El tema (los de la carpeta `themes` y el del sistema) y el idioma.
-    fn appearance_page(&self, cx: &App) -> SettingPage {
+    fn appearance_page(&self) -> SettingPage {
         let gallery = SettingItem::render({
             let (state, bridge) = (self.state.clone(), Rc::clone(&self.bridge));
             let folder = self.info.paths.config_dir().join("themes");
@@ -809,7 +809,7 @@ impl Render for SettingsView {
             .min_h_0()
             .child(Settings::new("syon-settings").pages([
                 self.general_page(),
-                self.appearance_page(cx),
+                self.appearance_page(),
                 self.connections_page(cx),
                 self.about_page(),
             ]))
