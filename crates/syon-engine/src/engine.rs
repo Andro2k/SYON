@@ -11,7 +11,7 @@ use crate::{
     kick_session::KickSession,
     music::MusicService,
     overlay::{OverlayAlerts, OverlayRuntime},
-    platforms::kick_channel,
+    platforms::{apply_kick_identity, kick_channel},
     reward_catalog::RewardCatalogs,
     rewards::{LogOverlay, RewardObserver, RewardService, load_book},
     settings_loading::{read_settings, recover, recover_sections},
@@ -949,8 +949,10 @@ impl Engine {
         Ok((tokens, source))
     }
 
-    /// Resuelve automáticamente el usuario y el canal dueño del token OAuth de Kick (`GET /users` y
-    /// `GET /channels`) y guarda `channel` (`slug`) y `channel_id` (`broadcaster_user_id`) en `settings.toml`.
+    /// Resuelve automáticamente el canal dueño del token OAuth de Kick (`GET /users` y `GET /channels`) y
+    /// guarda su `slug` como `channel` en `settings.toml`. No guarda el `broadcaster_user_id` como `channel_id`:
+    /// el conector necesita el `channel.id` y el `chatroom.id` de `kick.com/api/v2`, que resuelve él (ver
+    /// [`apply_kick_identity`]).
     fn sync_kick_identity(&self, tokens: &Arc<kick::TokenManager>) -> Result<(), String> {
         let identity = self.block_outside_runtime(async {
             let api = kick::KickApi::new().map_err(|error| error.to_string())?;
@@ -976,13 +978,7 @@ impl Engine {
         let load = store.load().map_err(|error| error.to_string())?;
         if load.warnings.is_empty() {
             let mut settings = load.settings;
-            let changed_channel = settings.kick.channel != identity.slug
-                || settings.kick.channel_id != Some(identity.broadcaster_user_id);
-            settings.kick.channel = identity.slug;
-            settings.kick.channel_id = Some(identity.broadcaster_user_id);
-            if changed_channel {
-                settings.kick.chatroom_id = None;
-            }
+            apply_kick_identity(&mut settings.kick, &identity.slug);
             TomlSettingsStore::check(&settings)?;
             store.save(&settings).map_err(|error| error.to_string())?;
         }

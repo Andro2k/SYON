@@ -118,6 +118,20 @@ impl fmt::Display for CatalogStartError {
 
 impl Error for CatalogStartError {}
 
+/// Guarda en los ajustes de Kick el canal de la cuenta que inició sesión (el `slug` de
+/// `GET /channels`). Los ids de la conexión, `channel_id` y `chatroom_id`, son los que da
+/// `kick.com/api/v2/channels/<slug>` y con los que el conector se suscribe a `channel.{id}` y
+/// `chatrooms.{chatroom_id}.v2`: no son el `broadcaster_user_id` de la API oficial, que sirve para
+/// enviar mensajes y que el emisor resuelve por su cuenta. Por eso no se tocan, salvo que el canal
+/// cambie: los del anterior ya no valen y el conector los vuelve a consultar.
+pub(crate) fn apply_kick_identity(settings: &mut KickSettings, slug: &str) {
+    if settings.channel != slug {
+        slug.clone_into(&mut settings.channel);
+        settings.channel_id = None;
+        settings.chatroom_id = None;
+    }
+}
+
 /// Canal de Kick que indican los ajustes. Un nombre vacío o en blanco cuenta como ausente.
 pub(crate) fn kick_channel(settings: &KickSettings) -> Result<KickChannel, PlatformStartError> {
     let slug = settings.channel.trim();
@@ -199,6 +213,34 @@ mod tests {
         let text = PlatformStartWarning::AnonymousWithoutCredentials.to_string();
         assert!(text.contains("credenciales"), "{text}");
         assert!(text.contains("comandos"), "{text}");
+    }
+
+    #[test]
+    fn la_identidad_oauth_del_mismo_canal_conserva_los_ids_de_la_conexion() {
+        let mut kick = settings("ana");
+        kick.channel_id = Some(7);
+        kick.chatroom_id = Some(9);
+        apply_kick_identity(&mut kick, "ana");
+        assert_eq!(kick.channel, "ana");
+        assert_eq!((kick.channel_id, kick.chatroom_id), (Some(7), Some(9)));
+    }
+
+    #[test]
+    fn la_identidad_oauth_de_otro_canal_borra_los_ids_del_anterior() {
+        let mut kick = settings("ana");
+        kick.channel_id = Some(7);
+        kick.chatroom_id = Some(9);
+        apply_kick_identity(&mut kick, "otra");
+        assert_eq!(kick.channel, "otra");
+        assert_eq!((kick.channel_id, kick.chatroom_id), (None, None));
+    }
+
+    #[test]
+    fn la_identidad_oauth_sobre_ajustes_vacios_solo_guarda_el_canal() {
+        let mut kick = settings("");
+        apply_kick_identity(&mut kick, "ana");
+        assert_eq!(kick.channel, "ana");
+        assert_eq!((kick.channel_id, kick.chatroom_id), (None, None));
     }
 
     #[test]
