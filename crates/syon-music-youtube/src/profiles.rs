@@ -65,6 +65,8 @@ impl ClientProfile {
         let mut client = json!({
             "clientName": self.name,
             "clientVersion": self.version,
+            "userAgent": self.user_agent,
+            "utcOffsetMinutes": 0,
             "hl": "es",
             "gl": "US",
         });
@@ -159,6 +161,8 @@ mod tests {
         assert_eq!(context["client"]["clientVersion"], VISIONOS.version);
         assert_eq!(context["client"]["hl"], "es");
         assert_eq!(context["client"]["osName"], "visionOS");
+        assert_eq!(context["client"]["userAgent"], VISIONOS.user_agent);
+        assert_eq!(context["client"]["utcOffsetMinutes"], 0);
         assert_eq!(SEARCH_CLIENT.context(None)["client"]["clientName"], "WEB");
         assert!(VISIONOS.context(None).get("thirdParty").is_none());
         assert!(EMBEDDED.is_embedded());
