@@ -15,7 +15,8 @@ use std::{
 };
 use syon_app::{
     AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, EmoteImage, PlatformReward,
-    RewardMapping, Settings, WebhookEndpoint, WebhookEventType, WebhookFormat, WebhookPlatform,
+    PlaylistSummary, QueueEntry, RewardMapping, Settings, Track, WebhookEndpoint,
+    WebhookEventType, WebhookFormat, WebhookPlatform,
 };
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
 use syon_engine::{LoginOutcome, NowPlayingInfo, OverlayPage, WebhookTestReport};
@@ -587,12 +588,75 @@ pub struct MusicModel {
     pub available: bool,
     /// La pista que suena y si está en pausa.
     pub now_playing: Option<NowPlayingInfo>,
-    /// Pistas que esperan, sin contar la que suena.
-    pub queued: usize,
+    /// Pistas que esperan, sin contar la que suena, en el orden en que sonarán.
+    pub queue: Vec<QueueEntry>,
     /// Volumen, de 0 a 100.
     pub volume: u8,
     /// Por qué no sonó la última pista que falló, si falló.
     pub failure: Option<String>,
+}
+
+/// Una playlist abierta: su nombre y sus pistas, en orden.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistContents {
+    /// Nombre de la playlist.
+    pub name: String,
+    /// Sus pistas.
+    pub tracks: Vec<Track>,
+}
+
+/// Lo que se sabe de las playlists guardadas.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MusicLibraryData {
+    /// Las playlists, con cuántas pistas tiene cada una.
+    pub playlists: Vec<PlaylistSummary>,
+    /// La playlist abierta, si hay una y existe.
+    pub selected: Option<PlaylistContents>,
+    /// Por qué no se pudieron leer, si falló.
+    pub error: Option<String>,
+    /// `true` cuando ya se leyeron al menos una vez.
+    pub loaded: bool,
+}
+
+/// Cómo salió la última orden de música que pidió la persona.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MusicFeedback {
+    /// `true` si salió bien.
+    pub ok: bool,
+    /// Qué pasó, en una línea.
+    pub text: String,
+}
+
+/// Las playlists y el aviso de la última orden de la pantalla de música.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MusicLibrary {
+    data: MusicLibraryData,
+    feedback: Option<MusicFeedback>,
+}
+
+impl MusicLibrary {
+    /// Las playlists leídas.
+    pub fn data(&self) -> &MusicLibraryData {
+        &self.data
+    }
+
+    /// El aviso de la última orden, si hay uno.
+    pub fn feedback(&self) -> Option<&MusicFeedback> {
+        self.feedback.as_ref()
+    }
+
+    /// Cambia las playlists leídas.
+    pub fn set_data(&mut self, data: MusicLibraryData) {
+        self.data = MusicLibraryData {
+            loaded: true,
+            ..data
+        };
+    }
+
+    /// Anota cómo salió la última orden.
+    pub fn set_feedback(&mut self, feedback: MusicFeedback) {
+        self.feedback = Some(feedback);
+    }
 }
 
 /// Los overlays: dónde escucha el servidor y las direcciones de sus páginas.
@@ -858,6 +922,8 @@ pub struct UiState {
     pub webhooks: WebhooksModel,
     /// Música.
     pub music: MusicModel,
+    /// Playlists y aviso de la última orden de música.
+    pub music_library: MusicLibrary,
     /// Overlays.
     pub overlays: OverlaysModel,
     /// Eventos perdidos.
@@ -881,6 +947,7 @@ impl UiState {
             rewards: RewardsModel::default(),
             webhooks: WebhooksModel::default(),
             music: MusicModel::default(),
+            music_library: MusicLibrary::default(),
             overlays: OverlaysModel::default(),
             bus: BusLoad::default(),
             images: EmoteImagesModel::default(),
@@ -985,6 +1052,14 @@ impl UiState {
                 true
             }
             UiMessage::Music(music) => replace(&mut self.music, music),
+            UiMessage::MusicLibrary(data) => {
+                self.music_library.set_data(data);
+                true
+            }
+            UiMessage::MusicFeedback(feedback) => {
+                self.music_library.set_feedback(feedback);
+                true
+            }
             UiMessage::Overlays(overlays) => replace(&mut self.overlays, overlays),
             UiMessage::ChatSent(reports) => {
                 self.chat.set_last_send(reports);
@@ -1484,5 +1559,26 @@ mod tests {
 
         assert!(changed);
         assert_eq!(state.images.path(&emote("25")), Some(Path::new("25.png")));
+    }
+
+    #[test]
+    fn la_biblioteca_de_musica_guarda_playlists_y_el_ultimo_aviso() {
+        let mut state = UiState::new(Settings::default());
+        assert!(!state.music_library.data().loaded);
+        let data = MusicLibraryData {
+            playlists: vec![PlaylistSummary {
+                name: "rock".to_owned(),
+                tracks: 2,
+            }],
+            ..MusicLibraryData::default()
+        };
+        state.apply(UiMessage::MusicLibrary(data));
+        assert!(state.music_library.data().loaded);
+        assert_eq!(state.music_library.data().playlists.len(), 1);
+        state.apply(UiMessage::MusicFeedback(MusicFeedback {
+            ok: false,
+            text: "no".to_owned(),
+        }));
+        assert_eq!(state.music_library.feedback().map(|f| f.ok), Some(false));
     }
 }

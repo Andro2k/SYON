@@ -20,8 +20,8 @@
 use crate::i18n::t;
 use crate::models::{
     AvatarImage, BusLoad, CatalogState, ChatSendReport, EmoteImageState, LoginState, MappingsState,
-    MusicModel, OverlaysModel, RewardActivity, StartState, WebhookRow, WebhookTestState,
-    WebhooksState,
+    MusicFeedback, MusicLibraryData, MusicModel, OverlaysModel, PlaylistContents, RewardActivity,
+    StartState, WebhookRow, WebhookTestState, WebhooksState,
 };
 use crate::webhook_admin::{self, NewWebhook, WebhookAdminError};
 use std::{
@@ -44,8 +44,9 @@ use syon_app::{
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
-    AppCredentials, Engine, LoginError, LoginOutcome, MusicHandle, OverlayPage,
-    PlatformCredentials, PlatformStart, RewardOutcome, new_webhook_endpoint_id, overlay_urls,
+    AppCredentials, BlockingMusic, Engine, LoginError, LoginOutcome, MusicHandle, OverlayPage,
+    PlatformCredentials, PlatformStart, PlaylistError, RewardOutcome, new_webhook_endpoint_id,
+    overlay_urls,
 };
 
 /// Nombre con el que el puente se suscribe al bus; aparece en `EventBus::stats` y en el registro.
@@ -165,6 +166,10 @@ pub enum UiMessage {
     RewardMappings(MappingsState),
     /// Un alta, edición o baja de asociación no se pudo hacer; el texto dice por qué.
     RewardMappingFailed(String),
+    /// Las playlists guardadas y la que está abierta.
+    MusicLibrary(MusicLibraryData),
+    /// Cómo salió la última orden de música.
+    MusicFeedback(MusicFeedback),
     /// Los destinos de webhooks que hay guardados ahora.
     Webhooks(WebhooksState),
     /// Un alta, baja o interruptor de un destino no se pudo hacer; el texto dice por qué.
@@ -878,6 +883,156 @@ impl EngineBridge {
         })
     }
 
+    /// Pausa (`true`) o reanuda (`false`) la pista que suena.
+    pub fn music_pause(&self, pause: bool) -> io::Result<()> {
+        self.music_task("musica-pausa", move |music, _| {
+            if pause {
+                music.pause();
+            } else {
+                music.resume();
+            }
+        })
+    }
+
+    /// Salta la pista que suena.
+    pub fn music_skip(&self) -> io::Result<()> {
+        self.music_task("musica-saltar", |music, _| {
+            music.skip();
+        })
+    }
+
+    /// Cambia el volumen (0 a 100).
+    pub fn music_set_volume(&self, volume: u8) -> io::Result<()> {
+        self.music_task("musica-volumen", move |music, _| {
+            music.set_volume(volume);
+        })
+    }
+
+    /// Pide una pista por búsqueda o enlace, como pista del streamer. Avisa `MusicFeedback`.
+    pub fn music_request(&self, text: String) -> io::Result<()> {
+        self.music_task("musica-pedir", move |music, sender| {
+            let feedback = match music.request_blocking(&text, None) {
+                Ok(requested) => MusicFeedback {
+                    ok: true,
+                    text: t!(
+                        "music-feedback-queued",
+                        title = requested.track.title.as_str(),
+                        position = requested.position
+                    ),
+                },
+                Err(error) => MusicFeedback {
+                    ok: false,
+                    text: error.to_string(),
+                },
+            };
+            sender.send(UiMessage::MusicFeedback(feedback));
+        })
+    }
+
+    /// Lee las playlists y abre `selected`, si se da. Avisa `MusicLibrary`.
+    pub fn load_music_library(&self, selected: Option<String>) -> io::Result<()> {
+        self.music_task("musica-playlists", move |music, sender| {
+            sender.send(UiMessage::MusicLibrary(read_library(music, selected)));
+        })
+    }
+
+    /// Crea una playlist vacía y la abre.
+    pub fn create_playlist(&self, name: String) -> io::Result<()> {
+        self.playlist_task("musica-crear", Some(name.clone()), move |music| {
+            music.create_playlist(&name)?;
+            Ok(t!("music-feedback-created", name = name.as_str()))
+        })
+    }
+
+    /// Borra una playlist.
+    pub fn delete_playlist(&self, name: String) -> io::Result<()> {
+        self.playlist_task("musica-borrar", None, move |music| {
+            music.delete_playlist(&name)?;
+            Ok(t!("music-feedback-deleted", name = name.as_str()))
+        })
+    }
+
+    /// Añade a una playlist la pista que da una búsqueda o un enlace.
+    pub fn add_to_playlist(&self, name: String, text: String) -> io::Result<()> {
+        self.playlist_task("musica-añadir", Some(name.clone()), move |music| {
+            let track = music.add_to_playlist_blocking(&name, &text)?;
+            Ok(t!(
+                "music-feedback-added",
+                title = track.title.as_str(),
+                name = name.as_str()
+            ))
+        })
+    }
+
+    /// Quita de una playlist la pista que está en `position` (desde 1).
+    pub fn remove_from_playlist(&self, name: String, position: usize) -> io::Result<()> {
+        self.playlist_task("musica-quitar", Some(name.clone()), move |music| {
+            let track = music.remove_from_playlist(&name, position)?;
+            Ok(t!(
+                "music-feedback-removed",
+                title = track.title.as_str(),
+                name = name.as_str()
+            ))
+        })
+    }
+
+    /// Manda una playlist a la cola, al final o (`front`) delante de lo que espera.
+    pub fn play_playlist(&self, name: String, front: bool) -> io::Result<()> {
+        self.playlist_task("musica-reproducir", Some(name.clone()), move |music| {
+            let played = music.play_playlist(&name, front)?;
+            Ok(t!(
+                "music-feedback-playlist-queued",
+                name = name.as_str(),
+                queued = played.queued,
+                skipped = played.skipped
+            ))
+        })
+    }
+
+    /// Ejecuta `task` en un hilo propio con el manejador de música. Sin música activada avisa
+    /// `MusicFeedback` y no ejecuta nada.
+    fn music_task(
+        &self,
+        name: &str,
+        task: impl FnOnce(&BlockingMusic, &UiSender) + Send + 'static,
+    ) -> io::Result<()> {
+        self.spawn_task(name, move |engine, sender| {
+            let music = engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .music_blocking();
+            match music {
+                Some(music) => task(&music, sender),
+                None => {
+                    sender.send(UiMessage::MusicFeedback(MusicFeedback {
+                        ok: false,
+                        text: t!("music-feedback-disabled"),
+                    }));
+                }
+            }
+        })
+    }
+
+    /// Una orden sobre las playlists: avisa cómo salió y vuelve a leerlas, con `reopen` abierta si se da.
+    fn playlist_task(
+        &self,
+        name: &str,
+        reopen: Option<String>,
+        task: impl FnOnce(&BlockingMusic) -> Result<String, PlaylistError> + Send + 'static,
+    ) -> io::Result<()> {
+        self.music_task(name, move |music, sender| {
+            let feedback = match task(music) {
+                Ok(text) => MusicFeedback { ok: true, text },
+                Err(error) => MusicFeedback {
+                    ok: false,
+                    text: error.to_string(),
+                },
+            };
+            sender.send(UiMessage::MusicFeedback(feedback));
+            sender.send(UiMessage::MusicLibrary(read_library(music, reopen)));
+        })
+    }
+
     /// Lee los destinos de `webhooks.toml` y avisa `Webhooks`.
     pub fn load_webhooks(&self) -> io::Result<()> {
         self.spawn_task("webhooks", |engine, sender| {
@@ -1067,6 +1222,34 @@ impl Drop for EngineBridge {
     }
 }
 
+/// Lee las playlists y el contenido de `selected`. Si ya no existe, queda sin abrir.
+fn read_library(music: &MusicHandle, selected: Option<String>) -> MusicLibraryData {
+    let playlists = match music.playlists() {
+        Ok(playlists) => playlists,
+        Err(error) => {
+            return MusicLibraryData {
+                error: Some(error.to_string()),
+                ..MusicLibraryData::default()
+            };
+        }
+    };
+    let selected = selected.and_then(|wanted| {
+        let name = playlists
+            .iter()
+            .find(|playlist| playlist.name.eq_ignore_ascii_case(wanted.trim()))?
+            .name
+            .clone();
+        let tracks = music.playlist_tracks(&name).ok()?;
+        Some(PlaylistContents { name, tracks })
+    });
+    MusicLibraryData {
+        playlists,
+        selected,
+        error: None,
+        loaded: true,
+    }
+}
+
 /// Lee los destinos de webhooks del almacén como los dibuja la interfaz: sin dirección ni secreto.
 fn read_webhooks(store: &dyn WebhookEndpointStore) -> WebhooksState {
     match store.load() {
@@ -1139,7 +1322,9 @@ fn tick(
     let music = music.map_or_else(MusicModel::default, |handle| MusicModel {
         available: true,
         now_playing: handle.now_playing(),
-        queued: handle.upcoming_len(),
+        queue: (1..=handle.upcoming_len())
+            .filter_map(|position| handle.entry_at(position))
+            .collect(),
         volume: handle.volume(),
         failure: handle.last_failure(),
     });
