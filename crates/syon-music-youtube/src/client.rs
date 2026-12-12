@@ -23,8 +23,9 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Redirecciones que se siguen como máximo.
 const MAX_REDIRECTS: usize = 5;
-/// Bytes que se piden por rango de audio.
-const CHUNK_BYTES: u64 = 2 * 1024 * 1024;
+/// Bytes que se piden por rango de audio. El servidor de medios sirve a buena velocidad un rango
+/// acotado y corta o ralentiza una descarga larga; un mebibyte por petición es lo que usa Sonora.
+const CHUNK_BYTES: u64 = 1024 * 1024;
 /// Intentos por rango ante un fallo de red o un error del servidor.
 const ATTEMPTS: u32 = 3;
 /// Espera entre dos intentos de un mismo rango.
@@ -552,6 +553,9 @@ impl YoutubeClient {
             .get(url.clone())
             .header("Range", format!("bytes={start}-{end}"))
             .header("User-Agent", user_agent)
+            .header("Origin", SITE_BASE)
+            .header("Referer", format!("{SITE_BASE}/"))
+            .header("Accept-Encoding", "identity")
             .send()
             .await
             .map_err(|error| ChunkError::Retry(TrackSourceError::Network(short(&error))))?;
@@ -930,6 +934,26 @@ mod tests {
         let body: Value = serde_json::from_slice(&player.body).unwrap();
         assert_eq!(body["videoId"], ID);
         assert_eq!(body["context"]["client"]["clientName"], VISIONOS.name);
+    }
+
+    #[tokio::test]
+    async fn el_audio_se_pide_con_las_cabeceras_del_sitio_y_sin_compresion() {
+        let server = media_server(Some(23)).await;
+        client(&server, 100).open(&track(), 1024).await.unwrap();
+        let media = server
+            .requests()
+            .into_iter()
+            .find(|request| request.path.starts_with("/media"))
+            .unwrap();
+        assert_eq!(media.headers["origin"], "https://www.youtube.com");
+        assert_eq!(media.headers["referer"], "https://www.youtube.com/");
+        assert_eq!(media.headers["accept-encoding"], "identity");
+        assert_eq!(media.headers["user-agent"], VISIONOS.user_agent);
+    }
+
+    #[test]
+    fn los_rangos_de_audio_son_de_un_mebibyte() {
+        assert_eq!(Tuning::DEFAULT.chunk_bytes, 1_048_576);
     }
 
     #[tokio::test]
