@@ -13,7 +13,10 @@ use crate::{
     status::StatusInfo,
     toasts::{Toast, ToastLevel},
     views::{
-        chat::ChatView, commands::CommandsView, dashboard::DashboardView, rewards::RewardsView,
+        chat::ChatView,
+        commands::CommandsView,
+        dashboard::DashboardView,
+        rewards::RewardsView,
         settings::{AppInfo, SettingsView},
         widgets::WidgetsView,
     },
