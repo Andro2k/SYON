@@ -6,6 +6,7 @@ use crate::press::{pressable, pressable_block};
 use crate::{
     app::{WINDOW_TITLE, confirm_exit},
     appearance,
+    assets::SYON_MARK,
     bridge::EngineBridge,
     models::UiState,
     router::Destination,
@@ -331,7 +332,14 @@ impl Shell {
                     .gap_2()
                     .items_center()
                     .text_sm()
-                    .child(div().text_color(muted).child("SYON"))
+                    .child(
+                        h_flex()
+                            .gap_1p5()
+                            .items_center()
+                            .text_color(muted)
+                            .child(Icon::default().path(SYON_MARK).size_4())
+                            .child("SYON"),
+                    )
                     .child(separator())
                     .child(div().text_color(muted).child(destination.group()))
                     .child(separator())
