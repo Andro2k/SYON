@@ -438,7 +438,7 @@ impl RewardsView {
                                     .truncate()
                                     .child(SharedString::from(mapping.key().title().to_owned())),
                             )
-                            .child(Tag::secondary().child(name)),
+                            .child(Tag::primary().child(name)),
                     )
                     .child(
                         div()

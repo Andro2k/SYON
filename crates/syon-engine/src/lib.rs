@@ -40,15 +40,18 @@ pub use engine::{Engine, StartError};
 pub use event_bus::EventBus;
 pub use logging::{LoggingConfig, LoggingError, init as init_logging};
 pub use login::{LoginError, LoginOutcome};
-pub use music::{MusicError, MusicHandle, NowPlayingInfo, PlaylistError, PlaylistPlay, Requested};
+pub use music::{
+    BlockingMusic, MusicError, MusicHandle, NowPlayingInfo, PlaylistError, PlaylistPlay, Requested,
+};
 pub use overlay::{OverlayPage, OverlayUrls, overlay_urls};
 pub use overlay_token::{OverlayTokenFileError, load_or_create as load_or_create_overlay_token};
 pub use paths::{AppPaths, PathsError};
 pub use platforms::{
     CatalogStart, CatalogStartError, PlatformStart, PlatformStartError, PlatformStartWarning,
+    required_scopes,
 };
 pub use rewards::{LogOverlay, RewardObserver, RewardOutcome, RewardService};
 pub use subscriber::SubscriberStats;
 pub use tts::TtsHandle;
 pub use webhook_events::{generate_webhook_secret, new_webhook_endpoint_id, webhook_test_event};
-pub use webhooks::WebhookStats;
+pub use webhooks::{WebhookStats, WebhookTestReport};

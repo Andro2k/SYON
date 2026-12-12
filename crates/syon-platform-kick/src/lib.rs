@@ -24,13 +24,14 @@ mod session;
 mod test_support;
 mod token;
 
-pub use api::{KickApi, SentChat};
+pub use api::{AuthenticatedChannel, AuthenticatedIdentity, KickApi, SentChat};
 pub use avatars::KickAvatarDirectory;
 pub use catalog::KickRewardCatalog;
 pub use config::{DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, KickAppConfig};
 pub use connector::{KickChannel, KickConnector};
 pub use error::{ApiError, ConnectError, OAuthError};
 pub use events::event_from_publication;
+pub use frames::KickChannelIds;
 pub use identity::{OwnUserId, resolve_own_user_id};
 pub use oauth_client::OAuthClient;
 pub use sender::KickChatSender;

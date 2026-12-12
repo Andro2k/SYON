@@ -102,3 +102,31 @@ impl FakeServer {
         Self { addr, paths }
     }
 }
+
+/// Carpeta temporal que se borra al soltarla, sin añadir una dependencia solo para esto.
+pub(crate) struct TempDir(std::path::PathBuf);
+
+impl TempDir {
+    /// Crea una carpeta nueva y vacía en la carpeta temporal del sistema.
+    pub(crate) fn new() -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let path = std::env::temp_dir().join(format!(
+            "syon-assets-http-covers-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        std::fs::create_dir_all(&path).expect("se puede crear la carpeta temporal");
+        Self(path)
+    }
+
+    /// Ruta de la carpeta.
+    pub(crate) fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}

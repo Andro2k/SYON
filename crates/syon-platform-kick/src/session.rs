@@ -1,6 +1,7 @@
 use crate::{
     clock::now,
     error::OAuthError,
+    frames::KickChannelIds,
     oauth_client::OAuthClient,
     token::{covers, needs_refresh},
 };
@@ -40,23 +41,55 @@ impl TokenManager {
         store: Arc<dyn CredentialStore>,
         on_url: impl FnOnce(&str),
     ) -> Result<(Self, Source), OAuthError> {
+        let (manager, source, _) = Self::start_inner(oauth, store, on_url, false).await?;
+        Ok((manager, source))
+    }
+
+    /// Igual que [`Self::start`], pero si se realiza un inicio de sesión nuevo en el navegador
+    /// intenta capturar también `channel_id` y `chatroom_id` desde `kick.com/api/v2/channels/<slug>`.
+    pub async fn start_capturing_channel(
+        oauth: OAuthClient,
+        store: Arc<dyn CredentialStore>,
+        on_url: impl FnOnce(&str),
+    ) -> Result<(Self, Source, Option<KickChannelIds>), OAuthError> {
+        Self::start_inner(oauth, store, on_url, true).await
+    }
+
+    async fn start_inner(
+        oauth: OAuthClient,
+        store: Arc<dyn CredentialStore>,
+        on_url: impl FnOnce(&str),
+        capture_channel: bool,
+    ) -> Result<(Self, Source, Option<KickChannelIds>), OAuthError> {
         let stored = store
             .load(Platform::Kick)?
             .filter(|credentials| covers(credentials, oauth.scopes()));
-        let (credentials, source) = match stored {
+        let (credentials, source, channel_ids) = match stored {
             Some(credentials) if !needs_refresh(&credentials, now()) => {
-                (credentials, Source::Restored)
+                (credentials, Source::Restored, None)
             }
             Some(credentials) => match oauth.refresh(&credentials).await {
-                Ok(renewed) => (renewed, Source::Refreshed),
+                Ok(renewed) => (renewed, Source::Refreshed, None),
                 Err(error) => {
                     log::warn!(
                         "kick: no se pudo renovar la sesión ({error}); se pide iniciar sesión"
                     );
-                    (oauth.login(on_url).await?, Source::NewLogin)
+                    let (creds, ids) = if capture_channel {
+                        oauth.login_capturing_channel(on_url).await?
+                    } else {
+                        (oauth.login(on_url).await?, None)
+                    };
+                    (creds, Source::NewLogin, ids)
                 }
             },
-            None => (oauth.login(on_url).await?, Source::NewLogin),
+            None => {
+                let (creds, ids) = if capture_channel {
+                    oauth.login_capturing_channel(on_url).await?
+                } else {
+                    (oauth.login(on_url).await?, None)
+                };
+                (creds, Source::NewLogin, ids)
+            }
         };
         if source != Source::Restored {
             store.save(Platform::Kick, &credentials)?;
@@ -68,6 +101,7 @@ impl TokenManager {
                 credentials: Mutex::new(credentials),
             },
             source,
+            channel_ids,
         ))
     }
 

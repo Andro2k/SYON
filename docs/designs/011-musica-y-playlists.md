@@ -378,7 +378,7 @@ sistema); (C) esperar a F9, si el motor de la interfaz trae un webview. **Recome
 frágil de F7: YouTube la cambia sin avisar, y lo que sirva hoy sin token puede dejar de servir mañana. Eso se sabe
 en el contraste en vivo del parche 6. **2026-12-06:** el contraste falló con todos los perfiles de invitado
 (YouTube pide sesión, es decir, un PO token). D5 sigue en A: el reproductor incrustado de D10 es el siguiente
-intento sin token; si tampoco sirve, la opción C (un webview de F9) se reabre con P66.
+intento sin token; si tampoco sirve, la opción C (un webview de F9) se reabre con P66. **2026-12-11:** el autor elige la opción B de P66 (un cliente como el de Sonora) y se empieza por el tramo sin token, con clientes nuevos, `visitorData` y cabeceras del servidor de audio ([WT-0.7.0_13](../walkthroughs/WT-0.7.0_13.md)); el solver de JavaScript, la sesión y el PO token son P97.
 
 **D6. Comandos y permisos.** Nombres configurables en `[music.commands]` con los de la sección 6 por defecto.
 Los de control (`skip`, `pause`, `resume` y `volume`) exigen moderador por defecto. MiniKick no lo comprobaba en el

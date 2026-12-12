@@ -18,6 +18,26 @@ pub struct SentChat {
     pub is_sent: bool,
 }
 
+/// Canal de Kick al que pertenece el token OAuth (`GET /channels` sin parámetros).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthenticatedChannel {
+    /// Identificador numérico del canal (`broadcaster_user_id`).
+    pub broadcaster_user_id: u64,
+    /// Nombre canónico del canal en la URL (`kick.com/<slug>`).
+    pub slug: String,
+}
+
+/// Identidad completa de la cuenta que autorizó el token OAuth (`GET /users` y `GET /channels`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuthenticatedIdentity {
+    /// Identificador numérico del usuario (`user_id`).
+    pub user_id: u64,
+    /// Identificador numérico del canal (`broadcaster_user_id`).
+    pub broadcaster_user_id: u64,
+    /// Nombre canónico del canal en la URL (`kick.com/<slug>`).
+    pub slug: String,
+}
+
 /// Cliente mínimo de la API pública oficial de Kick (`api.kick.com/public/v1`).
 #[derive(Clone)]
 pub struct KickApi {
@@ -71,6 +91,46 @@ impl KickApi {
             .as_u64()
             .filter(|id| *id > 0)
             .ok_or_else(|| ApiError::Unreadable("falta user_id en /users".into()))
+    }
+
+    /// Consulta el canal al que pertenece el token (`GET /channels` sin parámetros, permiso
+    /// `channel:read`). Devuelve `broadcaster_user_id` y `slug` sin depender de que la persona
+    /// escriba el nombre del canal a mano.
+    pub async fn current_channel(&self, token: &str) -> Result<AuthenticatedChannel, ApiError> {
+        let request = self
+            .http
+            .get(format!("{}/channels", self.base_url))
+            .bearer_auth(token);
+        let response = read_json(request).await?;
+        let first = response["data"]
+            .as_array()
+            .and_then(|items| items.first())
+            .ok_or_else(|| ApiError::Unreadable("falta data[0] en /channels de Kick".into()))?;
+        let broadcaster_user_id = first["broadcaster_user_id"]
+            .as_u64()
+            .filter(|id| *id > 0)
+            .ok_or_else(|| ApiError::Unreadable("falta broadcaster_user_id en /channels".into()))?;
+        let slug = first["slug"]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| ApiError::Unreadable("falta slug en /channels".into()))?
+            .to_owned();
+        Ok(AuthenticatedChannel {
+            broadcaster_user_id,
+            slug,
+        })
+    }
+
+    /// Consulta el usuario (`GET /users`) y el canal (`GET /channels`) del dueño del token.
+    pub async fn current_identity(&self, token: &str) -> Result<AuthenticatedIdentity, ApiError> {
+        let user_id = self.current_user_id(token).await?;
+        let channel = self.current_channel(token).await?;
+        Ok(AuthenticatedIdentity {
+            user_id,
+            broadcaster_user_id: channel.broadcaster_user_id,
+            slug: channel.slug,
+        })
     }
 
     /// Pregunta por los usuarios `ids` (`GET /users?id=..&id=..`, permiso `user:read`) y devuelve, de los que tienen
@@ -292,5 +352,40 @@ mod tests {
             api.current_user_id("t").await,
             Err(ApiError::Rejected { status: 403, .. })
         ));
+    }
+
+    #[tokio::test]
+    async fn current_identity_lee_usuario_y_canal_del_token() {
+        let users = r#"{"data":[{"user_id":123,"name":"ana"}]}"#;
+        let channels = r#"{"data":[{"broadcaster_user_id":456,"slug":"ana_live"}]}"#;
+        let server = fake_server(vec![(200, users), (200, channels)]).await;
+        let api = KickApi::for_tests(&server.url());
+
+        let identity = api.current_identity("tok-1").await.unwrap();
+        assert_eq!(
+            identity,
+            AuthenticatedIdentity {
+                user_id: 123,
+                broadcaster_user_id: 456,
+                slug: "ana_live".to_owned(),
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn current_channel_rechaza_respuestas_sin_slug_o_id() {
+        for body in [
+            r#"{"data":[]}"#,
+            r#"{"data":[{"broadcaster_user_id":0,"slug":"ana"}]}"#,
+            r#"{"data":[{"broadcaster_user_id":456,"slug":"   "}]}"#,
+            r#"{"data":[{"broadcaster_user_id":456}]}"#,
+        ] {
+            let server = fake_server(vec![(200, body)]).await;
+            let api = KickApi::for_tests(&server.url());
+            assert!(
+                matches!(api.current_channel("t").await, Err(ApiError::Unreadable(_))),
+                "{body}"
+            );
+        }
     }
 }

@@ -10,6 +10,15 @@ pub(crate) const DEFAULT_PING: Duration = Duration::from_secs(25);
 pub(crate) const CONNECT_ID: u64 = 1;
 pub(crate) const FIRST_SUBSCRIBE_ID: u64 = 2;
 
+/// Identificadores públicos de un canal obtenidos desde `kick.com/api/v2/channels/<slug>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KickChannelIds {
+    /// Id numérico interno del canal (`id`, usado en `channel.{id}`).
+    pub channel_id: u64,
+    /// Id numérico de la sala de chat (`chatroom.id`, usado en `chatrooms.{chatroom_id}.v2`).
+    pub chatroom_id: u64,
+}
+
 /// Identificadores de un canal de Kick.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Channel {

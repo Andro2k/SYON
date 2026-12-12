@@ -1,34 +1,69 @@
-//! Pantalla de ajustes con el componente Settings de GPUI Kit: las conexiones de las plataformas, el aspecto (tema e
-//! idioma) y el comportamiento de la ventana (segundo plano). Lo que se elige se guarda en `[ui]` de `settings.toml`
-//! (ADR-0044); el tema, el idioma y el segundo plano se aplican cuando el engine avisa de que los ajustes se
-//! recargaron, así que el interruptor y el selector reflejan siempre lo guardado.
+//! Pantalla de ajustes con el componente Settings de GPUI Kit, en cuatro páginas: General (segundo plano, salir y
+//! acceso a los archivos de la aplicación), Apariencia (tema e idioma), Conexiones (una fila por plataforma) y Acerca de
+//! (versión, enlaces y créditos). Lo que se elige se guarda en `[ui]` de `settings.toml` (ADR-0044); el tema, el idioma y
+//! el segundo plano se aplican cuando el engine avisa de que los ajustes se recargaron, así que el interruptor y el
+//! selector reflejan siempre lo guardado.
 
 use crate::{
-    appearance, bridge::EngineBridge, i18n::t, models::UiState, router::Destination, shell::Shell,
-    views::connections::status_label,
+    appearance,
+    bridge::EngineBridge,
+    i18n::t,
+    models::{LoginState, UiState},
+    views::{
+        connect_dialog::ConnectDialog,
+        connections::{Tone, login_label, platform_name, start_lines, status_label},
+        webhooks::WebhooksPanel,
+    },
 };
 use gpui_kit::component::{
-    ActiveTheme as _, IconName, Sizable as _,
+    ActiveTheme as _, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     setting::{SettingField, SettingGroup, SettingItem, SettingPage, Settings},
+    tag::Tag,
+    v_flex,
 };
 use gpui_kit::{
-    App, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
-    WeakEntity, Window, div,
+    App, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled,
+    Subscription, Window, div, px,
 };
-use std::rc::Rc;
+use std::{path::PathBuf, rc::Rc};
 use syon_app::{ConnectionStatus, UiSettings};
 use syon_domain::Platform;
+use syon_engine::{AppPaths, PlatformCredentials};
+
+/// Repositorio del proyecto, para «Acerca de».
+const REPOSITORY_URL: &str = "https://github.com/Andro2k/syon";
+/// Documentación del proyecto: los diseños, las decisiones y el estado.
+const DOCS_URL: &str = "https://github.com/Andro2k/syon/tree/master/docs";
+/// Licencia del proyecto.
+const LICENSE_URL: &str = "https://github.com/Andro2k/syon/blob/master/LICENSE";
+/// Sitio de GPUI Kit, los componentes con los que se dibuja la interfaz.
+const GPUI_KIT_URL: &str = "https://gpui-kit.com";
+/// De donde salen los temas que trae la aplicación.
+const THEMES_URL: &str = "https://github.com/longbridge/gpui-kit/tree/main/themes";
+
+/// Lo que la pantalla de ajustes muestra y abre de la propia aplicación.
+pub(crate) struct AppInfo {
+    /// Carpetas y archivos de la aplicación.
+    pub(crate) paths: AppPaths,
+    /// Versión de SYON.
+    pub(crate) version: &'static str,
+}
 
 /// Las plataformas que se muestran en la página de conexiones, en este orden.
-const PLATFORMS: [(Platform, &str); 2] = [(Platform::Kick, "Kick"), (Platform::Twitch, "Twitch")];
+const PLATFORMS: [Platform; 2] = [Platform::Kick, Platform::Twitch];
 
 /// Vista de la pantalla de ajustes.
 pub(crate) struct SettingsView {
     state: Entity<UiState>,
     bridge: Rc<EngineBridge>,
-    shell: WeakEntity<Shell>,
+    credentials: PlatformCredentials,
+    info: AppInfo,
+    /// Plataformas cuya sesión guardada no tiene todos los permisos que SYON pide ahora.
+    outdated: Vec<Platform>,
+    /// Los webhooks salientes: cuelgan de la página de conexiones, no tienen pantalla propia.
+    webhooks: Entity<WebhooksPanel>,
     /// Redibuja la pantalla cuando cambian los modelos (el estado de las conexiones y los ajustes recargados).
     _changes: Subscription,
 }
@@ -37,60 +72,124 @@ impl SettingsView {
     pub(crate) fn new(
         state: Entity<UiState>,
         bridge: Rc<EngineBridge>,
-        shell: WeakEntity<Shell>,
+        credentials: PlatformCredentials,
+        info: AppInfo,
         cx: &mut Context<Self>,
     ) -> Self {
-        let changes = cx.observe(&state, |_, _, cx| cx.notify());
-        Self {
+        // El archivo de credenciales solo se relee cuando cambia algún inicio de sesión.
+        let mut logins = Vec::new();
+        let changes = cx.observe(&state, move |this: &mut Self, state, cx| {
+            let current: Vec<_> = state
+                .read(cx)
+                .connections
+                .entries()
+                .iter()
+                .map(|entry| entry.login.clone())
+                .collect();
+            if current != logins {
+                logins = current;
+                this.check_permissions();
+            }
+            cx.notify();
+        });
+        let webhooks = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| WebhooksPanel::new(state, bridge, cx))
+        };
+        let mut view = Self {
             state,
             bridge,
-            shell,
+            credentials,
+            info,
+            outdated: Vec::new(),
+            webhooks,
             _changes: changes,
+        };
+        view.check_permissions();
+        view
+    }
+
+    fn check_permissions(&mut self) {
+        for platform in PLATFORMS {
+            if let Some(missing) = self.bridge.missing_permissions(platform) {
+                self.outdated.retain(|other| *other != platform);
+                if missing {
+                    self.outdated.push(platform);
+                }
+            }
         }
     }
 
-    /// Una fila por plataforma, con su estado y un botón que lleva a la pantalla de conexiones.
-    fn connections_page(&self) -> SettingPage {
-        let items = PLATFORMS
-            .into_iter()
-            .enumerate()
-            .map(|(ix, (platform, name))| {
-                let state = self.state.clone();
-                let shell = self.shell.clone();
-                SettingItem::new(
-                    name,
-                    SettingField::render(move |_, _, cx| {
-                        let status = state
-                            .read(cx)
-                            .connections
-                            .get(platform)
-                            .map_or(ConnectionStatus::Disconnected, |entry| entry.status);
-                        let (label, _) = status_label(status);
-                        let shell = shell.clone();
-                        h_flex()
-                            .gap_3()
-                            .items_center()
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(label),
-                            )
-                            .child(
-                                Button::new(("settings-manage", ix))
-                                    .small()
-                                    .label(t!("settings-connections-manage"))
-                                    .on_click(move |_, _, cx| {
-                                        shell
-                                            .update(cx, |shell, cx| {
-                                                shell.select(Destination::Connections, cx);
-                                            })
-                                            .ok();
-                                    }),
-                            )
-                    }),
-                )
-            });
+    /// Una fila por plataforma: su estado, lo que le pasa y su botón de conectar o desconectar (ADR-0045).
+    fn connections_page(&self, cx: &App) -> SettingPage {
+        let items = PLATFORMS.into_iter().map(|platform| {
+            let name = platform_name(platform);
+            let entry = self.state.read(cx).connections.get(platform).cloned();
+            let status = entry
+                .as_ref()
+                .map_or(ConnectionStatus::Disconnected, |entry| entry.status);
+            let mut lines = Vec::new();
+            if let Some(entry) = &entry {
+                if !matches!(entry.login, LoginState::Idle) {
+                    lines.push(login_label(&entry.login));
+                }
+                lines.extend(start_lines(&entry.start));
+            }
+            if self.outdated.contains(&platform) {
+                lines.push(t!("connections-missing-permissions", platform = name));
+            }
+            let (state, bridge, credentials) = (
+                self.state.clone(),
+                Rc::clone(&self.bridge),
+                self.credentials.clone(),
+            );
+            let item = SettingItem::new(
+                name,
+                SettingField::render(move |_, _, _| {
+                    let (label, tone) = status_label(status);
+                    let tag = match tone {
+                        Tone::Good => Tag::success(),
+                        Tone::Pending => Tag::warning(),
+                        Tone::Idle => Tag::secondary(),
+                    }
+                    .child(label);
+                    let button = if status == ConnectionStatus::Disconnected {
+                        let (state, bridge, credentials) =
+                            (state.clone(), Rc::clone(&bridge), credentials.clone());
+                        Button::new(("settings-connect", platform as usize))
+                            .small()
+                            .primary()
+                            .label(t!("settings-connections-connect"))
+                            .on_click(move |_, window, cx| {
+                                ConnectDialog::open(
+                                    platform,
+                                    state.clone(),
+                                    Rc::clone(&bridge),
+                                    credentials.clone(),
+                                    window,
+                                    cx,
+                                );
+                            })
+                    } else {
+                        let bridge = Rc::clone(&bridge);
+                        Button::new(("settings-disconnect", platform as usize))
+                            .small()
+                            .label(t!("settings-connections-disconnect"))
+                            .on_click(move |_, _, _| {
+                                if let Err(error) = bridge.disconnect_platform(platform) {
+                                    log::warn!("conexiones: no se pudo desconectar: {error}");
+                                }
+                            })
+                    };
+                    h_flex().gap_3().items_center().child(tag).child(button)
+                }),
+            );
+            if lines.is_empty() {
+                item
+            } else {
+                item.description(lines.join(" "))
+            }
+        });
         SettingPage::new(t!("settings-page-connections"))
             .icon(IconName::Network)
             .group(
@@ -98,6 +197,15 @@ impl SettingsView {
                     .title(t!("settings-connections-group"))
                     .description(t!("settings-connections-description"))
                     .items(items),
+            )
+            .group(
+                SettingGroup::new()
+                    .title(t!("settings-webhooks-group"))
+                    .description(t!("settings-webhooks-description"))
+                    .item(SettingItem::render({
+                        let panel = self.webhooks.clone();
+                        move |_, _, _| panel.clone()
+                    })),
             )
     }
 
@@ -142,7 +250,16 @@ impl SettingsView {
             .group(
                 SettingGroup::new()
                     .title(t!("settings-theme-group"))
-                    .item(theme),
+                    .items([
+                        theme,
+                        action_item(
+                            "settings-open-themes",
+                            t!("settings-theme-folder-title"),
+                            t!("settings-theme-folder-description"),
+                            t!("settings-open-folder"),
+                            reveal(self.info.paths.config_dir().join("themes")),
+                        ),
+                    ]),
             )
             .group(
                 SettingGroup::new()
@@ -153,6 +270,7 @@ impl SettingsView {
 
     /// El segundo plano y el botón para salir de verdad.
     fn general_page(&self) -> SettingPage {
+        let paths = &self.info.paths;
         let background = SettingItem::new(
             t!("settings-background-title"),
             SettingField::switch(
@@ -187,7 +305,174 @@ impl SettingsView {
                     .title(t!("settings-window-group"))
                     .items([background, quit]),
             )
+            .group(
+                SettingGroup::new()
+                    .title(t!("settings-files-group"))
+                    .description(t!("settings-files-description"))
+                    .items([
+                        self.file_item(
+                            "settings-open-config",
+                            t!("settings-files-config-title"),
+                            paths.config_dir().to_path_buf(),
+                            t!("settings-open-folder"),
+                        ),
+                        self.file_item(
+                            "settings-open-settings-file",
+                            t!("settings-files-settings-title"),
+                            paths.settings_file(),
+                            t!("settings-show-file"),
+                        ),
+                        self.file_item(
+                            "settings-open-log",
+                            t!("settings-files-log-title"),
+                            paths.log_file(),
+                            t!("settings-show-file"),
+                        ),
+                    ]),
+            )
     }
+
+    /// Una fila con la ruta de un archivo o carpeta de la aplicación y un botón que la muestra en el explorador.
+    fn file_item(
+        &self,
+        id: &'static str,
+        title: String,
+        path: PathBuf,
+        label: String,
+    ) -> SettingItem {
+        let description = path.display().to_string();
+        action_item(id, title, description, label, reveal(path))
+    }
+
+    /// La versión, los enlaces del proyecto y los créditos.
+    fn about_page(&self) -> SettingPage {
+        let header = SettingItem::render(|_, _, cx| {
+            let (border, muted) = {
+                let theme = cx.theme();
+                (theme.border, theme.muted_foreground)
+            };
+            v_flex()
+                .w_full()
+                .items_center()
+                .gap_2()
+                .py_4()
+                .child(
+                    div()
+                        .w(px(64.0))
+                        .h(px(64.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_2xl()
+                        .border_1()
+                        .border_color(border)
+                        .text_3xl()
+                        .font_bold()
+                        .child("S"),
+                )
+                .child(div().text_lg().font_semibold().child("SYON"))
+                .child(
+                    div()
+                        .text_sm()
+                        .text_center()
+                        .text_color(muted)
+                        .child(t!("settings-about-description")),
+                )
+        });
+        let version = self.info.version;
+        let version_item = SettingItem::new(
+            t!("settings-about-version-title"),
+            SettingField::render(move |_, _, cx| {
+                let muted = cx.theme().muted_foreground;
+                div().text_sm().text_color(muted).child(version)
+            }),
+        );
+        SettingPage::new(t!("settings-page-about"))
+            .icon(IconName::Info)
+            .group(SettingGroup::new().item(header))
+            .group(SettingGroup::new().item(version_item))
+            .group(
+                SettingGroup::new()
+                    .title(t!("settings-about-links-group"))
+                    .items([
+                        link_item(
+                            "settings-about-repository",
+                            t!("settings-about-repository-title"),
+                            t!("settings-about-repository-description"),
+                            REPOSITORY_URL,
+                        ),
+                        link_item(
+                            "settings-about-docs",
+                            t!("settings-about-docs-title"),
+                            t!("settings-about-docs-description"),
+                            DOCS_URL,
+                        ),
+                        link_item(
+                            "settings-about-license",
+                            t!("settings-about-license-title"),
+                            t!("settings-about-license-description"),
+                            LICENSE_URL,
+                        ),
+                    ]),
+            )
+            .group(
+                SettingGroup::new()
+                    .title(t!("settings-about-credits-group"))
+                    .items([
+                        link_item(
+                            "settings-about-ui",
+                            t!("settings-about-ui-title"),
+                            t!("settings-about-ui-description"),
+                            GPUI_KIT_URL,
+                        ),
+                        link_item(
+                            "settings-about-themes",
+                            t!("settings-about-themes-title"),
+                            t!("settings-about-themes-description"),
+                            THEMES_URL,
+                        ),
+                    ]),
+            )
+    }
+}
+
+/// Una fila con un botón que hace `action`: abrir una carpeta, mostrar un archivo o abrir un enlace.
+fn action_item(
+    id: &'static str,
+    title: String,
+    description: String,
+    label: String,
+    action: impl Fn(&mut App) + 'static,
+) -> SettingItem {
+    let action = Rc::new(action);
+    SettingItem::new(
+        title,
+        SettingField::render(move |_, _, _| {
+            let action = Rc::clone(&action);
+            Button::new(id)
+                .small()
+                .label(label.clone())
+                .on_click(move |_, _, cx| action(cx))
+        }),
+    )
+    .description(description)
+}
+
+/// Una fila con un enlace que se abre en el navegador.
+fn link_item(
+    id: &'static str,
+    title: String,
+    description: String,
+    url: &'static str,
+) -> SettingItem {
+    action_item(id, title, description, t!("settings-open"), move |cx| {
+        cx.open_url(url);
+    })
+}
+
+/// La acción de mostrar `path` en el explorador de archivos del sistema.
+fn reveal(path: PathBuf) -> impl Fn(&mut App) + 'static {
+    move |cx| cx.reveal_path(&path)
 }
 
 /// Los ajustes de la interfaz que tiene guardados el modelo.
@@ -217,9 +502,10 @@ impl Render for SettingsView {
             .size_full()
             .min_h_0()
             .child(Settings::new("syon-settings").pages([
-                self.connections_page(),
-                self.appearance_page(cx),
                 self.general_page(),
+                self.appearance_page(cx),
+                self.connections_page(cx),
+                self.about_page(),
             ]))
     }
 }

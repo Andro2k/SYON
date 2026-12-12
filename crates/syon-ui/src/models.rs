@@ -15,10 +15,11 @@ use std::{
 };
 use syon_app::{
     AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, EmoteImage, PlatformReward,
-    RewardMapping, Settings,
+    PlaylistSummary, QueueEntry, RewardMapping, Settings, TopTrack, Track, VideoId,
+    WebhookEndpoint, WebhookEventType, WebhookFormat, WebhookPlatform,
 };
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
-use syon_engine::{LoginOutcome, NowPlayingInfo, OverlayPage};
+use syon_engine::{LoginOutcome, NowPlayingInfo, OverlayPage, WebhookTestReport};
 
 /// Mensajes que conserva el chat: al llegar más, se descartan los más antiguos.
 pub const CHAT_CAPACITY: usize = 5_000;
@@ -408,6 +409,114 @@ pub enum MappingsState {
     Failed(String),
 }
 
+/// Un destino de webhook tal como lo dibuja la interfaz. No lleva la dirección ni el secreto: de la dirección solo se
+/// ve el host, igual que en el registro y en `syon webhooks list`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebhookRow {
+    /// Identificador estable del destino.
+    pub id: String,
+    /// Nombre que le puso la persona.
+    pub name: String,
+    /// Host de la dirección, en minúsculas y sin puerto.
+    pub host: String,
+    /// `true` si la dirección usa `https`.
+    pub https: bool,
+    /// Formato de la carga.
+    pub format: WebhookFormat,
+    /// Eventos que recibe, en el orden del tipo.
+    pub events: Vec<WebhookEventType>,
+    /// Orígenes de los que recibe eventos, en el orden del tipo.
+    pub platforms: Vec<WebhookPlatform>,
+    /// `true` si las cargas se firman con un secreto.
+    pub signed: bool,
+    /// Interruptor del destino.
+    pub enabled: bool,
+}
+
+impl From<&WebhookEndpoint> for WebhookRow {
+    fn from(endpoint: &WebhookEndpoint) -> Self {
+        Self {
+            id: endpoint.id.clone(),
+            name: endpoint.name.clone(),
+            host: endpoint.url.host().to_owned(),
+            https: endpoint.url.is_https(),
+            format: endpoint.format,
+            events: endpoint.events.iter().copied().collect(),
+            platforms: endpoint.platforms.iter().copied().collect(),
+            signed: endpoint.secret.is_some(),
+            enabled: endpoint.enabled,
+        }
+    }
+}
+
+/// Lo que se sabe de `webhooks.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum WebhooksState {
+    /// Todavía no se leyó.
+    #[default]
+    Idle,
+    /// Los destinos guardados, en el orden del archivo.
+    Loaded(Vec<WebhookRow>),
+    /// No se pudo leer; el texto dice por qué.
+    Failed(String),
+}
+
+/// Cómo va el envío de prueba a un destino.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WebhookTestState {
+    /// Se está enviando.
+    Sending,
+    /// Terminó; el informe dice cómo respondió el destino.
+    Done(WebhookTestReport),
+}
+
+/// Webhooks salientes: los destinos, el último error de un cambio y el resultado de la última prueba de cada uno.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct WebhooksModel {
+    state: WebhooksState,
+    /// Por qué falló el último cambio (alta, baja o interruptor).
+    error: Option<String>,
+    tests: HashMap<String, WebhookTestState>,
+}
+
+impl WebhooksModel {
+    /// Los destinos leídos.
+    pub fn state(&self) -> &WebhooksState {
+        &self.state
+    }
+
+    /// Cambia los destinos leídos. Una lectura nueva borra el error del último cambio y las pruebas de destinos que ya
+    /// no existen.
+    pub fn set_state(&mut self, state: WebhooksState) {
+        if let WebhooksState::Loaded(rows) = &state {
+            self.tests
+                .retain(|id, _| rows.iter().any(|row| &row.id == id));
+        }
+        self.state = state;
+        self.error = None;
+    }
+
+    /// Por qué falló el último cambio, si falló.
+    pub fn error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    /// Anota por qué falló un cambio.
+    pub fn set_error(&mut self, error: String) {
+        self.error = Some(error);
+    }
+
+    /// Cómo va la última prueba del destino `id`, si se probó.
+    pub fn test(&self, id: &str) -> Option<&WebhookTestState> {
+        self.tests.get(id)
+    }
+
+    /// Anota cómo va la prueba del destino `id`.
+    pub fn set_test(&mut self, id: String, state: WebhookTestState) {
+        self.tests.insert(id, state);
+    }
+}
+
 /// Recompensas: las asociaciones, el catálogo de cada plataforma y los canjes recientes.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RewardsModel {
@@ -479,12 +588,122 @@ pub struct MusicModel {
     pub available: bool,
     /// La pista que suena y si está en pausa.
     pub now_playing: Option<NowPlayingInfo>,
-    /// Pistas que esperan, sin contar la que suena.
-    pub queued: usize,
+    /// Pistas que esperan, sin contar la que suena, en el orden en que sonarán.
+    pub queue: Vec<QueueEntry>,
     /// Volumen, de 0 a 100.
     pub volume: u8,
     /// Por qué no sonó la última pista que falló, si falló.
     pub failure: Option<String>,
+}
+
+/// Una playlist abierta: su nombre y sus pistas, en orden.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistContents {
+    /// Nombre de la playlist.
+    pub name: String,
+    /// Sus pistas.
+    pub tracks: Vec<Track>,
+}
+
+/// Lo que se sabe de las playlists guardadas.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MusicLibraryData {
+    /// Las playlists, con cuántas pistas tiene cada una.
+    pub playlists: Vec<PlaylistSummary>,
+    /// La playlist abierta, si hay una y existe.
+    pub selected: Option<PlaylistContents>,
+    /// Por qué no se pudieron leer, si falló.
+    pub error: Option<String>,
+    /// `true` cuando ya se leyeron al menos una vez.
+    pub loaded: bool,
+}
+
+/// Cómo salió la última orden de música que pidió la persona.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MusicFeedback {
+    /// `true` si salió bien.
+    pub ok: bool,
+    /// Qué pasó, en una línea.
+    pub text: String,
+}
+
+/// Las playlists y el aviso de la última orden de la pantalla de música.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MusicLibrary {
+    data: MusicLibraryData,
+    feedback: Option<MusicFeedback>,
+}
+
+impl MusicLibrary {
+    /// Las playlists leídas.
+    pub fn data(&self) -> &MusicLibraryData {
+        &self.data
+    }
+
+    /// El aviso de la última orden, si hay uno.
+    pub fn feedback(&self) -> Option<&MusicFeedback> {
+        self.feedback.as_ref()
+    }
+
+    /// Cambia las playlists leídas.
+    pub fn set_data(&mut self, data: MusicLibraryData) {
+        self.data = MusicLibraryData {
+            loaded: true,
+            ..data
+        };
+    }
+
+    /// Anota cómo salió la última orden.
+    pub fn set_feedback(&mut self, feedback: MusicFeedback) {
+        self.feedback = Some(feedback);
+    }
+}
+
+/// Las pistas recientes y las más oídas, para las listas de la pantalla de música.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MusicHistoryData {
+    /// Las últimas pistas que sonaron, sin repetir, la más reciente primero.
+    pub recent: Vec<Track>,
+    /// Las que más veces sonaron, de más a menos.
+    pub top: Vec<TopTrack>,
+    /// `true` cuando ya se leyeron al menos una vez.
+    pub loaded: bool,
+}
+
+/// Carátulas de las pistas que la pantalla de música ha pedido. Usa los mismos estados que los emotes: se pide una
+/// vez por sesión y una carátula que falló no se vuelve a pedir.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CoversModel {
+    images: HashMap<VideoId, EmoteImageState>,
+}
+
+impl CoversModel {
+    /// Archivo de la carátula de `id`, si ya está lista.
+    pub fn path(&self, id: &VideoId) -> Option<&Path> {
+        match self.images.get(id) {
+            Some(EmoteImageState::Ready(path)) => Some(path),
+            _ => None,
+        }
+    }
+
+    /// Marca como `Loading` las pistas de `wanted` con miniatura que aún no se han pedido y las devuelve, sin
+    /// repetidas, para que quien llama las pida al engine.
+    pub fn request(&mut self, wanted: impl IntoIterator<Item = Track>) -> Vec<Track> {
+        let mut to_fetch = Vec::new();
+        for track in wanted {
+            if track.thumbnail.is_some() && !self.images.contains_key(&track.id) {
+                self.images
+                    .insert(track.id.clone(), EmoteImageState::Loading);
+                to_fetch.push(track);
+            }
+        }
+        to_fetch
+    }
+
+    /// Anota el resultado de pedir la carátula de `id`. `true` si cambió algo.
+    pub fn set(&mut self, id: VideoId, state: EmoteImageState) -> bool {
+        self.images.insert(id, state.clone()) != Some(state)
+    }
 }
 
 /// Los overlays: dónde escucha el servidor y las direcciones de sus páginas.
@@ -746,8 +965,16 @@ pub struct UiState {
     pub settings: SettingsModel,
     /// Recompensas.
     pub rewards: RewardsModel,
+    /// Destinos de webhooks salientes.
+    pub webhooks: WebhooksModel,
     /// Música.
     pub music: MusicModel,
+    /// Playlists y aviso de la última orden de música.
+    pub music_library: MusicLibrary,
+    /// Pistas recientes y ranking de la música.
+    pub music_history: MusicHistoryData,
+    /// Carátulas de la música.
+    pub covers: CoversModel,
     /// Overlays.
     pub overlays: OverlaysModel,
     /// Eventos perdidos.
@@ -769,7 +996,11 @@ impl UiState {
             connections: ConnectionsModel::default(),
             settings: SettingsModel::new(settings),
             rewards: RewardsModel::default(),
+            webhooks: WebhooksModel::default(),
             music: MusicModel::default(),
+            music_library: MusicLibrary::default(),
+            music_history: MusicHistoryData::default(),
+            covers: CoversModel::default(),
             overlays: OverlaysModel::default(),
             bus: BusLoad::default(),
             images: EmoteImagesModel::default(),
@@ -838,6 +1069,18 @@ impl UiState {
                 self.rewards.set_error(reason);
                 true
             }
+            UiMessage::Webhooks(state) => {
+                self.webhooks.set_state(state);
+                true
+            }
+            UiMessage::WebhookFailed(reason) => {
+                self.webhooks.set_error(reason);
+                true
+            }
+            UiMessage::WebhookTest { id, state } => {
+                self.webhooks.set_test(id, state);
+                true
+            }
             UiMessage::RewardActivity(activity) => {
                 self.rewards.push_activity(activity);
                 true
@@ -862,6 +1105,22 @@ impl UiState {
                 true
             }
             UiMessage::Music(music) => replace(&mut self.music, music),
+            UiMessage::MusicLibrary(data) => {
+                self.music_library.set_data(data);
+                true
+            }
+            UiMessage::MusicHistory(data) => replace(
+                &mut self.music_history,
+                MusicHistoryData {
+                    loaded: true,
+                    ..data
+                },
+            ),
+            UiMessage::Cover { id, state } => self.covers.set(id, state),
+            UiMessage::MusicFeedback(feedback) => {
+                self.music_library.set_feedback(feedback);
+                true
+            }
             UiMessage::Overlays(overlays) => replace(&mut self.overlays, overlays),
             UiMessage::ChatSent(reports) => {
                 self.chat.set_last_send(reports);
@@ -1361,5 +1620,53 @@ mod tests {
 
         assert!(changed);
         assert_eq!(state.images.path(&emote("25")), Some(Path::new("25.png")));
+    }
+
+    #[test]
+    fn las_caratulas_se_piden_una_vez_y_solo_si_la_pista_tiene_miniatura() {
+        let track = |id: &str, thumbnail: Option<&str>| Track {
+            id: VideoId::parse(id).unwrap(),
+            title: "t".to_owned(),
+            artist: "a".to_owned(),
+            duration: std::time::Duration::from_secs(1),
+            thumbnail: thumbnail.map(str::to_owned),
+        };
+        let mut covers = CoversModel::default();
+        let con = track("AAAAAAAAAAA", Some("https://i.ytimg.com/a.jpg"));
+        let sin = track("BBBBBBBBBBB", None);
+
+        let first = covers.request([con.clone(), sin.clone(), con.clone()]);
+        let again = covers.request([con.clone()]);
+
+        assert_eq!(first, vec![con.clone()]);
+        assert!(again.is_empty());
+        assert!(covers.path(&con.id).is_none());
+        assert!(covers.set(
+            con.id.clone(),
+            EmoteImageState::Ready(PathBuf::from("a.jpg"))
+        ));
+        assert_eq!(covers.path(&con.id), Some(Path::new("a.jpg")));
+        assert!(covers.request([sin]).is_empty());
+    }
+
+    #[test]
+    fn la_biblioteca_de_musica_guarda_playlists_y_el_ultimo_aviso() {
+        let mut state = UiState::new(Settings::default());
+        assert!(!state.music_library.data().loaded);
+        let data = MusicLibraryData {
+            playlists: vec![PlaylistSummary {
+                name: "rock".to_owned(),
+                tracks: 2,
+            }],
+            ..MusicLibraryData::default()
+        };
+        state.apply(UiMessage::MusicLibrary(data));
+        assert!(state.music_library.data().loaded);
+        assert_eq!(state.music_library.data().playlists.len(), 1);
+        state.apply(UiMessage::MusicFeedback(MusicFeedback {
+            ok: false,
+            text: "no".to_owned(),
+        }));
+        assert_eq!(state.music_library.feedback().map(|f| f.ok), Some(false));
     }
 }

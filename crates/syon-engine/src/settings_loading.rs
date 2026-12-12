@@ -3,6 +3,8 @@ use std::{
     path::{Path, PathBuf},
 };
 use syon_app::{OverlaySettings, Settings, SettingsError, SettingsStore, UiSettings};
+use syon_domain::Platform;
+
 use syon_storage_toml::TomlSettingsStore;
 
 use crate::engine::Engine;
@@ -97,6 +99,43 @@ fn backup_path(file: &Path) -> PathBuf {
 }
 
 impl Engine {
+    /// Guarda si `platform` se arranca con la aplicación (`enabled`) y, para Kick, el canal que escucha, y recarga los
+    /// ajustes. `channel` solo se usa con Kick y se ignora si está en blanco; Twitch escucha el canal de la cuenta que
+    /// inicia sesión. Mismas garantías que [`Engine::save_ui`]: parte del archivo en disco y no escribe nada si no se
+    /// puede leer o tiene secciones inválidas.
+    pub fn save_platform(
+        &mut self,
+        platform: Platform,
+        enabled: bool,
+        channel: Option<&str>,
+    ) -> Result<Vec<String>, String> {
+        let store = TomlSettingsStore::new(self.paths().settings_file());
+        let load = store.load().map_err(|error| error.to_string())?;
+        if !load.warnings.is_empty() {
+            return Err(format!(
+                "no se guardó: corrige antes settings.toml ({})",
+                load.warnings.join("; ")
+            ));
+        }
+        let mut settings = load.settings;
+        match platform {
+            Platform::Kick => {
+                settings.kick.enabled = enabled;
+                let channel = channel.map(str::trim).filter(|channel| !channel.is_empty());
+                if let Some(channel) = channel.filter(|channel| *channel != settings.kick.channel) {
+                    // Otro canal: los ids que se resolvieron para el anterior ya no valen.
+                    channel.clone_into(&mut settings.kick.channel);
+                    settings.kick.channel_id = None;
+                    settings.kick.chatroom_id = None;
+                }
+            }
+            Platform::Twitch => settings.twitch.enabled = enabled,
+        }
+        TomlSettingsStore::check(&settings)?;
+        store.save(&settings).map_err(|error| error.to_string())?;
+        self.reload_settings()
+    }
+
     /// Guarda las preferencias de la interfaz (`[ui]`: tema, idioma y segundo plano) y recarga los ajustes. Parte del
     /// archivo tal como está en disco y no escribe nada si no se puede leer, si tiene secciones inválidas (guardarlo las
     /// cambiaría por sus valores por defecto) o si el resultado no sería válido; devuelve los avisos de la recarga.

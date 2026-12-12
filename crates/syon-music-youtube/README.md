@@ -38,15 +38,17 @@ flowchart LR
 
 - **`search`** pide la búsqueda con el perfil de la web y toma el primer vídeo que tenga duración; un directo no la tiene
   y se salta.
-- **`lookup`** y **`open`** piden el reproductor con el primero de los clientes de `PLAYER_CLIENTS` (`profiles.rs`: ANDROID_VR, TVHTML5, TVHTML5_SIMPLY_EMBEDDED_PLAYER e IOS). Si uno responde que no se puede reproducir (por ejemplo `LOGIN_REQUIRED`) o algo ilegible, prueba el siguiente; un vídeo que no existe, uno demasiado grande o un fallo de red no cambian con el cliente y no lo prueban. Si ninguno sirve, el error es el del primero, con el motivo que da YouTube, y los de todos quedan en el registro. Las direcciones de audio se piden con el `User-Agent` del cliente que las dio. Si el servidor de audio rechaza la dirección (403, 404 o 410) antes del primer byte, el cliente no sirve y se pasa al siguiente; a mitad de descarga se renueva una vez con el mismo cliente. El estado HTTP del rechazo queda en el registro. `open` elige el audio AAC en MP4
-  con dirección directa y lo lee por rangos de 2 MiB, con tres intentos por rango. Si la dirección caduca (403, 404 o
+- **`lookup`** y **`open`** piden el reproductor con el primero de los clientes de `PLAYER_CLIENTS` (`profiles.rs`: VISIONOS, IOS_PRODUCER y WEB_EMBEDDED_PLAYER). Si uno responde que no se puede reproducir (por ejemplo `LOGIN_REQUIRED`) o algo ilegible, prueba el siguiente; un vídeo que no existe, uno demasiado grande o un fallo de red no cambian con el cliente y no lo prueban. Si ninguno sirve, el error es el del primero, con el motivo que da YouTube, y los de todos quedan en el registro. Las direcciones de audio se piden con el `User-Agent` del cliente que las dio. Si el servidor de audio rechaza la dirección (403, 404 o 410) antes del primer byte, el cliente no sirve y se pasa al siguiente; a mitad de descarga se renueva una vez con el mismo cliente. El estado HTTP del rechazo queda en el registro. La petición del reproductor lleva, como las de un cliente real, un `cpn` al azar y el `playbackContext` (el cliente embebido añade ahí su `signatureTimestamp`). Antes de pedir el reproductor, el cliente pide un identificador de visitante a `youtube.com/sw.js_data`, lo recuerda y se presenta con él en el contexto y en `X-Goog-Visitor-Id`. Si el reproductor exige sesión y trae otro visitante, lo adopta y repite la petición una vez. Si no consigue visitante, pide el audio sin él.
+  `open` elige el audio AAC en MP4
+  con dirección directa y lo lee por rangos de 1 MiB, con `Origin`, `Referer` y `Accept-Encoding: identity`, con tres intentos por rango. Si la dirección caduca (403, 404 o
   410) la pide de nuevo una vez y sigue desde donde iba.
 - El tope de bytes (`max_track_mb` de los ajustes) se aplica dos veces: sobre el tamaño anunciado, antes de descargar, y
   sobre lo que de verdad llega.
-- Las pruebas usan un servidor HTTP local y no tocan la red. **Los perfiles de `profiles.rs` no se han contrastado con
-  YouTube real** más allá de dos intentos del autor (2026-12-05): la búsqueda funciona; ANDROID_VR responde «confirma que
-  no eres un bot» (`LOGIN_REQUIRED`); IOS entregó direcciones pero el servidor de audio rechazó la descarga, lo que
-  suele indicar que exige un PO token. Los demás perfiles son valores de referencia sin comprobar.
+- Las pruebas usan un servidor HTTP local y no tocan la red. **Los perfiles de `profiles.rs` (versiones de julio de
+  2026, los que usa Sonora como referencia de ideas) no se han contrastado con YouTube real desde SYON.** En los dos
+  intentos del autor con los perfiles anteriores (2026-12-05) la búsqueda funcionó; ANDROID_VR respondió «confirma que
+  no eres un bot» (`LOGIN_REQUIRED`) e IOS entregó direcciones pero el servidor de audio rechazó la descarga, lo que
+  suele indicar que exige un PO token. Ninguno de los dos está ya en la lista.
 
 ## Cuando YouTube cambia
 
@@ -56,7 +58,7 @@ estructural es el motor de JavaScript del [ADR-0029](../../docs/adr/0029-cliente
 
 ### El reproductor incrustado y el motor de JavaScript
 
-El cliente `TVHTML5_SIMPLY_EMBEDDED_PLAYER` devuelve las direcciones con la firma cifrada (`signatureCipher`) y un
+El cliente `WEB_EMBEDDED_PLAYER` devuelve las direcciones con la firma cifrada (`signatureCipher`) y un
 parámetro `n` por reescribir ([ADR-0037](../../docs/adr/0037-motor-de-javascript-para-el-reproductor-incrustado.md)).
 Para ese cliente, `YoutubeClient` baja la página `iframe_api` (de donde sale el identificador del reproductor) y su
 `base.js`, y `player_script.rs` busca en el texto, por su forma, `signatureTimestamp`, la función de la firma y la de `n`

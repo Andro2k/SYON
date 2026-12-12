@@ -33,6 +33,9 @@ const TERMINAL_FLOOR: Duration = Duration::from_secs(5);
 /// Margen que se suma a dos intervalos de ping antes de dar la conexión por muerta.
 const SILENCE_SLACK: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+/// `User-Agent` de navegador con que se piden el canal y la conexión en tiempo real. Kick está detrás de
+/// Cloudflare, que responde 403 a las peticiones que llegan sin uno.
+const BROWSER_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
 /// Plazo para abrir el WebSocket (TCP, TLS y saludo HTTP); `connect_async` no trae uno propio.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// Plazo para escribir un mensaje en el WebSocket: un servidor que deja de leer no debe colgar la tarea.
@@ -184,6 +187,7 @@ impl KickConnector {
     ) -> Result<Self, ConnectError> {
         let http = Client::builder()
             .timeout(REQUEST_TIMEOUT)
+            .user_agent(BROWSER_USER_AGENT)
             .build()
             .map_err(|error| ConnectError::Http(error.without_url().to_string()))?;
         let shared = Arc::new(Shared {
@@ -717,6 +721,22 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         (listener, port)
+    }
+
+    #[tokio::test]
+    async fn las_peticiones_a_kick_llevan_un_user_agent_de_navegador() {
+        let server = fake_server(vec![(200, CHANNEL)]).await;
+        let (_connector, _sink) = start(KickChannel::new("ana"), &server, fast());
+        eventually("llega la consulta del canal", || {
+            !server.requests().is_empty()
+        })
+        .await;
+        let request = server.requests()[0].to_ascii_lowercase();
+        assert!(
+            request.starts_with("get /api/v2/channels/ana "),
+            "{request}"
+        );
+        assert!(request.contains("user-agent: mozilla/5.0"), "{request}");
     }
 
     #[tokio::test]

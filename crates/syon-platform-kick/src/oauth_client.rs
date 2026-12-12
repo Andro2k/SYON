@@ -1,8 +1,10 @@
 use crate::{
-    callback::wait_for_code,
+    api::KickApi,
+    callback::{wait_for_channel_ids, wait_for_code, wait_for_code_with_channel_sync},
     clock::now,
     config::KickAppConfig,
     error::OAuthError,
+    frames::KickChannelIds,
     pkce::{Pkce, random_token},
     token::TokenResponse,
 };
@@ -71,6 +73,24 @@ impl OAuthClient {
     /// Inicio de sesión completo. Abre el puerto del callback, entrega a `on_url` el enlace que la
     /// persona debe abrir en su navegador y espera hasta 5 minutos a que autorice.
     pub async fn login(&self, on_url: impl FnOnce(&str)) -> Result<Credentials, OAuthError> {
+        let (credentials, _) = self.login_inner(on_url, false).await?;
+        Ok(credentials)
+    }
+
+    /// Igual que [`Self::login`], pero aprovecha la pestaña del navegador que completó el callback
+    /// para obtener `channel_id` y `chatroom_id` desde `kick.com/api/v2/channels/<slug>`.
+    pub async fn login_capturing_channel(
+        &self,
+        on_url: impl FnOnce(&str),
+    ) -> Result<(Credentials, Option<KickChannelIds>), OAuthError> {
+        self.login_inner(on_url, true).await
+    }
+
+    async fn login_inner(
+        &self,
+        on_url: impl FnOnce(&str),
+        capture_channel: bool,
+    ) -> Result<(Credentials, Option<KickChannelIds>), OAuthError> {
         let redirect = Url::parse(&self.config.redirect_uri)
             .map_err(|error| OAuthError::InvalidRedirect(error.to_string()))?;
         let host = redirect.host_str().unwrap_or_default().to_owned();
@@ -88,10 +108,13 @@ impl OAuthClient {
         let state = random_token(16);
         on_url(&self.build_authorize_url(&pkce, &state)?);
 
-        let code = time::timeout(
-            self.callback_timeout,
-            wait_for_code(&listener, redirect.path(), &state),
-        )
+        let code = time::timeout(self.callback_timeout, async {
+            if capture_channel {
+                wait_for_code_with_channel_sync(&listener, redirect.path(), &state).await
+            } else {
+                wait_for_code(&listener, redirect.path(), &state).await
+            }
+        })
         .await
         .map_err(|_| OAuthError::CallbackTimeout)??;
         let response = self
@@ -102,7 +125,19 @@ impl OAuthClient {
                 ("redirect_uri", &self.config.redirect_uri),
             ])
             .await?;
-        Ok(response.into_credentials(now(), None))
+        let credentials = response.into_credentials(now(), None);
+        let channel_ids = if capture_channel {
+            match KickApi::new() {
+                Ok(api) => match api.current_channel(&credentials.access_token).await {
+                    Ok(channel) => wait_for_channel_ids(&listener, &channel.slug).await,
+                    Err(_) => None,
+                },
+                Err(_) => None,
+            }
+        } else {
+            None
+        };
+        Ok((credentials, channel_ids))
     }
 
     /// Renueva las credenciales con su `refresh_token`. Si Kick no entrega uno nuevo se conserva el

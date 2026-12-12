@@ -9,8 +9,6 @@ pub(crate) enum Destination {
     Dashboard,
     /// Chat unificado.
     Chat,
-    /// Plataformas conectadas y sus cuentas.
-    Connections,
     /// Comandos de chat.
     Commands,
     /// Recompensas del canal.
@@ -19,8 +17,6 @@ pub(crate) enum Destination {
     Music,
     /// Voz (TTS).
     Voice,
-    /// Webhooks salientes.
-    Webhooks,
     /// Widgets del overlay para OBS: sugerencias, los once widgets y la configuración de cada uno.
     Widgets,
     /// Ajustes de la aplicación.
@@ -29,14 +25,13 @@ pub(crate) enum Destination {
 
 impl Destination {
     /// Pantallas del grupo «En directo» de la barra lateral, en orden.
-    pub(crate) const LIVE: [Self; 3] = [Self::Dashboard, Self::Chat, Self::Connections];
+    pub(crate) const LIVE: [Self; 2] = [Self::Dashboard, Self::Chat];
     /// Pantallas del grupo «Contenido», en orden.
-    pub(crate) const CONTENT: [Self; 6] = [
+    pub(crate) const CONTENT: [Self; 5] = [
         Self::Commands,
         Self::Rewards,
         Self::Music,
         Self::Voice,
-        Self::Webhooks,
         Self::Widgets,
     ];
 
@@ -45,12 +40,10 @@ impl Destination {
         match self {
             Self::Dashboard => t!("nav-dashboard"),
             Self::Chat => t!("nav-chat"),
-            Self::Connections => t!("nav-connections"),
             Self::Commands => t!("nav-commands"),
             Self::Rewards => t!("nav-rewards"),
             Self::Music => t!("nav-music"),
             Self::Voice => t!("nav-voice"),
-            Self::Webhooks => t!("nav-webhooks"),
             Self::Widgets => t!("nav-widgets"),
             Self::Settings => t!("nav-settings"),
         }
@@ -59,13 +52,8 @@ impl Destination {
     /// Nombre del grupo de la barra lateral al que pertenece, para la miga de pan.
     pub(crate) fn group(self) -> String {
         match self {
-            Self::Dashboard | Self::Chat | Self::Connections => t!("group-live"),
-            Self::Commands
-            | Self::Rewards
-            | Self::Music
-            | Self::Voice
-            | Self::Webhooks
-            | Self::Widgets => {
+            Self::Dashboard | Self::Chat => t!("group-live"),
+            Self::Commands | Self::Rewards | Self::Music | Self::Voice | Self::Widgets => {
                 t!("group-content")
             }
             Self::Settings => t!("group-app"),
@@ -91,7 +79,7 @@ mod tests {
     #[test]
     fn cada_destino_aparece_una_sola_vez_en_la_barra_lateral() {
         let all = all();
-        assert_eq!(all.len(), 10);
+        assert_eq!(all.len(), 8);
         assert_eq!(all.iter().collect::<HashSet<_>>().len(), all.len());
     }
 
@@ -109,7 +97,7 @@ mod tests {
     #[test]
     fn los_titulos_son_distintos_y_no_estan_vacios() {
         let titles: HashSet<_> = all().into_iter().map(Destination::title).collect();
-        assert_eq!(titles.len(), 10);
+        assert_eq!(titles.len(), 8);
         assert!(titles.iter().all(|title| !title.is_empty()));
     }
 }

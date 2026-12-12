@@ -20,8 +20,10 @@
 use crate::i18n::t;
 use crate::models::{
     AvatarImage, BusLoad, CatalogState, ChatSendReport, EmoteImageState, LoginState, MappingsState,
-    MusicModel, OverlaysModel, RewardActivity, StartState,
+    MusicFeedback, MusicHistoryData, MusicLibraryData, MusicModel, OverlaysModel, PlaylistContents,
+    RewardActivity, StartState, WebhookRow, WebhookTestState, WebhooksState,
 };
+use crate::webhook_admin::{self, NewWebhook, WebhookAdminError};
 use std::{
     future::Future,
     io,
@@ -37,13 +39,20 @@ use std::{
 };
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit,
-    NewMapping, NewReward, OverlaySettings, RewardStore, Settings, UiSettings,
+    NewMapping, NewReward, OverlaySettings, RewardStore, Settings, Track, UiSettings, VideoId,
+    WebhookEndpointStore,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
-    AppCredentials, Engine, LoginError, LoginOutcome, MusicHandle, OverlayPage,
-    PlatformCredentials, RewardOutcome, overlay_urls,
+    AppCredentials, BlockingMusic, Engine, LoginError, LoginOutcome, MusicHandle, OverlayPage,
+    PlatformCredentials, PlatformStart, PlaylistError, RewardOutcome, new_webhook_endpoint_id,
+    overlay_urls,
 };
+
+/// Pistas recientes que lee la pantalla de música.
+const RECENT_TRACKS: usize = 6;
+/// Pistas del ranking que lee la pantalla de música.
+const TOP_TRACKS: usize = 5;
 
 /// Nombre con el que el puente se suscribe al bus; aparece en `EventBus::stats` y en el registro.
 pub const CONSUMER_NAME: &str = "ui";
@@ -162,6 +171,30 @@ pub enum UiMessage {
     RewardMappings(MappingsState),
     /// Un alta, edición o baja de asociación no se pudo hacer; el texto dice por qué.
     RewardMappingFailed(String),
+    /// Las pistas recientes y el ranking de la música.
+    MusicHistory(MusicHistoryData),
+    /// La carátula de una pista llegó (o no se pudo conseguir).
+    Cover {
+        /// Pista de la carátula.
+        id: VideoId,
+        /// Estado nuevo.
+        state: EmoteImageState,
+    },
+    /// Las playlists guardadas y la que está abierta.
+    MusicLibrary(MusicLibraryData),
+    /// Cómo salió la última orden de música.
+    MusicFeedback(MusicFeedback),
+    /// Los destinos de webhooks que hay guardados ahora.
+    Webhooks(WebhooksState),
+    /// Un alta, baja o interruptor de un destino no se pudo hacer; el texto dice por qué.
+    WebhookFailed(String),
+    /// Cómo va el envío de prueba a un destino.
+    WebhookTest {
+        /// Identificador del destino.
+        id: String,
+        /// Nuevo estado.
+        state: WebhookTestState,
+    },
     /// Qué hizo SYON con un canje.
     RewardActivity(RewardActivity),
     /// Llegó la imagen de un emote, o falló.
@@ -376,6 +409,27 @@ pub fn spawn_login(
     spawned
 }
 
+/// Cómo quedó el arranque de una plataforma, para la pantalla.
+fn start_state(start: &PlatformStart) -> StartState {
+    match &start.outcome {
+        Ok(()) => StartState::Started {
+            warnings: start.warnings.iter().map(ToString::to_string).collect(),
+        },
+        Err(error) => StartState::Failed(error.to_string()),
+    }
+}
+
+/// El mensaje que cuenta cómo salió guardar los ajustes: los ajustes recargados o el motivo del fallo.
+fn reloaded_message(saved: Result<Vec<String>, String>, engine: &Engine) -> UiMessage {
+    match saved {
+        Ok(warnings) => UiMessage::SettingsReloaded {
+            settings: Box::new(engine.settings().clone()),
+            warnings,
+        },
+        Err(reason) => UiMessage::SettingsFailed(reason),
+    }
+}
+
 /// Recuerda el último valor enviado para no repetir mensajes (y despertares) cuando nada cambió.
 struct Latest<T>(Option<T>);
 
@@ -556,17 +610,121 @@ impl EngineBridge {
             });
             drop(guard);
             for start in results {
-                let state = match start.outcome {
-                    Ok(()) => StartState::Started {
-                        warnings: start.warnings.iter().map(ToString::to_string).collect(),
-                    },
-                    Err(error) => StartState::Failed(error.to_string()),
-                };
                 sender.send(UiMessage::Started {
                     platform: start.platform,
-                    state,
+                    state: start_state(&start),
                 });
             }
+        })
+    }
+
+    /// Conecta solo `platform`, en un hilo propio (ADR-0045): guarda el canal si es Kick, deja lista la sesión (en
+    /// Kick, con el navegador; en Twitch lo hace el propio arranque), arranca el conector y, solo si todo salió bien,
+    /// guarda `enabled = true` para reconectar sola al abrir. Avisa `Login`, `Started` y `SettingsReloaded` o
+    /// `SettingsFailed`. Si la persona no autoriza o algo falla, no se guarda nada.
+    pub fn connect_platform(
+        &self,
+        platform: Platform,
+        credentials: PlatformCredentials,
+        channel: Option<String>,
+    ) -> io::Result<()> {
+        self.spawn_task("conexión", move |engine, sender| {
+            let fail = |reason: String| {
+                sender.send(UiMessage::Started {
+                    platform,
+                    state: StartState::Failed(reason),
+                });
+            };
+            if platform == Platform::Kick
+                && let Some(channel) = channel.as_deref()
+            {
+                let mut guard = engine.write().unwrap_or_else(PoisonError::into_inner);
+                let enabled = guard.settings().kick.enabled;
+                if let Err(reason) = guard.save_platform(platform, enabled, Some(channel)) {
+                    drop(guard);
+                    fail(reason);
+                    return;
+                }
+            }
+            if platform == Platform::Kick
+                && let Some(app) = credentials.kick.as_ref()
+            {
+                sender.send(UiMessage::Login {
+                    platform,
+                    state: LoginState::Working,
+                });
+                let guard = engine.read().unwrap_or_else(PoisonError::into_inner);
+                let login = guard.login(platform, app, |url| {
+                    sender.send(UiMessage::Login {
+                        platform,
+                        state: LoginState::WaitingBrowser {
+                            url: url.to_owned(),
+                        },
+                    });
+                });
+                drop(guard);
+                match login {
+                    Ok(outcome) => {
+                        sender.send(UiMessage::Login {
+                            platform,
+                            state: LoginState::Done(outcome),
+                        });
+                    }
+                    Err(error) => {
+                        let reason = error.to_string();
+                        sender.send(UiMessage::Login {
+                            platform,
+                            state: LoginState::Failed(reason.clone()),
+                        });
+                        fail(reason);
+                        return;
+                    }
+                }
+            }
+            let mut guard = engine.write().unwrap_or_else(PoisonError::into_inner);
+            if platform == Platform::Kick {
+                let _ = guard.reload_settings();
+            }
+            let start = guard.start_platform(platform, &credentials, &|which, url| {
+                sender.send(UiMessage::Login {
+                    platform: which,
+                    state: LoginState::WaitingBrowser {
+                        url: url.to_owned(),
+                    },
+                });
+            });
+            let started = start.outcome.is_ok();
+            let saved = started.then(|| guard.save_platform(platform, true, None));
+            let reloaded = saved.map(|saved| reloaded_message(saved, &guard));
+            drop(guard);
+            sender.send(UiMessage::Started {
+                platform,
+                state: start_state(&start),
+            });
+            if let Some(message) = reloaded {
+                sender.send(message);
+            }
+        })
+    }
+
+    /// Desconecta solo `platform`, en un hilo propio: detiene su conector, lo quita del registro y guarda
+    /// `enabled = false`, para que no se reconecte sola al abrir (ADR-0045).
+    pub fn disconnect_platform(&self, platform: Platform) -> io::Result<()> {
+        self.spawn_task("desconexión", move |engine, sender| {
+            let mut guard = engine.write().unwrap_or_else(PoisonError::into_inner);
+            guard.stop_platform(platform);
+            let saved = guard.save_platform(platform, false, None);
+            let message = reloaded_message(saved, &guard);
+            drop(guard);
+            sender.send(UiMessage::Started {
+                platform,
+                state: StartState::NotStarted,
+            });
+            sender.send(UiMessage::Login {
+                platform,
+                state: LoginState::Idle,
+            });
+            sender.send(message);
         })
     }
 
@@ -739,6 +897,296 @@ impl EngineBridge {
         })
     }
 
+    /// Pausa (`true`) o reanuda (`false`) la pista que suena.
+    pub fn music_pause(&self, pause: bool) -> io::Result<()> {
+        self.music_task("musica-pausa", move |music, _| {
+            if pause {
+                music.pause();
+            } else {
+                music.resume();
+            }
+        })
+    }
+
+    /// Salta la pista que suena.
+    pub fn music_skip(&self) -> io::Result<()> {
+        self.music_task("musica-saltar", |music, _| {
+            music.skip();
+        })
+    }
+
+    /// Cambia el volumen (0 a 100).
+    pub fn music_set_volume(&self, volume: u8) -> io::Result<()> {
+        self.music_task("musica-volumen", move |music, _| {
+            music.set_volume(volume);
+        })
+    }
+
+    /// Pide una pista por búsqueda o enlace, como pista del streamer. Avisa `MusicFeedback`.
+    pub fn music_request(&self, text: String) -> io::Result<()> {
+        self.music_task("musica-pedir", move |music, sender| {
+            let feedback = match music.request_blocking(&text, None) {
+                Ok(requested) => MusicFeedback {
+                    ok: true,
+                    text: t!(
+                        "music-feedback-queued",
+                        title = requested.track.title.as_str(),
+                        position = requested.position
+                    ),
+                },
+                Err(error) => MusicFeedback {
+                    ok: false,
+                    text: error.to_string(),
+                },
+            };
+            sender.send(UiMessage::MusicFeedback(feedback));
+        })
+    }
+
+    /// Lee las pistas recientes y el ranking y avisa `MusicHistory`.
+    pub fn load_music_history(&self) -> io::Result<()> {
+        self.music_task("musica-historial", |music, sender| {
+            sender.send(UiMessage::MusicHistory(MusicHistoryData {
+                recent: music.recent_tracks(RECENT_TRACKS),
+                top: music.top_tracks(TOP_TRACKS),
+                loaded: true,
+            }));
+        })
+    }
+
+    /// Pide al engine la carátula de cada pista de `tracks` (la lee de la caché o la baja de YouTube) y avisa `Cover`
+    /// por cada una al terminar. Quien llama pide solo las que `CoversModel::request` devolvió, para no repetir.
+    pub fn fetch_covers(&self, tracks: Vec<Track>) -> io::Result<()> {
+        if tracks.is_empty() {
+            return Ok(());
+        }
+        self.spawn_task("caratulas", move |engine, sender| {
+            let engine = engine.read().unwrap_or_else(PoisonError::into_inner);
+            for track in tracks {
+                let Some(url) = track.thumbnail else {
+                    continue;
+                };
+                let done_sender = sender.clone();
+                let id = track.id.clone();
+                engine.fetch_cover_image(track.id, url, move |result| {
+                    let state = match result {
+                        Ok(path) => EmoteImageState::Ready(path),
+                        Err(error) => EmoteImageState::Failed(error.to_string()),
+                    };
+                    done_sender.send(UiMessage::Cover { id, state });
+                });
+            }
+        })
+    }
+
+    /// Pone en la cola una pista que ya se conoce (de las recientes o del ranking), como pista del streamer. Avisa
+    /// `MusicFeedback`.
+    pub fn music_enqueue(&self, track: Track) -> io::Result<()> {
+        self.music_task("musica-encolar", move |music, sender| {
+            let feedback = match music.enqueue(track, None) {
+                Ok(requested) => MusicFeedback {
+                    ok: true,
+                    text: t!(
+                        "music-feedback-queued",
+                        title = requested.track.title.as_str(),
+                        position = requested.position
+                    ),
+                },
+                Err(error) => MusicFeedback {
+                    ok: false,
+                    text: error.to_string(),
+                },
+            };
+            sender.send(UiMessage::MusicFeedback(feedback));
+        })
+    }
+
+    /// Lee las playlists y abre `selected`, si se da. Avisa `MusicLibrary`.
+    pub fn load_music_library(&self, selected: Option<String>) -> io::Result<()> {
+        self.music_task("musica-playlists", move |music, sender| {
+            sender.send(UiMessage::MusicLibrary(read_library(music, selected)));
+        })
+    }
+
+    /// Crea una playlist vacía y la abre.
+    pub fn create_playlist(&self, name: String) -> io::Result<()> {
+        self.playlist_task("musica-crear", Some(name.clone()), move |music| {
+            music.create_playlist(&name)?;
+            Ok(t!("music-feedback-created", name = name.as_str()))
+        })
+    }
+
+    /// Borra una playlist.
+    pub fn delete_playlist(&self, name: String) -> io::Result<()> {
+        self.playlist_task("musica-borrar", None, move |music| {
+            music.delete_playlist(&name)?;
+            Ok(t!("music-feedback-deleted", name = name.as_str()))
+        })
+    }
+
+    /// Añade a una playlist la pista que da una búsqueda o un enlace.
+    pub fn add_to_playlist(&self, name: String, text: String) -> io::Result<()> {
+        self.playlist_task("musica-añadir", Some(name.clone()), move |music| {
+            let track = music.add_to_playlist_blocking(&name, &text)?;
+            Ok(t!(
+                "music-feedback-added",
+                title = track.title.as_str(),
+                name = name.as_str()
+            ))
+        })
+    }
+
+    /// Quita de una playlist la pista que está en `position` (desde 1).
+    pub fn remove_from_playlist(&self, name: String, position: usize) -> io::Result<()> {
+        self.playlist_task("musica-quitar", Some(name.clone()), move |music| {
+            let track = music.remove_from_playlist(&name, position)?;
+            Ok(t!(
+                "music-feedback-removed",
+                title = track.title.as_str(),
+                name = name.as_str()
+            ))
+        })
+    }
+
+    /// Manda una playlist a la cola, al final o (`front`) delante de lo que espera.
+    pub fn play_playlist(&self, name: String, front: bool) -> io::Result<()> {
+        self.playlist_task("musica-reproducir", Some(name.clone()), move |music| {
+            let played = music.play_playlist(&name, front)?;
+            Ok(t!(
+                "music-feedback-playlist-queued",
+                name = name.as_str(),
+                queued = played.queued,
+                skipped = played.skipped
+            ))
+        })
+    }
+
+    /// Ejecuta `task` en un hilo propio con el manejador de música. Sin música activada avisa
+    /// `MusicFeedback` y no ejecuta nada.
+    fn music_task(
+        &self,
+        name: &str,
+        task: impl FnOnce(&BlockingMusic, &UiSender) + Send + 'static,
+    ) -> io::Result<()> {
+        self.spawn_task(name, move |engine, sender| {
+            let music = engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .music_blocking();
+            match music {
+                Some(music) => task(&music, sender),
+                None => {
+                    sender.send(UiMessage::MusicFeedback(MusicFeedback {
+                        ok: false,
+                        text: t!("music-feedback-disabled"),
+                    }));
+                }
+            }
+        })
+    }
+
+    /// Una orden sobre las playlists: avisa cómo salió y vuelve a leerlas, con `reopen` abierta si se da.
+    fn playlist_task(
+        &self,
+        name: &str,
+        reopen: Option<String>,
+        task: impl FnOnce(&BlockingMusic) -> Result<String, PlaylistError> + Send + 'static,
+    ) -> io::Result<()> {
+        self.music_task(name, move |music, sender| {
+            let feedback = match task(music) {
+                Ok(text) => MusicFeedback { ok: true, text },
+                Err(error) => MusicFeedback {
+                    ok: false,
+                    text: error.to_string(),
+                },
+            };
+            sender.send(UiMessage::MusicFeedback(feedback));
+            sender.send(UiMessage::MusicLibrary(read_library(music, reopen)));
+        })
+    }
+
+    /// Lee los destinos de `webhooks.toml` y avisa `Webhooks`.
+    pub fn load_webhooks(&self) -> io::Result<()> {
+        self.spawn_task("webhooks", |engine, sender| {
+            let store = engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .webhook_store();
+            sender.send(UiMessage::Webhooks(read_webhooks(store.as_ref())));
+        })
+    }
+
+    /// Añade un destino nuevo (activo). Si sale bien, el servicio de webhooks aplica la lista y la interfaz recibe la
+    /// que quedó guardada (`Webhooks`); si no, recibe el motivo (`WebhookFailed`) y no se guardó nada.
+    pub fn add_webhook(&self, new: NewWebhook) -> io::Result<()> {
+        self.change_webhooks("webhook-alta", move |store| {
+            webhook_admin::add(store, new, new_webhook_endpoint_id())
+        })
+    }
+
+    /// Activa o desactiva un destino. Avisa igual que [`Self::add_webhook`].
+    pub fn set_webhook_enabled(&self, id: String, enabled: bool) -> io::Result<()> {
+        self.change_webhooks("webhook-interruptor", move |store| {
+            webhook_admin::set_enabled(store, &id, enabled)
+        })
+    }
+
+    /// Quita un destino. Avisa igual que [`Self::add_webhook`].
+    pub fn remove_webhook(&self, id: String) -> io::Result<()> {
+        self.change_webhooks("webhook-baja", move |store| {
+            webhook_admin::remove(store, &id)
+        })
+    }
+
+    /// Envía un evento de prueba al destino `id` en un hilo propio. Avisa `WebhookTest` con `Sending` al empezar y con
+    /// `Done` al terminar, o `WebhookFailed` si el destino ya no existe.
+    pub fn test_webhook(&self, id: String) -> io::Result<()> {
+        self.spawn_task("webhook-prueba", move |engine, sender| {
+            let guard = engine.read().unwrap_or_else(PoisonError::into_inner);
+            let endpoint = match webhook_admin::find(guard.webhook_store().as_ref(), &id) {
+                Ok(endpoint) => endpoint,
+                Err(error) => {
+                    sender.send(UiMessage::WebhookFailed(error.to_string()));
+                    return;
+                }
+            };
+            sender.send(UiMessage::WebhookTest {
+                id: id.clone(),
+                state: WebhookTestState::Sending,
+            });
+            let report = guard.send_webhook_test(&endpoint);
+            drop(guard);
+            sender.send(UiMessage::WebhookTest {
+                id,
+                state: WebhookTestState::Done(report),
+            });
+        })
+    }
+
+    /// Hace un cambio sobre los destinos en un hilo propio. Si sale bien, el servicio aplica la lista nueva y la
+    /// interfaz recibe la que quedó guardada; si no, recibe el motivo y no se guardó nada.
+    fn change_webhooks(
+        &self,
+        name: &str,
+        change: impl FnOnce(&dyn WebhookEndpointStore) -> Result<(), WebhookAdminError> + Send + 'static,
+    ) -> io::Result<()> {
+        self.spawn_task(name, move |engine, sender| {
+            let guard = engine.read().unwrap_or_else(PoisonError::into_inner);
+            let store = guard.webhook_store();
+            let message = match change(store.as_ref()) {
+                Ok(()) => {
+                    if let Err(error) = guard.reload_webhooks() {
+                        log::warn!("webhooks: no se aplicó el cambio en caliente: {error}");
+                    }
+                    UiMessage::Webhooks(read_webhooks(store.as_ref()))
+                }
+                Err(error) => UiMessage::WebhookFailed(error.to_string()),
+            };
+            drop(guard);
+            sender.send(message);
+        })
+    }
+
     /// Pide al engine la imagen de cada emote de `emotes` (la baja a la caché si falta) en un hilo propio, y avisa
     /// `EmoteImage` por cada uno al terminar. Quien llama pide solo los que `EmoteImagesModel::request` devolvió, para
     /// no repetir.
@@ -846,6 +1294,42 @@ impl Drop for EngineBridge {
     }
 }
 
+/// Lee las playlists y el contenido de `selected`. Si ya no existe, queda sin abrir.
+fn read_library(music: &MusicHandle, selected: Option<String>) -> MusicLibraryData {
+    let playlists = match music.playlists() {
+        Ok(playlists) => playlists,
+        Err(error) => {
+            return MusicLibraryData {
+                error: Some(error.to_string()),
+                ..MusicLibraryData::default()
+            };
+        }
+    };
+    let selected = selected.and_then(|wanted| {
+        let name = playlists
+            .iter()
+            .find(|playlist| playlist.name.eq_ignore_ascii_case(wanted.trim()))?
+            .name
+            .clone();
+        let tracks = music.playlist_tracks(&name).ok()?;
+        Some(PlaylistContents { name, tracks })
+    });
+    MusicLibraryData {
+        playlists,
+        selected,
+        error: None,
+        loaded: true,
+    }
+}
+
+/// Lee los destinos de webhooks del almacén como los dibuja la interfaz: sin dirección ni secreto.
+fn read_webhooks(store: &dyn WebhookEndpointStore) -> WebhooksState {
+    match store.load() {
+        Ok(endpoints) => WebhooksState::Loaded(endpoints.iter().map(WebhookRow::from).collect()),
+        Err(error) => WebhooksState::Failed(error.to_string()),
+    }
+}
+
 /// Espera a que terminen los hilos; uno que hizo pánico ya lo dijo el hook de pánico del engine.
 fn join_all(workers: Vec<JoinHandle<()>>) {
     for worker in workers {
@@ -910,7 +1394,9 @@ fn tick(
     let music = music.map_or_else(MusicModel::default, |handle| MusicModel {
         available: true,
         now_playing: handle.now_playing(),
-        queued: handle.upcoming_len(),
+        queue: (1..=handle.upcoming_len())
+            .filter_map(|position| handle.entry_at(position))
+            .collect(),
         volume: handle.volume(),
         failure: handle.last_failure(),
     });
@@ -1334,5 +1820,28 @@ mod tests {
             MappingsState::Failed(reason) => assert!(reason.contains("ilegible"), "{reason}"),
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn el_arranque_se_cuenta_como_en_marcha_o_con_su_motivo() {
+        use syon_engine::{PlatformStartError, PlatformStartWarning};
+        let started = PlatformStart {
+            platform: Platform::Kick,
+            outcome: Ok(()),
+            warnings: vec![PlatformStartWarning::AnonymousWithoutCredentials],
+        };
+        let StartState::Started { warnings } = start_state(&started) else {
+            panic!("debía estar en marcha");
+        };
+        assert_eq!(warnings.len(), 1);
+        let failed = PlatformStart {
+            platform: Platform::Kick,
+            outcome: Err(PlatformStartError::MissingChannel),
+            warnings: Vec::new(),
+        };
+        assert_eq!(
+            start_state(&failed),
+            StartState::Failed(PlatformStartError::MissingChannel.to_string())
+        );
     }
 }

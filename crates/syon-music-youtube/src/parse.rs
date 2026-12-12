@@ -296,10 +296,74 @@ fn parse_cipher(text: &str) -> Option<(String, Cipher)> {
     ))
 }
 
+/// El identificador de visitante que reparte `sw.js_data`: una cadena entre comillas que empieza
+/// por `Cg` (el comienzo, en base64, de su estructura interna) y sigue con base64 o su variante
+/// para direcciones. La respuesta no es JSON puro, así que se busca por su forma.
+pub(crate) fn parse_visitor(page: &str) -> Option<String> {
+    page.match_indices("\"Cg").find_map(|(start, _)| {
+        let rest = &page[start + 1..];
+        let candidate = &rest[..rest.find('"')?];
+        is_visitor(candidate).then(|| candidate.to_owned())
+    })
+}
+
+/// El identificador de visitante que YouTube emite en una respuesta que exige iniciar sesión:
+/// es con el que hay que repetir la petición, porque el que se mandó se rechazó. `None` si la
+/// respuesta no exige sesión o no trae uno válido.
+pub(crate) fn issued_visitor(response: &Value) -> Option<String> {
+    if response["playabilityStatus"]["status"].as_str() != Some("LOGIN_REQUIRED") {
+        return None;
+    }
+    let issued = response["responseContext"]["visitorData"].as_str()?;
+    is_visitor(issued).then(|| issued.to_owned())
+}
+
+/// Un identificador de visitante tiene al menos 22 caracteres de base64 o de su variante para
+/// direcciones. Lo que no cumple no se manda: acaba en una cabecera HTTP.
+fn is_visitor(text: &str) -> bool {
+    text.len() >= 22
+        && text.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'%' | b'_' | b'+' | b'=' | b'-')
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn el_visitante_sale_de_la_cadena_que_empieza_por_cg() {
+        let page = r#")]}'
+[[["Cg-corto"],["x"],"CgtAbCdEfGhIjKlMnOpQrStUvW%3D%3D","otro"]]"#;
+        assert_eq!(
+            parse_visitor(page).as_deref(),
+            Some("CgtAbCdEfGhIjKlMnOpQrStUvW%3D%3D")
+        );
+        assert_eq!(parse_visitor("sin visitante"), None);
+        assert_eq!(parse_visitor(r#""Cg" "CgAB cd" "Cg"#), None);
+    }
+
+    #[test]
+    fn el_visitante_emitido_solo_vale_si_la_respuesta_exige_sesion() {
+        let emitted = "CgtNuevoVisitante123456789";
+        let login = json!({
+            "playabilityStatus": { "status": "LOGIN_REQUIRED" },
+            "responseContext": { "visitorData": emitted }
+        });
+        assert_eq!(issued_visitor(&login).as_deref(), Some(emitted));
+        let ok = json!({
+            "playabilityStatus": { "status": "OK" },
+            "responseContext": { "visitorData": emitted }
+        });
+        assert_eq!(issued_visitor(&ok), None);
+        let invalid = json!({
+            "playabilityStatus": { "status": "LOGIN_REQUIRED" },
+            "responseContext": { "visitorData": "no válido\r\n" }
+        });
+        assert_eq!(issued_visitor(&invalid), None);
+        assert_eq!(issued_visitor(&json!({})), None);
+    }
 
     fn id() -> VideoId {
         VideoId::parse("dQw4w9WgXcQ").unwrap()
