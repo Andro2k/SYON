@@ -124,11 +124,19 @@ impl Error for CatalogStartError {}
 /// `chatrooms.{chatroom_id}.v2`: no son el `broadcaster_user_id` de la API oficial, que sirve para
 /// enviar mensajes y que el emisor resuelve por su cuenta. Por eso no se tocan, salvo que el canal
 /// cambie: los del anterior ya no valen y el conector los vuelve a consultar.
-pub(crate) fn apply_kick_identity(settings: &mut KickSettings, slug: &str) {
+pub(crate) fn apply_kick_identity(
+    settings: &mut KickSettings,
+    slug: &str,
+    ids: Option<syon_platform_kick::KickChannelIds>,
+) {
     if settings.channel != slug {
         slug.clone_into(&mut settings.channel);
         settings.channel_id = None;
         settings.chatroom_id = None;
+    }
+    if let Some(ids) = ids {
+        settings.channel_id = Some(ids.channel_id);
+        settings.chatroom_id = Some(ids.chatroom_id);
     }
 }
 
@@ -220,7 +228,7 @@ mod tests {
         let mut kick = settings("ana");
         kick.channel_id = Some(7);
         kick.chatroom_id = Some(9);
-        apply_kick_identity(&mut kick, "ana");
+        apply_kick_identity(&mut kick, "ana", None);
         assert_eq!(kick.channel, "ana");
         assert_eq!((kick.channel_id, kick.chatroom_id), (Some(7), Some(9)));
     }
@@ -230,17 +238,27 @@ mod tests {
         let mut kick = settings("ana");
         kick.channel_id = Some(7);
         kick.chatroom_id = Some(9);
-        apply_kick_identity(&mut kick, "otra");
+        apply_kick_identity(&mut kick, "otra", None);
         assert_eq!(kick.channel, "otra");
         assert_eq!((kick.channel_id, kick.chatroom_id), (None, None));
     }
 
     #[test]
-    fn la_identidad_oauth_sobre_ajustes_vacios_solo_guarda_el_canal() {
+    fn la_identidad_oauth_sobre_ajustes_vacios_guarda_canal_e_ids_capturados() {
         let mut kick = settings("");
-        apply_kick_identity(&mut kick, "ana");
+        apply_kick_identity(
+            &mut kick,
+            "ana",
+            Some(syon_platform_kick::KickChannelIds {
+                channel_id: 31201771,
+                chatroom_id: 30913450,
+            }),
+        );
         assert_eq!(kick.channel, "ana");
-        assert_eq!((kick.channel_id, kick.chatroom_id), (None, None));
+        assert_eq!(
+            (kick.channel_id, kick.chatroom_id),
+            (Some(31201771), Some(30913450))
+        );
     }
 
     #[test]

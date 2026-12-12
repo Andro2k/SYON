@@ -781,7 +781,7 @@ impl Engine {
                         .map_err(PlatformStartError::Login)?;
                     if let Some((tokens, _source)) = restored {
                         let tokens = Arc::new(tokens);
-                        self.sync_kick_identity(&tokens)
+                        self.sync_kick_identity(&tokens, None)
                             .map_err(PlatformStartError::Login)?;
                         let _ = self.reload_settings();
                     }
@@ -936,15 +936,15 @@ impl Engine {
     ) -> Result<(Arc<kick::TokenManager>, kick::Source), String> {
         let config = kick::KickAppConfig::new(&app.client_id, &app.client_secret);
         let store = Arc::new(TomlCredentialStore::new(self.paths.credentials_file()));
-        let (tokens, source) = self
+        let (tokens, source, captured_ids) = self
             .block_outside_runtime(async {
                 let oauth = kick::OAuthClient::new(config)?;
-                kick::TokenManager::start(oauth, store, on_url).await
+                kick::TokenManager::start_capturing_channel(oauth, store, on_url).await
             })?
-            .map(|(tokens, source)| (Arc::new(tokens), source))
+            .map(|(tokens, source, captured_ids)| (Arc::new(tokens), source, captured_ids))
             .map_err(|error| error.to_string())?;
         if matches!(source, kick::Source::NewLogin) {
-            self.sync_kick_identity(&tokens)?;
+            self.sync_kick_identity(&tokens, captured_ids)?;
         }
         Ok((tokens, source))
     }
@@ -953,7 +953,11 @@ impl Engine {
     /// guarda su `slug` como `channel` en `settings.toml`. No guarda el `broadcaster_user_id` como `channel_id`:
     /// el conector necesita el `channel.id` y el `chatroom.id` de `kick.com/api/v2`, que resuelve él (ver
     /// [`apply_kick_identity`]).
-    fn sync_kick_identity(&self, tokens: &Arc<kick::TokenManager>) -> Result<(), String> {
+    fn sync_kick_identity(
+        &self,
+        tokens: &Arc<kick::TokenManager>,
+        captured_ids: Option<kick::KickChannelIds>,
+    ) -> Result<(), String> {
         let identity = self.block_outside_runtime(async {
             let api = kick::KickApi::new().map_err(|error| error.to_string())?;
             let token = tokens
@@ -978,7 +982,7 @@ impl Engine {
         let load = store.load().map_err(|error| error.to_string())?;
         if load.warnings.is_empty() {
             let mut settings = load.settings;
-            apply_kick_identity(&mut settings.kick, &identity.slug);
+            apply_kick_identity(&mut settings.kick, &identity.slug, captured_ids);
             TomlSettingsStore::check(&settings)?;
             store.save(&settings).map_err(|error| error.to_string())?;
         }
