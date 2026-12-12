@@ -23,7 +23,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     App, Context, Div, Entity, IntoElement, ParentElement, Render, SharedString, Styled,
-    Subscription, Window, div, px,
+    Subscription, Window, div, prelude::*, px,
 };
 use std::{io, rc::Rc, time::Duration};
 use syon_app::{QueueEntry, Track};
