@@ -48,7 +48,9 @@ icon_assets!(
         Search,
         ListMusic,
         TrendingUp,
-        ListVideo
+        ListVideo,
+        X,
+        Copy
     ]
 );
 

@@ -1,5 +1,4 @@
-//! Pantalla de Chat: el chat unificado de Kick y Twitch con el componente `Message` de GPUI Kit (avatar, cabecera,
-//! contenido y pie), filtro por plataforma y envío.
+//! Pantalla de Chat: el chat unificado de Kick y Twitch, el envío y el panel lateral de [`ChatSidePanel`].
 //!
 //! La lista es un `MessageScroller`: pinta solo las filas visibles, mide su altura (un mensaje largo ocupa varias
 //! líneas) y sigue al último mensaje mientras no se suba a leer. Los datos viven en `UiState.chat`; la vista solo
@@ -15,7 +14,8 @@
 use crate::assets::brand;
 use crate::badge::icon_badge;
 use crate::i18n::t;
-use crate::press::{pressable, pressable_block};
+use crate::press::pressable;
+use crate::views::chat_panel::{ChatSidePanel, mute};
 use crate::{
     bridge::EngineBridge,
     models::{
@@ -24,23 +24,19 @@ use crate::{
 };
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
-    ActiveTheme, Icon, IconName, Selectable as _, Sizable as _, StyledExt, WindowExt as _,
+    ActiveTheme, Disableable as _, Icon, IconName, Sizable as _, StyledExt,
     avatar::Avatar,
     badge::Badge,
-    bubble::{Bubble, BubbleVariant},
     button::{Button, ButtonVariants, DropdownButton},
     h_flex,
     input::{Input, InputEvent, InputState},
     menu::PopupMenuItem,
-    message::{
-        Message, MessageAlignment, MessageAvatar, MessageContent, MessageFooter, MessageHeader,
-    },
     message_scroller::{MessageScroller, MessageScrollerState},
     tag::Tag,
     v_flex,
 };
 use gpui_kit::{
-    AnyElement, App, Context, Entity, Hsla, Image, ImageFormat, IntoElement, ObjectFit, Overflow,
+    AnyElement, App, Context, Entity, Hsla, Image, ImageFormat, IntoElement, ObjectFit,
     ParentElement, Render, Role, SharedString, StyleRefinement, Styled, Subscription, Window, div,
     img, prelude::*, px, rgb,
 };
@@ -88,7 +84,7 @@ fn same_message_group(previous: &ChatLine, current: &ChatLine) -> bool {
 }
 
 /// Nombre de la plataforma en la interfaz.
-const fn platform_label(platform: Platform) -> &'static str {
+pub(crate) const fn platform_label(platform: Platform) -> &'static str {
     match platform {
         Platform::Kick => "Kick",
         Platform::Twitch => "Twitch",
@@ -115,7 +111,7 @@ fn target_label(filter: ChatFilter) -> String {
 
 /// Opciones del desplegable del botón de enviar, en orden: el texto de cada una y el filtro que fija. El filtro de la
 /// lista y el destino del envío son lo mismo, así que elegir una opción cambia ambas cosas.
-fn send_choices() -> [(String, ChatFilter); 3] {
+pub(crate) fn send_choices() -> [(String, ChatFilter); 3] {
     [
         (t!("chat-both-platforms"), ChatFilter::All),
         (
@@ -361,14 +357,21 @@ fn message_body(
     row
 }
 
-/// Una fila del chat: avatar con badge de plataforma, cabecera con autor, roles y hora, burbuja con el texto (con sus
-/// emotes) y, si la plataforma lo borró, un pie que lo dice. Los mensajes seguidos del mismo usuario se agrupan.
+/// Ancho de la columna del avatar; las filas que continúan un grupo dejan el mismo hueco.
+const AVATAR_COLUMN: f32 = 40.0;
+/// Ancho del panel lateral.
+const PANEL_WIDTH: f32 = 300.0;
+
+/// Una fila del chat, siempre alineada a la izquierda: avatar con el badge de su plataforma, cabecera
+/// con los roles, el nombre y la hora, y la burbuja con el texto y sus emotes. Los mensajes seguidos
+/// del mismo usuario se agrupan bajo una sola cabecera.
 fn chat_row(
     index: usize,
     line: &ChatLine,
     group: GroupPos,
     images: &EmoteImagesModel,
     avatars: &AvatarsModel,
+    moderation: &Moderation,
     cx: &App,
 ) -> impl IntoElement {
     let theme = cx.theme();
@@ -390,44 +393,28 @@ fn chat_row(
             .child(gif_element(index, path, muted)),
         _ => text,
     };
-    let variant = if own {
-        BubbleVariant::Tinted
-    } else {
-        BubbleVariant::Secondary
-    };
-
-    let mut avatar_slot = MessageAvatar::new().bg(Hsla::transparent_black());
-    if group.is_last() {
-        avatar_slot.style().overflow.x = Some(Overflow::Visible);
-        avatar_slot.style().overflow.y = Some(Overflow::Visible);
-        avatar_slot = avatar_slot.child(author_avatar(line, avatars));
-    }
-
-    let mut message = Message::new()
-        .id(("chat-line", index))
-        .role(Role::ListItem)
-        .alignment(if own {
-            MessageAlignment::End
-        } else {
-            MessageAlignment::Start
-        })
-        .with_stack_style(StyleRefinement::default().gap_1())
+    let bubble = div()
+        .max_w_full()
         .px_3()
-        .when(group.is_first(), |this| this.pt_2())
-        .when(!group.is_first(), |this| this.pt_0p5())
-        .when(group.is_last(), |this| this.pb_2())
-        .when(!group.is_last(), |this| this.pb_0p5())
-        .avatar_slot(avatar_slot)
-        .content(
-            MessageContent::new().bubble(Bubble::new().with_variant(variant).py_1().child(text)),
-        );
+        .py_1()
+        .rounded(theme.radius_lg)
+        .bg(if own {
+            theme.primary.opacity(0.16)
+        } else {
+            theme.secondary
+        })
+        .child(text);
+
+    let avatar = div()
+        .w(px(AVATAR_COLUMN))
+        .flex_none()
+        .when(group.is_first(), |this| {
+            this.child(author_avatar(line, avatars))
+        });
+    let mut content = v_flex().flex_1().min_w(px(0.0)).items_start().gap_1();
 
     if group.is_first() {
-        let mut header = MessageHeader::new().items_center().child(author_tag(
-            &line.author,
-            line.color.as_deref(),
-            is_dark,
-        ));
+        let mut header = h_flex().gap_1p5().items_center();
         for (slot, role) in role_badges(line.roles).into_iter().enumerate() {
             header = header.child(icon_badge(
                 ("chat-role", index * 4 + slot),
@@ -436,22 +423,99 @@ fn chat_row(
                 role.label,
             ));
         }
-        header = header.child(
+        header = header
+            .child(author_tag(&line.author, line.color.as_deref(), is_dark))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(SharedString::from(clock(
+                        line.received_at.as_unix_ms(),
+                        &TimeZone::system(),
+                    ))),
+            );
+        if !own && !line.roles.broadcaster {
+            header = header.child(moderation.mute_button(index, line, cx));
+        }
+        content = content.child(header);
+    }
+    content = content.child(bubble);
+    if line.deleted {
+        content = content.child(
             div()
                 .text_xs()
                 .text_color(muted)
-                .child(SharedString::from(clock(
-                    line.received_at.as_unix_ms(),
-                    &TimeZone::system(),
-                ))),
+                .child(t!("chat-deleted-by-platform")),
         );
-        message = message.header(header);
     }
 
-    if line.deleted {
-        message = message.footer(MessageFooter::new().child(t!("chat-deleted-by-platform")));
+    h_flex()
+        .id(("chat-line", index))
+        .role(Role::ListItem)
+        .group("chat-row")
+        .w_full()
+        .items_start()
+        .gap_2()
+        .px_3()
+        .when(group.is_first(), |this| this.pt_3())
+        .when(!group.is_first(), |this| this.pt_1())
+        .when(group.is_last(), |this| this.pb_1())
+        .child(avatar)
+        .child(content)
+}
+
+/// Lo que hace falta para silenciar a alguien desde su mensaje.
+struct Moderation {
+    state: Entity<UiState>,
+    bridge: Rc<EngineBridge>,
+}
+
+impl Moderation {
+    /// Botón que aparece al pasar el ratón por la fila.
+    fn mute_button(&self, index: usize, line: &ChatLine, cx: &App) -> impl IntoElement {
+        let (state, bridge) = (self.state.clone(), self.bridge.clone());
+        let (id, name) = (line.author_id.clone(), line.author.clone());
+        let muted = self
+            .state
+            .read(cx)
+            .settings
+            .settings
+            .chat
+            .ignored_users
+            .iter()
+            .any(|user| {
+                (id.is_some() && user.author_id == id)
+                    || user
+                        .name
+                        .as_deref()
+                        .is_some_and(|other| other.eq_ignore_ascii_case(&name))
+            });
+        div()
+            .when(!muted, |this| {
+                this.invisible()
+                    .group_hover("chat-row", |style| style.visible())
+            })
+            .child(
+                Button::new(("chat-mute", index))
+                    .ghost()
+                    .xsmall()
+                    .icon(Icon::new(CatalogIcon::VolumeX))
+                    .tooltip(if muted {
+                        t!("chat-muted-already")
+                    } else {
+                        t!("chat-mute-user")
+                    })
+                    .disabled(muted)
+                    .on_click(move |_, _, cx| {
+                        let mut rules = state.read(cx).settings.settings.chat.clone();
+                        if mute(&mut rules.ignored_users, id.clone(), &name)
+                            && let Err(error) = bridge.save_chat_rules(rules)
+                        {
+                            log::warn!("chat: no se pudo silenciar: {error}");
+                        }
+                    }),
+            )
     }
-    message
 }
 
 /// Usuario al que pedirle el avatar de `line`, si el evento trae su identificador y es uno válido.
@@ -548,6 +612,8 @@ pub(crate) struct ChatView {
     /// GIF que el scroller ya midió.
     gifs: u64,
     input: Entity<InputState>,
+    panel: Entity<ChatSidePanel>,
+    panel_open: bool,
     /// Por qué no se pudo lanzar el último envío.
     error: Option<String>,
     _observe: Subscription,
@@ -578,7 +644,10 @@ impl ChatView {
                 this.send(window, cx);
             }
         });
+        let panel = cx.new(|cx| ChatSidePanel::new(state.clone(), bridge.clone(), window, cx));
         Self {
+            panel,
+            panel_open: true,
             state,
             bridge,
             scroller,
@@ -652,29 +721,28 @@ impl ChatView {
         cx.notify();
     }
 
-    /// Franja de arriba de la lista: el botón que abre el panel lateral. El contador de mensajes está en la barra de
-    /// estado.
+    /// Franja de arriba de la lista: el botón que muestra u oculta el panel lateral. El contador de
+    /// mensajes está en la barra de estado.
     fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         h_flex().px_3().pb_2().justify_end().child(pressable(
             "press-chat-panel",
             Button::new("chat-panel")
                 .ghost()
                 .small()
-                .icon(IconName::PanelRightOpen)
+                .icon(if self.panel_open {
+                    IconName::PanelRightClose
+                } else {
+                    IconName::PanelRightOpen
+                })
                 .label(t!("chat-panel-open"))
-                .on_click(cx.listener(|this, _, window, cx| this.open_panel(window, cx))),
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.panel_open = !this.panel_open;
+                    // Al cambiar el ancho de la lista cambia el alto de las filas.
+                    this.scroller
+                        .update(cx, |scroller, cx| scroller.remeasure(cx));
+                    cx.notify();
+                })),
         ))
-    }
-
-    /// Abre el panel lateral derecho con los filtros del chat.
-    fn open_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let panel = cx.new(|cx| ChatPanel::new(self.state.clone(), cx));
-        window.open_sheet(cx, move |sheet, _, _| {
-            sheet
-                .title(t!("chat-panel-title"))
-                .size(px(320.0))
-                .child(panel.clone())
-        });
     }
 
     fn composer(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -755,78 +823,14 @@ impl ChatView {
     }
 }
 
-/// Contenido del panel lateral: a qué plataformas se muestra y cuántos mensajes hay de cada una. Elegir una opción
-/// cambia el mismo filtro que el desplegable de enviar.
-struct ChatPanel {
-    state: Entity<UiState>,
-    _observe: Subscription,
-}
-
-impl ChatPanel {
-    fn new(state: Entity<UiState>, cx: &mut Context<Self>) -> Self {
-        let observe = cx.observe(&state, |_, _, cx| cx.notify());
-        Self {
-            state,
-            _observe: observe,
-        }
-    }
-}
-
-impl Render for ChatPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
-        let chat = &self.state.read(cx).chat;
-        let current = chat.filter();
-        let evicted = chat.evicted();
-        let mut options = v_flex().gap_2();
-        for (index, (label, filter)) in send_choices().into_iter().enumerate() {
-            let count = match filter {
-                ChatFilter::All => chat.len(),
-                ChatFilter::Only(platform) => chat.count_for(platform),
-            };
-            let state = self.state.clone();
-            options = options.child(pressable_block(
-                ("press-chat-filter", index),
-                Button::new(("chat-filter", index))
-                    .w_full()
-                    .selected(current == filter)
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .justify_between()
-                            .child(label)
-                            .child(SharedString::from(count.to_string())),
-                    )
-                    .on_click(move |_, _, cx| {
-                        state.update(cx, |state, cx| {
-                            state.chat.set_filter(filter);
-                            cx.notify();
-                        });
-                    }),
-            ));
-        }
-        v_flex()
-            .gap_3()
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(muted)
-                    .child(t!("chat-panel-show")),
-            )
-            .child(options)
-            .when(evicted > 0, |this| {
-                this.child(div().text_xs().text_color(muted).child(t!(
-                    "chat-count-with-evicted",
-                    shown = chat.len(),
-                    evicted = evicted
-                )))
-            })
-    }
-}
-
 impl Render for ChatView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.state.clone();
+        let moderation = Moderation {
+            state: self.state.clone(),
+            bridge: self.bridge.clone(),
+        };
+        let border = cx.theme().border;
         let feed = MessageScroller::new("chat-feed", self.scroller.clone(), move |index, _, cx| {
             let model = state.read(cx);
             match model.chat.visible_at(index) {
@@ -837,19 +841,44 @@ impl Render for ChatView {
                         continues_prev: prev.is_some_and(|p| same_message_group(p, line)),
                         continues_next: next.is_some_and(|n| same_message_group(line, n)),
                     };
-                    chat_row(index, line, group, &model.images, &model.avatars, cx)
-                        .into_any_element()
+                    chat_row(
+                        index,
+                        line,
+                        group,
+                        &model.images,
+                        &model.avatars,
+                        &moderation,
+                        cx,
+                    )
+                    .into_any_element()
                 }
                 None => div().into_any_element(),
             }
         })
         .with_row_style(StyleRefinement::default().pb_0())
         .with_jump_button_label(t!("chat-jump-to-latest"));
-        v_flex()
-            .size_full()
+        let chat = v_flex()
+            .flex_1()
+            .h_full()
+            .min_w(px(0.0))
             .child(self.toolbar(cx))
             .child(div().flex_1().min_h(px(0.0)).child(feed))
-            .child(self.composer(cx))
+            .child(self.composer(cx));
+        h_flex()
+            .size_full()
+            .items_stretch()
+            .child(chat)
+            .when(self.panel_open, |this| {
+                this.child(
+                    div()
+                        .w(px(PANEL_WIDTH))
+                        .flex_none()
+                        .h_full()
+                        .border_l_1()
+                        .border_color(border)
+                        .child(self.panel.clone()),
+                )
+            })
     }
 }
 
