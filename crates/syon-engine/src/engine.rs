@@ -201,6 +201,9 @@ impl Engine {
         if let Some(problem) = &loaded.problem {
             log::warn!("engine: {}", recover(problem, &settings_file));
         }
+        for notice in &loaded.notices {
+            log::warn!("engine: {notice}");
+        }
         if !loaded.warnings.is_empty() {
             log::warn!(
                 "engine: {}",

@@ -10,6 +10,9 @@ pub struct SettingsLoad {
     /// sustituiría esas secciones por sus valores por defecto: el archivo original debe conservarse
     /// antes (véase `recover_sections` en `syon-engine`).
     pub warnings: Vec<String>,
+    /// Ajustes que la lectura tuvo que cambiar sin descartar nada (nombres de comando repetidos). No impiden
+    /// guardar; quien cargue debe decirlos.
+    pub notices: Vec<String>,
 }
 
 /// Puerto de lectura y escritura de los ajustes del usuario.
@@ -82,6 +85,7 @@ mod tests {
             Ok(SettingsLoad {
                 settings: self.0.lock().unwrap().clone().unwrap_or_default(),
                 warnings: Vec::new(),
+                notices: Vec::new(),
             })
         }
 

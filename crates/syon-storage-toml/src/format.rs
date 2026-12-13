@@ -3,7 +3,7 @@ use syon_app::{
     BuiltinCommand, BuiltinRule, ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel,
     LoggingSettings, MAX_COMMAND_COOLDOWN_SECONDS, MAX_SPEECH_CHARS, MinimumChatRole,
     MusicSettings, OverlaySettings, Settings, SettingsLoad, TtsAudioSettings, TtsSettings,
-    TtsSupertonicSettings, TwitchSettings, UiSettings, check_command,
+    TtsSupertonicSettings, TwitchSettings, UiSettings, check_command, resolve_command_names,
 };
 use syon_domain::Platform;
 use toml::{Table, Value};
@@ -741,7 +741,12 @@ pub(crate) fn parse(text: &str) -> Result<SettingsLoad, String> {
     if let Some(ui) = keep(&mut warnings, "ui", ui_section(&table)) {
         settings.ui = ui;
     }
-    Ok(SettingsLoad { settings, warnings })
+    let notices = resolve_command_names(&mut settings);
+    Ok(SettingsLoad {
+        settings,
+        warnings,
+        notices,
+    })
 }
 
 /// Devuelve el valor de una sección leída, o `None` y un aviso si era inválida.

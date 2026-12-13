@@ -19,6 +19,8 @@ pub(crate) struct LoadedSettings {
     /// Secciones inválidas que se descartaron al leer (P18): usan sus valores por defecto y el
     /// resto de los ajustes sigue siendo válido. Se atienden con [`recover_sections`].
     pub(crate) warnings: Vec<String>,
+    /// Nombres de comando repetidos que la lectura resolvió.
+    pub(crate) notices: Vec<String>,
 }
 
 /// Lee los ajustes sin tocar el disco ni fallar (ADR-0010). Si no se pueden leer, devuelve los
@@ -29,11 +31,13 @@ pub(crate) fn read_settings(store: &dyn SettingsStore) -> LoadedSettings {
             settings: load.settings,
             problem: None,
             warnings: load.warnings,
+            notices: load.notices,
         },
         Err(error) => LoadedSettings {
             settings: Settings::default(),
             problem: Some(error),
             warnings: Vec::new(),
+            notices: Vec::new(),
         },
     }
 }
