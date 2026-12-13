@@ -6,7 +6,7 @@ use crate::{
     commands::{authorized, filtered, parse_command},
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
@@ -22,9 +22,12 @@ use tokio::{
 
 const COMMAND: &str = "gif";
 const MAX_QUERY_CHARS: usize = 50;
-/// Con esta espera se hacen como mucho 90 búsquedas por hora; una clave beta admite 100.
-const GLOBAL_COOLDOWN: Duration = Duration::from_secs(40);
-const USER_COOLDOWN: Duration = Duration::from_secs(120);
+/// Búsquedas por hora como máximo; una clave beta de GIPHY admite 100.
+const HOURLY_LIMIT: usize = 90;
+const HOUR: Duration = Duration::from_secs(3600);
+/// Separación mínima entre dos GIF, para que no tapen el chat.
+const GLOBAL_COOLDOWN: Duration = Duration::from_secs(3);
+const USER_COOLDOWN: Duration = Duration::from_secs(10);
 /// GIF pendientes de leer por quien está suscrito.
 const QUEUE: usize = 16;
 
@@ -48,10 +51,11 @@ struct Request {
     query: String,
 }
 
-/// Esperas del comando: una global, por la cuota de GIPHY, y otra por usuario.
+/// Límites del comando: la cuota por hora de GIPHY y una espera corta, global y por usuario.
 #[derive(Default)]
 struct Cooldowns {
-    last: Option<Instant>,
+    /// Cuándo se admitió cada petición de la última hora, de la más antigua a la más reciente.
+    recent: VecDeque<Instant>,
     users: HashMap<String, Instant>,
 }
 
@@ -59,13 +63,21 @@ impl Cooldowns {
     fn admit(&mut self, user: &str, now: Instant) -> bool {
         self.users
             .retain(|_, at| now.duration_since(*at) < USER_COOLDOWN);
+        while self
+            .recent
+            .front()
+            .is_some_and(|at| now.duration_since(*at) >= HOUR)
+        {
+            self.recent.pop_front();
+        }
         let waiting = self
-            .last
-            .is_some_and(|at| now.duration_since(at) < GLOBAL_COOLDOWN);
-        if waiting || self.users.contains_key(user) {
+            .recent
+            .back()
+            .is_some_and(|at| now.duration_since(*at) < GLOBAL_COOLDOWN);
+        if waiting || self.recent.len() >= HOURLY_LIMIT || self.users.contains_key(user) {
             return false;
         }
-        self.last = Some(now);
+        self.recent.push_back(now);
         self.users.insert(user.to_owned(), now);
         true
     }
@@ -170,13 +182,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn respeta_la_espera_global_y_la_de_cada_usuario() {
+    fn un_usuario_puede_volver_a_pedir_tras_la_espera_corta() {
         let mut cooldowns = Cooldowns::default();
         let start = Instant::now();
         assert!(cooldowns.admit("ana", start));
-        assert!(!cooldowns.admit("luis", start + Duration::from_secs(39)));
-        assert!(cooldowns.admit("luis", start + Duration::from_secs(40)));
-        assert!(!cooldowns.admit("ana", start + Duration::from_secs(100)));
-        assert!(cooldowns.admit("ana", start + Duration::from_secs(120)));
+        assert!(!cooldowns.admit("luis", start + Duration::from_secs(2)));
+        assert!(cooldowns.admit("luis", start + Duration::from_secs(3)));
+        assert!(!cooldowns.admit("ana", start + Duration::from_secs(9)));
+        assert!(cooldowns.admit("ana", start + Duration::from_secs(10)));
+    }
+
+    #[test]
+    fn no_pasa_de_la_cuota_por_hora() {
+        let mut cooldowns = Cooldowns::default();
+        let start = Instant::now();
+        for turn in 0..90 {
+            assert!(cooldowns.admit("ana", start + USER_COOLDOWN * turn));
+        }
+        assert!(!cooldowns.admit("ana", start + Duration::from_secs(1000)));
+        assert!(cooldowns.admit("ana", start + HOUR));
     }
 }

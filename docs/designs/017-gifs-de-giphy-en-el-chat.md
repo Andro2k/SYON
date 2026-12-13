@@ -38,7 +38,7 @@ Fuente: <https://developers.giphy.com/docs/api/>, consultada el 2026-12-12.
 | D1 | Clave de API | La crea cada usuario en developers.giphy.com; se define en `SYON_GIPHY_API_KEY` (cambio del autor del 2026-12-13) |
 | D2 | Clasificación del contenido | `rating=g` por defecto, ajustable hasta `pg-13` |
 | D3 | Quién puede usarlo | Desactivado hasta poner la clave; rol mínimo configurable, por defecto todos |
-| D4 | Esperas | 40 s global (como mucho 90 llamadas por hora) y 120 s por usuario |
+| D4 | Esperas | 3 s global, 10 s por usuario y como mucho 90 búsquedas por hora (cambio del autor del 2026-12-13) |
 | D5 | Dónde se ve | Interfaz y overlay de chat; la interfaz primero |
 | D6 | Enlaces de espectadores | No: solo texto de búsqueda |
 
