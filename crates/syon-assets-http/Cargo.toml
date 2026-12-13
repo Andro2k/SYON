@@ -11,6 +11,7 @@ description = "Adaptador del almacén de imágenes de SYON: baja las imágenes d
 syon-app.workspace = true
 syon-domain.workspace = true
 reqwest.workspace = true
+serde_json.workspace = true
 tokio = { workspace = true, features = ["fs"] }
 
 [dev-dependencies]

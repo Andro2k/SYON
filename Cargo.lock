@@ -8008,6 +8008,7 @@ name = "syon-assets-http"
 version = "0.1.0"
 dependencies = [
  "reqwest",
+ "serde_json",
  "syon-app",
  "syon-domain",
  "tokio",
