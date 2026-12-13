@@ -6,9 +6,11 @@
 #![warn(missing_docs)]
 
 mod format;
+mod giphy;
 mod store;
 mod webhooks;
 mod webhooks_format;
 
+pub use giphy::load_giphy_config;
 pub use store::TomlCredentialStore;
 pub use webhooks::TomlWebhookStore;
