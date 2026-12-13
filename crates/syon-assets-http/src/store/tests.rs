@@ -70,7 +70,7 @@ async fn descarga_guarda_y_devuelve_la_ruta() {
 
     let path = store.fetch(&emote(Platform::Twitch, "25")).await.unwrap();
 
-    assert_eq!(path, dir.path().join("images/twitch/25.png"));
+    assert_eq!(path, dir.path().join("emotes/twitch/25.png"));
     assert_eq!(std_fs::read(&path).unwrap(), PNG);
     assert_eq!(server.paths(), ["/twitch/25"]);
 }
@@ -139,7 +139,7 @@ async fn lo_que_no_es_una_imagen_no_se_guarda() {
         .await;
 
     assert_eq!(result, Err(ImageError::NotAnImage));
-    assert!(files_in(&dir.path().join("images/twitch")).is_empty());
+    assert!(files_in(&dir.path().join("emotes/twitch")).is_empty());
 }
 
 #[tokio::test]
@@ -152,7 +152,7 @@ async fn un_estado_de_error_no_se_guarda() {
         .await;
 
     assert_eq!(result, Err(ImageError::Rejected(404)));
-    assert!(files_in(&dir.path().join("images/twitch")).is_empty());
+    assert!(files_in(&dir.path().join("emotes/twitch")).is_empty());
 }
 
 #[tokio::test]
@@ -167,7 +167,7 @@ async fn una_imagen_que_anuncia_demasiado_peso_se_rechaza() {
         .await;
 
     assert_eq!(result, Err(ImageError::TooLarge));
-    assert!(files_in(&dir.path().join("images/twitch")).is_empty());
+    assert!(files_in(&dir.path().join("emotes/twitch")).is_empty());
 }
 
 #[tokio::test]
@@ -212,7 +212,7 @@ async fn no_quedan_archivos_temporales() {
         .await
         .unwrap();
 
-    assert_eq!(files_in(&dir.path().join("images/twitch")), ["25.png"]);
+    assert_eq!(files_in(&dir.path().join("emotes/twitch")), ["25.png"]);
 }
 
 #[tokio::test]

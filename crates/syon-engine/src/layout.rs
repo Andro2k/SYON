@@ -57,6 +57,7 @@ pub(crate) fn migrate_data(paths: &AppPaths) -> Vec<LayoutNote> {
         &paths.webhooks_file(),
         &mut notes,
     );
+    migrate_cache(paths, &mut notes);
     migrate_databases(paths, &mut notes);
     migrate_overlay_token(paths, &mut notes);
     notes
@@ -83,6 +84,38 @@ fn migrate_databases(paths: &AppPaths, notes: &mut Vec<LayoutNote>) {
             }),
         }
     }
+}
+
+/// Reordena la caché: `images` a `emotes` (con los GIF aparte en `gifs`), y el modelo y las voces bajo
+/// `tts/`.
+fn migrate_cache(paths: &AppPaths, notes: &mut Vec<LayoutNote>) {
+    let cache = paths.cache_dir();
+    // Los GIF estaban dentro de `images`: salen antes de renombrarla.
+    move_file(
+        &cache.join("images").join("giphy"),
+        &cache.join("gifs"),
+        notes,
+    );
+    move_file(&cache.join("images"), &cache.join("emotes"), notes);
+    move_file(
+        &cache.join("voices"),
+        &cache.join("tts").join("voices"),
+        notes,
+    );
+
+    let models = cache.join("models");
+    let old = models.join("supertonic-3-int8-2026-05-11");
+    let model = cache.join("tts").join("model");
+    let pending = old.exists() && !model.exists();
+    move_file(&old, &model, notes);
+    if pending && model.exists() {
+        // El modelo no los necesita; si ya no están, no hay nada que hacer.
+        for name in ["LICENSE", "README.md"] {
+            let _ = fs::remove_file(model.join(name));
+        }
+    }
+    // Solo se borra si quedó vacía.
+    let _ = fs::remove_dir(models);
 }
 
 /// Pasa `data/overlay-token` a la sección `[overlay]` de `credentials.toml` y borra el archivo suelto.
@@ -149,6 +182,40 @@ fn move_file(old: &Path, new: &Path, notes: &mut Vec<LayoutNote>) {
 mod tests {
     use super::*;
     use syon_storage_credentials::TomlCredentialStore;
+
+    #[test]
+    fn the_old_cache_moves_under_its_new_names() {
+        let root = std::env::temp_dir().join(format!("syon-layout-cache-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let paths = AppPaths::under(&root);
+        let cache = paths.cache_dir();
+        let model = "models/supertonic-3-int8-2026-05-11";
+        for file in [
+            "images/giphy/a.gif".to_owned(),
+            "images/kick/1.png".to_owned(),
+            "voices/bank.bin".to_owned(),
+            format!("{model}/vocoder.int8.onnx"),
+            format!("{model}/LICENSE"),
+        ] {
+            let path = cache.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, b"x").unwrap();
+        }
+
+        assert!(migrate_layout(&paths).iter().all(|note| !note.warning));
+
+        for file in [
+            "gifs/a.gif",
+            "emotes/kick/1.png",
+            "tts/voices/bank.bin",
+            "tts/model/vocoder.int8.onnx",
+        ] {
+            assert!(cache.join(file).is_file(), "{file}");
+        }
+        assert!(!cache.join("tts/model/LICENSE").exists());
+        assert!(!cache.join("models").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn an_old_layout_moves_once_and_keeps_secrets() {

@@ -41,7 +41,7 @@ flowchart LR
     classDef todo fill:#f7fafc,stroke:#718096,color:#1a202c,stroke-dasharray:5 5
 ```
 
-El trabajador vive en `syon-engine` (`tts.rs`): crea este motor con la carpeta del modelo (`resources/tts/supertonic-multi-lang-v1_0` junto al ejecutable o, si ahí no está completo, `models/supertonic-multi-lang-v1_0` dentro de la carpeta de caché), hace la cola, los filtros y los límites, reproduce con `RodioPlayer` y borra el WAV al terminar. Los ajustes salen de `[tts]` en `settings.toml` (ver `syon-storage-toml`). El nodo con borde grueso es este crate.
+El trabajador vive en `syon-engine` (`tts.rs`): crea este motor con la carpeta del modelo (`resources/tts/supertonic-multi-lang-v1_0` junto al ejecutable o, si ahí no está completo, `tts/model` dentro de la carpeta de caché), hace la cola, los filtros y los límites, reproduce con `RodioPlayer` y borra el WAV al terminar. Los ajustes salen de `[tts]` en `settings.toml` (ver `syon-storage-toml`). El nodo con borde grueso es este crate.
 
 Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores · naranja, engine · gris, binario · rojo, sistemas externos.
 

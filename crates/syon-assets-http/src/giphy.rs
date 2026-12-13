@@ -1,4 +1,4 @@
-//! Adaptador de GIPHY: busca un GIF y lo guarda en `<caché>/images/giphy`. La clave viaja en la dirección de la
+//! Adaptador de GIPHY: busca un GIF y lo guarda en `<caché>/gifs`. La clave viaja en la dirección de la
 //! búsqueda, así que ningún error reproduce el texto de `reqwest`.
 
 use crate::{
@@ -43,7 +43,7 @@ impl fmt::Debug for HttpGifSearch {
 }
 
 impl HttpGifSearch {
-    /// Buscador que guarda bajo `cache_dir/images/giphy`.
+    /// Buscador que guarda bajo `cache_dir/gifs`.
     pub fn new(cache_dir: &Path, api_key: String, rating: GifRating) -> Result<Self, ReqwestError> {
         let client = Client::builder()
             .redirect(Policy::none())
@@ -53,7 +53,7 @@ impl HttpGifSearch {
             .build()?;
         Ok(Self {
             client,
-            folder: cache_dir.join("images").join("giphy"),
+            folder: cache_dir.join("gifs"),
             api_key,
             rating,
             temp_counter: AtomicU64::new(0),

@@ -19,9 +19,9 @@ pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 pub const USER_AGENT: &str = "SYON-Assets/1";
 
 /// Carpeta de las imágenes dentro de la caché.
-const IMAGES_DIR: &str = "images";
+const IMAGES_DIR: &str = "emotes";
 
-/// Guarda las imágenes de emotes en `<caché>/images/<plataforma>/` y las baja de su CDN cuando faltan. Implementa
+/// Guarda las imágenes de emotes en `<caché>/emotes/<plataforma>/` y las baja de su CDN cuando faltan. Implementa
 /// [`ImageStore`].
 #[derive(Debug)]
 pub struct HttpImageStore {
@@ -35,7 +35,7 @@ pub struct HttpImageStore {
 }
 
 impl HttpImageStore {
-    /// Almacén que guarda bajo `cache_dir/images`, con [`CONNECT_TIMEOUT`] y [`REQUEST_TIMEOUT`]. No crea carpetas hasta
+    /// Almacén que guarda bajo `cache_dir/emotes`, con [`CONNECT_TIMEOUT`] y [`REQUEST_TIMEOUT`]. No crea carpetas hasta
     /// que guarda la primera imagen.
     pub fn new(cache_dir: &Path) -> Result<Self, ReqwestError> {
         Self::with_timeouts(cache_dir, CONNECT_TIMEOUT, REQUEST_TIMEOUT)

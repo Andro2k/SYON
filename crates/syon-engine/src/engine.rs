@@ -214,7 +214,7 @@ impl Engine {
         let chat_worker = (!loaded.settings.chat.commands.is_empty())
             .then(|| spawn_chat_worker(&runtime, &bus, &chat, chat_settings.subscribe()));
         let voice_library = VoiceLibrary::new(
-            paths.cache_dir().join("voices"),
+            paths.cache_dir().join("tts").join("voices"),
             loaded.settings.tts.supertonic.voice,
         );
         let tts = loaded.settings.tts.enabled.then(|| {
@@ -370,7 +370,7 @@ impl Engine {
     }
 
     /// Pide la imagen de un emote del chat y entrega la ruta del archivo (o el error) a `done`, desde el runtime del
-    /// engine y sin bloquear a quien llama. La baja del CDN de su plataforma si aún no está en `~/.SYON/cache/images`.
+    /// engine y sin bloquear a quien llama. La baja del CDN de su plataforma si aún no está en `~/.SYON/cache/emotes`.
     pub fn fetch_emote_image(
         &self,
         emote: EmoteImage,

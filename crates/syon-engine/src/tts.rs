@@ -40,8 +40,7 @@ const DROP_WARNING_INTERVAL: Duration = Duration::from_secs(1);
 /// motor sin instalar fallaría con cada mensaje del chat.
 const FAILURE_WARNING_INTERVAL: Duration = Duration::from_secs(10);
 
-/// Carpeta del modelo Supertonic-3, junto al ejecutable en `resources/tts/` o en `models/` dentro de la
-/// caché.
+/// Carpeta del modelo Supertonic-3 junto al ejecutable, en `resources/tts/`. En la caché es `tts/model`.
 const MODEL_DIR_NAME: &str = "supertonic-3-int8-2026-05-11";
 
 /// Si el modelo de voz está instalado, junto al ejecutable o en la caché.
@@ -58,7 +57,7 @@ fn installed_model_dir(cache_dir: &Path) -> PathBuf {
             return beside_executable;
         }
     }
-    cache_dir.join("models").join(MODEL_DIR_NAME)
+    cache_dir.join("tts").join("model")
 }
 
 /// Motor vacío usado mientras el modelo integrado no está disponible.
@@ -338,7 +337,7 @@ impl TtsService {
             settings.queue_size,
             engine,
             player,
-            cache_dir.join("tts"),
+            cache_dir.join("tts").join("clips"),
         )
     }
 
@@ -703,10 +702,7 @@ mod tests {
     fn el_modelo_cae_a_la_carpeta_cache_sin_modelo_instalado() {
         let cache =
             std::env::temp_dir().join(format!("syon-model-fallback-{}", std::process::id()));
-        assert_eq!(
-            installed_model_dir(&cache),
-            cache.join("models").join(MODEL_DIR_NAME)
-        );
+        assert_eq!(installed_model_dir(&cache), cache.join("tts").join("model"));
     }
     use syon_app::{ChatUserFilter, EventSink, MinimumChatRole, PlayFuture, SynthFuture};
     use syon_domain::{ChatMessage, ChatRoles, MessageId, Platform, Timestamp, User};
