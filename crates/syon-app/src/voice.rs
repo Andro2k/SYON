@@ -1,4 +1,4 @@
-//! Voces de la síntesis: qué voces hay y cuáles están en este equipo ([ADR-0047](../../../docs/adr/0047-voces-descargables.md)).
+//! Voces de la síntesis: qué voces hay y cuáles están en este equipo ([ADR-0049](../../../docs/adr/0049-voces-descargables.md)).
 
 /// Cómo suena una voz, para filtrar la lista.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

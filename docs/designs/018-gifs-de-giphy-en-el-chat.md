@@ -1,4 +1,4 @@
-# Diseño 017: comando `!gif` con GIPHY en el chat
+# Diseño 018: comando `!gif` con GIPHY en el chat
 
 - Estado: Aceptado (el autor lo aceptó el 2026-12-12 con D1 a D6)
 - Fase: Transversal

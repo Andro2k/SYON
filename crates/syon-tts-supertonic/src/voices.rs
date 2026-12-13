@@ -1,4 +1,4 @@
-//! Voces de Supertonic-3: las diez del modelo y las descargables (ADR-0047).
+//! Voces de Supertonic-3: las diez del modelo y las descargables (ADR-0049).
 //!
 //! `sherpa-onnx` lee las voces de un solo `voice.bin`, al cargar el modelo: una cabecera de seis `i64` (las
 //! dimensiones de `style_ttl` y de `style_dp`) y después los `f32` de cada tensor, voz tras voz. Para usar una voz

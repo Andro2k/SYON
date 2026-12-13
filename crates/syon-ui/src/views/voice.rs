@@ -1,4 +1,4 @@
-//! Pantalla de Voz (diseño 016 y ADR-0047): probar una frase, elegir la voz y descargar más voces.
+//! Pantalla de Voz (diseño 016 y ADR-0049): probar una frase, elegir la voz y descargar más voces.
 //!
 //! La vista solo manda órdenes al puente y dibuja `UiState::voices`; la voz elegida es la de los ajustes.
 

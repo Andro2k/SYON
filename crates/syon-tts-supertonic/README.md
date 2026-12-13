@@ -1,7 +1,7 @@
 # syon-tts-supertonic
 
 Adaptador del puerto `TtsEngine` de [`syon-app`](../syon-app/README.md) para Supertonic-3 integrado mediante
-`sherpa-onnx`: sintetiza el texto y devuelve un WAV (ver [ADR-0030](../../docs/adr/0030-supertonic-3-sustituye-a-supertonic.md),
+`sherpa-onnx`: sintetiza el texto y devuelve un WAV (ver [ADR-0030](../../docs/adr/0030-supertonic-3-sustituye-a-kokoro.md),
 [diseño 012](../../docs/designs/012-tts-supertonic-3.md) y [ADR-0025](../../docs/adr/0025-sherpa-onnx-integrado.md)).
 
 ## Cómo se conecta
@@ -59,7 +59,7 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 
 ## Voces
 
-`VoiceLibrary` reúne las diez voces del modelo (0 a 9: `F1`…`F5`, `M1`…`M5`) y cuarenta descargables (10 a 49: `P00`…`P39`, [ADR-0047](../../docs/adr/0047-voces-descargables.md)). La descarga se comprueba por tamaño, SHA-256 y forma. Como `sherpa-onnx` solo lee las voces al cargar el modelo, con voces descargadas se escribe un `bank.bin` de cincuenta en la carpeta de voces y el motor recarga antes de la frase siguiente.
+`VoiceLibrary` reúne las diez voces del modelo (0 a 9: `F1`…`F5`, `M1`…`M5`) y cuarenta descargables (10 a 49: `P00`…`P39`, [ADR-0049](../../docs/adr/0049-voces-descargables.md)). La descarga se comprueba por tamaño, SHA-256 y forma. Como `sherpa-onnx` solo lee las voces al cargar el modelo, con voces descargadas se escribe un `bank.bin` de cincuenta en la carpeta de voces y el motor recarga antes de la frase siguiente.
 
 ## Qué no hace
 

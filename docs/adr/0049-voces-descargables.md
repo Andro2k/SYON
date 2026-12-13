@@ -1,4 +1,4 @@
-# ADR-0047: voces descargables de Supertonic-3
+# ADR-0049: voces descargables de Supertonic-3
 
 - Estado: Propuesto
 - Fecha: 2026-12-12

@@ -72,8 +72,8 @@ stateDiagram-v2
 | [0045](0045-conexion-por-plataforma-y-reconexion-automatica.md) | Conexión por plataforma desde Ajustes y reconexión automática | Aceptada |
 | [0046](0046-solver-de-yt-dlp-ejs.md) | Solver de yt-dlp/ejs para el script del reproductor de YouTube | Aceptada |
 | [0047](0047-webview-para-la-sesion-y-el-po-token-de-youtube.md) | Webview nativo de Windows (WebView2) para la sesión y el PO token de YouTube Music | Propuesta |
-| [0047](0047-voces-descargables.md) | Voces descargables de Supertonic-3 | Propuesto |
 | [0048](0048-una-base-sqlite-y-jerarquia-de-syon.md) | Una sola base SQLite y nueva jerarquía de `~/.SYON` | Propuesto |
+| [0049](0049-voces-descargables.md) | Voces descargables de Supertonic-3 | Propuesto |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el
 siguiente número libre y añadir la fila a esta tabla en el mismo commit.

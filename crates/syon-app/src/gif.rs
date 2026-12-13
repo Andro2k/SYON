@@ -1,5 +1,5 @@
 //! Puerto de la búsqueda de GIF para el comando `!gif`
-//! ([diseño 017](../../../docs/designs/017-gifs-de-giphy-en-el-chat.md)).
+//! ([diseño 018](../../../docs/designs/018-gifs-de-giphy-en-el-chat.md)).
 
 use crate::MinimumChatRole;
 use std::{error::Error, fmt, future::Future, path::PathBuf, pin::Pin};

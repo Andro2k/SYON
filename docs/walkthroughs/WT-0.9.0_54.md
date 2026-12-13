@@ -2,7 +2,7 @@
 
 ## Contexto
 
-Pasos 1 a 4 del [diseño 017](../designs/017-gifs-de-giphy-en-el-chat.md), aceptado con D1 a D6.
+Pasos 1 a 4 del [diseño 018](../designs/018-gifs-de-giphy-en-el-chat.md), aceptado con D1 a D6.
 
 ## Cambios por capa
 

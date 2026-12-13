@@ -3,7 +3,7 @@
 ## Contexto
 
 El autor pidió la interfaz de las voces y poder descargar más para probarlas. Supertonic-3 trae diez; se añaden las
-cuarenta de `supertonic-voicelab`, que usan el mismo formato ([ADR-0047](../adr/0047-voces-descargables.md),
+cuarenta de `supertonic-voicelab`, que usan el mismo formato ([ADR-0049](../adr/0049-voces-descargables.md),
 propuesto). Base: `a7e7e4d` (`ui/design-system`). Agente: Claude-D.
 
 ## Cambios por capa

@@ -9,7 +9,7 @@ emotes se pintaban sin él.
 ## Cambios
 
 - `crates/syon-ui/src/views/chat.rs`: cada emote lleva un identificador `emote-<fila>-<posición>`.
-- `docs/designs/017-gifs-de-giphy-en-el-chat.md`: diseño propuesto de `!gif`; sin código.
+- `docs/designs/018-gifs-de-giphy-en-el-chat.md`: diseño propuesto de `!gif`; sin código.
 
 ## Verificación
 
@@ -22,4 +22,4 @@ GPUI detiene la animación cuando la ventana no está activa y cuando el sistema
 
 ## Firma
 
-Firmado: Claude-B · 2026-12-12 · base e9883ad · parches 0001 y 0002 · parcial: falta compilar el arreglo y aceptar el diseño 017
+Firmado: Claude-B · 2026-12-12 · base e9883ad · parches 0001 y 0002 · parcial: falta compilar el arreglo y aceptar el diseño 018

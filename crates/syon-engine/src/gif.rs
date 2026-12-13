@@ -1,4 +1,4 @@
-//! Comando `!gif` ([diseño 017](../../../docs/designs/017-gifs-de-giphy-en-el-chat.md)): escucha el chat, aplica
+//! Comando `!gif` ([diseño 018](../../../docs/designs/018-gifs-de-giphy-en-el-chat.md)): escucha el chat, aplica
 //! filtros, rol y esperas, y anuncia el GIF cuando llega. La red va en su propia tarea, así que el bus no espera.
 
 use crate::{
