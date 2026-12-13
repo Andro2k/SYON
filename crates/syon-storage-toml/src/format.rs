@@ -339,6 +339,7 @@ impl TryFrom<ChatSection> for ChatSettings {
 struct TtsSection {
     enabled: bool,
     read_chat: bool,
+    use_command: bool,
     read_author: bool,
     read_own_messages: bool,
     platforms: Vec<String>,
@@ -390,6 +391,7 @@ impl From<&TtsSettings> for TtsSection {
         Self {
             enabled: settings.enabled,
             read_chat: settings.read_chat,
+            use_command: settings.use_command,
             read_author: settings.read_author,
             read_own_messages: settings.read_own_messages,
             platforms: settings.platforms.iter().map(platform_name).collect(),
@@ -489,6 +491,7 @@ impl TryFrom<TtsSection> for TtsSettings {
         Ok(Self {
             enabled: section.enabled,
             read_chat: section.read_chat,
+            use_command: section.use_command,
             read_author: section.read_author,
             read_own_messages: section.read_own_messages,
             platforms: unique,

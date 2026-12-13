@@ -1218,6 +1218,13 @@ impl EngineBridge {
         self.save_settings("voz", move |engine| engine.save_voice(voice))
     }
 
+    /// Guarda si la voz lee solo lo pedido con `!tts`.
+    pub fn save_tts_use_command(&self, use_command: bool) -> io::Result<()> {
+        self.save_settings("voz", move |engine| {
+            engine.save_tts_use_command(use_command)
+        })
+    }
+
     /// Lee `text` con la voz `voice`. La primera vez carga el modelo, así que puede tardar.
     pub fn preview_voice(&self, voice: u32, text: String) -> io::Result<()> {
         self.spawn_task("voz-prueba", move |engine, sender| {

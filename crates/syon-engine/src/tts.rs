@@ -7,7 +7,7 @@
 use crate::{
     EventBus,
     chat::SenderRegistry,
-    commands::{authorized, contains_any, is_ignored},
+    commands::{authorized, contains_any, is_ignored, parse_command},
 };
 use std::{
     collections::VecDeque,
@@ -357,7 +357,7 @@ impl TtsService {
             while let Some(event) = receiver.recv().await {
                 let text = {
                     let tts = tts.borrow();
-                    if !tts.read_chat {
+                    if !tts.read_chat && !tts.use_command {
                         continue;
                     }
                     let chat = chat.borrow();
@@ -592,7 +592,8 @@ pub(crate) fn speech_for(
 /// - su plataforma está en `[tts] platforms` (vacío admite todas), su autor alcanza `min_role` y no
 ///   está en `ignored_users`;
 /// - no contiene ninguna de las `blocked_phrases` de `[chat]` (el criterio del diseño 005);
-/// - no empieza por el prefijo de comando de `[chat]`, que tiene su propio camino;
+/// - no empieza por el prefijo de comando de `[chat]`, que tiene su propio camino; con `use_command` es al revés:
+///   solo se lee lo que sigue a `!tts`;
 /// - después de limpiarlo queda algo con letras o números.
 pub(crate) fn chat_speech(tts: &TtsSettings, chat: &ChatSettings, event: &Event) -> Option<String> {
     let EventKind::Chat(message) = &event.kind else {
@@ -612,13 +613,20 @@ pub(crate) fn chat_speech(tts: &TtsSettings, chat: &ChatSettings, event: &Event)
     if contains_any(&chat.blocked_phrases, &message.text.to_lowercase()) {
         return None;
     }
-    if !chat.prefix.is_empty() && message.text.trim_start().starts_with(&chat.prefix) {
+    // Los emotes se quitan antes de separar el comando: sus posiciones son las del mensaje entero.
+    let readable = without_emotes(&message.text, &message.emotes);
+    let body = if tts.use_command {
+        let (name, args) = parse_command(&chat.prefix, &readable)?;
+        if !name.eq_ignore_ascii_case("tts") {
+            return None;
+        }
+        args
+    } else if !chat.prefix.is_empty() && message.text.trim_start().starts_with(&chat.prefix) {
         return None;
-    }
-    let spoken = clean(
-        &without_emotes(&message.text, &message.emotes),
-        tts.max_chars.min(MAX_SPEECH_CHARS),
-    )?;
+    } else {
+        readable.as_str()
+    };
+    let spoken = clean(body, tts.max_chars.min(MAX_SPEECH_CHARS))?;
     if !tts.read_author {
         return Some(spoken);
     }
@@ -1016,6 +1024,20 @@ mod tests {
         let mut settings = ChatSettings::default();
         change(&mut settings);
         settings
+    }
+
+    #[test]
+    fn con_use_command_solo_se_lee_lo_que_sigue_a_tts() {
+        let tts = tts_with(|tts| tts.use_command = true);
+        let chat = ChatSettings::default();
+        let read = |text| {
+            let event = chat_event(Platform::Kick, "ana", Some(false), text);
+            chat_speech(&tts, &chat, &event)
+        };
+        assert_eq!(read("!tts hola"), Some("hola".to_owned()));
+        assert_eq!(read("hola"), None);
+        assert_eq!(read("!sr hola"), None);
+        assert_eq!(read("!tts"), None);
     }
 
     fn speech(event: &Event) -> Option<String> {

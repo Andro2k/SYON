@@ -122,6 +122,8 @@ pub struct TtsSettings {
     pub enabled: bool,
     /// Lee en voz alta el chat que pase el filtro.
     pub read_chat: bool,
+    /// Lee solo lo que se pida con `!tts <texto>`, en lugar de todo el chat.
+    pub use_command: bool,
     /// Antepone el nombre del autor a lo leído.
     pub read_author: bool,
     /// Lee también lo que escribe la cuenta con la que SYON inició sesión. Lo que SYON mismo envía al chat
@@ -151,6 +153,7 @@ impl Default for TtsSettings {
         Self {
             enabled: false,
             read_chat: false,
+            use_command: false,
             read_author: false,
             read_own_messages: false,
             platforms: Vec::new(),

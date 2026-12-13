@@ -290,6 +290,12 @@ fn builtin_commands(settings: &Settings, gif_role: Option<MinimumChatRole>) -> V
         }),
     );
     commands.push(builtin(
+        "tts",
+        t!("commands-builtin-tts"),
+        settings.tts.enabled && settings.tts.use_command,
+        settings.tts.min_role,
+    ));
+    commands.push(builtin(
         "gif",
         t!("commands-builtin-gif"),
         gif_role.is_some(),

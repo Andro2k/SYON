@@ -638,6 +638,7 @@ mod tests {
         let mut settings = Settings::default();
         settings.tts.enabled = true;
         settings.tts.read_chat = true;
+        settings.tts.use_command = true;
         settings.tts.read_author = true;
         settings.tts.read_own_messages = true;
         settings.tts.platforms = vec![Platform::Twitch];

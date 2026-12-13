@@ -225,16 +225,14 @@ impl Engine {
                 paths.cache_dir(),
                 &voice_library,
             );
-            if loaded.settings.tts.read_chat {
-                service.read_chat(
-                    runtime.handle(),
-                    &bus,
-                    tts_settings.subscribe(),
-                    chat_settings.subscribe(),
-                    chat.clone(),
-                );
-                log::info!("engine: la voz lee el chat que pase el filtro");
-            }
+            // Siempre suscrita: la lectura se enciende y se apaga en caliente desde la interfaz.
+            service.read_chat(
+                runtime.handle(),
+                &bus,
+                tts_settings.subscribe(),
+                chat_settings.subscribe(),
+                chat.clone(),
+            );
             service
         });
         let overlay = OverlayRuntime::start(
@@ -496,7 +494,7 @@ impl Engine {
             self.paths.cache_dir(),
             &self.voice_library,
         );
-        if self.settings.tts.read_chat {
+        if self.settings.tts.read_chat || self.settings.tts.use_command {
             service.read_chat(
                 self.runtime.handle(),
                 &self.bus,
