@@ -110,11 +110,6 @@ impl AppPaths {
         self.data_dir.join(WEBHOOKS_FILE)
     }
 
-    /// Clave de GIPHY y opciones de `!gif` (`giphy.toml`, en la carpeta de datos). Lleva un secreto.
-    pub fn giphy_file(&self) -> PathBuf {
-        self.data_dir.join("giphy.toml")
-    }
-
     /// Archivo con el token de los overlays (`overlay-token`, en la carpeta de datos). Es un secreto de
     /// sesión, no una preferencia, así que no vive en `settings.toml`.
     pub fn overlay_token_file(&self) -> PathBuf {

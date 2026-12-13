@@ -23,9 +23,9 @@ use crate::{
 use std::{error::Error, fmt, io, net::SocketAddr, path::PathBuf, sync::Arc, time::Instant};
 use syon_app::{
     AlertOverlay, AvatarKey, CatalogError, ChatCommand, ChatSender, ChatSettings, ConnectionStatus,
-    EmoteImage, ImageError, NewReward, OverlayPublisher, PlatformConnector, PlatformReward,
-    Resolution, RewardCatalog, RewardStore, Settings, SettingsStore as _, TtsSettings, VideoId,
-    WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
+    EmoteImage, GifConfig, ImageError, NewReward, OverlayPublisher, PlatformConnector,
+    PlatformReward, Resolution, RewardCatalog, RewardStore, Settings, SettingsStore as _,
+    TtsSettings, VideoId, WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -262,7 +262,6 @@ impl Engine {
         });
         let images = ImageService::start(paths.cache_dir());
         let avatars = AvatarService::start(paths.cache_dir(), runtime.handle());
-        let gifs = GifService::start(runtime.handle(), &bus, &paths, chat_settings.subscribe());
         let mut engine = Self {
             paths,
             settings: loaded.settings,
@@ -282,7 +281,7 @@ impl Engine {
             overlay,
             webhooks,
             images,
-            gifs,
+            gifs: None,
             avatars,
             runtime,
         };
@@ -370,6 +369,17 @@ impl Engine {
         done: impl FnOnce(Result<PathBuf, ImageError>) + Send + 'static,
     ) {
         self.images.fetch(self.runtime.handle(), emote, done);
+    }
+
+    /// Activa `!gif` con `config`. Hay que llamarlo antes de [`Engine::subscribe_gifs`].
+    pub fn start_gifs(&mut self, config: GifConfig) {
+        self.gifs = GifService::start(
+            self.runtime.handle(),
+            &self.bus,
+            self.paths.cache_dir(),
+            config,
+            self.chat_settings.subscribe(),
+        );
     }
 
     /// Los GIF que pide el chat con `!gif`; `None` si no hay clave de GIPHY.

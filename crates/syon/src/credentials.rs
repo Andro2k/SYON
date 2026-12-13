@@ -2,6 +2,7 @@
 //! los adaptadores las reciben por constructor.
 
 use std::env;
+use syon_app::{GifConfig, GifRating, MinimumChatRole};
 use syon_domain::Platform;
 use syon_engine::{AppCredentials, PlatformCredentials};
 
@@ -124,11 +125,67 @@ pub fn all() -> PlatformCredentials {
     }
 }
 
+/// Configuración de `!gif` a partir de los valores de `SYON_GIPHY_API_KEY`, `SYON_GIPHY_RATING` y
+/// `SYON_GIPHY_MIN_ROLE`. Sin clave queda desactivado; un valor no reconocido es un error, para no relajar en
+/// silencio un filtro de contenido o de permisos.
+fn parse_gif(
+    api_key: Option<&str>,
+    rating: Option<&str>,
+    minimum_role: Option<&str>,
+) -> Result<Option<GifConfig>, &'static str> {
+    let Some(api_key) = present(api_key) else {
+        return Ok(None);
+    };
+    let rating = match present(rating) {
+        None | Some("g") => GifRating::G,
+        Some("pg") => GifRating::Pg,
+        Some("pg-13") => GifRating::Pg13,
+        Some(_) => return Err("SYON_GIPHY_RATING debe ser g, pg o pg-13"),
+    };
+    let minimum_role = match present(minimum_role) {
+        None | Some("everyone") => MinimumChatRole::Everyone,
+        Some("subscriber") => MinimumChatRole::Subscriber,
+        Some("vip") => MinimumChatRole::Vip,
+        Some("moderator") => MinimumChatRole::Moderator,
+        Some("broadcaster") => MinimumChatRole::Broadcaster,
+        Some(_) => {
+            return Err(
+                "SYON_GIPHY_MIN_ROLE debe ser everyone, subscriber, vip, moderator o broadcaster",
+            );
+        }
+    };
+    Ok(Some(GifConfig {
+        api_key: api_key.to_owned(),
+        rating,
+        minimum_role,
+    }))
+}
+
+/// Configuración de `!gif` según el entorno actual y la clave incrustada al compilar.
+pub fn gif() -> Result<Option<GifConfig>, &'static str> {
+    let key = env::var("SYON_GIPHY_API_KEY").ok();
+    let rating = env::var("SYON_GIPHY_RATING").ok();
+    let role = env::var("SYON_GIPHY_MIN_ROLE").ok();
+    parse_gif(
+        present(key.as_deref()).or(option_env!("SYON_GIPHY_API_KEY")),
+        rating.as_deref(),
+        role.as_deref(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const KICK: Platform = Platform::Kick;
+
+    #[test]
+    fn gif_sin_clave_queda_desactivado_y_un_rating_adulto_se_rechaza() {
+        assert_eq!(parse_gif(Some(" "), None, None), Ok(None));
+        assert!(parse_gif(Some("abc"), Some("r"), None).is_err());
+        let config = parse_gif(Some("abc"), None, None).unwrap().unwrap();
+        assert_eq!(config.rating, GifRating::G);
+    }
 
     #[test]
     fn el_entorno_gana_a_lo_incrustado() {

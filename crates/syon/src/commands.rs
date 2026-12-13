@@ -70,7 +70,12 @@ pub(crate) fn warning_line(
 /// `syon ui`: arranca el engine, se lo entrega a la interfaz gráfica y espera a que se cierre la ventana.
 pub fn ui() -> ExitCode {
     match start_engine() {
-        Ok(engine) => {
+        Ok(mut engine) => {
+            match credentials::gif() {
+                Ok(Some(config)) => engine.start_gifs(config),
+                Ok(None) => {}
+                Err(reason) => eprintln!("!gif desactivado: {reason}"),
+            }
             syon_ui::run(engine, credentials::all(), env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }

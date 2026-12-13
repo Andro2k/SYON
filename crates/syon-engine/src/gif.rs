@@ -4,18 +4,16 @@
 use crate::{
     EventBus,
     commands::{authorized, filtered, parse_command},
-    paths::AppPaths,
 };
 use std::{
     collections::HashMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Arc,
     time::{Duration, Instant},
 };
 use syon_app::{ChatSettings, GifConfig, GifSearch};
 use syon_assets_http::HttpGifSearch;
 use syon_domain::{Event, EventKind, MessageId, Platform};
-use syon_storage_credentials::load_giphy_config;
 use tokio::{
     runtime::Handle,
     sync::{broadcast, watch},
@@ -80,29 +78,20 @@ pub(crate) struct GifService {
 }
 
 impl GifService {
-    /// Arranca si hay clave en `giphy.toml`. Sin ella no escucha el chat ni hace peticiones; los cambios del
-    /// archivo se leen al reiniciar.
+    /// Empieza a escuchar el chat. Devuelve `None` si no se pudo crear el cliente HTTP.
     pub(crate) fn start(
         runtime: &Handle,
         bus: &EventBus,
-        paths: &AppPaths,
+        cache_dir: &Path,
+        config: GifConfig,
         chat: watch::Receiver<ChatSettings>,
     ) -> Option<Self> {
-        let config = match load_giphy_config(&paths.giphy_file()) {
-            Ok(config) => config?,
-            Err(reason) => {
-                log::warn!("gif: {reason}");
-                return None;
-            }
+        let Ok(search) = HttpGifSearch::new(cache_dir, config.api_key.clone(), config.rating)
+        else {
+            log::warn!("gif: no se pudo crear el cliente HTTP");
+            return None;
         };
-        let search =
-            match HttpGifSearch::new(paths.cache_dir(), config.api_key.clone(), config.rating) {
-                Ok(search) => Arc::new(search) as Arc<dyn GifSearch>,
-                Err(_) => {
-                    log::warn!("gif: no se pudo crear el cliente HTTP");
-                    return None;
-                }
-            };
+        let search: Arc<dyn GifSearch> = Arc::new(search);
         let (sender, _) = broadcast::channel(QUEUE);
         let output = sender.clone();
         let mut receiver = bus.subscribe("gif_chat", 256);

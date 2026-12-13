@@ -78,6 +78,10 @@ Las cuatro variables son `SYON_KICK_CLIENT_ID`, `SYON_KICK_CLIENT_SECRET`,
 ejecutar: las variables presentes en el entorno tienen prioridad sobre las credenciales incrustadas.
 Se necesita la pareja completa de la plataforma que se vaya a usar.
 
+Para el comando `!gif` define `SYON_GIPHY_API_KEY` con una clave de
+[developers.giphy.com](https://developers.giphy.com/). `SYON_GIPHY_RATING` (`g`, `pg` o `pg-13`) y
+`SYON_GIPHY_MIN_ROLE` (`everyone`, `subscriber`, `vip`, `moderator` o `broadcaster`) son opcionales.
+
 ### Activar una plataforma
 
 Crea `settings.toml` en la carpeta de configuración de SYON:

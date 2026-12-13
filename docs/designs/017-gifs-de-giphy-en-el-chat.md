@@ -35,7 +35,7 @@ Fuente: <https://developers.giphy.com/docs/api/>, consultada el 2026-12-12.
 
 | Id | Decisión | Recomendación |
 |----|----------|---------------|
-| D1 | Clave de API | La crea cada usuario en developers.giphy.com; se guarda como secreto junto a los tokens, nunca en `settings.toml` ni en el repositorio |
+| D1 | Clave de API | La crea cada usuario en developers.giphy.com; se define en `SYON_GIPHY_API_KEY` (cambio del autor del 2026-12-13) |
 | D2 | Clasificación del contenido | `rating=g` por defecto, ajustable hasta `pg-13` |
 | D3 | Quién puede usarlo | Desactivado hasta poner la clave; rol mínimo configurable, por defecto todos |
 | D4 | Esperas | 40 s global (como mucho 90 llamadas por hora) y 120 s por usuario |
@@ -44,7 +44,7 @@ Fuente: <https://developers.giphy.com/docs/api/>, consultada el 2026-12-12.
 
 ## 5. Plan de parches
 
-1. Clave y opciones en `giphy.toml`, junto a `credentials.toml` (no en `settings.toml`, por llevar un secreto).
+1. Clave y opciones en las variables `SYON_GIPHY_*`, como las credenciales de las plataformas (ADR-0018).
 2. Puerto `GifSearch` y adaptador de GIPHY con pruebas sobre respuestas fijas.
 3. Comando, esperas y evento en el engine.
 4. Fila del chat de la interfaz con la atribución (la imagen necesita `.id()` para animarse).
