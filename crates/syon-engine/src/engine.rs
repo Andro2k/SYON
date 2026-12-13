@@ -6,6 +6,7 @@ use crate::{
     chat::SenderRegistry,
     commands::ChatAutomation,
     connectors::ConnectorRegistry,
+    gif::{ChatGif, GifService},
     images::ImageService,
     init_logging,
     kick_session::KickSession,
@@ -36,7 +37,7 @@ use syon_tts_supertonic::VoiceLibrary;
 use syon_webhook_reqwest::ReqwestWebhookSender;
 use tokio::{
     runtime::{Builder, Handle, Runtime},
-    sync::watch,
+    sync::{broadcast, watch},
 };
 
 /// Hilos del runtime: la red de dos plataformas no necesita más y SYON es una aplicación de escritorio.
@@ -66,6 +67,7 @@ pub struct Engine {
     overlay: Option<OverlayRuntime>,
     webhooks: Option<WebhookService>,
     images: ImageService,
+    gifs: Option<GifService>,
     avatars: AvatarService,
     // Último campo: se destruye después de detener los conectores en `Drop`.
     runtime: Runtime,
@@ -260,6 +262,7 @@ impl Engine {
         });
         let images = ImageService::start(paths.cache_dir());
         let avatars = AvatarService::start(paths.cache_dir(), runtime.handle());
+        let gifs = GifService::start(runtime.handle(), &bus, &paths, chat_settings.subscribe());
         let mut engine = Self {
             paths,
             settings: loaded.settings,
@@ -279,6 +282,7 @@ impl Engine {
             overlay,
             webhooks,
             images,
+            gifs,
             avatars,
             runtime,
         };
@@ -366,6 +370,11 @@ impl Engine {
         done: impl FnOnce(Result<PathBuf, ImageError>) + Send + 'static,
     ) {
         self.images.fetch(self.runtime.handle(), emote, done);
+    }
+
+    /// Los GIF que pide el chat con `!gif`; `None` si no hay clave de GIPHY.
+    pub fn subscribe_gifs(&self) -> Option<broadcast::Receiver<ChatGif>> {
+        self.gifs.as_ref().map(GifService::subscribe)
     }
 
     /// Pide la carátula de una pista de la música y entrega la ruta del archivo (o el error) a `done`, desde el runtime

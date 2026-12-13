@@ -11,6 +11,7 @@ mod connectors;
 mod credentials;
 mod engine;
 mod event_bus;
+mod gif;
 mod images;
 mod kick_session;
 mod log_file;
@@ -39,6 +40,7 @@ pub use commands::check_pattern;
 pub use credentials::{AppCredentials, PlatformCredentials};
 pub use engine::{Engine, StartError};
 pub use event_bus::EventBus;
+pub use gif::ChatGif;
 pub use logging::{LoggingConfig, LoggingError, init as init_logging};
 pub use login::{LoginError, LoginOutcome};
 pub use music::{
