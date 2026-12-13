@@ -183,6 +183,13 @@ canal. Al arrancar, SYON pregunta una vez a Kick y, si los ids no coinciden, lo 
 - [Registro de dependencias](docs/deps.md)
 - [Walkthroughs](docs/walkthroughs/)
 
+## Descargas y firma de código
+
+Los binarios oficiales para Windows estarán disponibles en [GitHub Releases](https://github.com/Andro2k/SYON/releases).
+
+Free code signing on Windows provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+
 ## Licencia
 
 SYON es software libre bajo la [GNU GPL v3.0 o posterior](LICENSE) ([ADR-0033](docs/adr/0033-licencia-gpl-3-0-or-later.md)).
