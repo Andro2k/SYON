@@ -91,34 +91,7 @@ impl HttpImageStore {
     }
 
     async fn download(&self, emote: &EmoteImage) -> Result<Vec<u8>, ImageError> {
-        let mut response = self
-            .client
-            .get(self.url_for(emote))
-            .send()
-            .await
-            .map_err(|error| ImageError::Unreachable(describe(&error).to_owned()))?;
-        let status = response.status();
-        if !status.is_success() {
-            return Err(ImageError::Rejected(status.as_u16()));
-        }
-        if response
-            .content_length()
-            .is_some_and(|length| length > MAX_IMAGE_BYTES as u64)
-        {
-            return Err(ImageError::TooLarge);
-        }
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|error| ImageError::Unreachable(describe(&error).to_owned()))?
-        {
-            if bytes.len() + chunk.len() > MAX_IMAGE_BYTES {
-                return Err(ImageError::TooLarge);
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-        Ok(bytes)
+        download_bytes(&self.client, &self.url_for(emote)).await
     }
 
     /// Guarda `bytes` en un archivo temporal y lo renombra: la caché no tiene archivos a medias.
@@ -164,6 +137,38 @@ impl ImageStore for HttpImageStore {
     }
 }
 
+/// Baja `url` con `client` y devuelve sus bytes, con las mismas reglas para todo lo que se guarda en la caché: sin seguir
+/// redirecciones, solo con respuesta 2xx y sin pasar de [`MAX_IMAGE_BYTES`], lo diga o no la cabecera de longitud.
+pub(crate) async fn download_bytes(client: &Client, url: &str) -> Result<Vec<u8>, ImageError> {
+    let mut response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|error| ImageError::Unreachable(describe(&error).to_owned()))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(ImageError::Rejected(status.as_u16()));
+    }
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_IMAGE_BYTES as u64)
+    {
+        return Err(ImageError::TooLarge);
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| ImageError::Unreachable(describe(&error).to_owned()))?
+    {
+        if bytes.len() + chunk.len() > MAX_IMAGE_BYTES {
+            return Err(ImageError::TooLarge);
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Ok(bytes)
+}
+
 /// Carpeta de cada plataforma dentro de `images`.
 fn platform_folder(platform: Platform) -> &'static str {
     match platform {
@@ -172,7 +177,7 @@ fn platform_folder(platform: Platform) -> &'static str {
     }
 }
 
-fn storage(error: std::io::Error) -> ImageError {
+pub(crate) fn storage(error: std::io::Error) -> ImageError {
     ImageError::Storage(error.kind().to_string())
 }
 

@@ -1,7 +1,7 @@
 //! Origen de recursos de la ventana: los iconos que trae GPUI Kit más los que SYON añade.
 //!
 //! GPUI Kit incrusta por defecto 101 iconos. Aquí se suman el de mensajes (de su catálogo, por nombre) y los símbolos de
-//! Kick y Twitch, que son archivos de `assets/icons/` (ADR-0041) incrustados al compilar.
+//! Kick y Twitch, que son archivos de `assets/icons/` (ADR-0041) incrustados al compilar, igual que el icono de SYON en SVG.
 
 use gpui_kit::assets::{Assets, icon_assets};
 use gpui_kit::{AssetSource, Result, SharedString};
@@ -9,7 +9,7 @@ use std::borrow::Cow;
 use syon_domain::Platform;
 
 // Mensajes para la barra de estado y los iconos de rol del chat (streamer, moderador, VIP y suscriptor).
-// Y los de recompensas (actualizar y el tipo de medio) y el de filtrar columnas en Comandos. Y uno por cada widget del overlay.
+// Y los de recompensas (actualizar y el tipo de medio) y el de filtrar columnas en Comandos. Y uno por cada widget del overlay. Y los de los controles de la música.
 icon_assets!(
     ExtraIcons,
     [
@@ -33,10 +33,25 @@ icon_assets!(
         Clock,
         Hourglass,
         Timer,
-        Sparkles
+        Sparkles,
+        Play,
+        Pause,
+        SkipForward,
+        VolumeX,
+        Webhook,
+        FolderPlus,
+        GripVertical,
+        Activity,
+        ChartPie,
+        Plug,
+        Terminal
     ]
 );
 
+/// Ruta del icono completo de SYON (el cuadrado oscuro con la marca), el mismo de `syon-1024.png`.
+pub(crate) const SYON_ICON: &str = "icons/syon.svg";
+/// Ruta de la marca de SYON sola, sin fondo, para pintarla con el color del texto.
+pub(crate) const SYON_MARK: &str = "icons/syon-mark.svg";
 /// Ruta del símbolo de Kick.
 pub(crate) const KICK_ICON: &str = "icons/kick.svg";
 /// Ruta del símbolo de Twitch.
@@ -50,6 +65,14 @@ pub(crate) const fn brand(platform: Platform) -> (&'static str, &'static str, u3
     }
 }
 
+const SYON_SVG: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/icons/syon.svg"
+));
+const SYON_MARK_SVG: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/icons/syon-mark.svg"
+));
 const KICK_SVG: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../assets/icons/kick.svg"
@@ -65,6 +88,8 @@ pub(crate) struct AppAssets;
 impl AssetSource for AppAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
         match path {
+            SYON_ICON => Ok(Some(Cow::Borrowed(SYON_SVG))),
+            SYON_MARK => Ok(Some(Cow::Borrowed(SYON_MARK_SVG))),
             KICK_ICON => Ok(Some(Cow::Borrowed(KICK_SVG))),
             TWITCH_ICON => Ok(Some(Cow::Borrowed(TWITCH_SVG))),
             _ => match ExtraIcons.load(path)? {
@@ -78,7 +103,7 @@ impl AssetSource for AppAssets {
         let mut paths = Assets.list(path)?;
         paths.extend(ExtraIcons.list(path)?);
         paths.extend(
-            [KICK_ICON, TWITCH_ICON]
+            [SYON_ICON, SYON_MARK, KICK_ICON, TWITCH_ICON]
                 .into_iter()
                 .filter(|icon| icon.starts_with(path))
                 .map(SharedString::from),
@@ -96,6 +121,8 @@ mod tests {
     #[test]
     fn carga_los_iconos_propios_los_extra_y_los_de_gpui_kit() {
         for path in [
+            SYON_ICON,
+            SYON_MARK,
             KICK_ICON,
             TWITCH_ICON,
             "icons/message-square.svg",

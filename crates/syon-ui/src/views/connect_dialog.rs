@@ -3,7 +3,7 @@
 //! la plataforma queda conectada.
 
 use crate::{
-    assets::brand,
+    assets::{SYON_MARK, brand},
     bridge::EngineBridge,
     i18n::t,
     models::{LoginState, StartState, UiState},
@@ -49,6 +49,9 @@ const fn docs_url(platform: Platform) -> &'static str {
         Platform::Twitch => "https://dev.twitch.tv/docs/authentication/scopes/",
     }
 }
+
+/// Ancho de los tres botones del pie del diálogo, para que no cambien de tamaño con el texto.
+const FOOTER_BUTTON_WIDTH: f32 = 140.0;
 
 /// Un recuadro cuadrado con borde para el logo de cada lado.
 fn tile(border: Hsla) -> Div {
@@ -192,7 +195,7 @@ impl Render for ConnectDialog {
                 h_flex()
                     .items_center()
                     .gap_4()
-                    .child(tile(border).child(div().text_xl().font_bold().child("S")))
+                    .child(tile(border).child(Icon::default().path(SYON_MARK).size_6()))
                     .child(Icon::new(IconName::ArrowRight).text_color(muted))
                     .child(
                         tile(border).child(
@@ -327,7 +330,8 @@ impl Render for ConnectDialog {
             .justify_between()
             .child(
                 Button::new("connect-how")
-                    .icon(IconName::Play)
+                    .w(px(FOOTER_BUTTON_WIDTH))
+                    .icon(IconName::ExternalLink)
                     .label(t!("connect-how"))
                     .on_click(move |_, _, cx| cx.open_url(docs_url(platform))),
             )
@@ -336,11 +340,13 @@ impl Render for ConnectDialog {
                     .gap_2()
                     .child(
                         Button::new("connect-cancel")
+                            .w(px(FOOTER_BUTTON_WIDTH))
                             .label(t!("connect-cancel"))
                             .on_click(|_, window, cx| window.close_dialog(cx)),
                     )
                     .child(
                         Button::new("connect-allow")
+                            .w(px(FOOTER_BUTTON_WIDTH))
                             .primary()
                             .label(if busy {
                                 t!("connect-working")

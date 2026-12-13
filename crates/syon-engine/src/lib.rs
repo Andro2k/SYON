@@ -11,6 +11,7 @@ mod connectors;
 mod credentials;
 mod engine;
 mod event_bus;
+mod gif;
 mod images;
 mod kick_session;
 mod log_file;
@@ -29,6 +30,7 @@ mod rewards;
 mod settings_loading;
 mod subscriber;
 mod tts;
+mod voices;
 mod webhook_events;
 mod webhooks;
 mod widgets;
@@ -38,9 +40,12 @@ pub use commands::check_pattern;
 pub use credentials::{AppCredentials, PlatformCredentials};
 pub use engine::{Engine, StartError};
 pub use event_bus::EventBus;
+pub use gif::ChatGif;
 pub use logging::{LoggingConfig, LoggingError, init as init_logging};
 pub use login::{LoginError, LoginOutcome};
-pub use music::{MusicError, MusicHandle, NowPlayingInfo, PlaylistError, PlaylistPlay, Requested};
+pub use music::{
+    BlockingMusic, MusicError, MusicHandle, NowPlayingInfo, PlaylistError, PlaylistPlay, Requested,
+};
 pub use overlay::{OverlayPage, OverlayUrls, overlay_urls};
 pub use overlay_token::{OverlayTokenFileError, load_or_create as load_or_create_overlay_token};
 pub use paths::{AppPaths, PathsError};
@@ -51,5 +56,6 @@ pub use platforms::{
 pub use rewards::{LogOverlay, RewardObserver, RewardOutcome, RewardService};
 pub use subscriber::SubscriberStats;
 pub use tts::TtsHandle;
+pub use voices::Voices;
 pub use webhook_events::{generate_webhook_secret, new_webhook_endpoint_id, webhook_test_event};
 pub use webhooks::{WebhookStats, WebhookTestReport};

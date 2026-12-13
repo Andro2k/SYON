@@ -1,12 +1,12 @@
 //! El armazón de la ventana: una barra de estado arriba, con el botón que despliega la barra lateral y la miga de
-//! pan; debajo, un riel de iconos a la izquierda y el contenido dentro de un marco. Las pantallas que aún no existen
-//! muestran un esqueleto.
+//! pan; debajo, un riel de iconos a la izquierda y el contenido dentro de un marco. Cada destino tiene su vista.
 
 use crate::i18n::t;
 use crate::press::{pressable, pressable_block};
 use crate::{
     app::{WINDOW_TITLE, confirm_exit},
     appearance,
+    assets::SYON_MARK,
     bridge::EngineBridge,
     models::UiState,
     router::Destination,
@@ -16,8 +16,10 @@ use crate::{
         chat::ChatView,
         commands::CommandsView,
         dashboard::DashboardView,
+        music::MusicView,
         rewards::RewardsView,
         settings::{AppInfo, SettingsView},
+        voice::VoiceView,
         widgets::WidgetsView,
     },
 };
@@ -146,6 +148,8 @@ pub(crate) struct Shell {
     chat: Entity<ChatView>,
     commands: Entity<CommandsView>,
     rewards: Entity<RewardsView>,
+    music: Entity<MusicView>,
+    voice: Entity<VoiceView>,
     widgets: Entity<WidgetsView>,
     status: Entity<StatusInfo>,
     settings: Entity<SettingsView>,
@@ -180,6 +184,14 @@ impl Shell {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| RewardsView::new(state, bridge, window, cx))
         };
+        let music = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| MusicView::new(state, bridge, window, cx))
+        };
+        let voice = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| VoiceView::new(state, bridge, window, cx))
+        };
         let widgets = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| WidgetsView::new(state, bridge, cx))
@@ -211,6 +223,8 @@ impl Shell {
             chat,
             commands,
             rewards,
+            music,
+            voice,
             widgets,
             status,
             _bridge: bridge,
@@ -318,24 +332,20 @@ impl Shell {
                     .gap_2()
                     .items_center()
                     .text_sm()
-                    .child(div().text_color(muted).child("SYON"))
+                    .child(
+                        h_flex()
+                            .gap_1p5()
+                            .items_center()
+                            .text_color(muted)
+                            .child(Icon::default().path(SYON_MARK).size_4())
+                            .child("SYON"),
+                    )
                     .child(separator())
                     .child(div().text_color(muted).child(destination.group()))
                     .child(separator())
                     .child(div().text_color(foreground).child(destination.title())),
             )
             .right(self.status.clone())
-    }
-
-    fn skeleton(&self, destination: Destination, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
-        v_flex()
-            .size_full()
-            .items_center()
-            .justify_center()
-            .gap_2()
-            .child(Icon::new(icon(destination)).size_8().text_color(muted))
-            .child(div().text_color(muted).child(t!("shell-coming-soon")))
     }
 }
 
@@ -359,6 +369,14 @@ impl Render for Shell {
                 .size_full()
                 .child(self.rewards.clone())
                 .into_any_element(),
+            Destination::Music => div()
+                .size_full()
+                .child(self.music.clone())
+                .into_any_element(),
+            Destination::Voice => div()
+                .size_full()
+                .child(self.voice.clone())
+                .into_any_element(),
             Destination::Widgets => div()
                 .size_full()
                 .child(self.widgets.clone())
@@ -367,7 +385,6 @@ impl Render for Shell {
                 .size_full()
                 .child(self.settings.clone())
                 .into_any_element(),
-            other => self.skeleton(other, cx).into_any_element(),
         };
         let body = h_flex().size_full().child(self.sidebar(window, cx)).child(
             v_flex().flex_1().min_w(px(0.0)).h_full().p_2().child(

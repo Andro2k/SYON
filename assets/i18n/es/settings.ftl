@@ -12,9 +12,9 @@ settings-webhooks-group = Webhooks salientes
 settings-webhooks-description = Avisa de suscripciones, seguidores, canjes y más a Discord o a tu propio receptor, con cola, reintentos y firma HMAC.
 
 settings-theme-group = Tema
-settings-theme-title = Tema
-settings-theme-description = Sigue al del sistema o elige uno de la carpeta themes, junto a settings.toml.
+settings-theme-description = Toca un tema para aplicarlo. «Sistema» sigue al aspecto claro u oscuro del sistema.
 settings-theme-system = Sistema
+settings-theme-open-folder = Abrir la carpeta
 
 settings-language-group = Idioma
 settings-language-title = Idioma de la interfaz
@@ -32,8 +32,6 @@ settings-open = Abrir
 settings-open-folder = Abrir carpeta
 settings-show-file = Mostrar archivo
 
-settings-theme-folder-title = Importar temas
-settings-theme-folder-description = Copia un tema (.json, formato de GPUI Kit) a la carpeta themes y aparece en la lista sin reiniciar.
 
 settings-files-group = Archivos
 settings-files-description = Dónde guarda SYON su configuración y su registro.

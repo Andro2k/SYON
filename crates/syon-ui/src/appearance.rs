@@ -162,22 +162,6 @@ pub(crate) fn keeps_in_background(cx: &App) -> bool {
         .is_some_and(|keep| keep.0)
 }
 
-/// Las opciones del selector de tema: «Sistema» y cada tema cargado, claros primero. Valor y texto a mostrar.
-pub(crate) fn theme_choices(cx: &App) -> Vec<(SharedString, SharedString)> {
-    let mut choices = vec![(
-        SharedString::from(UiSettings::SYSTEM),
-        SharedString::from(t!("settings-theme-system")),
-    )];
-    choices.extend(
-        ThemeRegistry::global(cx)
-            .sorted_themes()
-            .into_iter()
-            .filter(|theme| !theme.is_default)
-            .map(|theme| (theme.name.clone(), theme.name.clone())),
-    );
-    choices
-}
-
 /// Las opciones del selector de idioma: «Sistema» y cada idioma que trae la aplicación. Valor y texto a mostrar.
 pub(crate) fn language_choices() -> Vec<(SharedString, SharedString)> {
     let mut choices = vec![(

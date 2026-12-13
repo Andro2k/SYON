@@ -10,9 +10,10 @@ use crate::{
     tts::until_stopped,
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     error::Error,
     fmt,
+    ops::Deref,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -20,11 +21,11 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 use syon_app::{
-    ChatSettings, EnqueueError, MAX_PLAYLIST_TRACKS, MAX_VOLUME, MinimumChatRole, MusicLimits,
-    MusicPlayer, MusicPlayerError, MusicQuery, MusicSettings, MusicState, MusicStore,
+    ChatSettings, EnqueueError, HISTORY_LIMIT, MAX_PLAYLIST_TRACKS, MAX_VOLUME, MinimumChatRole,
+    MusicLimits, MusicPlayer, MusicPlayerError, MusicQuery, MusicSettings, MusicState, MusicStore,
     MusicStoreError, NowPlaying, OverlayEvent, OverlayPublisher, PlayOutcome, Playlist,
-    PlaylistNameError, PlaylistSummary, QueryError, QueueEntry, Requester, Track, TrackAudio,
-    TrackSource, TrackSourceError, TrackSourceFuture, VideoId, classify_music_query,
+    PlaylistNameError, PlaylistSummary, QueryError, QueueEntry, Requester, TopTrack, Track,
+    TrackAudio, TrackSource, TrackSourceError, TrackSourceFuture, VideoId, classify_music_query,
 };
 use syon_domain::{ChatRoles, Event, EventKind, Platform, Timestamp};
 use syon_music_rodio::RodioMusicPlayer;
@@ -165,6 +166,9 @@ pub struct NowPlayingInfo {
     pub entry: QueueEntry,
     /// Está en pausa.
     pub paused: bool,
+    /// Por dónde va, redondeado a segundos para que la interfaz no se redibuje más de una vez por segundo. `None` si
+    /// el reproductor aún no empezó a dar audio.
+    pub position: Option<Duration>,
 }
 
 /// Estado que comparten el manejador, el trabajador y el consumidor del chat.
@@ -469,6 +473,45 @@ fn shorten(text: &str) -> String {
     plain(text).chars().take(MAX_REPLY_TEXT_CHARS).collect()
 }
 
+/// El manejador de la música para quien no corre en el runtime asíncrono, como la interfaz: lo mismo que
+/// [`MusicHandle`] (se usa con `Deref`) más las dos operaciones que consultan YouTube, que aquí esperan la respuesta.
+/// Esas dos bloquean el hilo que las llama: se usan desde un hilo propio, nunca desde una tarea asíncrona ni desde
+/// el hilo de dibujo.
+#[derive(Clone)]
+pub struct BlockingMusic {
+    music: MusicHandle,
+    runtime: Handle,
+}
+
+impl BlockingMusic {
+    pub(crate) fn new(music: MusicHandle, runtime: Handle) -> Self {
+        Self { music, runtime }
+    }
+
+    /// Como [`MusicHandle::request`], esperando a que la fuente responda.
+    pub fn request_blocking(
+        &self,
+        text: &str,
+        requester: Option<Requester>,
+    ) -> Result<Requested, MusicError> {
+        self.runtime.block_on(self.music.request(text, requester))
+    }
+
+    /// Como [`MusicHandle::add_to_playlist`], esperando a que la fuente responda.
+    pub fn add_to_playlist_blocking(&self, name: &str, text: &str) -> Result<Track, PlaylistError> {
+        self.runtime
+            .block_on(self.music.add_to_playlist(name, text))
+    }
+}
+
+impl Deref for BlockingMusic {
+    type Target = MusicHandle;
+
+    fn deref(&self) -> &MusicHandle {
+        &self.music
+    }
+}
+
 /// Manejador de la música. Es barato de clonar: las copias comparten la cola y el trabajador.
 #[derive(Clone)]
 pub struct MusicHandle {
@@ -571,6 +614,16 @@ impl MusicHandle {
         playlist.tracks.push(track.clone());
         self.core.store.save_playlist(&playlist)?;
         Ok(track)
+    }
+
+    /// Borra la playlist `name` con todas sus pistas. No toca la cola.
+    pub fn delete_playlist(&self, name: &str) -> Result<(), PlaylistError> {
+        let name = Playlist::new(name).map_err(PlaylistError::Name)?;
+        if self.core.store.delete_playlist(name.name())? {
+            Ok(())
+        } else {
+            Err(PlaylistError::NotFound)
+        }
     }
 
     /// Quita la pista en esa posición (desde 1) de la playlist y la devuelve.
@@ -685,6 +738,40 @@ impl MusicHandle {
         Some(NowPlayingInfo {
             entry,
             paused: self.core.player.is_paused(),
+            position: self
+                .core
+                .player
+                .position()
+                .map(|position| Duration::from_secs(position.as_secs())),
+        })
+    }
+
+    /// Las últimas pistas que sonaron, sin repetir, la más reciente primero y sin las que fallaron. Si el historial no
+    /// se puede leer, queda vacío y se avisa en el registro.
+    pub fn recent_tracks(&self, limit: usize) -> Vec<Track> {
+        let history = match self.core.store.recent_history(HISTORY_LIMIT) {
+            Ok(history) => history,
+            Err(error) => {
+                log::warn!("música: no se pudo leer el historial: {error}");
+                return Vec::new();
+            }
+        };
+        let mut seen = HashSet::new();
+        history
+            .into_iter()
+            .filter(|item| item.outcome != PlayOutcome::Failed)
+            .map(|item| item.entry.track)
+            .filter(|track| seen.insert(track.id.clone()))
+            .take(limit)
+            .collect()
+    }
+
+    /// Las pistas que más veces sonaron según el historial, con cuántas veces. Si no se puede leer, queda vacío y se
+    /// avisa en el registro.
+    pub fn top_tracks(&self, limit: usize) -> Vec<TopTrack> {
+        self.core.store.top_tracks(limit).unwrap_or_else(|error| {
+            log::warn!("música: no se pudo leer el ranking: {error}");
+            Vec::new()
         })
     }
 

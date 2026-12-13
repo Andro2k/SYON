@@ -6,7 +6,7 @@ use std::{
 };
 use syon_app::{
     HistoryEntry, MAX_PLAYLIST_TRACKS, MusicState, MusicStore, MusicStoreError, PlayOutcome,
-    Playlist, PlaylistSummary, QueueEntry, Requester, Track, VideoId,
+    Playlist, PlaylistSummary, QueueEntry, Requester, TopTrack, Track, VideoId,
 };
 use syon_domain::{Platform, Timestamp};
 
@@ -240,6 +240,35 @@ impl MusicStore for SqliteMusicStore {
                 });
             }
             Ok(history)
+        })
+        .map_err(store_error)
+    }
+
+    fn top_tracks(&self, limit: usize) -> Result<Vec<TopTrack>, MusicStoreError> {
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        self.read(Vec::new(), |connection| {
+            if !connection.table_exists(None, "history")? {
+                return Ok(Vec::new());
+            }
+            // MAX(id) en la lista hace que SQLite tome el resto de columnas de la última vez que sonó la pista.
+            let mut statement = connection.prepare(
+                "SELECT video_id, title, artist, duration_ms, thumbnail, COUNT(*) AS plays, MAX(id) AS last \
+                 FROM history WHERE outcome <> 'failed' GROUP BY video_id \
+                 ORDER BY plays DESC, last DESC LIMIT ?1",
+            )?;
+            let mut rows = statement.query(params![limit])?;
+            let mut top = Vec::new();
+            while let Some(row) = rows.next()? {
+                let plays: i64 = row.get(5)?;
+                top.push(TopTrack {
+                    track: track_from_row(row, 0)?,
+                    plays: u32::try_from(plays).unwrap_or(u32::MAX),
+                });
+            }
+            Ok(top)
         })
         .map_err(store_error)
     }
@@ -714,6 +743,39 @@ mod tests {
         assert_eq!(ultimas[1].entry.requester, Some(ana()));
         assert!(store.recent_history(0).unwrap().is_empty());
         assert_eq!(store.recent_history(100).unwrap().len(), 3);
+    }
+
+    #[test]
+    fn el_ranking_cuenta_lo_que_sono_y_deja_fuera_lo_que_fallo() {
+        let dir = TempDir::new();
+        let store = store(&dir);
+        assert!(store.top_tracks(5).unwrap().is_empty());
+        for (id, ms, outcome) in [
+            (A, 1_000, PlayOutcome::Finished),
+            (B, 2_000, PlayOutcome::Finished),
+            (A, 3_000, PlayOutcome::Skipped),
+            (C, 4_000, PlayOutcome::Failed),
+            (C, 5_000, PlayOutcome::Failed),
+            (C, 6_000, PlayOutcome::Failed),
+            (B, 7_000, PlayOutcome::Finished),
+        ] {
+            let mut item = history(id, ms);
+            item.outcome = outcome;
+            store.record_history(&item).unwrap();
+        }
+
+        let top = store.top_tracks(10).unwrap();
+
+        // A y B suenan dos veces; B sonó después, así que va primero. C solo falló.
+        assert_eq!(
+            top.iter()
+                .map(|item| (item.track.id.as_str().to_owned(), item.plays))
+                .collect::<Vec<_>>(),
+            [(B.to_owned(), 2), (A.to_owned(), 2)]
+        );
+        assert_eq!(store.top_tracks(1).unwrap().len(), 1);
+        assert!(store.top_tracks(0).unwrap().is_empty());
+        assert_eq!(top[0].track.thumbnail, track(B, 200).thumbnail);
     }
 
     #[test]

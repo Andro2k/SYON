@@ -15,7 +15,8 @@ use std::{
 };
 use syon_app::{
     AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, EmoteImage, PlatformReward,
-    RewardMapping, Settings, WebhookEndpoint, WebhookEventType, WebhookFormat, WebhookPlatform,
+    PlaylistSummary, QueueEntry, RewardMapping, Settings, TopTrack, Track, VideoId, VoiceEntry,
+    WebhookEndpoint, WebhookEventType, WebhookFormat, WebhookPlatform,
 };
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
 use syon_engine::{LoginOutcome, NowPlayingInfo, OverlayPage, WebhookTestReport};
@@ -28,7 +29,7 @@ pub const ACTIVITY_CAPACITY: usize = 50;
 pub const PLATFORMS: [Platform; 2] = [Platform::Kick, Platform::Twitch];
 
 /// Posición de la plataforma en [`PLATFORMS`].
-const fn platform_slot(platform: Platform) -> usize {
+pub(crate) const fn platform_slot(platform: Platform) -> usize {
     match platform {
         Platform::Kick => 0,
         Platform::Twitch => 1,
@@ -60,6 +61,8 @@ pub struct ChatLine {
     pub received_at: Timestamp,
     /// La plataforma lo borró: se dibuja tachado o atenuado.
     pub deleted: bool,
+    /// GIF que pidió con `!gif`, cuando ya está en la caché.
+    pub gif: Option<std::path::PathBuf>,
 }
 
 /// Qué plataformas muestra el chat.
@@ -101,6 +104,8 @@ pub struct ChatModel {
     evicted_by: [u64; PLATFORMS.len()],
     filter: ChatFilter,
     last_send: Vec<ChatSendReport>,
+    /// GIF añadidos a filas: la vista lo compara para volver a medirlas.
+    gif_count: u64,
 }
 
 impl ChatModel {
@@ -113,7 +118,35 @@ impl ChatModel {
             evicted_by: [0; PLATFORMS.len()],
             filter: ChatFilter::All,
             last_send: Vec::new(),
+            gif_count: 0,
         }
+    }
+
+    /// Añade el GIF a la fila que lo pidió, si sigue en el chat. Devuelve `true` si cambió.
+    pub fn attach_gif(
+        &mut self,
+        platform: Platform,
+        id: &syon_domain::MessageId,
+        path: std::path::PathBuf,
+    ) -> bool {
+        let line = self
+            .lines
+            .iter_mut()
+            .rev()
+            .find(|line| line.platform == platform && line.id == *id);
+        match line {
+            Some(line) if !line.deleted => {
+                line.gif = Some(path);
+                self.gif_count += 1;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Cuántos GIF se han añadido.
+    pub fn gif_count(&self) -> u64 {
+        self.gif_count
     }
 
     /// Aplica un evento del bus: añade un mensaje de chat o marca como borrado el que dice el evento.
@@ -139,6 +172,7 @@ impl ChatModel {
                     emotes: message.emotes.clone(),
                     received_at: event.received_at,
                     deleted: false,
+                    gif: None,
                 });
                 true
             }
@@ -587,12 +621,135 @@ pub struct MusicModel {
     pub available: bool,
     /// La pista que suena y si está en pausa.
     pub now_playing: Option<NowPlayingInfo>,
-    /// Pistas que esperan, sin contar la que suena.
-    pub queued: usize,
+    /// Pistas que esperan, sin contar la que suena, en el orden en que sonarán.
+    pub queue: Vec<QueueEntry>,
     /// Volumen, de 0 a 100.
     pub volume: u8,
     /// Por qué no sonó la última pista que falló, si falló.
     pub failure: Option<String>,
+}
+
+/// Una playlist abierta: su nombre y sus pistas, en orden.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistContents {
+    /// Nombre de la playlist.
+    pub name: String,
+    /// Sus pistas.
+    pub tracks: Vec<Track>,
+}
+
+/// Lo que se sabe de las playlists guardadas.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MusicLibraryData {
+    /// Las playlists, con cuántas pistas tiene cada una.
+    pub playlists: Vec<PlaylistSummary>,
+    /// La playlist abierta, si hay una y existe.
+    pub selected: Option<PlaylistContents>,
+    /// Por qué no se pudieron leer, si falló.
+    pub error: Option<String>,
+    /// `true` cuando ya se leyeron al menos una vez.
+    pub loaded: bool,
+}
+
+/// Cómo salió la última orden de música que pidió la persona.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MusicFeedback {
+    /// `true` si salió bien.
+    pub ok: bool,
+    /// Qué pasó, en una línea.
+    pub text: String,
+}
+
+/// Las playlists y el aviso de la última orden de la pantalla de música.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MusicLibrary {
+    data: MusicLibraryData,
+    feedback: Option<MusicFeedback>,
+}
+
+impl MusicLibrary {
+    /// Las playlists leídas.
+    pub fn data(&self) -> &MusicLibraryData {
+        &self.data
+    }
+
+    /// El aviso de la última orden, si hay uno.
+    pub fn feedback(&self) -> Option<&MusicFeedback> {
+        self.feedback.as_ref()
+    }
+
+    /// Cambia las playlists leídas.
+    pub fn set_data(&mut self, data: MusicLibraryData) {
+        self.data = MusicLibraryData {
+            loaded: true,
+            ..data
+        };
+    }
+
+    /// Anota cómo salió la última orden.
+    pub fn set_feedback(&mut self, feedback: MusicFeedback) {
+        self.feedback = Some(feedback);
+    }
+}
+
+/// Las voces de la pantalla de voz, lo que se está descargando y el último error.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct VoicesModel {
+    /// Las voces del modelo y las descargables; vacío hasta que el puente las lee.
+    pub entries: Vec<VoiceEntry>,
+    /// Si el modelo de voz está instalado.
+    pub model_installed: bool,
+    /// Voces que se están descargando.
+    pub downloading: Vec<u32>,
+    /// Por qué falló la última orden.
+    pub error: Option<String>,
+}
+
+/// Las pistas recientes y las más oídas, para las listas de la pantalla de música.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct MusicHistoryData {
+    /// Las últimas pistas que sonaron, sin repetir, la más reciente primero.
+    pub recent: Vec<Track>,
+    /// Las que más veces sonaron, de más a menos.
+    pub top: Vec<TopTrack>,
+    /// `true` cuando ya se leyeron al menos una vez.
+    pub loaded: bool,
+}
+
+/// Carátulas de las pistas que la pantalla de música ha pedido. Usa los mismos estados que los emotes: se pide una
+/// vez por sesión y una carátula que falló no se vuelve a pedir.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CoversModel {
+    images: HashMap<VideoId, EmoteImageState>,
+}
+
+impl CoversModel {
+    /// Archivo de la carátula de `id`, si ya está lista.
+    pub fn path(&self, id: &VideoId) -> Option<&Path> {
+        match self.images.get(id) {
+            Some(EmoteImageState::Ready(path)) => Some(path),
+            _ => None,
+        }
+    }
+
+    /// Marca como `Loading` las pistas de `wanted` con miniatura que aún no se han pedido y las devuelve, sin
+    /// repetidas, para que quien llama las pida al engine.
+    pub fn request(&mut self, wanted: impl IntoIterator<Item = Track>) -> Vec<Track> {
+        let mut to_fetch = Vec::new();
+        for track in wanted {
+            if track.thumbnail.is_some() && !self.images.contains_key(&track.id) {
+                self.images
+                    .insert(track.id.clone(), EmoteImageState::Loading);
+                to_fetch.push(track);
+            }
+        }
+        to_fetch
+    }
+
+    /// Anota el resultado de pedir la carátula de `id`. `true` si cambió algo.
+    pub fn set(&mut self, id: VideoId, state: EmoteImageState) -> bool {
+        self.images.insert(id, state.clone()) != Some(state)
+    }
 }
 
 /// Los overlays: dónde escucha el servidor y las direcciones de sus páginas.
@@ -762,7 +919,12 @@ pub struct SessionStats {
     messages: [u64; PLATFORMS.len()],
     chatters: HashMap<(Platform, String), u64>,
     commands: HashMap<String, u64>,
+    /// Mensajes por minuto y plataforma, del minuto más antiguo al más reciente.
+    activity: VecDeque<(i64, [u64; PLATFORMS.len()])>,
 }
+
+/// Cuántos minutos de actividad del chat se guardan.
+pub const ACTIVITY_MINUTES: i64 = 30;
 
 impl SessionStats {
     /// Cuenta un mensaje del chat; lo que escribe el propio bot no cuenta.
@@ -774,6 +936,7 @@ impl SessionStats {
             return;
         }
         self.messages[platform_slot(event.platform)] += 1;
+        self.record_minute(event.platform, event.received_at.as_unix_ms());
         let key = (event.platform, message.author.name.clone());
         if self.chatters.len() < MAX_CHATTERS || self.chatters.contains_key(&key) {
             *self.chatters.entry(key).or_default() += 1;
@@ -794,6 +957,46 @@ impl SessionStats {
         if let Some(command) = used {
             *self.commands.entry(command.name.clone()).or_default() += 1;
         }
+    }
+
+    fn record_minute(&mut self, platform: Platform, unix_ms: i64) {
+        let minute = unix_ms.div_euclid(60_000);
+        let slot = platform_slot(platform);
+        let latest = self.activity.back().map(|(last, _)| *last);
+        if latest.is_none_or(|last| minute > last) {
+            self.activity.push_back((minute, [0; PLATFORMS.len()]));
+        }
+        // Los eventos de dos plataformas pueden llegar desordenados alrededor del cambio de minuto.
+        if let Some((_, counts)) = self.activity.iter_mut().rev().find(|(m, _)| *m <= minute) {
+            counts[slot] += 1;
+        }
+        let newest = latest.map_or(minute, |last| last.max(minute));
+        while self
+            .activity
+            .front()
+            .is_some_and(|(m, _)| *m <= newest - ACTIVITY_MINUTES)
+        {
+            self.activity.pop_front();
+        }
+    }
+
+    /// Los últimos [`ACTIVITY_MINUTES`] minutos hasta el del último mensaje, con ceros en los
+    /// minutos sin chat: inicio del minuto en milisegundos Unix y mensajes por plataforma.
+    /// Vacío si todavía no ha llegado ningún mensaje.
+    pub fn activity(&self) -> Vec<(i64, [u64; PLATFORMS.len()])> {
+        let Some(&(newest, _)) = self.activity.back() else {
+            return Vec::new();
+        };
+        (newest - ACTIVITY_MINUTES + 1..=newest)
+            .map(|minute| {
+                let counts = self
+                    .activity
+                    .iter()
+                    .find(|(m, _)| *m == minute)
+                    .map_or([0; PLATFORMS.len()], |(_, counts)| *counts);
+                (minute * 60_000, counts)
+            })
+            .collect()
     }
 
     /// Mensajes recibidos de `platform`.
@@ -858,6 +1061,14 @@ pub struct UiState {
     pub webhooks: WebhooksModel,
     /// Música.
     pub music: MusicModel,
+    /// Playlists y aviso de la última orden de música.
+    pub music_library: MusicLibrary,
+    /// Pistas recientes y ranking de la música.
+    pub music_history: MusicHistoryData,
+    /// Las voces de la síntesis.
+    pub voices: VoicesModel,
+    /// Carátulas de la música.
+    pub covers: CoversModel,
     /// Overlays.
     pub overlays: OverlaysModel,
     /// Eventos perdidos.
@@ -881,6 +1092,10 @@ impl UiState {
             rewards: RewardsModel::default(),
             webhooks: WebhooksModel::default(),
             music: MusicModel::default(),
+            music_library: MusicLibrary::default(),
+            music_history: MusicHistoryData::default(),
+            voices: VoicesModel::default(),
+            covers: CoversModel::default(),
             overlays: OverlaysModel::default(),
             bus: BusLoad::default(),
             images: EmoteImagesModel::default(),
@@ -985,6 +1200,41 @@ impl UiState {
                 true
             }
             UiMessage::Music(music) => replace(&mut self.music, music),
+            UiMessage::MusicLibrary(data) => {
+                self.music_library.set_data(data);
+                true
+            }
+            UiMessage::MusicHistory(data) => replace(
+                &mut self.music_history,
+                MusicHistoryData {
+                    loaded: true,
+                    ..data
+                },
+            ),
+            UiMessage::Cover { id, state } => self.covers.set(id, state),
+            UiMessage::Gif { platform, id, path } => self.chat.attach_gif(platform, &id, path),
+            UiMessage::Voices {
+                entries,
+                model_installed,
+            } => {
+                self.voices.entries = entries;
+                self.voices.model_installed = model_installed;
+                true
+            }
+            UiMessage::VoiceDownloading(voice) => {
+                self.voices.downloading.push(voice);
+                self.voices.error = None;
+                true
+            }
+            UiMessage::VoiceDownloaded(voice) => {
+                self.voices.downloading.retain(|id| *id != voice);
+                true
+            }
+            UiMessage::VoiceError(error) => replace(&mut self.voices.error, error),
+            UiMessage::MusicFeedback(feedback) => {
+                self.music_library.set_feedback(feedback);
+                true
+            }
             UiMessage::Overlays(overlays) => replace(&mut self.overlays, overlays),
             UiMessage::ChatSent(reports) => {
                 self.chat.set_last_send(reports);
@@ -1484,5 +1734,71 @@ mod tests {
 
         assert!(changed);
         assert_eq!(state.images.path(&emote("25")), Some(Path::new("25.png")));
+    }
+
+    #[test]
+    fn las_caratulas_se_piden_una_vez_y_solo_si_la_pista_tiene_miniatura() {
+        let track = |id: &str, thumbnail: Option<&str>| Track {
+            id: VideoId::parse(id).unwrap(),
+            title: "t".to_owned(),
+            artist: "a".to_owned(),
+            duration: std::time::Duration::from_secs(1),
+            thumbnail: thumbnail.map(str::to_owned),
+        };
+        let mut covers = CoversModel::default();
+        let con = track("AAAAAAAAAAA", Some("https://i.ytimg.com/a.jpg"));
+        let sin = track("BBBBBBBBBBB", None);
+
+        let first = covers.request([con.clone(), sin.clone(), con.clone()]);
+        let again = covers.request([con.clone()]);
+
+        assert_eq!(first, vec![con.clone()]);
+        assert!(again.is_empty());
+        assert!(covers.path(&con.id).is_none());
+        assert!(covers.set(
+            con.id.clone(),
+            EmoteImageState::Ready(PathBuf::from("a.jpg"))
+        ));
+        assert_eq!(covers.path(&con.id), Some(Path::new("a.jpg")));
+        assert!(covers.request([sin]).is_empty());
+    }
+
+    #[test]
+    fn la_biblioteca_de_musica_guarda_playlists_y_el_ultimo_aviso() {
+        let mut state = UiState::new(Settings::default());
+        assert!(!state.music_library.data().loaded);
+        let data = MusicLibraryData {
+            playlists: vec![PlaylistSummary {
+                name: "rock".to_owned(),
+                tracks: 2,
+            }],
+            ..MusicLibraryData::default()
+        };
+        state.apply(UiMessage::MusicLibrary(data));
+        assert!(state.music_library.data().loaded);
+        assert_eq!(state.music_library.data().playlists.len(), 1);
+        state.apply(UiMessage::MusicFeedback(MusicFeedback {
+            ok: false,
+            text: "no".to_owned(),
+        }));
+        assert_eq!(state.music_library.feedback().map(|f| f.ok), Some(false));
+    }
+
+    #[test]
+    fn la_actividad_rellena_los_minutos_sin_chat_y_olvida_los_viejos() {
+        let mut session = SessionStats::default();
+        assert!(session.activity().is_empty());
+
+        session.record_minute(Platform::Kick, 0);
+        session.record_minute(Platform::Kick, 120_000);
+        let activity = session.activity();
+        let total = |counts: &[u64; PLATFORMS.len()]| counts.iter().sum::<u64>();
+        assert_eq!(activity.len(), ACTIVITY_MINUTES as usize);
+        assert_eq!(activity.iter().map(|(_, c)| total(c)).sum::<u64>(), 2);
+        assert_eq!(activity.last().map(|(ms, _)| *ms), Some(120_000));
+
+        session.record_minute(Platform::Twitch, ACTIVITY_MINUTES * 60_000 + 120_000);
+        let activity = session.activity();
+        assert_eq!(activity.iter().map(|(_, c)| total(c)).sum::<u64>(), 1);
     }
 }

@@ -97,6 +97,103 @@ pub fn add(
     Ok(())
 }
 
+/// Qué hacer con el secreto de un destino que se edita.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SecretChange {
+    /// Dejar el que tiene (o la falta de él).
+    Keep,
+    /// Dejar de firmar.
+    Remove,
+    /// Firmar con este secreto, en lugar del anterior.
+    Set(String),
+}
+
+/// Lo que la persona cambió en el formulario de un destino que ya existe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditWebhook {
+    /// Nombre que se muestra.
+    pub name: String,
+    /// Dirección nueva. `None` (o vacía) deja la que tiene, que la interfaz nunca vuelve a mostrar.
+    pub url: Option<String>,
+    /// Formato de la carga.
+    pub format: WebhookFormat,
+    /// Eventos que recibe.
+    pub events: BTreeSet<WebhookEventType>,
+    /// Orígenes de los que recibe eventos.
+    pub platforms: BTreeSet<WebhookPlatform>,
+    /// Qué hacer con el secreto.
+    pub secret: SecretChange,
+}
+
+/// El destino `current` con los cambios de `edit`: conserva el identificador, si está activo, y la dirección y el secreto
+/// que no se tocaron. Con formato Discord no queda firma.
+pub fn build_edited(
+    current: &WebhookEndpoint,
+    edit: EditWebhook,
+) -> Result<WebhookEndpoint, WebhookEndpointError> {
+    let url = match edit.url.as_deref().map(str::trim) {
+        Some(url) if !url.is_empty() => WebhookUrl::parse(url)?,
+        _ => current.url.clone(),
+    };
+    let secret = if edit.format == WebhookFormat::Discord {
+        None
+    } else {
+        match edit.secret {
+            SecretChange::Keep => current.secret.clone(),
+            SecretChange::Remove => None,
+            SecretChange::Set(secret) if secret.trim().is_empty() => current.secret.clone(),
+            SecretChange::Set(secret) => Some(WebhookSecret::new(secret.trim())?),
+        }
+    };
+    let endpoint = WebhookEndpoint {
+        id: current.id.clone(),
+        name: edit.name.trim().to_owned(),
+        url,
+        format: edit.format,
+        events: edit.events,
+        platforms: edit.platforms,
+        secret,
+        enabled: current.enabled,
+    };
+    endpoint.validate()?;
+    Ok(endpoint)
+}
+
+/// Comprueba de `edit` lo que se puede saber sin leer el archivo (nombre, eventos, orígenes, dirección y secreto nuevos),
+/// para avisar en el formulario sin cerrarlo. No mira nombres repetidos ni la dirección guardada.
+pub fn precheck_edit(edit: &EditWebhook) -> Result<(), WebhookEndpointError> {
+    let stand_in = build_endpoint(
+        NewWebhook {
+            name: "destino".to_owned(),
+            url: "https://example.com/".to_owned(),
+            format: WebhookFormat::Generic,
+            events: BTreeSet::from([WebhookEventType::Reward]),
+            platforms: BTreeSet::from([WebhookPlatform::Kick]),
+            secret: String::new(),
+        },
+        "destino".to_owned(),
+    )?;
+    build_edited(&stand_in, edit.clone()).map(drop)
+}
+
+/// Guarda los cambios del destino `id`. Falla si ya no existe o si el resultado no es válido.
+pub fn edit(
+    store: &dyn WebhookEndpointStore,
+    id: &str,
+    edit: EditWebhook,
+) -> Result<(), WebhookAdminError> {
+    let mut endpoints = store.load()?;
+    let index = endpoints
+        .iter()
+        .position(|endpoint| endpoint.id == id)
+        .ok_or(WebhookAdminError::NotFound)?;
+    endpoints[index] =
+        build_edited(&endpoints[index], edit).map_err(WebhookAdminError::Endpoint)?;
+    validate_endpoints(&endpoints).map_err(WebhookAdminError::List)?;
+    store.save(&endpoints)?;
+    Ok(())
+}
+
 /// Activa o desactiva el destino `id`.
 pub fn set_enabled(
     store: &dyn WebhookEndpointStore,
@@ -248,6 +345,119 @@ mod tests {
         assert!(matches!(
             remove(&store, "a1"),
             Err(WebhookAdminError::NotFound)
+        ));
+    }
+
+    fn edit_of(name: &str) -> EditWebhook {
+        EditWebhook {
+            name: name.to_owned(),
+            url: None,
+            format: WebhookFormat::Generic,
+            events: BTreeSet::from([WebhookEventType::Reward]),
+            platforms: BTreeSet::from([WebhookPlatform::Kick]),
+            secret: SecretChange::Keep,
+        }
+    }
+
+    #[test]
+    fn editar_sin_tocar_la_direccion_ni_el_secreto_los_conserva() {
+        let store = MemoryStore::default();
+        add(&store, form("Casa"), "a1".to_owned()).unwrap();
+        set_enabled(&store, "a1", false).unwrap();
+        let before = store.load().unwrap().remove(0);
+
+        let mut change = edit_of("Casa nueva");
+        change.events = BTreeSet::from([WebhookEventType::Follow, WebhookEventType::Chat]);
+        edit(&store, "a1", change).unwrap();
+
+        let after = store.load().unwrap().remove(0);
+        assert_eq!(after.name, "Casa nueva");
+        assert_eq!(after.id, "a1");
+        assert!(!after.enabled);
+        assert_eq!(after.url, before.url);
+        assert_eq!(after.secret, before.secret);
+        assert_eq!(after.events.len(), 2);
+    }
+
+    #[test]
+    fn editar_puede_cambiar_la_direccion_y_el_secreto_o_quitar_la_firma() {
+        let store = MemoryStore::default();
+        add(&store, form("Casa"), "a1".to_owned()).unwrap();
+
+        let mut change = edit_of("Casa");
+        change.url = Some("https://example.org/otro".to_owned());
+        change.secret = SecretChange::Set(" nuevo ".to_owned());
+        edit(&store, "a1", change).unwrap();
+        let saved = store.load().unwrap().remove(0);
+        assert_eq!(saved.url.host(), "example.org");
+        assert_eq!(saved.secret.as_ref().unwrap().expose(), "nuevo");
+
+        let mut change = edit_of("Casa");
+        change.secret = SecretChange::Remove;
+        edit(&store, "a1", change).unwrap();
+        assert!(store.load().unwrap()[0].secret.is_none());
+    }
+
+    #[test]
+    fn un_secreto_nuevo_vacio_conserva_el_actual_y_discord_no_firma() {
+        let store = MemoryStore::default();
+        add(&store, form("Casa"), "a1".to_owned()).unwrap();
+
+        let mut change = edit_of("Casa");
+        change.secret = SecretChange::Set("  ".to_owned());
+        edit(&store, "a1", change).unwrap();
+        assert!(store.load().unwrap()[0].secret.is_some());
+
+        let mut change = edit_of("Casa");
+        change.format = WebhookFormat::Discord;
+        change.url = Some("https://discord.com/api/webhooks/1/t".to_owned());
+        edit(&store, "a1", change).unwrap();
+        let saved = store.load().unwrap().remove(0);
+        assert_eq!(saved.format, WebhookFormat::Discord);
+        assert!(saved.secret.is_none());
+    }
+
+    #[test]
+    fn una_edicion_invalida_no_guarda_nada() {
+        let store = MemoryStore::default();
+        add(&store, form("Casa"), "a1".to_owned()).unwrap();
+        add(&store, form("Otra"), "a2".to_owned()).unwrap();
+        let before = store.load().unwrap();
+
+        let mut no_events = edit_of("Casa");
+        no_events.events.clear();
+        assert!(matches!(
+            edit(&store, "a1", no_events),
+            Err(WebhookAdminError::Endpoint(WebhookEndpointError::NoEvents))
+        ));
+        let mut bad_url = edit_of("Casa");
+        bad_url.url = Some("no es una dirección".to_owned());
+        assert!(edit(&store, "a1", bad_url).is_err());
+        assert!(matches!(
+            edit(&store, "a1", edit_of("OTRA")),
+            Err(WebhookAdminError::List(_))
+        ));
+        assert!(matches!(
+            edit(&store, "nada", edit_of("Casa")),
+            Err(WebhookAdminError::NotFound)
+        ));
+        assert_eq!(store.load().unwrap(), before);
+    }
+
+    #[test]
+    fn la_comprobacion_previa_avisa_de_lo_que_se_sabe_sin_leer_el_archivo() {
+        assert!(precheck_edit(&edit_of("Casa")).is_ok());
+        let mut no_name = edit_of("  ");
+        no_name.url = None;
+        assert!(matches!(
+            precheck_edit(&no_name),
+            Err(WebhookEndpointError::EmptyName)
+        ));
+        let mut no_platforms = edit_of("Casa");
+        no_platforms.platforms.clear();
+        assert!(matches!(
+            precheck_edit(&no_platforms),
+            Err(WebhookEndpointError::NoPlatforms)
         ));
     }
 }

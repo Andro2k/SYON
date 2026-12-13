@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/Andro2k/syon/actions/workflows/ci.yml"><img src="https://github.com/Andro2k/syon/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://syonbot.netlify.app"><img src="https://api.netlify.com/api/v1/badges/7c720036-9165-4ec9-90c6-a6c8585f0d25/deploy-status" alt="Netlify Status"></a>
   <img src="https://img.shields.io/badge/Rust-1.100.1-dea584?logo=rust&logoColor=white" alt="Rust 1.100.1">
   <img src="https://img.shields.io/badge/plataformas-Kick%20%7C%20Twitch-6b46c1" alt="Kick y Twitch">
 </p>
@@ -14,6 +15,10 @@
   <a href="docs/00-vision.md">Visión</a> ·
   <a href="docs/adr/README.md">ADR</a> ·
   <a href="AGENTS.md">Reglas del repositorio</a>
+</p>
+
+<p align="center">
+    <a href='https://ko-fi.com/R6R115RP40' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi6.png?v=6' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
 </p>
 
 Aplicación de escritorio para streamers escrita en Rust: vincula plataformas

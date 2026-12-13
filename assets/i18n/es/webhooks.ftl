@@ -48,3 +48,13 @@ webhooks-form-secret = Secreto de firma
 webhooks-form-secret-hint = Se generó uno nuevo: cópialo ahora en tu receptor, porque no se vuelve a mostrar. Déjalo vacío para no firmar.
 webhooks-form-events = Eventos que recibe
 webhooks-form-platforms = Orígenes
+
+webhooks-edit = Editar
+webhooks-edit-title = Editar { $name }
+webhooks-form-url-keep = Sin cambios ({ $host })
+webhooks-form-url-edit-hint = Déjala vacía para conservar la dirección guardada; escribe una nueva para cambiarla. Por seguridad no se vuelve a mostrar.
+webhooks-form-secret-keep = Sin cambios (firma con secreto)
+webhooks-form-secret-none = Sin cambios (sin firma)
+webhooks-form-secret-edit-hint = Déjalo vacío para conservar el secreto actual. Escribe uno o genera uno nuevo para cambiarlo; no se vuelve a mostrar.
+webhooks-form-secret-generate = Generar
+webhooks-form-secret-remove = Quitar la firma
