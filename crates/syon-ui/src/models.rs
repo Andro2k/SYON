@@ -29,7 +29,7 @@ pub const ACTIVITY_CAPACITY: usize = 50;
 pub const PLATFORMS: [Platform; 2] = [Platform::Kick, Platform::Twitch];
 
 /// Posición de la plataforma en [`PLATFORMS`].
-const fn platform_slot(platform: Platform) -> usize {
+pub(crate) const fn platform_slot(platform: Platform) -> usize {
     match platform {
         Platform::Kick => 0,
         Platform::Twitch => 1,
@@ -919,7 +919,12 @@ pub struct SessionStats {
     messages: [u64; PLATFORMS.len()],
     chatters: HashMap<(Platform, String), u64>,
     commands: HashMap<String, u64>,
+    /// Mensajes por minuto y plataforma, del minuto más antiguo al más reciente.
+    activity: VecDeque<(i64, [u64; PLATFORMS.len()])>,
 }
+
+/// Cuántos minutos de actividad del chat se guardan.
+pub const ACTIVITY_MINUTES: i64 = 30;
 
 impl SessionStats {
     /// Cuenta un mensaje del chat; lo que escribe el propio bot no cuenta.
@@ -931,6 +936,7 @@ impl SessionStats {
             return;
         }
         self.messages[platform_slot(event.platform)] += 1;
+        self.record_minute(event.platform, event.received_at.as_unix_ms());
         let key = (event.platform, message.author.name.clone());
         if self.chatters.len() < MAX_CHATTERS || self.chatters.contains_key(&key) {
             *self.chatters.entry(key).or_default() += 1;
@@ -951,6 +957,46 @@ impl SessionStats {
         if let Some(command) = used {
             *self.commands.entry(command.name.clone()).or_default() += 1;
         }
+    }
+
+    fn record_minute(&mut self, platform: Platform, unix_ms: i64) {
+        let minute = unix_ms.div_euclid(60_000);
+        let slot = platform_slot(platform);
+        let latest = self.activity.back().map(|(last, _)| *last);
+        if latest.is_none_or(|last| minute > last) {
+            self.activity.push_back((minute, [0; PLATFORMS.len()]));
+        }
+        // Los eventos de dos plataformas pueden llegar desordenados alrededor del cambio de minuto.
+        if let Some((_, counts)) = self.activity.iter_mut().rev().find(|(m, _)| *m <= minute) {
+            counts[slot] += 1;
+        }
+        let newest = latest.map_or(minute, |last| last.max(minute));
+        while self
+            .activity
+            .front()
+            .is_some_and(|(m, _)| *m <= newest - ACTIVITY_MINUTES)
+        {
+            self.activity.pop_front();
+        }
+    }
+
+    /// Los últimos [`ACTIVITY_MINUTES`] minutos hasta el del último mensaje, con ceros en los
+    /// minutos sin chat: inicio del minuto en milisegundos Unix y mensajes por plataforma.
+    /// Vacío si todavía no ha llegado ningún mensaje.
+    pub fn activity(&self) -> Vec<(i64, [u64; PLATFORMS.len()])> {
+        let Some(&(newest, _)) = self.activity.back() else {
+            return Vec::new();
+        };
+        (newest - ACTIVITY_MINUTES + 1..=newest)
+            .map(|minute| {
+                let counts = self
+                    .activity
+                    .iter()
+                    .find(|(m, _)| *m == minute)
+                    .map_or([0; PLATFORMS.len()], |(_, counts)| *counts);
+                (minute * 60_000, counts)
+            })
+            .collect()
     }
 
     /// Mensajes recibidos de `platform`.
@@ -1736,5 +1782,23 @@ mod tests {
             text: "no".to_owned(),
         }));
         assert_eq!(state.music_library.feedback().map(|f| f.ok), Some(false));
+    }
+
+    #[test]
+    fn la_actividad_rellena_los_minutos_sin_chat_y_olvida_los_viejos() {
+        let mut session = SessionStats::default();
+        assert!(session.activity().is_empty());
+
+        session.record_minute(Platform::Kick, 0);
+        session.record_minute(Platform::Kick, 120_000);
+        let activity = session.activity();
+        let total = |counts: &[u64; PLATFORMS.len()]| counts.iter().sum::<u64>();
+        assert_eq!(activity.len(), ACTIVITY_MINUTES as usize);
+        assert_eq!(activity.iter().map(|(_, c)| total(c)).sum::<u64>(), 2);
+        assert_eq!(activity.last().map(|(ms, _)| *ms), Some(120_000));
+
+        session.record_minute(Platform::Twitch, ACTIVITY_MINUTES * 60_000 + 120_000);
+        let activity = session.activity();
+        assert_eq!(activity.iter().map(|(_, c)| total(c)).sum::<u64>(), 1);
     }
 }

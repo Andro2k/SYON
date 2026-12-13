@@ -39,7 +39,12 @@ icon_assets!(
         SkipForward,
         VolumeX,
         Webhook,
-        FolderPlus
+        FolderPlus,
+        GripVertical,
+        Activity,
+        ChartPie,
+        Plug,
+        Terminal
     ]
 );
 
