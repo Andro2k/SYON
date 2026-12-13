@@ -161,9 +161,10 @@ mod tests {
     }
 
     #[test]
-    fn los_webhooks_viven_junto_a_las_credenciales() {
+    fn los_webhooks_viven_en_la_configuracion_y_no_con_los_datos() {
         let paths = AppPaths::under("/raiz");
-        assert_eq!(
+        assert_eq!(paths.webhooks_file().parent(), Some(paths.config_dir()));
+        assert_ne!(
             paths.webhooks_file().parent(),
             paths.credentials_file().parent()
         );
