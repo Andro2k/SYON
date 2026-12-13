@@ -848,6 +848,39 @@ impl EmoteImagesModel {
     }
 }
 
+/// Miniaturas de los vídeos que las recompensas han pedido.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ThumbnailsModel {
+    videos: HashMap<PathBuf, EmoteImageState>,
+}
+
+impl ThumbnailsModel {
+    /// Archivo de la miniatura de `video`, si ya está lista.
+    pub fn path(&self, video: &Path) -> Option<&Path> {
+        match self.videos.get(video) {
+            Some(EmoteImageState::Ready(path)) => Some(path),
+            _ => None,
+        }
+    }
+
+    /// Marca como `Loading` los vídeos que aún no se han pedido y los devuelve, sin repetidos.
+    pub fn request(&mut self, wanted: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
+        let mut to_fetch = Vec::new();
+        for video in wanted {
+            if !self.videos.contains_key(&video) {
+                self.videos.insert(video.clone(), EmoteImageState::Loading);
+                to_fetch.push(video);
+            }
+        }
+        to_fetch
+    }
+
+    /// Anota el resultado de pedir la miniatura de `video`. `true` si cambió algo.
+    pub fn set(&mut self, video: PathBuf, state: EmoteImageState) -> bool {
+        self.videos.insert(video, state.clone()) != Some(state)
+    }
+}
+
 /// La imagen de un avatar tal como la dio la plataforma, sin decodificar. Los bytes van en un `Arc` para que copiar el
 /// mensaje del puente al modelo no copie la imagen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1075,6 +1108,8 @@ pub struct UiState {
     pub bus: BusLoad,
     /// Imágenes de los emotes del chat.
     pub images: EmoteImagesModel,
+    /// Miniaturas de los vídeos de las recompensas.
+    pub thumbnails: ThumbnailsModel,
     /// Avatares de los usuarios del chat.
     pub avatars: AvatarsModel,
     /// Avisos de eventos que la ventana aún no mostró.
@@ -1099,6 +1134,7 @@ impl UiState {
             overlays: OverlaysModel::default(),
             bus: BusLoad::default(),
             images: EmoteImagesModel::default(),
+            thumbnails: ThumbnailsModel::default(),
             avatars: AvatarsModel::default(),
             toasts: ToastQueue::default(),
         }
@@ -1181,6 +1217,7 @@ impl UiState {
                 true
             }
             UiMessage::EmoteImage { emote, state } => self.images.set(emote, state),
+            UiMessage::Thumbnail { media, state } => self.thumbnails.set(media, state),
             UiMessage::Avatar { key, image } => self.avatars.set(key, image),
             UiMessage::SettingsReloaded { settings, warnings } => {
                 let toasts = command_changes(

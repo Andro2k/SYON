@@ -29,6 +29,7 @@ mod reward_catalog;
 mod rewards;
 mod settings_loading;
 mod subscriber;
+mod thumbnails;
 mod tts;
 mod voices;
 mod webhook_events;

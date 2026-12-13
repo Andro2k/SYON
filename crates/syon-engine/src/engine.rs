@@ -16,6 +16,7 @@ use crate::{
     reward_catalog::RewardCatalogs,
     rewards::{LogOverlay, RewardObserver, RewardService, load_book},
     settings_loading::{read_settings, recover, recover_sections},
+    thumbnails,
     tts::{TtsService, is_model_installed},
     voices::Voices,
     webhooks::{WebhookService, WebhookStats, WebhookTestReport, load_endpoints, send_test},
@@ -386,6 +387,19 @@ impl Engine {
     /// Rol mínimo de `!gif`; `None` si el comando no está activo.
     pub fn gif_minimum_role(&self) -> Option<MinimumChatRole> {
         self.gifs.as_ref().map(GifService::minimum_role)
+    }
+
+    /// Saca la miniatura del vídeo `media` y entrega su ruta (o el motivo del fallo) a `done`, desde
+    /// un hilo del runtime. Se guarda en `~/.SYON/cache/thumbnails`.
+    pub fn fetch_video_thumbnail(
+        &self,
+        media: PathBuf,
+        done: impl FnOnce(Result<PathBuf, String>) + Send + 'static,
+    ) {
+        let cache = self.paths.cache_dir().join("thumbnails");
+        self.runtime
+            .handle()
+            .spawn_blocking(move || done(thumbnails::video_thumbnail(&cache, &media)));
     }
 
     /// Los GIF que pide el chat con `!gif`; `None` si no hay clave de GIPHY.

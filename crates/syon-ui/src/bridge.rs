@@ -27,6 +27,7 @@ use crate::webhook_admin::{self, EditWebhook, NewWebhook, WebhookAdminError};
 use std::{
     future::Future,
     io,
+    path::PathBuf,
     pin::Pin,
     sync::{
         Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, TryLockError,
@@ -221,6 +222,13 @@ pub enum UiMessage {
     },
     /// Qué hizo SYON con un canje.
     RewardActivity(RewardActivity),
+    /// Llegó la miniatura de un vídeo, o falló.
+    Thumbnail {
+        /// Vídeo del que se pidió.
+        media: PathBuf,
+        /// Cómo salió.
+        state: EmoteImageState,
+    },
     /// Llegó la imagen de un emote, o falló.
     EmoteImage {
         /// Emote pedido.
@@ -1340,6 +1348,34 @@ impl EngineBridge {
                     };
                     done_sender.send(UiMessage::EmoteImage {
                         emote: asked,
+                        state,
+                    });
+                });
+            }
+        })
+    }
+
+    /// Pide al engine la miniatura de cada vídeo de `videos` en un hilo propio, y avisa `Thumbnail`
+    /// por cada uno. Quien llama pide solo los que `ThumbnailsModel::request` devolvió.
+    pub fn fetch_thumbnails(&self, videos: Vec<PathBuf>) -> io::Result<()> {
+        if videos.is_empty() {
+            return Ok(());
+        }
+        self.spawn_task("miniaturas", move |engine, sender| {
+            let engine = engine.read().unwrap_or_else(PoisonError::into_inner);
+            for media in videos {
+                let done_sender = sender.clone();
+                let asked = media.clone();
+                engine.fetch_video_thumbnail(media, move |result| {
+                    let state = match result {
+                        Ok(path) => EmoteImageState::Ready(path),
+                        Err(error) => {
+                            log::debug!("miniaturas: {error}");
+                            EmoteImageState::Failed(error)
+                        }
+                    };
+                    done_sender.send(UiMessage::Thumbnail {
+                        media: asked,
                         state,
                     });
                 });
