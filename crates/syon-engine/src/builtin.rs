@@ -74,3 +74,31 @@ impl BuiltinCooldowns {
         true
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use syon_app::BuiltinRule;
+
+    #[test]
+    fn la_espera_de_una_regla_es_por_usuario() {
+        let mut chat = ChatSettings::default();
+        let gif = BuiltinCommand::Gif;
+        chat.builtins.insert(
+            gif,
+            BuiltinRule {
+                enabled: true,
+                aliases: vec!["meme".into()],
+                allowed_roles: Vec::new(),
+                platforms: Vec::new(),
+                cooldown_seconds: 10,
+            },
+        );
+        assert!(invokes(&chat, gif, "gif", "MEME"));
+        let mut cooldowns = BuiltinCooldowns::default();
+        let now = Instant::now();
+        assert!(cooldowns.admit(&chat, gif, Platform::Kick, "ana", now));
+        assert!(!cooldowns.admit(&chat, gif, Platform::Kick, "ana", now));
+        assert!(cooldowns.admit(&chat, gif, Platform::Kick, "luis", now));
+    }
+}

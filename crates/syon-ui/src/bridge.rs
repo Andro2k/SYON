@@ -835,6 +835,17 @@ impl EngineBridge {
         self.save_settings("comandos", |engine| engine.save_commands(commands))
     }
 
+    /// Guarda lo cambiado de un comando integrado y avisa igual que [`Self::save_commands`].
+    pub fn save_builtin(
+        &self,
+        command: syon_app::BuiltinCommand,
+        rule: syon_app::BuiltinRule,
+    ) -> io::Result<()> {
+        self.save_settings("comandos", move |engine| {
+            engine.save_builtin_rule(command, rule)
+        })
+    }
+
     /// Guarda las reglas generales del chat y avisa igual que [`Self::save_commands`].
     pub fn save_chat_rules(&self, rules: ChatSettings) -> io::Result<()> {
         self.save_settings("reglas", |engine| engine.save_chat_rules(rules))
