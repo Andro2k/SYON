@@ -65,4 +65,4 @@ flowchart LR
 | [014](014-webhooks-salientes.md) | Webhooks salientes: destinos, firma, cola con dos carriles y reintentos | F8 | Implementado |
 | [015](015-verificacion-y-limpieza-del-prototipo.md) | Verificación unificada del workspace y retirada del prototipo Kick | Transversal | Implementado |
 | [016](016-interfaz-gpui-kit.md) | Interfaz de escritorio con GPUI Kit: arquitectura, pantallas, spike y plan de parches | F9 | Aceptado |
-| [017](017-gifs-de-giphy-en-el-chat.md) | Comando `!gif` con GIPHY en el chat | Transversal | Propuesto |
+| [017](017-gifs-de-giphy-en-el-chat.md) | Comando `!gif` con GIPHY en el chat | Transversal | Aceptado |

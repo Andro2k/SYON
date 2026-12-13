@@ -1,6 +1,6 @@
 # Diseño 017: comando `!gif` con GIPHY en el chat
 
-- Estado: Propuesto
+- Estado: Aceptado (el autor lo aceptó el 2026-12-12 con D1 a D6)
 - Fase: Transversal
 - Fecha: 2026-12-12
 - Origen: petición del autor: que `!gif` muestre en el chat GIF de GIPHY.
@@ -44,7 +44,7 @@ Fuente: <https://developers.giphy.com/docs/api/>, consultada el 2026-12-12.
 
 ## 5. Plan de parches
 
-1. Ajustes `[chat.gif]` y clave secreta.
+1. Clave y opciones en `giphy.toml`, junto a `credentials.toml` (no en `settings.toml`, por llevar un secreto).
 2. Puerto `GifSearch` y adaptador de GIPHY con pruebas sobre respuestas fijas.
 3. Comando, esperas y evento en el engine.
 4. Fila del chat de la interfaz con la atribución (la imagen necesita `.id()` para animarse).
