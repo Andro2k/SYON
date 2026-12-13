@@ -6,7 +6,7 @@
 
 use crate::{
     AppPaths, ChatHandle, EventBus,
-    commands::{authorized, filtered, parse_command, plain},
+    commands::{authorized, filtered, may_give_commands, parse_command, plain},
     tts::until_stopped,
 };
 use std::{
@@ -1014,7 +1014,7 @@ pub(crate) fn music_action(
     let EventKind::Chat(message) = &event.kind else {
         return None;
     };
-    if !music.enabled || message.is_self != Some(false) || message.author_id.is_none() {
+    if !music.enabled || !may_give_commands(message, &chat.prefix) || message.author_id.is_none() {
         return None;
     }
     if filtered(chat, message) {

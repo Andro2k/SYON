@@ -577,7 +577,7 @@ pub(crate) fn speech_for(
 ) -> Option<String> {
     if let EventKind::Chat(message) = &event.kind
         && message.is_self == Some(true)
-        && tts.read_own_messages
+        && (tts.read_own_messages || tts.use_command)
         && sent.consume_own_echo(event.platform, message)
     {
         return None;
@@ -601,7 +601,7 @@ pub(crate) fn chat_speech(tts: &TtsSettings, chat: &ChatSettings, event: &Event)
     };
     match message.is_self {
         Some(false) => {}
-        Some(true) if tts.read_own_messages => {}
+        Some(true) if tts.read_own_messages || tts.use_command => {}
         _ => return None,
     }
     if !tts.platforms.is_empty() && !tts.platforms.contains(&event.platform) {

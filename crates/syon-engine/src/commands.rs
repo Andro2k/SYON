@@ -43,10 +43,13 @@ impl ChatAutomation {
         let EventKind::Chat(message) = &event.kind else {
             return None;
         };
-        if message.is_self == Some(true) || self.consume_echo(event.platform, message, now) {
+        let allowed = may_give_commands(message, &settings.prefix);
+        if (message.is_self == Some(true) && !allowed)
+            || self.consume_echo(event.platform, message, now)
+        {
             return None;
         }
-        if message.is_self != Some(false) || message.author_id.is_none() {
+        if !allowed || message.author_id.is_none() {
             if message.is_self.is_none() || message.author_id.is_none() {
                 self.unknown_identity_skips = self.unknown_identity_skips.saturating_add(1);
                 if self.unknown_identity_skips == 1 {
@@ -349,6 +352,16 @@ fn names(command: &ChatCommand) -> impl Iterator<Item = &str> {
     std::iter::once(command.name.as_str()).chain(command.aliases.iter().map(String::as_str))
 }
 
+/// Si el mensaje puede dar órdenes: el de otra persona, o el de la cuenta autenticada (el streamer) cuando empieza
+/// por el prefijo. Lo que SYON contesta por sí mismo no empieza por él, así que no se responde a sí mismo.
+pub(crate) fn may_give_commands(message: &ChatMessage, prefix: &str) -> bool {
+    match message.is_self {
+        Some(false) => true,
+        Some(true) => !prefix.is_empty() && message.text.starts_with(prefix),
+        None => false,
+    }
+}
+
 pub(crate) fn parse_command<'a>(prefix: &str, text: &'a str) -> Option<(&'a str, &'a str)> {
     let body = text.strip_prefix(prefix)?;
     let body = body.trim_start_matches(char::is_whitespace);
@@ -553,10 +566,14 @@ mod tests {
     }
 
     #[test]
-    fn propios_y_autoria_desconocida_no_se_despachan() {
+    fn el_streamer_usa_comandos_y_la_autoria_desconocida_no_se_despacha() {
         let mut settings = ChatSettings::default();
         settings.commands.push(command(MinimumChatRole::Everyone));
         let mut own = event("!saluda", "1", ChatRoles::default());
+        let mut own_text = event("saluda", "3", ChatRoles::default());
+        if let EventKind::Chat(message) = &mut own_text.kind {
+            message.is_self = Some(true);
+        }
         if let EventKind::Chat(message) = &mut own.kind {
             message.is_self = Some(true);
         }
@@ -566,7 +583,8 @@ mod tests {
         }
         let mut automation = ChatAutomation::default();
         let now = Instant::now();
-        assert!(automation.process(&settings, &own, now).is_none());
+        assert!(automation.process(&settings, &own_text, now).is_none());
+        assert!(automation.process(&settings, &own, now).is_some());
         assert!(automation.process(&settings, &unknown, now).is_none());
         assert_eq!(automation.unknown_identity_skips, 1);
     }

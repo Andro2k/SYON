@@ -3,7 +3,7 @@
 
 use crate::{
     EventBus,
-    commands::{authorized, filtered, parse_command},
+    commands::{authorized, filtered, may_give_commands, parse_command},
 };
 use std::{
     collections::{HashMap, VecDeque},
@@ -167,7 +167,7 @@ fn gif_request(config: &GifConfig, chat: &ChatSettings, event: &Event) -> Option
     let EventKind::Chat(message) = &event.kind else {
         return None;
     };
-    if message.is_self != Some(false)
+    if !may_give_commands(message, &chat.prefix)
         || filtered(chat, message)
         || !authorized(config.minimum_role, message.roles)
     {

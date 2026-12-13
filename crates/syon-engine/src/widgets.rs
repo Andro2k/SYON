@@ -172,7 +172,13 @@ impl WidgetState {
             && let Some(kind) = self.command_kind(name)
         {
             if self.may_command(kind, message) {
+                log::info!("widgets: comando {kind:?} de {platform:?} atendido");
                 self.run_command(kind, platform, message, args, now_ms, reaction);
+            } else {
+                log::info!(
+                    "widgets: comando {kind:?} de {platform:?} ignorado; requiere {:?} o está filtrado",
+                    self.widgets.minimum_role
+                );
             }
             return;
         }
