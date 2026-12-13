@@ -14,6 +14,7 @@ mod command_rules;
 mod cover_store;
 mod credential_store;
 mod event_sink;
+mod gif;
 mod image_store;
 mod music;
 mod music_player;
@@ -49,6 +50,7 @@ pub use command_rules::{MAX_COMMAND_COOLDOWN_SECONDS, check_command, check_comma
 pub use cover_store::{CoverStore, cover_download_url, is_trusted_cover_url};
 pub use credential_store::{CredentialError, CredentialStore, Credentials};
 pub use event_sink::EventSink;
+pub use gif::{GifConfig, GifError, GifFuture, GifRating, GifSearch};
 pub use image_store::{EmoteImage, ImageError, ImageFuture, ImageStore, MAX_IMAGE_BYTES};
 pub use music::{
     EnqueueError, HISTORY_LIMIT, HistoryEntry, MAX_QUERY_CHARS, MusicLimits, MusicQuery,
