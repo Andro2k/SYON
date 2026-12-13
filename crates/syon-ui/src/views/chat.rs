@@ -285,8 +285,10 @@ fn plan_sync(before: Snapshot, now: Snapshot) -> Plan {
 }
 
 /// Emote dibujado: su imagen si ya está en la caché y, si no (todavía llega, falló o el archivo no se puede leer), su
-/// nombre atenuado con la misma altura.
+/// nombre atenuado con la misma altura. `key` identifica este emote dentro del chat: GPUI solo anima un GIF o un WebP
+/// cuyo elemento tiene identificador, porque ahí guarda el fotograma por el que va.
 fn emote_element(
+    key: SharedString,
     platform: Platform,
     id: &str,
     name: &str,
@@ -311,6 +313,7 @@ fn emote_element(
             .flex_none()
             .object_fit(ObjectFit::Contain)
             .with_fallback(placeholder)
+            .id(key)
             .into_any_element(),
         None => placeholder(),
     }
@@ -318,13 +321,14 @@ fn emote_element(
 
 /// Cuerpo de un mensaje con emotes: una fila que salta de línea con el texto por palabras y cada emote como imagen.
 fn message_body(
+    line: usize,
     platform: Platform,
     segments: Vec<ChatSegment>,
     images: &EmoteImagesModel,
     muted: Hsla,
 ) -> impl IntoElement {
     let mut row = h_flex().flex_wrap().items_center().gap_x_1().min_w(px(0.0));
-    for segment in segments {
+    for (position, segment) in segments.into_iter().enumerate() {
         match segment {
             ChatSegment::Text(text) => {
                 for word in text.split_whitespace() {
@@ -332,7 +336,8 @@ fn message_body(
                 }
             }
             ChatSegment::Emote { id, name } => {
-                row = row.child(emote_element(platform, &id, &name, images, muted));
+                let key = SharedString::from(format!("emote-{line}-{position}"));
+                row = row.child(emote_element(key, platform, &id, &name, images, muted));
             }
         }
     }
@@ -358,7 +363,7 @@ fn chat_row(
         .min_w(px(0.0))
         .when(line.deleted, |this| this.line_through().text_color(muted));
     let text = match body_segments(&line.text, &line.emotes) {
-        Some(segments) => text.child(message_body(line.platform, segments, images, muted)),
+        Some(segments) => text.child(message_body(index, line.platform, segments, images, muted)),
         None => text.child(SharedString::from(line.text.clone())),
     };
     let variant = if own {
