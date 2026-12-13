@@ -146,8 +146,11 @@ pub enum UiMessage {
     Event(Arc<Event>),
     /// El GIF que pidió un mensaje con `!gif` ya está en la caché.
     Gif {
+        /// Plataforma del mensaje.
         platform: Platform,
+        /// Mensaje que lo pidió.
         id: syon_domain::MessageId,
+        /// Archivo del GIF en la caché.
         path: std::path::PathBuf,
     },
     /// La cola del bus y los eventos perdidos.
