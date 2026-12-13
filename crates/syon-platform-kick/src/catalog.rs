@@ -69,6 +69,10 @@ impl KickRewardCatalog {
             ApiError::Unauthorized | ApiError::Rejected { status: 401, .. } => "Kick no dejó guardar la \
                  recompensa: vuelve a iniciar sesión con `syon login kick` (permiso channel:rewards:write)"
                 .to_owned(),
+            ApiError::Rejected { status: 403, body } if id.is_some() => format!(
+                "Kick respondió 403: {body} (solo deja editar las recompensas creadas desde SYON; el resto se \
+                 edita en su web)"
+            ),
             other => format!("Kick no guardó la recompensa: {other}"),
         })
     }
@@ -205,5 +209,22 @@ mod tests {
             matches!(&error, CatalogError::Failed(text) if text.contains("500")),
             "{error}"
         );
+    }
+
+    #[tokio::test]
+    async fn un_403_al_editar_explica_que_kick_limita_que_recompensas_se_editan() {
+        let server = fake_server(vec![(403, r#"{"message":"forbidden"}"#)]).await;
+        let catalog = build(&server.url(), "tok-secreto").await;
+        let reward = NewReward {
+            title: "Baile".to_owned(),
+            cost: 100,
+            description: String::new(),
+            requires_input: false,
+            color: String::new(),
+        };
+        let error = catalog.update("abc", &reward).await.unwrap_err();
+        assert!(error.contains("creadas desde SYON"), "{error}");
+        assert!(!error.contains("tok-secreto"));
+        assert!(server.requests()[0].starts_with("PATCH /channels/rewards/abc "));
     }
 }

@@ -550,6 +550,15 @@ impl WebhooksModel {
     }
 }
 
+/// Resultado de crear o cambiar una recompensa en su plataforma.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveOutcome {
+    /// El número que devolvió la orden, para que cada formulario reconozca la suya.
+    pub ticket: u64,
+    /// Por qué no se guardó; `None` si salió bien.
+    pub error: Option<String>,
+}
+
 /// Recompensas: las asociaciones, el catálogo de cada plataforma y los canjes recientes.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct RewardsModel {
@@ -557,6 +566,8 @@ pub struct RewardsModel {
     /// Por qué falló el último cambio de una asociación (alta, edición o baja).
     error: Option<String>,
     catalogs: [CatalogState; 2],
+    /// Cómo acabó el último guardado en una plataforma.
+    saved: Option<SaveOutcome>,
     activity: VecDeque<RewardActivity>,
 }
 
@@ -590,6 +601,16 @@ impl RewardsModel {
     /// Cambia el catálogo de `platform`.
     pub fn set_catalog(&mut self, platform: Platform, state: CatalogState) {
         self.catalogs[slot(platform)] = state;
+    }
+
+    /// Cómo acabó el último guardado en una plataforma, si hubo alguno.
+    pub fn saved(&self) -> Option<&SaveOutcome> {
+        self.saved.as_ref()
+    }
+
+    /// Anota cómo acabó un guardado en una plataforma.
+    pub fn set_saved(&mut self, saved: SaveOutcome) {
+        self.saved = Some(saved);
     }
 
     /// Añade un canje a la actividad; con el tope, se descarta el más antiguo.
@@ -1177,6 +1198,10 @@ impl UiState {
             }
             UiMessage::RewardCatalog { platform, state } => {
                 self.rewards.set_catalog(platform, state);
+                true
+            }
+            UiMessage::RewardSaved(outcome) => {
+                self.rewards.set_saved(outcome);
                 true
             }
             UiMessage::RewardMappings(state) => {

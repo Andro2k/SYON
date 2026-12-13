@@ -21,7 +21,7 @@ use crate::i18n::t;
 use crate::models::{
     AvatarImage, BusLoad, CatalogState, ChatSendReport, EmoteImageState, LoginState, MappingsState,
     MusicFeedback, MusicHistoryData, MusicLibraryData, MusicModel, OverlaysModel, PlaylistContents,
-    RewardActivity, StartState, WebhookRow, WebhookTestState, WebhooksState,
+    RewardActivity, SaveOutcome, StartState, WebhookRow, WebhookTestState, WebhooksState,
 };
 use crate::webhook_admin::{self, EditWebhook, NewWebhook, WebhookAdminError};
 use std::{
@@ -179,6 +179,8 @@ pub enum UiMessage {
         /// Nuevo estado.
         state: CatalogState,
     },
+    /// Cómo acabó de crearse o cambiarse una recompensa en su plataforma.
+    RewardSaved(SaveOutcome),
     /// Las asociaciones recompensa → medio que hay guardadas ahora.
     RewardMappings(MappingsState),
     /// Un alta, edición o baja de asociación no se pudo hacer; el texto dice por qué.
@@ -902,30 +904,35 @@ impl EngineBridge {
         })
     }
 
-    /// Crea una recompensa en `platform`: avisa `Loading` y después la lista actualizada o el fallo.
+    /// Crea una recompensa en `platform`, o cambia la `id`. Devuelve el número de la orden; al acabar avisa
+    /// `RewardCatalog` con la lista nueva si salió bien y siempre `RewardSaved` con ese número. Un fallo no toca la
+    /// lista que ya se veía.
     pub fn save_reward(
         &self,
         platform: Platform,
         id: Option<String>,
         reward: NewReward,
-    ) -> io::Result<()> {
-        self.spawn_task("crear recompensa", move |engine, sender| {
-            sender.send(UiMessage::RewardCatalog {
-                platform,
-                state: CatalogState::Loading,
-            });
+    ) -> io::Result<u64> {
+        static TICKET: AtomicU64 = AtomicU64::new(1);
+        let ticket = TICKET.fetch_add(1, Ordering::Relaxed);
+        self.spawn_task("guardar recompensa", move |engine, sender| {
             let done_sender = sender.clone();
             engine
                 .read()
                 .unwrap_or_else(PoisonError::into_inner)
                 .save_platform_reward(platform, id, reward, move |result| {
-                    let state = match result {
-                        Ok(rewards) => CatalogState::Loaded(rewards),
-                        Err(error) => CatalogState::Failed(error),
+                    let error = match result {
+                        Ok(rewards) => {
+                            let state = CatalogState::Loaded(rewards);
+                            done_sender.send(UiMessage::RewardCatalog { platform, state });
+                            None
+                        }
+                        Err(error) => Some(error),
                     };
-                    done_sender.send(UiMessage::RewardCatalog { platform, state });
+                    done_sender.send(UiMessage::RewardSaved(SaveOutcome { ticket, error }));
                 });
-        })
+        })?;
+        Ok(ticket)
     }
 
     /// Lee las asociaciones recompensa → medio de `syon.sqlite3` y avisa `RewardMappings`.
