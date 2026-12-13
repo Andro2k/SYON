@@ -12,3 +12,12 @@ pub(crate) mod settings;
 pub(crate) mod voice;
 pub(crate) mod webhooks;
 pub(crate) mod widgets;
+
+use gpui_kit::{Div, Styled as _, div, px};
+
+/// Huecos invisibles para el final de una cuadrícula con salto de línea cuyas tarjetas crecen con
+/// `flex_1`. Ocupan las columnas libres de la última fila para que esas tarjetas no se estiren más
+/// que las demás. `min_width` debe ser el mismo que el de las tarjetas.
+pub(crate) fn grid_fillers(min_width: f32) -> impl Iterator<Item = Div> {
+    (0..16).map(move |_| div().flex_1().min_w(px(min_width)).h(px(0.0)))
+}

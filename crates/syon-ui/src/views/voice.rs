@@ -4,6 +4,7 @@
 
 use crate::i18n::t;
 use crate::press::pressable;
+use crate::views::grid_fillers;
 use crate::{bridge::EngineBridge, models::UiState};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _,
@@ -19,6 +20,9 @@ use gpui_kit::{
 };
 use std::{io, rc::Rc};
 use syon_app::{VoiceEntry, VoiceGender};
+
+/// Ancho mínimo de la tarjeta de una voz; crece hasta llenar la fila.
+const TILE_WIDTH: f32 = 220.0;
 
 /// Qué voces descargables se ven.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -230,7 +234,8 @@ impl VoiceView {
             ));
         }
         card(cx)
-            .w(px(220.0))
+            .flex_1()
+            .min_w(px(TILE_WIDTH))
             .child(div().child(SharedString::from(entry.name.clone())))
             .child(
                 div()
@@ -327,6 +332,11 @@ impl Render for VoiceView {
                     .text_color(muted)
                     .child(t!("voice-filter-empty")),
             );
+        }
+
+        built_in = built_in.children(grid_fillers(TILE_WIDTH));
+        if shown > 0 {
+            extra = extra.children(grid_fillers(TILE_WIDTH));
         }
 
         page.child(div().child(t!("voice-built-in")))

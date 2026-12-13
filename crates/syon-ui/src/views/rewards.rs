@@ -7,6 +7,7 @@
 
 use crate::i18n::t;
 use crate::press::pressable;
+use crate::views::grid_fillers;
 use crate::{
     assets::brand,
     bridge::EngineBridge,
@@ -45,7 +46,7 @@ const fn platform_label(platform: Platform) -> &'static str {
     }
 }
 
-/// Medidas de las tarjetas de la cuadrícula.
+/// Medidas de las tarjetas de la cuadrícula; el ancho es el mínimo, crecen hasta llenar la fila.
 const CARD_WIDTH: f32 = 280.0;
 const CARD_HEIGHT: f32 = 260.0;
 
@@ -366,7 +367,8 @@ impl RewardsView {
         let (muted, border, hover) = (theme.muted_foreground, theme.border, theme.secondary);
         v_flex()
             .id("reward-new-card")
-            .w(px(CARD_WIDTH))
+            .flex_1()
+            .min_w(px(CARD_WIDTH))
             .h(px(CARD_HEIGHT))
             .items_center()
             .justify_center()
@@ -409,7 +411,8 @@ impl RewardsView {
         );
         let (edit, remove) = (mapping.clone(), mapping.clone());
         v_flex()
-            .w(px(CARD_WIDTH))
+            .flex_1()
+            .min_w(px(CARD_WIDTH))
             .h(px(CARD_HEIGHT))
             .border_1()
             .border_color(border)
@@ -600,7 +603,14 @@ impl Render for RewardsView {
             .when(no_matches, |this| {
                 this.child(div().text_color(muted).child(t!("rewards-no-matches")))
             })
-            .child(h_flex().flex_wrap().items_start().gap_4().children(cards))
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .items_start()
+                    .gap_4()
+                    .children(cards)
+                    .children(grid_fillers(CARD_WIDTH)),
+            )
     }
 }
 
