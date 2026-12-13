@@ -14,7 +14,7 @@ const LOG_FILE: &str = "syon.log";
 const CREDENTIALS_FILE: &str = "credentials.toml";
 const WEBHOOKS_FILE: &str = "webhooks.toml";
 
-/// Carpetas donde SYON guarda sus archivos: configuración, datos y caché.
+/// Carpetas donde SYON guarda sus archivos: configuración, datos, caché y registros.
 ///
 /// Solo [`AppPaths::from_system`] consulta el sistema operativo; el resto del engine y los
 /// adaptadores reciben rutas ya resueltas, de modo que las pruebas usan carpetas temporales
@@ -24,11 +24,12 @@ pub struct AppPaths {
     config_dir: PathBuf,
     data_dir: PathBuf,
     cache_dir: PathBuf,
+    logs_dir: PathBuf,
     home_dir: Option<PathBuf>,
 }
 
 impl AppPaths {
-    /// Resuelve las carpetas bajo `~/.SYON` (`config`, `data` y `cache`), con `~` la carpeta
+    /// Resuelve las carpetas bajo `~/.SYON` (`config`, `data`, `cache` y `logs`), con `~` la carpeta
     /// personal que da el sistema (`HOME` o `USERPROFILE`; ADR-0020). No crea nada.
     pub fn from_system() -> Result<Self, PathsError> {
         Self::from_home(env::home_dir())
@@ -45,7 +46,7 @@ impl AppPaths {
         Ok(paths)
     }
 
-    /// Reparte las tres carpetas bajo `root` (`config`, `data` y `cache`), sin consultar el
+    /// Reparte las carpetas bajo `root` (`config`, `data`, `cache` y `logs`), sin consultar el
     /// sistema. Sirve para pruebas y para una instalación portátil; no tiene carpeta personal.
     pub fn under(root: impl AsRef<Path>) -> Self {
         let root = root.as_ref();
@@ -53,6 +54,7 @@ impl AppPaths {
             config_dir: root.join("config"),
             data_dir: root.join("data"),
             cache_dir: root.join("cache"),
+            logs_dir: root.join("logs"),
             home_dir: None,
         }
     }
@@ -72,6 +74,11 @@ impl AppPaths {
         &self.cache_dir
     }
 
+    /// Carpeta de diagnóstico (el registro).
+    pub fn logs_dir(&self) -> &Path {
+        &self.logs_dir
+    }
+
     /// Carpeta personal del usuario, si se resolvió con el sistema. El registro la oculta en sus
     /// líneas; [`AppPaths::under`] no la tiene.
     pub fn home_dir(&self) -> Option<&Path> {
@@ -83,9 +90,9 @@ impl AppPaths {
         self.config_dir.join(SETTINGS_FILE)
     }
 
-    /// Archivo de registro actual (`syon.log`, en la carpeta de datos).
+    /// Archivo de registro actual (`syon.log`, en la carpeta de registros).
     pub fn log_file(&self) -> PathBuf {
-        self.data_dir.join(LOG_FILE)
+        self.logs_dir.join(LOG_FILE)
     }
 
     /// Archivo de tokens de las plataformas y del overlay (`credentials.toml`, en la carpeta de datos). Los
@@ -100,11 +107,10 @@ impl AppPaths {
         self.data_dir.join(DATABASE_FILE)
     }
 
-    /// Archivo de los destinos de los webhooks salientes (`webhooks.toml`, en la carpeta de datos, junto a
-    /// `credentials.toml`). Lleva direcciones y secretos de firma, así que no vive en `settings.toml`
-    /// (ADR-0034).
+    /// Archivo de los destinos de los webhooks salientes (`webhooks.toml`, en la carpeta de configuración,
+    /// porque lo edita el usuario; ADR-0048). Lleva direcciones y secretos de firma.
     pub fn webhooks_file(&self) -> PathBuf {
-        self.data_dir.join(WEBHOOKS_FILE)
+        self.config_dir.join(WEBHOOKS_FILE)
     }
 }
 
@@ -142,13 +148,16 @@ mod tests {
             paths.settings_file(),
             Path::new("/raiz/config/settings.toml")
         );
-        assert_eq!(paths.log_file(), Path::new("/raiz/data/syon.log"));
+        assert_eq!(paths.log_file(), Path::new("/raiz/logs/syon.log"));
         assert_eq!(
             paths.credentials_file(),
             Path::new("/raiz/data/credentials.toml")
         );
         assert_eq!(paths.database_file(), Path::new("/raiz/data/syon.sqlite3"));
-        assert_eq!(paths.webhooks_file(), Path::new("/raiz/data/webhooks.toml"));
+        assert_eq!(
+            paths.webhooks_file(),
+            Path::new("/raiz/config/webhooks.toml")
+        );
     }
 
     #[test]

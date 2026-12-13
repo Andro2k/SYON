@@ -134,7 +134,7 @@ fn wait_for(mut condition: impl FnMut() -> bool) -> bool {
 fn un_evento_del_bus_llega_al_destino_y_los_destinos_se_recargan_en_caliente() {
     let root = env::temp_dir().join(format!("syon-engine-webhooks-{}", std::process::id()));
     let paths = AppPaths::under(&root);
-    fs::create_dir_all(paths.data_dir()).unwrap();
+    fs::create_dir_all(paths.config_dir()).unwrap();
     let (addr, requests) = serve();
     fs::write(paths.webhooks_file(), webhooks_toml(addr, "reward", true)).unwrap();
 

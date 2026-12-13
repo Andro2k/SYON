@@ -310,7 +310,7 @@ fn webhooks_add_list_test_disable_remove_con_un_archivo_real() {
     assert!(out.contains("/webhooks reload"), "{out}");
     assert!(out.contains("Aviso: la dirección usa http"), "{out}");
     assert!(!out.contains("TOKEN-DE-LA-PRUEBA-77") && !err.contains("TOKEN-DE-LA-PRUEBA-77"));
-    let file = home.join(".SYON/data/webhooks.toml");
+    let file = home.join(".SYON/config/webhooks.toml");
     let content = std::fs::read_to_string(&file).unwrap();
     assert!(content.contains("TOKEN-DE-LA-PRUEBA-77"), "{content}");
     {
@@ -386,7 +386,7 @@ fn webhooks_sin_direccion_o_con_una_invalida_sale_con_1_sin_guardar() {
         assert_eq!(output.status.code(), Some(1), "{input:?}");
         assert!(!text(&output.stderr).contains("clave-secreta"));
     }
-    assert!(!home.join(".SYON/data/webhooks.toml").exists());
+    assert!(!home.join(".SYON/config/webhooks.toml").exists());
     let _ = std::fs::remove_dir_all(&home);
 }
 

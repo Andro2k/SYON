@@ -10,7 +10,7 @@ use crate::{
     images::ImageService,
     init_logging,
     kick_session::KickSession,
-    migrate_layout,
+    layout::{migrate_data, migrate_logs},
     music::MusicService,
     overlay::{OverlayAlerts, OverlayRuntime},
     platforms::{apply_kick_identity, kick_channel},
@@ -185,8 +185,10 @@ impl Engine {
         let settings_file = paths.settings_file();
         let loaded = read_settings(&TomlSettingsStore::new(&settings_file));
         let logging = LoggingConfig::from_env(&loaded.settings.logging, app_version);
+        let mut notes = migrate_logs(&paths);
         init_logging(&paths, &logging).map_err(StartError::Logging)?;
-        for note in migrate_layout(&paths) {
+        notes.extend(migrate_data(&paths));
+        for note in notes {
             note.log();
         }
         let runtime = Builder::new_multi_thread()

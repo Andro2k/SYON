@@ -2,7 +2,7 @@
 //! que ya se movió no se vuelve a tocar.
 
 use crate::AppPaths;
-use std::{fs, io};
+use std::{fs, io, path::Path};
 use syon_app::OverlayToken;
 use syon_storage_credentials::TomlCredentialStore;
 use syon_storage_sqlite::{LegacyDatabase, migrate_legacy};
@@ -30,7 +30,33 @@ impl LayoutNote {
 /// Lleva los archivos antiguos a su sitio actual. Nunca falla: lo que no pueda mover se queda donde está y
 /// sale como aviso.
 pub fn migrate_layout(paths: &AppPaths) -> Vec<LayoutNote> {
+    let mut notes = migrate_logs(paths);
+    notes.extend(migrate_data(paths));
+    notes
+}
+
+/// Mueve el registro a `logs/`. Se llama antes de instalar el registro: después, el archivo nuevo ya
+/// existiría y el antiguo no se podría mover.
+pub(crate) fn migrate_logs(paths: &AppPaths) -> Vec<LayoutNote> {
     let mut notes = Vec::new();
+    for name in ["syon.log", "syon.log.1"] {
+        move_file(
+            &paths.data_dir().join(name),
+            &paths.logs_dir().join(name),
+            &mut notes,
+        );
+    }
+    notes
+}
+
+/// Todo lo demás; no toca el registro.
+pub(crate) fn migrate_data(paths: &AppPaths) -> Vec<LayoutNote> {
+    let mut notes = Vec::new();
+    move_file(
+        &paths.data_dir().join("webhooks.toml"),
+        &paths.webhooks_file(),
+        &mut notes,
+    );
     migrate_databases(paths, &mut notes);
     migrate_overlay_token(paths, &mut notes);
     notes
@@ -94,5 +120,60 @@ fn kept(name: &str, reason: &str) -> LayoutNote {
     LayoutNote {
         warning: true,
         message: format!("datos: {name} no se migró y se conserva: {reason}"),
+    }
+}
+
+/// Mueve `old` a `new` si `old` existe. Un destino que ya existe no se pisa. También mueve carpetas.
+fn move_file(old: &Path, new: &Path, notes: &mut Vec<LayoutNote>) {
+    if !old.exists() {
+        return;
+    }
+    let name = old.file_name().unwrap_or_default().to_string_lossy();
+    if new.exists() {
+        return notes.push(kept(&name, "ya existe en su sitio nuevo"));
+    }
+    let moved = new
+        .parent()
+        .map_or(Ok(()), fs::create_dir_all)
+        .and_then(|()| fs::rename(old, new));
+    match moved {
+        Ok(()) => notes.push(LayoutNote {
+            warning: false,
+            message: format!("datos: {name} se movió a su sitio nuevo"),
+        }),
+        Err(error) => notes.push(kept(&name, &error.to_string())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use syon_storage_credentials::TomlCredentialStore;
+
+    #[test]
+    fn an_old_layout_moves_once_and_keeps_secrets() {
+        let root = std::env::temp_dir().join(format!("syon-layout-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let paths = AppPaths::under(&root);
+        fs::create_dir_all(paths.data_dir()).unwrap();
+        let token = "0123456789abcdef0123456789abcdef";
+        for (name, content) in [
+            ("syon.log", "linea"),
+            ("webhooks.toml", "schema_version = 1\n"),
+            ("overlay-token", token),
+        ] {
+            fs::write(paths.data_dir().join(name), content).unwrap();
+        }
+
+        assert!(migrate_layout(&paths).iter().all(|note| !note.warning));
+
+        assert_eq!(fs::read_to_string(paths.log_file()).unwrap(), "linea");
+        assert!(paths.webhooks_file().is_file());
+        let store = TomlCredentialStore::new(paths.credentials_file());
+        assert_eq!(store.overlay_token().unwrap().as_deref(), Some(token));
+        assert!(!paths.data_dir().join("overlay-token").exists());
+        assert!(!paths.database_file().exists());
+        assert!(migrate_layout(&paths).is_empty());
+        let _ = fs::remove_dir_all(&root);
     }
 }
