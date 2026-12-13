@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/Andro2k/syon/actions/workflows/ci.yml"><img src="https://github.com/Andro2k/syon/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://syonbot.netlify.app"><img src="https://api.netlify.com/api/v1/badges/7c720036-9165-4ec9-90c6-a6c8585f0d25/deploy-status" alt="Netlify Status"></a>
   <img src="https://img.shields.io/badge/Rust-1.100.1-dea584?logo=rust&logoColor=white" alt="Rust 1.100.1">
   <img src="https://img.shields.io/badge/plataformas-Kick%20%7C%20Twitch-6b46c1" alt="Kick y Twitch">
 </p>
