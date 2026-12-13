@@ -19,7 +19,7 @@ use gpui_kit::component::{
     button::{Button, ButtonVariant, ButtonVariants as _},
     grid_layout::{GridArea, GridLayoutState, grid_layout},
     h_flex,
-    input::{Input, InputState},
+    input::{Input, InputEvent, InputState},
     progress::Progress,
     slider::{Slider, SliderEvent, SliderState},
     tag::Tag,
@@ -120,6 +120,7 @@ pub(crate) struct MusicView {
     last_track: Option<Option<VideoId>>,
     _observe: Subscription,
     _volume_events: Subscription,
+    _enter: [Subscription; 3],
 }
 
 impl MusicView {
@@ -158,6 +159,39 @@ impl MusicView {
                 cx.notify();
             }
         });
+        let enter = [
+            cx.subscribe_in(
+                &request,
+                window,
+                |this, _, event: &InputEvent, window, cx| {
+                    if matches!(event, InputEvent::PressEnter { .. }) {
+                        this.submit_request(window, cx);
+                    }
+                },
+            ),
+            cx.subscribe_in(
+                &new_playlist,
+                window,
+                |this, _, event: &InputEvent, window, cx| {
+                    if matches!(event, InputEvent::PressEnter { .. }) {
+                        this.submit_new_playlist(window, cx);
+                    }
+                },
+            ),
+            cx.subscribe_in(
+                &add_track,
+                window,
+                |this, _, event: &InputEvent, window, cx| {
+                    if !matches!(event, InputEvent::PressEnter { .. }) {
+                        return;
+                    }
+                    let open = this.state.read(cx).music_library.data().selected.as_ref();
+                    if let Some(name) = open.map(|open| open.name.clone()) {
+                        this.submit_add_track(name, window, cx);
+                    }
+                },
+            ),
+        ];
         let mut view = Self {
             state,
             bridge,
@@ -171,6 +205,7 @@ impl MusicView {
             last_track: None,
             _observe: observe,
             _volume_events: volume_events,
+            _enter: enter,
         };
         let result = view.bridge.load_music_library(None);
         view.note(result);
@@ -849,15 +884,7 @@ impl Render for MusicView {
             )),
             (None, None) => None,
         };
-        let mut request = self.request_row(cx);
-        if let Some((text, color)) = line {
-            request = request.child(
-                div()
-                    .text_sm()
-                    .text_color(color)
-                    .child(SharedString::from(text)),
-            );
-        }
+        let request = self.request_row(cx);
         let now = self.now_playing(&music, cx);
         let recent = self.recent_card(cx);
         let queue = self.queue_card(&music, cx);
@@ -920,8 +947,17 @@ impl Render for MusicView {
             ))
             .when(narrow, |grid| grid.reflow(1));
         let state = self.grid.clone();
+        // El aviso va sobre la rejilla: lo dan órdenes de varios widgets y ahí se ve desde todos.
+        let notice = div()
+            .flex_1()
+            .min_w(px(0.0))
+            .truncate()
+            .text_sm()
+            .when_some(line, |this, (text, color)| {
+                this.text_color(color).child(SharedString::from(text))
+            });
         page.child(
-            h_flex().justify_end().child(pressable(
+            h_flex().gap_2().child(notice).child(pressable(
                 "press-music-reset",
                 Button::new("music-reset")
                     .ghost()
