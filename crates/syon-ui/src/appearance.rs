@@ -1,8 +1,8 @@
 //! Lo que sale de `[ui]` en `settings.toml`: el tema, el idioma y el segundo plano (ADR-0044).
 //!
-//! Los temas se leen de la carpeta `themes`, junto a `settings.toml`; la primera vez que se crea, se copian ahí los tres
-//! conjuntos que trae la aplicación (`assets/themes/`). El registro de GPUI Kit vigila la carpeta, así que un tema
-//! importado aparece sin reiniciar.
+//! Los temas que trae la aplicación (`assets/themes/`) van dentro del ejecutable y se cargan en memoria. La carpeta
+//! `themes`, junto a `settings.toml`, queda para los del usuario; uno con el mismo nombre gana al incrustado. El
+//! registro de GPUI Kit vigila la carpeta, así que un tema importado aparece sin reiniciar.
 
 use crate::i18n::{Language, set as set_language, t};
 use gpui_kit::component::{Theme, ThemeRegistry};
@@ -41,11 +41,13 @@ const DEFAULT_THEMES: [(&str, &str); 6] = [
     ),
 ];
 
-/// Archivo de la carpeta de temas que anota cuáles ya se copiaron.
+/// Marca que dejaban las versiones que copiaban los temas de la aplicación a la carpeta del usuario.
 const INSTALLED: &str = ".instalados";
 
-/// Cuántos temas de [`DEFAULT_THEMES`] se copiaban antes de existir [`INSTALLED`].
-const BEFORE_INSTALLED: usize = 5;
+/// Nombres de los temas incrustados, para saber si una recarga de la carpeta los quitó del registro.
+struct EmbeddedThemes(Vec<SharedString>);
+
+impl Global for EmbeddedThemes {}
 
 /// Los ajustes de la interfaz que están aplicados ahora, para que quien reacciona a un evento ajeno (la recarga de los
 /// temas, un cambio del aspecto del sistema) sepa qué tema se eligió.
@@ -58,51 +60,82 @@ struct KeepInBackground(bool);
 
 impl Global for KeepInBackground {}
 
-/// Copia a la carpeta de temas los que trae la aplicación y aún no se habían copiado nunca. Los ya anotados no se vuelven
-/// a escribir, para respetar lo que el usuario edite o borre.
-pub(crate) fn install_default_themes(dir: &Path) -> io::Result<()> {
-    let existed = dir.exists();
-    fs::create_dir_all(dir)?;
+/// Borra las copias sin editar que dejaron versiones anteriores, que taparían a las incrustadas. Las editadas se
+/// quedan. Sin [`INSTALLED`] no toca nada.
+fn remove_extracted_themes(dir: &Path) -> io::Result<()> {
     let marker = dir.join(INSTALLED);
-    let known = match fs::read_to_string(&marker) {
-        Ok(known) => known,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            let before = if existed { BEFORE_INSTALLED } else { 0 };
-            DEFAULT_THEMES[..before]
-                .iter()
-                .map(|(name, _)| format!("{name}\n"))
-                .collect()
-        }
-        Err(error) => return Err(error),
-    };
+    if !marker.try_exists()? {
+        return Ok(());
+    }
     for (name, content) in DEFAULT_THEMES {
-        let target = dir.join(name);
-        if !known.lines().any(|line| line == name) && !target.exists() {
-            fs::write(target, content)?;
+        let copy = dir.join(name);
+        match fs::read_to_string(&copy) {
+            Ok(text) if text == content => fs::remove_file(copy)?,
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
         }
     }
-    let all: String = DEFAULT_THEMES
-        .iter()
-        .map(|(name, _)| format!("{name}\n"))
-        .collect();
-    fs::write(marker, all)
+    fs::remove_file(marker)
 }
 
-/// Prepara la carpeta de temas y empieza a vigilarla. Un fallo no impide arrancar: se queda con los temas por defecto de
-/// GPUI Kit y lo dice en el registro.
+/// Añade al registro los temas incrustados. No sustituye a uno ya cargado con el mismo nombre.
+fn load_embedded_themes(cx: &mut App) {
+    let registry = ThemeRegistry::global_mut(cx);
+    for (name, content) in DEFAULT_THEMES {
+        if let Err(error) = registry.load_themes_from_str(content) {
+            log::error!("temas: {name} no es válido: {error}");
+        }
+    }
+}
+
+/// `true` si alguno de los incrustados ya no está en el registro.
+fn embedded_themes_missing(cx: &App) -> bool {
+    let themes = ThemeRegistry::global(cx).themes();
+    cx.try_global::<EmbeddedThemes>()
+        .is_some_and(|names| names.0.iter().any(|name| !themes.contains_key(name)))
+}
+
+/// Vuelve a aplicar el tema elegido: puede haber aparecido, cambiado o desaparecido.
+fn reapply_theme(cx: &mut App) {
+    if let Some(ui) = cx
+        .try_global::<CurrentUi>()
+        .map(|current| current.0.clone())
+    {
+        apply_theme(&ui, None, cx);
+    }
+}
+
+/// Carga los temas incrustados y vigila la carpeta de los del usuario. Un fallo no impide arrancar: lo dice en el
+/// registro.
 pub(crate) fn watch_themes(dir: PathBuf, cx: &mut App) {
-    if let Err(error) = install_default_themes(&dir) {
+    if let Err(error) = fs::create_dir_all(&dir).and_then(|()| remove_extracted_themes(&dir)) {
         log::warn!("temas: no se pudo preparar {}: {error}", dir.display());
     }
+    let before: Vec<SharedString> = ThemeRegistry::global(cx).themes().keys().cloned().collect();
+    load_embedded_themes(cx);
+    let embedded = ThemeRegistry::global(cx)
+        .themes()
+        .keys()
+        .filter(|name| !before.contains(name))
+        .cloned()
+        .collect();
+    cx.set_global(EmbeddedThemes(embedded));
+    // Cada recarga de la carpeta vacía el registro, así que hay que reponerlos. Comprobar antes evita que esta
+    // misma reposición vuelva a avisar sin fin.
+    cx.observe_global::<ThemeRegistry>(|cx| {
+        if embedded_themes_missing(cx) {
+            load_embedded_themes(cx);
+            reapply_theme(cx);
+        }
+    })
+    .detach();
+
     let shown = dir.display().to_string();
     let watching = ThemeRegistry::watch_dir(dir, cx, |cx| {
-        // Al recargar, el tema elegido puede haber aparecido, cambiado o desaparecido.
-        if let Some(ui) = cx
-            .try_global::<CurrentUi>()
-            .map(|current| current.0.clone())
-        {
-            apply_theme(&ui, None, cx);
-        }
+        // Se llama tras la primera carga, antes de que corra el observador.
+        load_embedded_themes(cx);
+        reapply_theme(cx);
     });
     if let Err(error) = watching {
         log::warn!("temas: no se pudo vigilar {shown}: {error}");
@@ -186,41 +219,25 @@ mod tests {
     }
 
     #[test]
-    fn la_primera_vez_se_copian_los_tres_conjuntos_de_temas() {
-        let dir = temp_dir("themes-first").join("themes");
-        let _ = fs::remove_dir_all(&dir);
-        install_default_themes(&dir).unwrap();
-        for (name, content) in DEFAULT_THEMES {
-            assert_eq!(fs::read_to_string(dir.join(name)).unwrap(), content);
-        }
-        let _ = fs::remove_dir_all(dir.parent().unwrap());
-    }
-
-    #[test]
-    fn una_carpeta_anterior_solo_recibe_los_temas_nuevos() {
-        let dir = temp_dir("themes-upgrade").join("themes");
+    fn solo_se_borran_las_copias_sin_editar() {
+        let dir = temp_dir("themes-cleanup");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        install_default_themes(&dir).unwrap();
-        assert!(dir.join("rosa-pastel.json").exists());
-        assert!(!dir.join("gruvbox.json").exists());
-        let _ = fs::remove_dir_all(dir.parent().unwrap());
-    }
-
-    #[test]
-    fn despues_no_se_vuelve_a_escribir_nada() {
-        let dir = temp_dir("themes-again").join("themes");
-        let _ = fs::remove_dir_all(&dir);
-        install_default_themes(&dir).unwrap();
+        for (name, content) in DEFAULT_THEMES {
+            fs::write(dir.join(name), content).unwrap();
+        }
         fs::write(dir.join("catppuccin.json"), "editado").unwrap();
-        fs::remove_file(dir.join("gruvbox.json")).unwrap();
-        install_default_themes(&dir).unwrap();
-        assert_eq!(
-            fs::read_to_string(dir.join("catppuccin.json")).unwrap(),
-            "editado"
-        );
+
+        // Sin la marca, los archivos son del usuario aunque coincidan.
+        remove_extracted_themes(&dir).unwrap();
+        assert!(dir.join("gruvbox.json").exists());
+
+        fs::write(dir.join(INSTALLED), "").unwrap();
+        remove_extracted_themes(&dir).unwrap();
         assert!(!dir.join("gruvbox.json").exists());
-        let _ = fs::remove_dir_all(dir.parent().unwrap());
+        assert!(!dir.join(INSTALLED).exists());
+        assert!(dir.join("catppuccin.json").exists());
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
