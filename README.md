@@ -144,7 +144,7 @@ las plataformas con envío disponible; `@kick` o `@twitch` al inicio limita el d
 
 Kick puede recibir eventos de forma anónima si no hay credenciales, pero no podrá enviar mensajes ni
 responder a comandos. Twitch requiere credenciales y una sesión válida. Si el arranque indica que no
-hay plataformas activadas, revisa `settings.toml`; el registro está en `~/.SYON/data/syon.log`.
+hay plataformas activadas, revisa `settings.toml`; el registro está en `~/.SYON/logs/syon.log`.
 
 ## Comprobaciones locales
 
@@ -171,7 +171,7 @@ no depende de la consulta a Kick, que a veces responde 403. Ninguno es el id de 
 
 Un `channel_id` equivocado no impide arrancar: el chat puede seguir funcionando, pero se pierden los eventos del
 canal. Al arrancar, SYON pregunta una vez a Kick y, si los ids no coinciden, lo avisa en el registro
-(`~/.SYON/data/syon.log`) con el valor de los ajustes y el de Kick, sin corregirlos.
+(`~/.SYON/logs/syon.log`) con el valor de los ajustes y el de Kick, sin corregirlos.
 
 ## Documentación
 

@@ -85,7 +85,7 @@ Dependencias: `syon-app`, `syon-domain`, `toml` y `serde` (con `derive`).
 ## Los destinos de webhooks (`webhooks.toml`)
 
 Desde F8 ([diseño 014](../../docs/designs/014-webhooks-salientes.md), [ADR-0035](../../docs/adr/0035-webhooks-salientes-con-hmac-y-reqwest.md))
-el crate guarda también los destinos de los webhooks salientes, en `webhooks.toml` junto a `credentials.toml`. Contienen
+el crate guarda también los destinos de los webhooks salientes, en `config/webhooks.toml`. Contienen
 direcciones (la de Discord lleva su token en la ruta) y secretos de firma, por eso viven aquí y no en `settings.toml`.
 
 - Una tabla `[[webhook]]` por destino, con `id`, `name`, `url`, `events` y, opcionales, `format` (`generic` por defecto),
