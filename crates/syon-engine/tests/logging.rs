@@ -17,7 +17,7 @@ fn old_run(n: u32) -> String {
 fn el_registro_escribe_la_marca_redacta_conserva_cinco_ejecuciones_y_registra_el_panico() {
     let root = env::temp_dir().join(format!("syon-logging-{}", std::process::id()));
     let paths = AppPaths::under(&root);
-    fs::create_dir_all(paths.data_dir()).unwrap();
+    fs::create_dir_all(paths.logs_dir()).unwrap();
     let history: String = (1..=6).map(old_run).collect();
     fs::write(paths.log_file(), history).unwrap();
 

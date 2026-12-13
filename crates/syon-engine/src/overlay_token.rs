@@ -1,12 +1,7 @@
 use crate::AppPaths;
-use std::{
-    error::Error,
-    fmt,
-    fs::{self, File},
-    io::{self, Write},
-    path::Path,
-};
-use syon_app::OverlayToken;
+use std::{error::Error, fmt, io};
+use syon_app::{CredentialError, OverlayToken};
+use syon_storage_credentials::TomlCredentialStore;
 
 /// Bytes aleatorios de un token: 128 bits.
 const TOKEN_BYTES: usize = 16;
@@ -41,42 +36,34 @@ impl Error for OverlayTokenFileError {
     }
 }
 
-/// Lee el token de los overlays o crea uno nuevo.
+/// Lee el token de los overlays o crea uno nuevo. Vive en la sección `[overlay]` de `credentials.toml`.
 ///
-/// Con `regenerate` a `false` reutiliza el token guardado; si el archivo no existe o su contenido no es un
-/// token válido, crea otro. Con `regenerate` a `true` lo reemplaza siempre, lo que invalida las URL que
-/// ya estén pegadas en OBS. Son 128 bits aleatorios en 32 caracteres hexadecimales; el archivo se
-/// reemplaza de forma atómica y, en Unix, queda legible solo por su dueño.
+/// Con `regenerate` a `false` reutiliza el token guardado; si no hay o no es un token válido, crea otro.
+/// Con `regenerate` a `true` lo reemplaza siempre, lo que invalida las URL que ya estén pegadas en OBS.
+/// Son 128 bits aleatorios en 32 caracteres hexadecimales.
 pub fn load_or_create(
     paths: &AppPaths,
     regenerate: bool,
 ) -> Result<OverlayToken, OverlayTokenFileError> {
-    let path = paths.overlay_token_file();
-    if !regenerate {
-        match fs::read_to_string(&path) {
-            Ok(text) => match OverlayToken::new(text.trim().to_owned()) {
-                Ok(token) => return Ok(token),
-                Err(_) => {
-                    log::warn!("overlay: el archivo del token no es válido; se crea uno nuevo")
-                }
-            },
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(source) => {
-                return Err(OverlayTokenFileError::Io {
-                    action: "leer",
-                    source,
-                });
-            }
+    let store = TomlCredentialStore::new(paths.credentials_file());
+    if !regenerate && let Some(text) = store.overlay_token().map_err(failure("leer"))? {
+        match OverlayToken::new(text) {
+            Ok(token) => return Ok(token),
+            Err(_) => log::warn!("overlay: el token guardado no es válido; se crea uno nuevo"),
         }
     }
     let token = generate();
-    write_private_atomic(&path, token.expose_secret()).map_err(|source| {
-        OverlayTokenFileError::Io {
-            action: "guardar",
-            source,
-        }
-    })?;
+    store
+        .save_overlay_token(token.expose_secret())
+        .map_err(failure("guardar"))?;
     Ok(token)
+}
+
+fn failure(action: &'static str) -> impl FnOnce(CredentialError) -> OverlayTokenFileError {
+    move |error| OverlayTokenFileError::Io {
+        action,
+        source: io::Error::other(error.to_string()),
+    }
 }
 
 /// Token nuevo con 16 bytes aleatorios del sistema, en hexadecimal minúscula.
@@ -87,41 +74,11 @@ fn generate() -> OverlayToken {
     OverlayToken::new(hex).expect("16 bytes en hexadecimal son 32 caracteres válidos")
 }
 
-/// Escribe `content` en un temporal de la misma carpeta, con permisos privados desde el primer byte, y
-/// lo renombra sobre `path`.
-fn write_private_atomic(path: &Path, content: &str) -> io::Result<()> {
-    let dir = path.parent().unwrap_or_else(|| Path::new("."));
-    fs::create_dir_all(dir)?;
-    let temp = path.with_extension(format!("{}.tmp", std::process::id()));
-    let result = write_private(&temp, content).and_then(|()| fs::rename(&temp, path));
-    if result.is_err() {
-        let _ = fs::remove_file(&temp);
-    }
-    result
-}
-
-fn write_private(path: &Path, content: &str) -> io::Result<()> {
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut file: File = options.open(path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(fs::Permissions::from_mode(0o600))?;
-    }
-    file.write_all(content.as_bytes())?;
-    file.sync_all()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::{
+        fs,
         path::PathBuf,
         sync::atomic::{AtomicU32, Ordering},
     };
@@ -147,6 +104,13 @@ mod tests {
         }
     }
 
+    fn stored(paths: &AppPaths) -> String {
+        TomlCredentialStore::new(paths.credentials_file())
+            .overlay_token()
+            .unwrap()
+            .unwrap()
+    }
+
     #[test]
     fn token_is_128_bits_and_redacted_in_debug() {
         let root = TempRoot::new();
@@ -161,15 +125,7 @@ mod tests {
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
         );
         assert!(!format!("{token:?}").contains(secret));
-        // El archivo está en la carpeta de datos y solo contiene el token.
-        assert_eq!(
-            paths.overlay_token_file(),
-            paths.data_dir().join("overlay-token")
-        );
-        assert_eq!(
-            fs::read_to_string(paths.overlay_token_file()).unwrap(),
-            secret
-        );
+        assert_eq!(stored(&paths), secret);
         // No quedan temporales.
         assert_eq!(fs::read_dir(paths.data_dir()).unwrap().count(), 1);
     }
@@ -181,14 +137,6 @@ mod tests {
         let first = load_or_create(&paths, false).unwrap();
         let second = load_or_create(&paths, false).unwrap();
         assert_eq!(first, second);
-
-        // Un salto de línea final (por editar el archivo a mano) no invalida el token.
-        fs::write(
-            paths.overlay_token_file(),
-            format!("{}\n", first.expose_secret()),
-        )
-        .unwrap();
-        assert_eq!(load_or_create(&paths, false).unwrap(), first);
     }
 
     #[test]
@@ -199,20 +147,18 @@ mod tests {
         let new = load_or_create(&paths, true).unwrap();
 
         assert_ne!(old, new);
-        assert_eq!(
-            fs::read_to_string(paths.overlay_token_file()).unwrap(),
-            new.expose_secret()
-        );
+        assert_eq!(stored(&paths), new.expose_secret());
         assert_eq!(load_or_create(&paths, false).unwrap(), new);
     }
 
     #[test]
-    fn an_invalid_token_file_is_replaced_without_failing() {
+    fn an_invalid_stored_token_is_replaced_without_failing() {
         let root = TempRoot::new();
         let paths = root.paths();
-        fs::create_dir_all(paths.data_dir()).unwrap();
         for content in ["", "corto", "ABCDEF0123456789ABCDEF0123456789"] {
-            fs::write(paths.overlay_token_file(), content).unwrap();
+            TomlCredentialStore::new(paths.credentials_file())
+                .save_overlay_token(content)
+                .unwrap();
             let token = load_or_create(&paths, false).unwrap();
             assert_eq!(token.expose_secret().len(), 32);
             assert_ne!(token.expose_secret(), content);
@@ -241,13 +187,13 @@ mod tests {
         let root = TempRoot::new();
         let paths = root.paths();
         load_or_create(&paths, false).unwrap();
-        let mode = fs::metadata(paths.overlay_token_file())
+        let mode = fs::metadata(paths.credentials_file())
             .unwrap()
             .permissions()
             .mode();
         assert_eq!(mode & 0o777, 0o600);
         load_or_create(&paths, true).unwrap();
-        let mode = fs::metadata(paths.overlay_token_file())
+        let mode = fs::metadata(paths.credentials_file())
             .unwrap()
             .permissions()
             .mode();

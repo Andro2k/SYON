@@ -1,4 +1,4 @@
-//! Un `rewards.sqlite3` ilegible no impide arrancar el engine: se avisa en el registro, el servicio arranca sin
+//! Un `syon.sqlite3` ilegible no impide arrancar el engine: se avisa en el registro, el servicio arranca sin
 //! asociaciones y el archivo no se toca (diseño 008, sección 6). Vive en su propio binario porque
 //! `Engine::start` instala el registro global del proceso. No usa la red.
 
@@ -18,7 +18,7 @@ fn con_el_archivo_ilegible_el_engine_arranca_sin_asociaciones_y_no_lo_toca() {
     fs::create_dir_all(paths.config_dir()).unwrap();
     fs::create_dir_all(paths.data_dir()).unwrap();
     let content = b"esto no es SQLite, es texto suelto que no debe perderse".to_vec();
-    fs::write(paths.rewards_file(), &content).unwrap();
+    fs::write(paths.database_file(), &content).unwrap();
 
     let engine = Engine::start(paths.clone(), "1.2.3").unwrap();
     engine.bus().publish(Event {
@@ -46,6 +46,6 @@ fn con_el_archivo_ilegible_el_engine_arranca_sin_asociaciones_y_no_lo_toca() {
     );
     assert!(log.contains("sin asociación para \"Premio\""), "{log}");
     assert!(!log.contains("texto suelto"), "{log}");
-    assert_eq!(fs::read(paths.rewards_file()).unwrap(), content);
+    assert_eq!(fs::read(paths.database_file()).unwrap(), content);
     let _ = fs::remove_dir_all(&root);
 }

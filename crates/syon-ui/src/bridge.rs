@@ -23,10 +23,11 @@ use crate::models::{
     MusicFeedback, MusicHistoryData, MusicLibraryData, MusicModel, OverlaysModel, PlaylistContents,
     RewardActivity, StartState, WebhookRow, WebhookTestState, WebhooksState,
 };
-use crate::webhook_admin::{self, NewWebhook, WebhookAdminError};
+use crate::webhook_admin::{self, EditWebhook, NewWebhook, WebhookAdminError};
 use std::{
     future::Future,
     io,
+    path::PathBuf,
     pin::Pin,
     sync::{
         Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, TryLockError,
@@ -40,7 +41,7 @@ use std::{
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit,
     NewMapping, NewReward, OverlaySettings, RewardStore, Settings, Track, UiSettings, VideoId,
-    WebhookEndpointStore,
+    VoiceEntry, WebhookEndpointStore,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
@@ -62,6 +63,8 @@ pub const BUS_QUEUE: usize = 1_024;
 pub const UI_EVENT_QUEUE: usize = 2_048;
 /// Cada cuánto mira el puente si hay eventos nuevos en el bus.
 const PUMP_INTERVAL: Duration = Duration::from_millis(10);
+/// Cada cuánto se recogen los GIF que anuncia el engine.
+const GIF_INTERVAL: Duration = Duration::from_millis(250);
 /// Cada cuánto el puente lee el estado que el engine no anuncia por el bus (conexiones, música, overlays).
 const TICK_INTERVAL: Duration = Duration::from_millis(250);
 
@@ -142,6 +145,15 @@ impl Future for Notified<'_> {
 pub enum UiMessage {
     /// Un evento del bus.
     Event(Arc<Event>),
+    /// El GIF que pidió un mensaje con `!gif` ya está en la caché.
+    Gif {
+        /// Plataforma del mensaje.
+        platform: Platform,
+        /// Mensaje que lo pidió.
+        id: syon_domain::MessageId,
+        /// Archivo del GIF en la caché.
+        path: std::path::PathBuf,
+    },
     /// La cola del bus y los eventos perdidos.
     Bus(BusLoad),
     /// Estado de la conexión de cada plataforma registrada.
@@ -184,6 +196,19 @@ pub enum UiMessage {
     MusicLibrary(MusicLibraryData),
     /// Cómo salió la última orden de música.
     MusicFeedback(MusicFeedback),
+    /// Las voces que hay y si el modelo está instalado.
+    Voices {
+        /// Las del modelo y las descargables.
+        entries: Vec<VoiceEntry>,
+        /// Si el modelo de voz está instalado.
+        model_installed: bool,
+    },
+    /// Empezó la descarga de una voz.
+    VoiceDownloading(u32),
+    /// Terminó la descarga de una voz, bien o mal.
+    VoiceDownloaded(u32),
+    /// El error de la última orden de voz, o `None` si salió bien.
+    VoiceError(Option<String>),
     /// Los destinos de webhooks que hay guardados ahora.
     Webhooks(WebhooksState),
     /// Un alta, baja o interruptor de un destino no se pudo hacer; el texto dice por qué.
@@ -197,6 +222,13 @@ pub enum UiMessage {
     },
     /// Qué hizo SYON con un canje.
     RewardActivity(RewardActivity),
+    /// Llegó la miniatura de un vídeo, o falló.
+    Thumbnail {
+        /// Vídeo del que se pidió.
+        media: PathBuf,
+        /// Cómo salió.
+        state: EmoteImageState,
+    },
     /// Llegó la imagen de un emote, o falló.
     EmoteImage {
         /// Emote pedido.
@@ -474,6 +506,18 @@ fn describe_outcome(outcome: &RewardOutcome) -> Option<String> {
     })
 }
 
+/// Manda las voces que hay ahora.
+fn send_voices(engine: &SharedEngine, sender: &UiSender) {
+    let guard = engine.read().unwrap_or_else(PoisonError::into_inner);
+    let entries = guard.voices().entries();
+    let model_installed = guard.tts_model_installed();
+    drop(guard);
+    sender.send(UiMessage::Voices {
+        entries,
+        model_installed,
+    });
+}
+
 /// Toma el cerrojo de lectura del engine sin esperar; `None` si alguien lo tiene para escribir. Un cerrojo
 /// envenenado se usa igual: el engine no deja datos a medias detrás de él.
 fn try_read(engine: &RwLock<Engine>) -> Option<RwLockReadGuard<'_, Engine>> {
@@ -497,6 +541,7 @@ pub struct EngineBridge {
     engine: SharedEngine,
     sender: UiSender,
     chat: syon_engine::ChatHandle,
+    gif_role: Option<syon_app::MinimumChatRole>,
     stop: Arc<AtomicBool>,
     workers: Vec<JoinHandle<()>>,
 }
@@ -516,6 +561,8 @@ impl EngineBridge {
         let pages = overlay_urls(engine.paths()).map_or_else(|_| Vec::new(), |urls| urls.pages);
         let music = engine.music();
         let chat = engine.chat_handle();
+        let gifs = engine.subscribe_gifs();
+        let gif_role = engine.gif_minimum_role();
         let engine: SharedEngine = Arc::new(RwLock::new(engine));
 
         let pump = spawn_pump(
@@ -528,6 +575,28 @@ impl EngineBridge {
             Arc::clone(&stop),
         )?;
         let mut workers = vec![pump];
+
+        if let Some(mut gifs) = gifs {
+            let gif_sender = sender.clone();
+            let worker = spawn_ticker(
+                "syon-ui-gif",
+                GIF_INTERVAL,
+                move || {
+                    while let Ok(gif) = gifs.try_recv() {
+                        gif_sender.send(UiMessage::Gif {
+                            platform: gif.platform,
+                            id: gif.message_id,
+                            path: gif.path,
+                        });
+                    }
+                },
+                Arc::clone(&stop),
+            );
+            match worker {
+                Ok(worker) => workers.push(worker),
+                Err(error) => log::warn!("interfaz: no se mostrarán los GIF: {error}"),
+            }
+        }
 
         let mut snapshots = Snapshots {
             connections: Latest::new(),
@@ -565,6 +634,7 @@ impl EngineBridge {
             engine,
             sender,
             chat,
+            gif_role,
             stop,
             workers,
         };
@@ -755,6 +825,11 @@ impl EngineBridge {
         })
     }
 
+    /// Rol mínimo de `!gif`; `None` si no hay clave de GIPHY.
+    pub fn gif_role(&self) -> Option<syon_app::MinimumChatRole> {
+        self.gif_role
+    }
+
     /// Guarda los comandos de chat y avisa `SettingsReloaded` o `SettingsFailed`.
     pub fn save_commands(&self, commands: Vec<ChatCommand>) -> io::Result<()> {
         self.save_settings("comandos", |engine| engine.save_commands(commands))
@@ -842,7 +917,7 @@ impl EngineBridge {
         })
     }
 
-    /// Lee las asociaciones recompensa → medio de `rewards.sqlite3` y avisa `RewardMappings`.
+    /// Lee las asociaciones recompensa → medio de `syon.sqlite3` y avisa `RewardMappings`.
     pub fn load_reward_mappings(&self) -> io::Result<()> {
         self.spawn_task("asociaciones", |engine, sender| {
             let store = engine
@@ -1105,6 +1180,65 @@ impl EngineBridge {
         })
     }
 
+    /// Lee las voces y avisa `Voices`.
+    pub fn load_voices(&self) -> io::Result<()> {
+        self.spawn_task("voces", send_voices)
+    }
+
+    /// Descarga una voz en un hilo propio, sin retener el engine mientras tanto.
+    pub fn download_voice(&self, voice: u32) -> io::Result<()> {
+        self.spawn_task("voz-descarga", move |engine, sender| {
+            let voices = engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .voices();
+            sender.send(UiMessage::VoiceDownloading(voice));
+            let result = voices.download_blocking(voice);
+            send_voices(engine, sender);
+            sender.send(UiMessage::VoiceDownloaded(voice));
+            sender.send(UiMessage::VoiceError(result.err()));
+        })
+    }
+
+    /// Borra una voz descargada.
+    pub fn remove_voice(&self, voice: u32) -> io::Result<()> {
+        self.spawn_task("voz-baja", move |engine, sender| {
+            let voices = engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .voices();
+            let result = voices.remove(voice);
+            send_voices(engine, sender);
+            sender.send(UiMessage::VoiceError(result.err()));
+        })
+    }
+
+    /// Guarda la voz elegida y avisa igual que [`Self::save_commands`].
+    pub fn save_voice(&self, voice: u32) -> io::Result<()> {
+        self.save_settings("voz", move |engine| engine.save_voice(voice))
+    }
+
+    /// Lee `text` con la voz `voice`. La primera vez carga el modelo, así que puede tardar.
+    pub fn preview_voice(&self, voice: u32, text: String) -> io::Result<()> {
+        self.spawn_task("voz-prueba", move |engine, sender| {
+            let result = engine
+                .write()
+                .unwrap_or_else(PoisonError::into_inner)
+                .preview_voice(voice, &text);
+            sender.send(UiMessage::VoiceError(result.err()));
+        })
+    }
+
+    /// Corta lo que suene.
+    pub fn stop_voice(&self) -> io::Result<()> {
+        self.spawn_task("voz-detener", |engine, _| {
+            engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .stop_voice();
+        })
+    }
+
     /// Lee los destinos de `webhooks.toml` y avisa `Webhooks`.
     pub fn load_webhooks(&self) -> io::Result<()> {
         self.spawn_task("webhooks", |engine, sender| {
@@ -1121,6 +1255,14 @@ impl EngineBridge {
     pub fn add_webhook(&self, new: NewWebhook) -> io::Result<()> {
         self.change_webhooks("webhook-alta", move |store| {
             webhook_admin::add(store, new, new_webhook_endpoint_id())
+        })
+    }
+
+    /// Guarda los cambios de un destino que ya existe (conserva su dirección y su secreto si no se tocaron). Avisa igual
+    /// que [`Self::add_webhook`].
+    pub fn edit_webhook(&self, id: String, edit: EditWebhook) -> io::Result<()> {
+        self.change_webhooks("webhook-edicion", move |store| {
+            webhook_admin::edit(store, &id, edit)
         })
     }
 
@@ -1206,6 +1348,34 @@ impl EngineBridge {
                     };
                     done_sender.send(UiMessage::EmoteImage {
                         emote: asked,
+                        state,
+                    });
+                });
+            }
+        })
+    }
+
+    /// Pide al engine la miniatura de cada vídeo de `videos` en un hilo propio, y avisa `Thumbnail`
+    /// por cada uno. Quien llama pide solo los que `ThumbnailsModel::request` devolvió.
+    pub fn fetch_thumbnails(&self, videos: Vec<PathBuf>) -> io::Result<()> {
+        if videos.is_empty() {
+            return Ok(());
+        }
+        self.spawn_task("miniaturas", move |engine, sender| {
+            let engine = engine.read().unwrap_or_else(PoisonError::into_inner);
+            for media in videos {
+                let done_sender = sender.clone();
+                let asked = media.clone();
+                engine.fetch_video_thumbnail(media, move |result| {
+                    let state = match result {
+                        Ok(path) => EmoteImageState::Ready(path),
+                        Err(error) => {
+                            log::debug!("miniaturas: {error}");
+                            EmoteImageState::Failed(error)
+                        }
+                    };
+                    done_sender.send(UiMessage::Thumbnail {
+                        media: asked,
                         state,
                     });
                 });
@@ -1793,7 +1963,7 @@ mod tests {
             self.0
                 .clone()
                 .map_err(|()| syon_app::RewardStoreError::Invalid {
-                    path: "rewards.sqlite3".into(),
+                    path: "syon.sqlite3".into(),
                     detail: "ilegible".to_owned(),
                 })
         }

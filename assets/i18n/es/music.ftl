@@ -12,7 +12,6 @@ music-requested-by = Pedida por { $name }
 music-pause = Pausar
 music-resume = Reanudar
 music-skip = Saltar
-music-volume = Volumen
 music-last-failure = La última pista falló: { $reason }
 
 music-request-title = Pedir una pista
@@ -44,7 +43,7 @@ music-feedback-added = «{ $title }» añadida a { $name }.
 music-feedback-removed = «{ $title }» quitada de { $name }.
 music-feedback-playlist-queued = { $name }: { $queued } en la cola, { $skipped } sin entrar.
 
-music-up-next = A continuación
+music-now-title = Sonando ahora
 music-recent-title = Reproducidas hace poco
 music-recent-empty = Aún no ha sonado nada. Lo que suene aparecerá aquí.
 music-click-to-queue = Toca una carátula para ponerla otra vez en la cola.

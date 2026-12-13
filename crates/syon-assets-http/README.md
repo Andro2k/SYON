@@ -16,7 +16,7 @@ flowchart LR
         sniff["sniff<br/>PNG, GIF, WebP, JPEG"]:::adp
     end
     cdn["CDN de Kick y Twitch"]:::ext
-    disk["~/.SYON/cache/images"]:::ext
+    disk["~/.SYON/cache/emotes"]:::ext
     ui --> engine
     engine --> port
     port --> store

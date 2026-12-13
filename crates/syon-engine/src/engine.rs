@@ -6,24 +6,29 @@ use crate::{
     chat::SenderRegistry,
     commands::ChatAutomation,
     connectors::ConnectorRegistry,
+    gif::{ChatGif, GifService},
     images::ImageService,
     init_logging,
     kick_session::KickSession,
+    layout::{migrate_data, migrate_logs},
     music::MusicService,
     overlay::{OverlayAlerts, OverlayRuntime},
     platforms::{apply_kick_identity, kick_channel},
     reward_catalog::RewardCatalogs,
     rewards::{LogOverlay, RewardObserver, RewardService, load_book},
     settings_loading::{read_settings, recover, recover_sections},
-    tts::TtsService,
+    thumbnails,
+    tts::{TtsService, is_model_installed},
+    voices::Voices,
     webhooks::{WebhookService, WebhookStats, WebhookTestReport, load_endpoints, send_test},
 };
 use std::{error::Error, fmt, io, net::SocketAddr, path::PathBuf, sync::Arc, time::Instant};
 use syon_app::{
     AlertOverlay, AvatarKey, CatalogError, ChatCommand, ChatSender, ChatSettings, ConnectionStatus,
-    EmoteImage, ImageError, NewReward, OverlayPublisher, PlatformConnector, PlatformReward,
-    Resolution, RewardCatalog, RewardStore, Settings, SettingsStore as _, TtsSettings, VideoId,
-    WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
+    EmoteImage, GifConfig, ImageError, MinimumChatRole, NewReward, OverlayPublisher,
+    PlatformConnector, PlatformReward, Resolution, RewardCatalog, RewardStore, Settings,
+    SettingsStore as _, TtsSettings, VideoId, WebhookEndpoint, WebhookEndpointStore,
+    WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -31,10 +36,11 @@ use syon_platform_twitch as twitch;
 use syon_storage_credentials::{TomlCredentialStore, TomlWebhookStore};
 use syon_storage_sqlite::SqliteRewardStore;
 use syon_storage_toml::TomlSettingsStore;
+use syon_tts_supertonic::VoiceLibrary;
 use syon_webhook_reqwest::ReqwestWebhookSender;
 use tokio::{
     runtime::{Builder, Handle, Runtime},
-    sync::watch,
+    sync::{broadcast, watch},
 };
 
 /// Hilos del runtime: la red de dos plataformas no necesita más y SYON es una aplicación de escritorio.
@@ -56,11 +62,15 @@ pub struct Engine {
     reward_catalogs: RewardCatalogs,
     chat_worker: Option<tokio::task::JoinHandle<()>>,
     tts: Option<TtsService>,
+    /// Voz que solo sirve para las pruebas cuando `[tts] enabled` está apagado: no lee el chat.
+    preview_tts: Option<TtsService>,
+    voice_library: VoiceLibrary,
     rewards: RewardService,
     music: Option<MusicService>,
     overlay: Option<OverlayRuntime>,
     webhooks: Option<WebhookService>,
     images: ImageService,
+    gifs: Option<GifService>,
     avatars: AvatarService,
     // Último campo: se destruye después de detener los conectores en `Drop`.
     runtime: Runtime,
@@ -151,15 +161,15 @@ impl Engine {
     ///    secciones inválidas, el archivo se queda donde está y se copia como `settings.toml.invalid`.
     ///    En los dos casos se avisa en el registro. Es lo último que puede fallar, y después crea el
     ///    [`EventBus`].
-    /// 4. Arranca el [`RewardService`] con las asociaciones de `rewards.sqlite3` (diseño 008) y un
+    /// 4. Arranca el [`RewardService`] con las asociaciones de `syon.sqlite3` (diseño 008) y un
     ///    [`LogOverlay`], que solo registra la alerta cuando no hay servidor de overlays (paso 5). Esto no puede
     ///    hacer fallar `start`: sin archivo no se crea nada, y uno ilegible se avisa en el registro y se
     ///    arranca sin asociaciones, sin tocarlo. Las asociaciones se leen una vez, al arrancar: nadie llama a [`Engine::reload_rewards`] por ahora
-    ///    (decisión del autor, P39), así que un cambio de `rewards.sqlite3` lo aplica el siguiente arranque.
+    ///    (decisión del autor, P39), así que un cambio de `syon.sqlite3` lo aplica el siguiente arranque.
     /// 5. Arranca el servidor de overlays si `[overlay] enabled` es verdadero (diseño 009): lee o crea el
     ///    token, abre `127.0.0.1:<puerto>` antes de seguir y arranca el consumidor del chat y el de los
     ///    widgets (comandos, chatters del día, combo y explosión de emotes, encuesta y mensaje fijado, con su
-    ///    estado duradero en `widgets.sqlite3`). Un puerto
+    ///    estado duradero en `syon.sqlite3`). Un puerto
     ///    ocupado o un token ilegible se avisan en el registro y el engine sigue sin overlay, con las
     ///    plataformas funcionando. Si hay servidor, las alertas de recompensas van a él en vez de al
     ///    [`LogOverlay`] (el servicio de recompensas se arranca con el overlay ya decidido). Al soltar el
@@ -175,7 +185,12 @@ impl Engine {
         let settings_file = paths.settings_file();
         let loaded = read_settings(&TomlSettingsStore::new(&settings_file));
         let logging = LoggingConfig::from_env(&loaded.settings.logging, app_version);
+        let mut notes = migrate_logs(&paths);
         init_logging(&paths, &logging).map_err(StartError::Logging)?;
+        notes.extend(migrate_data(&paths));
+        for note in notes {
+            note.log();
+        }
         let runtime = Builder::new_multi_thread()
             .worker_threads(WORKER_THREADS)
             .thread_name("syon-worker")
@@ -198,12 +213,17 @@ impl Engine {
         let (tts_settings, _) = watch::channel(loaded.settings.tts.clone());
         let chat_worker = (!loaded.settings.chat.commands.is_empty())
             .then(|| spawn_chat_worker(&runtime, &bus, &chat, chat_settings.subscribe()));
+        let voice_library = VoiceLibrary::new(
+            paths.cache_dir().join("tts").join("voices"),
+            loaded.settings.tts.supertonic.voice,
+        );
         let tts = loaded.settings.tts.enabled.then(|| {
             log::info!("engine: voz activada");
             let mut service = TtsService::with_adapters(
                 runtime.handle(),
                 &loaded.settings.tts,
                 paths.cache_dir(),
+                &voice_library,
             );
             if loaded.settings.tts.read_chat {
                 service.read_chat(
@@ -233,7 +253,7 @@ impl Engine {
         let rewards = RewardService::start(
             runtime.handle(),
             &bus,
-            load_book(&SqliteRewardStore::new(paths.rewards_file())),
+            load_book(&SqliteRewardStore::new(paths.database_file())),
             alerts,
         );
         let webhooks = start_webhooks(runtime.handle(), &bus, &paths);
@@ -262,11 +282,14 @@ impl Engine {
             reward_catalogs: RewardCatalogs::default(),
             chat_worker,
             tts,
+            preview_tts: None,
+            voice_library,
             rewards,
             music,
             overlay,
             webhooks,
             images,
+            gifs: None,
             avatars,
             runtime,
         };
@@ -347,13 +370,47 @@ impl Engine {
     }
 
     /// Pide la imagen de un emote del chat y entrega la ruta del archivo (o el error) a `done`, desde el runtime del
-    /// engine y sin bloquear a quien llama. La baja del CDN de su plataforma si aún no está en `~/.SYON/cache/images`.
+    /// engine y sin bloquear a quien llama. La baja del CDN de su plataforma si aún no está en `~/.SYON/cache/emotes`.
     pub fn fetch_emote_image(
         &self,
         emote: EmoteImage,
         done: impl FnOnce(Result<PathBuf, ImageError>) + Send + 'static,
     ) {
         self.images.fetch(self.runtime.handle(), emote, done);
+    }
+
+    /// Activa `!gif` con `config`. Hay que llamarlo antes de [`Engine::subscribe_gifs`].
+    pub fn start_gifs(&mut self, config: GifConfig) {
+        self.gifs = GifService::start(
+            self.runtime.handle(),
+            &self.bus,
+            self.paths.cache_dir(),
+            config,
+            self.chat_settings.subscribe(),
+        );
+    }
+
+    /// Rol mínimo de `!gif`; `None` si el comando no está activo.
+    pub fn gif_minimum_role(&self) -> Option<MinimumChatRole> {
+        self.gifs.as_ref().map(GifService::minimum_role)
+    }
+
+    /// Saca la miniatura del vídeo `media` y entrega su ruta (o el motivo del fallo) a `done`, desde
+    /// un hilo del runtime. Se guarda en `~/.SYON/cache/thumbnails`.
+    pub fn fetch_video_thumbnail(
+        &self,
+        media: PathBuf,
+        done: impl FnOnce(Result<PathBuf, String>) + Send + 'static,
+    ) {
+        let cache = self.paths.cache_dir().join("thumbnails");
+        self.runtime
+            .handle()
+            .spawn_blocking(move || done(thumbnails::video_thumbnail(&cache, &media)));
+    }
+
+    /// Los GIF que pide el chat con `!gif`; `None` si no hay clave de GIPHY.
+    pub fn subscribe_gifs(&self) -> Option<broadcast::Receiver<ChatGif>> {
+        self.gifs.as_ref().map(GifService::subscribe)
     }
 
     /// Pide la carátula de una pista de la música y entrega la ruta del archivo (o el error) a `done`, desde el runtime
@@ -380,6 +437,50 @@ impl Engine {
         self.tts.as_ref().map(TtsService::handle)
     }
 
+    /// Las voces del modelo y las descargables.
+    #[must_use]
+    pub fn voices(&self) -> Voices {
+        Voices::new(self.voice_library.clone(), self.runtime_handle())
+    }
+
+    /// Si el modelo de voz está instalado; sin él no suena ninguna voz.
+    #[must_use]
+    pub fn tts_model_installed(&self) -> bool {
+        is_model_installed(self.paths.cache_dir())
+    }
+
+    /// Lee `text` con la voz `voice` sin guardarla. Con `[tts] enabled` apagado usa una voz aparte que no lee el
+    /// chat. La primera vez carga el modelo en el hilo que la llama.
+    pub fn preview_voice(&mut self, voice: u32, text: &str) -> Result<(), String> {
+        if !self.tts_model_installed() {
+            return Err("el modelo de voz no está instalado".to_owned());
+        }
+        let handle = if let Some(handle) = self.tts() {
+            handle
+        } else {
+            self.preview_tts
+                .get_or_insert_with(|| {
+                    TtsService::with_adapters(
+                        self.runtime.handle(),
+                        &self.settings.tts,
+                        self.paths.cache_dir(),
+                        &self.voice_library,
+                    )
+                })
+                .handle()
+        };
+        handle
+            .preview(text, voice)
+            .map_err(|error| error.to_string())
+    }
+
+    /// Corta lo que suene y vacía la cola de la voz.
+    pub fn stop_voice(&self) {
+        for service in [&self.tts, &self.preview_tts].into_iter().flatten() {
+            service.handle().stop();
+        }
+    }
+
     /// Arranca la voz aunque `[tts] enabled` esté apagado.
     ///
     /// Sirve al comando de prueba `syon tts`: usa los adaptadores configurados sin arrancar
@@ -393,6 +494,7 @@ impl Engine {
             self.runtime.handle(),
             &self.settings.tts,
             self.paths.cache_dir(),
+            &self.voice_library,
         );
         if self.settings.tts.read_chat {
             service.read_chat(
@@ -449,20 +551,20 @@ impl Engine {
         self.overlay.as_ref().map_or(0, OverlayRuntime::connections)
     }
 
-    /// El almacén de las asociaciones recompensa → medio (`rewards.sqlite3`), para que la interfaz las lea y las
+    /// El almacén de las asociaciones recompensa → medio (`syon.sqlite3`), para que la interfaz las lea y las
     /// cambie con los casos de uso de `syon-app` (`add_mapping`, `edit_mapping` y `remove_mapping`) sin nombrar el
     /// adaptador de SQLite. Después de guardar, [`Engine::reload_rewards`] aplica el cambio al servicio en marcha.
     pub fn reward_store(&self) -> Arc<dyn RewardStore> {
-        Arc::new(SqliteRewardStore::new(self.paths.rewards_file()))
+        Arc::new(SqliteRewardStore::new(self.paths.database_file()))
     }
 
-    /// Vuelve a leer las asociaciones de `rewards.sqlite3` y las aplica sin parar el servicio de
+    /// Vuelve a leer las asociaciones de `syon.sqlite3` y las aplica sin parar el servicio de
     /// recompensas (diseño 008, sección 5): los canjes que ya se estaban atendiendo usan las anteriores.
     /// Sirve cuando otro proceso o la interfaz de F9 cambió el archivo. Un archivo ilegible se avisa en el
     /// registro y deja el servicio sin asociaciones, sin tocarlo.
     pub fn reload_rewards(&self) {
         self.rewards.reload(load_book(&SqliteRewardStore::new(
-            self.paths.rewards_file(),
+            self.paths.database_file(),
         )));
     }
 
@@ -499,7 +601,7 @@ impl Engine {
     }
 
     /// Vuelve a leer `settings.toml` y aplica al vuelo los comandos y filtros de chat, las reglas de
-    /// lectura del TTS y las recompensas de `rewards.sqlite3`. Si el archivo tiene un error de
+    /// lectura del TTS y las recompensas de `syon.sqlite3`. Si el archivo tiene un error de
     /// sintaxis o lectura, conserva la configuración activa y devuelve el detalle.
     pub fn reload_settings(&mut self) -> Result<Vec<String>, String> {
         let settings_file = self.paths.settings_file();
@@ -510,6 +612,8 @@ impl Engine {
         self.settings = loaded.settings;
         self.chat_settings.send_replace(self.settings.chat.clone());
         self.tts_settings.send_replace(self.settings.tts.clone());
+        self.voice_library
+            .select(self.settings.tts.supertonic.voice);
         if self.chat_worker.is_none() && !self.settings.chat.commands.is_empty() {
             self.chat_worker = Some(spawn_chat_worker(
                 &self.runtime,

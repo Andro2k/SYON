@@ -13,6 +13,13 @@ pub(crate) struct CredentialsFile {
     schema_version: u32,
     kick: Option<Entry>,
     twitch: Option<Entry>,
+    overlay: Option<OverlayEntry>,
+}
+
+/// Sección `[overlay]`: el token de sesión de las páginas del overlay.
+#[derive(Serialize, Deserialize)]
+struct OverlayEntry {
+    token: String,
 }
 
 /// Sección de una plataforma.
@@ -28,6 +35,18 @@ struct Entry {
 }
 
 impl CredentialsFile {
+    /// Token de los overlays, si está guardado.
+    pub(crate) fn overlay_token(&self) -> Option<String> {
+        self.overlay.as_ref().map(|overlay| overlay.token.clone())
+    }
+
+    /// Sustituye el token de los overlays. No toca las plataformas.
+    pub(crate) fn set_overlay_token(&mut self, token: &str) {
+        self.overlay = Some(OverlayEntry {
+            token: token.to_owned(),
+        });
+    }
+
     /// Credenciales de `platform`, si hay una sección para ella.
     pub(crate) fn get(&self, platform: Platform) -> Option<Credentials> {
         let entry = match platform {

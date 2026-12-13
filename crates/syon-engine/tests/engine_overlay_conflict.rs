@@ -24,7 +24,7 @@ fn port_conflict_warns_without_stopping_platforms() {
     fs::create_dir_all(&media).unwrap();
     let file = media.join("premio.png");
     fs::write(&file, b"x").unwrap();
-    SqliteRewardStore::new(paths.rewards_file())
+    SqliteRewardStore::new(paths.database_file())
         .save(&[RewardMapping::new(
             RewardKey::new(Platform::Kick, "Premio").unwrap(),
             file,
@@ -47,7 +47,10 @@ fn port_conflict_warns_without_stopping_platforms() {
         "{log}"
     );
     // El token no se escribe ni siquiera al fallar.
-    let token = fs::read_to_string(paths.overlay_token_file()).unwrap_or_default();
+    let token = syon_storage_credentials::TomlCredentialStore::new(paths.credentials_file())
+        .overlay_token()
+        .unwrap()
+        .unwrap_or_default();
     assert!(token.is_empty() || !log.contains(token.trim()));
 
     // El ocupante sigue siendo el dueño del puerto y el resto del engine funciona: las plataformas

@@ -7,6 +7,7 @@
 
 use crate::i18n::t;
 use crate::press::pressable;
+use crate::views::grid_fillers;
 use crate::{
     assets::brand,
     bridge::EngineBridge,
@@ -28,10 +29,14 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    Context, Entity, IntoElement, ParentElement, PathPromptOptions, Render, SharedString, Styled,
-    Subscription, Window, div, prelude::*, px,
+    AnyElement, App, Context, Entity, Hsla, IntoElement, ObjectFit, ParentElement,
+    PathPromptOptions, Render, SharedString, Styled, Subscription, Window, div, img, prelude::*,
+    px,
 };
-use std::{path::Path, rc::Rc};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 use syon_app::{
     DurationChange, MappingEdit, MediaKind, NewMapping, NewReward, PlatformReward, RewardDisplay,
     RewardMapping, RewardPosition,
@@ -45,7 +50,7 @@ const fn platform_label(platform: Platform) -> &'static str {
     }
 }
 
-/// Medidas de las tarjetas de la cuadrícula.
+/// Medidas de las tarjetas de la cuadrícula; el ancho es el mínimo, crecen hasta llenar la fila.
 const CARD_WIDTH: f32 = 280.0;
 const CARD_HEIGHT: f32 = 260.0;
 
@@ -63,6 +68,46 @@ fn file_name(path: &Path) -> String {
         || path.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
     )
+}
+
+/// Portada de un medio: la imagen o la miniatura del vídeo; si no hay, el icono de su tipo.
+fn media_cover(kind: MediaKind, media: &Path, thumbnail: Option<&Path>, muted: Hsla) -> AnyElement {
+    let icon = match kind {
+        MediaKind::Image => CatalogIcon::Image,
+        MediaKind::Video => CatalogIcon::Video,
+        MediaKind::Audio => CatalogIcon::Volume2,
+    };
+    let fallback = move || {
+        Icon::new(icon)
+            .size_10()
+            .text_color(muted)
+            .into_any_element()
+    };
+    let picture = match kind {
+        MediaKind::Image => Some(media),
+        MediaKind::Video => thumbnail,
+        MediaKind::Audio => None,
+    };
+    match picture {
+        Some(path) => img(path.to_path_buf())
+            .size_full()
+            .rounded_t_lg()
+            .object_fit(ObjectFit::Cover)
+            .with_fallback(fallback)
+            .into_any_element(),
+        None => fallback(),
+    }
+}
+
+/// Pide las miniaturas de los vídeos que aún no se han pedido.
+fn request_thumbnails(
+    state: &Entity<UiState>,
+    bridge: &EngineBridge,
+    videos: Vec<PathBuf>,
+    cx: &mut App,
+) -> std::io::Result<()> {
+    let wanted = state.update(cx, |state, _| state.thumbnails.request(videos));
+    bridge.fetch_thumbnails(wanted)
 }
 
 fn position_label(position: RewardPosition) -> String {
@@ -219,7 +264,10 @@ impl RewardsView {
                 cx.notify();
             }
         });
-        let observe = cx.observe(&state, |_, _, cx| cx.notify());
+        let observe = cx.observe(&state, |this, _, cx| {
+            this.request_thumbnails(cx);
+            cx.notify();
+        });
         let mut view = Self {
             state,
             bridge,
@@ -231,7 +279,24 @@ impl RewardsView {
         };
         let first = view.bridge.load_reward_mappings();
         view.note(first);
+        view.request_thumbnails(cx);
         view
+    }
+
+    /// Pide las miniaturas de los vídeos asociados.
+    fn request_thumbnails(&mut self, cx: &mut Context<Self>) {
+        let videos: Vec<PathBuf> = match self.state.read(cx).rewards.mappings() {
+            MappingsState::Loaded { mappings, .. } => mappings
+                .iter()
+                .filter(|mapping| mapping.kind() == MediaKind::Video)
+                .map(|mapping| mapping.media().to_path_buf())
+                .collect(),
+            _ => Vec::new(),
+        };
+        let result = request_thumbnails(&self.state, &self.bridge, videos, cx);
+        if let Err(error) = result {
+            log::warn!("miniaturas: no se pudieron pedir: {error}");
+        }
     }
 
     /// Anota el fallo de lanzar una orden, o borra el anterior si salió bien.
@@ -366,7 +431,8 @@ impl RewardsView {
         let (muted, border, hover) = (theme.muted_foreground, theme.border, theme.secondary);
         v_flex()
             .id("reward-new-card")
-            .w(px(CARD_WIDTH))
+            .flex_1()
+            .min_w(px(CARD_WIDTH))
             .h(px(CARD_HEIGHT))
             .items_center()
             .justify_center()
@@ -397,11 +463,8 @@ impl RewardsView {
         let theme = cx.theme();
         let (muted, border, cover) = (theme.muted_foreground, theme.border, theme.secondary);
         let (name, _, _) = brand(mapping.key().platform());
-        let kind = match mapping.kind() {
-            MediaKind::Image => CatalogIcon::Image,
-            MediaKind::Video => CatalogIcon::Video,
-            MediaKind::Audio => CatalogIcon::Volume2,
-        };
+        let thumbnail = self.state.read(cx).thumbnails.path(mapping.media());
+        let picture = media_cover(mapping.kind(), mapping.media(), thumbnail, muted);
         let media = format!(
             "{} {}",
             kind_label(mapping.kind()),
@@ -409,7 +472,8 @@ impl RewardsView {
         );
         let (edit, remove) = (mapping.clone(), mapping.clone());
         v_flex()
-            .w(px(CARD_WIDTH))
+            .flex_1()
+            .min_w(px(CARD_WIDTH))
             .h(px(CARD_HEIGHT))
             .border_1()
             .border_color(border)
@@ -418,10 +482,12 @@ impl RewardsView {
             .child(
                 v_flex()
                     .flex_1()
+                    .min_h(px(0.0))
+                    .overflow_hidden()
                     .items_center()
                     .justify_center()
                     .bg(cover)
-                    .child(Icon::new(kind).size_10().text_color(muted)),
+                    .child(picture),
             )
             .child(
                 v_flex()
@@ -600,7 +666,14 @@ impl Render for RewardsView {
             .when(no_matches, |this| {
                 this.child(div().text_color(muted).child(t!("rewards-no-matches")))
             })
-            .child(h_flex().flex_wrap().items_start().gap_4().children(cards))
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .items_start()
+                    .gap_4()
+                    .children(cards)
+                    .children(grid_fillers(CARD_WIDTH)),
+            )
     }
 }
 
@@ -635,7 +708,7 @@ struct RewardForm {
     /// Recompensa cuyos datos están ahora en los campos.
     filled: Option<PlatformReward>,
     error: Option<String>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 4],
 }
 
 impl RewardForm {
@@ -713,6 +786,12 @@ impl RewardForm {
                 },
             ),
             cx.subscribe(&volume, |_, _, _: &SliderEvent, cx| cx.notify()),
+            cx.subscribe(&media, |this, _, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.request_preview(cx);
+                    cx.notify();
+                }
+            }),
         ];
         let mut form = Self {
             state,
@@ -742,7 +821,20 @@ impl RewardForm {
         };
         form.load_rewards(false, cx);
         form.sync_rewards(window, cx);
+        form.request_preview(cx);
         form
+    }
+
+    /// Pide la miniatura si el medio escrito es un vídeo.
+    fn request_preview(&mut self, cx: &mut Context<Self>) {
+        let media = PathBuf::from(self.media.read(cx).value().trim());
+        if MediaKind::from_path(&media) != Some(MediaKind::Video) {
+            return;
+        }
+        let result = request_thumbnails(&self.state, &self.bridge, vec![media], cx);
+        if let Err(error) = result {
+            log::warn!("miniaturas: no se pudo pedir: {error}");
+        }
     }
 
     /// Pide las recompensas de la plataforma si faltan, o siempre con `force`.
@@ -1013,7 +1105,7 @@ impl RewardForm {
             prompt: None,
         });
         let media = self.media.clone();
-        cx.spawn_in(window, async move |_, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = picked.await else {
                 return;
             };
@@ -1021,9 +1113,35 @@ impl RewardForm {
                 let _ = media.update_in(cx, |input, window, cx| {
                     input.set_value(path.display().to_string(), window, cx);
                 });
+                let _ = this.update(cx, |this, cx| {
+                    this.request_preview(cx);
+                    cx.notify();
+                });
             }
         })
         .detach();
+    }
+}
+
+impl RewardForm {
+    /// Vista previa del medio elegido, si es una imagen o un vídeo.
+    fn preview(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let media = PathBuf::from(self.media.read(cx).value().trim());
+        let kind = MediaKind::from_path(&media).filter(|kind| *kind != MediaKind::Audio)?;
+        let theme = cx.theme();
+        let thumbnail = self.state.read(cx).thumbnails.path(&media);
+        let picture = media_cover(kind, &media, thumbnail, theme.muted_foreground);
+        Some(
+            v_flex()
+                .h(px(160.0))
+                .overflow_hidden()
+                .items_center()
+                .justify_center()
+                .rounded_lg()
+                .bg(theme.secondary)
+                .child(picture)
+                .into_any_element(),
+        )
     }
 }
 
@@ -1151,6 +1269,7 @@ impl Render for RewardForm {
                     .text_color(muted)
                     .child(t!("rewards-form-media-hint")),
             )
+            .when_some(self.preview(cx), |this, preview| this.child(preview))
             .child(
                 h_flex()
                     .gap_4()

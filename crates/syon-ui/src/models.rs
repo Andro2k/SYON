@@ -15,7 +15,7 @@ use std::{
 };
 use syon_app::{
     AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, EmoteImage, PlatformReward,
-    PlaylistSummary, QueueEntry, RewardMapping, Settings, TopTrack, Track, VideoId,
+    PlaylistSummary, QueueEntry, RewardMapping, Settings, TopTrack, Track, VideoId, VoiceEntry,
     WebhookEndpoint, WebhookEventType, WebhookFormat, WebhookPlatform,
 };
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
@@ -29,7 +29,7 @@ pub const ACTIVITY_CAPACITY: usize = 50;
 pub const PLATFORMS: [Platform; 2] = [Platform::Kick, Platform::Twitch];
 
 /// Posición de la plataforma en [`PLATFORMS`].
-const fn platform_slot(platform: Platform) -> usize {
+pub(crate) const fn platform_slot(platform: Platform) -> usize {
     match platform {
         Platform::Kick => 0,
         Platform::Twitch => 1,
@@ -61,6 +61,8 @@ pub struct ChatLine {
     pub received_at: Timestamp,
     /// La plataforma lo borró: se dibuja tachado o atenuado.
     pub deleted: bool,
+    /// GIF que pidió con `!gif`, cuando ya está en la caché.
+    pub gif: Option<std::path::PathBuf>,
 }
 
 /// Qué plataformas muestra el chat.
@@ -102,6 +104,8 @@ pub struct ChatModel {
     evicted_by: [u64; PLATFORMS.len()],
     filter: ChatFilter,
     last_send: Vec<ChatSendReport>,
+    /// GIF añadidos a filas: la vista lo compara para volver a medirlas.
+    gif_count: u64,
 }
 
 impl ChatModel {
@@ -114,7 +118,35 @@ impl ChatModel {
             evicted_by: [0; PLATFORMS.len()],
             filter: ChatFilter::All,
             last_send: Vec::new(),
+            gif_count: 0,
         }
+    }
+
+    /// Añade el GIF a la fila que lo pidió, si sigue en el chat. Devuelve `true` si cambió.
+    pub fn attach_gif(
+        &mut self,
+        platform: Platform,
+        id: &syon_domain::MessageId,
+        path: std::path::PathBuf,
+    ) -> bool {
+        let line = self
+            .lines
+            .iter_mut()
+            .rev()
+            .find(|line| line.platform == platform && line.id == *id);
+        match line {
+            Some(line) if !line.deleted => {
+                line.gif = Some(path);
+                self.gif_count += 1;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Cuántos GIF se han añadido.
+    pub fn gif_count(&self) -> u64 {
+        self.gif_count
     }
 
     /// Aplica un evento del bus: añade un mensaje de chat o marca como borrado el que dice el evento.
@@ -140,6 +172,7 @@ impl ChatModel {
                     emotes: message.emotes.clone(),
                     received_at: event.received_at,
                     deleted: false,
+                    gif: None,
                 });
                 true
             }
@@ -392,7 +425,7 @@ pub struct RewardActivity {
     pub result: String,
 }
 
-/// Qué se sabe de las asociaciones recompensa → medio guardadas en `rewards.sqlite3`.
+/// Qué se sabe de las asociaciones recompensa → medio guardadas en `syon.sqlite3`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub enum MappingsState {
     /// Todavía no se leyeron.
@@ -659,6 +692,19 @@ impl MusicLibrary {
     }
 }
 
+/// Las voces de la pantalla de voz, lo que se está descargando y el último error.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct VoicesModel {
+    /// Las voces del modelo y las descargables; vacío hasta que el puente las lee.
+    pub entries: Vec<VoiceEntry>,
+    /// Si el modelo de voz está instalado.
+    pub model_installed: bool,
+    /// Voces que se están descargando.
+    pub downloading: Vec<u32>,
+    /// Por qué falló la última orden.
+    pub error: Option<String>,
+}
+
 /// Las pistas recientes y las más oídas, para las listas de la pantalla de música.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MusicHistoryData {
@@ -802,6 +848,39 @@ impl EmoteImagesModel {
     }
 }
 
+/// Miniaturas de los vídeos que las recompensas han pedido.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ThumbnailsModel {
+    videos: HashMap<PathBuf, EmoteImageState>,
+}
+
+impl ThumbnailsModel {
+    /// Archivo de la miniatura de `video`, si ya está lista.
+    pub fn path(&self, video: &Path) -> Option<&Path> {
+        match self.videos.get(video) {
+            Some(EmoteImageState::Ready(path)) => Some(path),
+            _ => None,
+        }
+    }
+
+    /// Marca como `Loading` los vídeos que aún no se han pedido y los devuelve, sin repetidos.
+    pub fn request(&mut self, wanted: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
+        let mut to_fetch = Vec::new();
+        for video in wanted {
+            if !self.videos.contains_key(&video) {
+                self.videos.insert(video.clone(), EmoteImageState::Loading);
+                to_fetch.push(video);
+            }
+        }
+        to_fetch
+    }
+
+    /// Anota el resultado de pedir la miniatura de `video`. `true` si cambió algo.
+    pub fn set(&mut self, video: PathBuf, state: EmoteImageState) -> bool {
+        self.videos.insert(video, state.clone()) != Some(state)
+    }
+}
+
 /// La imagen de un avatar tal como la dio la plataforma, sin decodificar. Los bytes van en un `Arc` para que copiar el
 /// mensaje del puente al modelo no copie la imagen.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -873,7 +952,12 @@ pub struct SessionStats {
     messages: [u64; PLATFORMS.len()],
     chatters: HashMap<(Platform, String), u64>,
     commands: HashMap<String, u64>,
+    /// Mensajes por minuto y plataforma, del minuto más antiguo al más reciente.
+    activity: VecDeque<(i64, [u64; PLATFORMS.len()])>,
 }
+
+/// Cuántos minutos de actividad del chat se guardan.
+pub const ACTIVITY_MINUTES: i64 = 30;
 
 impl SessionStats {
     /// Cuenta un mensaje del chat; lo que escribe el propio bot no cuenta.
@@ -885,6 +969,7 @@ impl SessionStats {
             return;
         }
         self.messages[platform_slot(event.platform)] += 1;
+        self.record_minute(event.platform, event.received_at.as_unix_ms());
         let key = (event.platform, message.author.name.clone());
         if self.chatters.len() < MAX_CHATTERS || self.chatters.contains_key(&key) {
             *self.chatters.entry(key).or_default() += 1;
@@ -905,6 +990,46 @@ impl SessionStats {
         if let Some(command) = used {
             *self.commands.entry(command.name.clone()).or_default() += 1;
         }
+    }
+
+    fn record_minute(&mut self, platform: Platform, unix_ms: i64) {
+        let minute = unix_ms.div_euclid(60_000);
+        let slot = platform_slot(platform);
+        let latest = self.activity.back().map(|(last, _)| *last);
+        if latest.is_none_or(|last| minute > last) {
+            self.activity.push_back((minute, [0; PLATFORMS.len()]));
+        }
+        // Los eventos de dos plataformas pueden llegar desordenados alrededor del cambio de minuto.
+        if let Some((_, counts)) = self.activity.iter_mut().rev().find(|(m, _)| *m <= minute) {
+            counts[slot] += 1;
+        }
+        let newest = latest.map_or(minute, |last| last.max(minute));
+        while self
+            .activity
+            .front()
+            .is_some_and(|(m, _)| *m <= newest - ACTIVITY_MINUTES)
+        {
+            self.activity.pop_front();
+        }
+    }
+
+    /// Los últimos [`ACTIVITY_MINUTES`] minutos hasta el del último mensaje, con ceros en los
+    /// minutos sin chat: inicio del minuto en milisegundos Unix y mensajes por plataforma.
+    /// Vacío si todavía no ha llegado ningún mensaje.
+    pub fn activity(&self) -> Vec<(i64, [u64; PLATFORMS.len()])> {
+        let Some(&(newest, _)) = self.activity.back() else {
+            return Vec::new();
+        };
+        (newest - ACTIVITY_MINUTES + 1..=newest)
+            .map(|minute| {
+                let counts = self
+                    .activity
+                    .iter()
+                    .find(|(m, _)| *m == minute)
+                    .map_or([0; PLATFORMS.len()], |(_, counts)| *counts);
+                (minute * 60_000, counts)
+            })
+            .collect()
     }
 
     /// Mensajes recibidos de `platform`.
@@ -973,6 +1098,8 @@ pub struct UiState {
     pub music_library: MusicLibrary,
     /// Pistas recientes y ranking de la música.
     pub music_history: MusicHistoryData,
+    /// Las voces de la síntesis.
+    pub voices: VoicesModel,
     /// Carátulas de la música.
     pub covers: CoversModel,
     /// Overlays.
@@ -981,6 +1108,8 @@ pub struct UiState {
     pub bus: BusLoad,
     /// Imágenes de los emotes del chat.
     pub images: EmoteImagesModel,
+    /// Miniaturas de los vídeos de las recompensas.
+    pub thumbnails: ThumbnailsModel,
     /// Avatares de los usuarios del chat.
     pub avatars: AvatarsModel,
     /// Avisos de eventos que la ventana aún no mostró.
@@ -1000,10 +1129,12 @@ impl UiState {
             music: MusicModel::default(),
             music_library: MusicLibrary::default(),
             music_history: MusicHistoryData::default(),
+            voices: VoicesModel::default(),
             covers: CoversModel::default(),
             overlays: OverlaysModel::default(),
             bus: BusLoad::default(),
             images: EmoteImagesModel::default(),
+            thumbnails: ThumbnailsModel::default(),
             avatars: AvatarsModel::default(),
             toasts: ToastQueue::default(),
         }
@@ -1086,6 +1217,7 @@ impl UiState {
                 true
             }
             UiMessage::EmoteImage { emote, state } => self.images.set(emote, state),
+            UiMessage::Thumbnail { media, state } => self.thumbnails.set(media, state),
             UiMessage::Avatar { key, image } => self.avatars.set(key, image),
             UiMessage::SettingsReloaded { settings, warnings } => {
                 let toasts = command_changes(
@@ -1117,6 +1249,25 @@ impl UiState {
                 },
             ),
             UiMessage::Cover { id, state } => self.covers.set(id, state),
+            UiMessage::Gif { platform, id, path } => self.chat.attach_gif(platform, &id, path),
+            UiMessage::Voices {
+                entries,
+                model_installed,
+            } => {
+                self.voices.entries = entries;
+                self.voices.model_installed = model_installed;
+                true
+            }
+            UiMessage::VoiceDownloading(voice) => {
+                self.voices.downloading.push(voice);
+                self.voices.error = None;
+                true
+            }
+            UiMessage::VoiceDownloaded(voice) => {
+                self.voices.downloading.retain(|id| *id != voice);
+                true
+            }
+            UiMessage::VoiceError(error) => replace(&mut self.voices.error, error),
             UiMessage::MusicFeedback(feedback) => {
                 self.music_library.set_feedback(feedback);
                 true
@@ -1668,5 +1819,23 @@ mod tests {
             text: "no".to_owned(),
         }));
         assert_eq!(state.music_library.feedback().map(|f| f.ok), Some(false));
+    }
+
+    #[test]
+    fn la_actividad_rellena_los_minutos_sin_chat_y_olvida_los_viejos() {
+        let mut session = SessionStats::default();
+        assert!(session.activity().is_empty());
+
+        session.record_minute(Platform::Kick, 0);
+        session.record_minute(Platform::Kick, 120_000);
+        let activity = session.activity();
+        let total = |counts: &[u64; PLATFORMS.len()]| counts.iter().sum::<u64>();
+        assert_eq!(activity.len(), ACTIVITY_MINUTES as usize);
+        assert_eq!(activity.iter().map(|(_, c)| total(c)).sum::<u64>(), 2);
+        assert_eq!(activity.last().map(|(ms, _)| *ms), Some(120_000));
+
+        session.record_minute(Platform::Twitch, ACTIVITY_MINUTES * 60_000 + 120_000);
+        let activity = session.activity();
+        assert_eq!(activity.iter().map(|(_, c)| total(c)).sum::<u64>(), 1);
     }
 }

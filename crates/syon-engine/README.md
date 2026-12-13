@@ -58,10 +58,10 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
   id de envío y texto pendiente, sin registrar contenido de chat.
 - `ChatHandle::send_async` permite enviar desde tareas del runtime; `send` conserva el uso síncrono
   desde fuera de él.
-- `AppPaths`: carpetas de configuración, datos y caché y las rutas de `settings.toml`, `syon.log` y
-  `rewards.sqlite3` ([ADR-0009](../../docs/adr/0009-rutas-de-datos.md)). Es el único lugar que consulta el
+- `AppPaths`: carpetas de configuración, datos, caché y registros y las rutas de `settings.toml`, `syon.log` y
+  `syon.sqlite3` ([ADR-0009](../../docs/adr/0009-rutas-de-datos.md)). Es el único lugar que consulta el
   sistema operativo.
-- Recompensas ([diseño 008](../../docs/designs/008-recompensas.md)): `Engine::start` lee `rewards.sqlite3` con
+- Recompensas ([diseño 008](../../docs/designs/008-recompensas.md)): `Engine::start` lee `syon.sqlite3` con
   [`syon-storage-sqlite`](../syon-storage-sqlite/README.md) y arranca el `RewardService`, un consumidor del
   bus que, al canjearse una recompensa con medio asociado, manda la alerta al overlay: al servidor de overlays si
   está en marcha y, si no (desactivado o con el puerto ocupado), a `LogOverlay`, que solo registra la alerta. Un archivo ausente no se crea y uno
@@ -71,7 +71,7 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
   resultado de cada canje (`RewardOutcome`: sin asociación, archivo ausente, enviada al overlay…); `syon run`
   lo usa para decirlo por la consola.
 - Servidor de overlays ([diseño 009](../../docs/designs/009-servidor-de-overlays.md)): si `[overlay] enabled` es
-  verdadero (lo es por defecto), `Engine::start` lee o crea el token (`data/overlay-token`, 128 bits, modo `0600`
+  verdadero (lo es por defecto), `Engine::start` lee o crea el token (sección `[overlay]` de `data/credentials.toml`, 128 bits, modo `0600`
   en Unix; `load_or_create_overlay_token`), abre `127.0.0.1:<puerto>` con
   [`syon-overlay-http`](../syon-overlay-http/README.md) **antes de seguir** y arranca `overlay_chat`, un
   consumidor del bus que convierte cada mensaje de chat en una línea para las pantallas (emotes, color y roles;
@@ -82,7 +82,7 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
   `overlay_connections()` las pantallas conectadas.
 - Música ([diseño 011](../../docs/designs/011-musica-y-playlists.md)): si `[music] enabled` es verdadero,
   `Engine::start` crea el `MusicService` con el cliente de YouTube
-  ([`syon-music-youtube`](../syon-music-youtube/README.md)), el reproductor de `rodio` y `music.sqlite3`.
+  ([`syon-music-youtube`](../syon-music-youtube/README.md)), el reproductor de `rodio` y `syon.sqlite3`.
   Un único trabajador toma las pistas de la cola de una en una, las abre, las reproduce y publica en el overlay
   la pista que suena, con su pausa y quien la pidió. Con la actual sonando abre por adelantado la siguiente. Salta
   una pista que no se pudo abrir o reproducir y avisa a quien la pidió. Guarda la cola y el volumen y los
@@ -131,15 +131,15 @@ Todavía no hay binario que llame a `Engine::start`; el crate `syon` se crea con
 | `EventBus::stats()` | `Vec<SubscriberStats>` de los consumidores activos |
 | `impl EventSink for EventBus` | Punto de entrada de los productores |
 | `AppPaths::from_system()` | Resuelve las carpetas con las convenciones del sistema; error `PathsError` si no hay carpeta personal |
-| `AppPaths::under(raíz)` | Reparte `config`, `data` y `cache` bajo una raíz, sin consultar el sistema (pruebas) |
+| `AppPaths::under(raíz)` | Reparte `config`, `data`, `cache` y `logs` bajo una raíz, sin consultar el sistema (pruebas) |
 | `Engine::start(paths, versión)` | Lee los ajustes, inicia el registro y crea el bus; error `StartError` si el registro falla |
 | `Engine::paths()`, `settings()`, `bus()` | Accesos a lo que el engine arrancó |
 | `init_logging(&AppPaths, &LoggingConfig)` | Instala el registro y el hook de pánico; una sola vez por proceso (`LoggingError::AlreadyInitialized`) |
 | `LoggingConfig::from_env(&LoggingSettings, versión)` | Nivel de los ajustes y filtro de `SYON_LOG`; sus campos son públicos para quien no use el entorno |
-| `config_dir`, `data_dir`, `cache_dir`, `settings_file`, `log_file`, `credentials_file`, `rewards_file` | Accesos a las rutas resueltas |
+| `config_dir`, `data_dir`, `cache_dir`, `settings_file`, `log_file`, `credentials_file`, `database_file`, `logs_dir` | Accesos a las rutas resueltas |
 | `Engine::overlay_publisher()`, `overlay_addr()`, `overlay_connections()` | Publicador hacia las pantallas, dirección del servidor de overlays y pantallas conectadas; `None` o cero si no está en marcha |
 | `Engine::music()` | `MusicHandle` de la música (`None` con `[music] enabled = false`): `request`, `enqueue`, `skip`, `pause`, `resume`, `volume`, `set_volume`, `now_playing`, `positions_of`, `entry_at`, `upcoming_len`, `last_outcome`, `last_failure` y, para las playlists, `playlists`, `playlist_tracks`, `create_playlist`, `add_to_playlist`, `remove_from_playlist` y `play_playlist` |
-| `music_file` | Ruta de `music.sqlite3` |
+| `migrate_layout` | Migra `~/.SYON` desde la disposición anterior a ADR-0048 |
 | `load_or_create_overlay_token(&AppPaths, regenerar)` | Lee o crea el token de los overlays (`OverlayTokenFileError` si falla el archivo) |
 | `Engine::reload_rewards()` | Vuelve a leer las asociaciones de recompensas y las aplica sin reiniciar; hoy nadie lo llama |
 | `Engine::observe_rewards(observador)` | Fija el `RewardObserver` que recibe el evento y el `RewardOutcome` de cada canje; debe volver pronto |

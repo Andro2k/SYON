@@ -1,6 +1,7 @@
 //! Pantalla de Comandos: barra con búsqueda y alta, tabla con filtros en las cabeceras y diálogo por pestañas. La vista
 //! arma la lista nueva y se la entrega al engine, que la valida, la guarda y la aplica.
 
+use super::widgets::{widget_description, widget_title};
 use crate::i18n::t;
 use crate::press::pressable;
 use crate::{
@@ -11,8 +12,8 @@ use crate::{
 };
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
-    ActiveTheme, ElementExt as _, Icon, IconName, IndexPath, Selectable as _, Sizable as _,
-    StyledExt, WindowExt as _,
+    ActiveTheme, Disableable as _, ElementExt as _, Icon, IconName, IndexPath, Selectable as _,
+    Sizable as _, StyledExt, WindowExt as _,
     button::{Button, ButtonVariant, ButtonVariants as _},
     checkbox::Checkbox,
     combobox::{Combobox, ComboboxState},
@@ -35,7 +36,9 @@ use gpui_kit::{
     prelude::*, px, rgb,
 };
 use std::{ops::Range, rc::Rc};
-use syon_app::{ChatCommand, MAX_COMMAND_COOLDOWN_SECONDS, MinimumChatRole, check_commands};
+use syon_app::{
+    ChatCommand, MAX_COMMAND_COOLDOWN_SECONDS, MinimumChatRole, Settings, Widget, check_commands,
+};
 use syon_domain::Platform;
 use syon_engine::check_pattern;
 
@@ -230,10 +233,75 @@ fn role_tag(role: MinimumChatRole) -> Tag {
     tag.rounded_full().small().child(role_label(role))
 }
 
+/// Un comando que trae SYON, como fila de solo lectura. `enabled` dice si ahora responde.
+fn builtin(name: &str, response: String, enabled: bool, role: MinimumChatRole) -> ChatCommand {
+    ChatCommand {
+        name: name.to_owned(),
+        aliases: Vec::new(),
+        response,
+        enabled,
+        platforms: Vec::new(),
+        allowed_roles: match role {
+            MinimumChatRole::Everyone => Vec::new(),
+            role => vec![role],
+        },
+        pattern: None,
+        cooldown_seconds: 0,
+    }
+}
+
+/// Los comandos de la música, los widgets y `!gif`, con los nombres de los ajustes.
+fn builtin_commands(settings: &Settings, gif_role: Option<MinimumChatRole>) -> Vec<ChatCommand> {
+    let everyone = MinimumChatRole::Everyone;
+    let moderator = MinimumChatRole::Moderator;
+    let names = &settings.music.commands;
+    let mut commands: Vec<ChatCommand> = [
+        (&names.request, t!("commands-builtin-request"), everyone),
+        (&names.song, t!("commands-builtin-song"), everyone),
+        (&names.playlist, t!("commands-builtin-playlist"), everyone),
+        (&names.volume, t!("commands-builtin-volume"), everyone),
+        (&names.skip, t!("commands-builtin-skip"), moderator),
+        (&names.pause, t!("commands-builtin-pause"), moderator),
+        (&names.resume, t!("commands-builtin-resume"), moderator),
+    ]
+    .into_iter()
+    .map(|(name, text, role)| builtin(name, text, settings.music.enabled, role))
+    .collect();
+
+    let widgets = &settings.overlay.widgets;
+    commands.extend(
+        [
+            (Widget::Shoutout, &widgets.shoutout_command),
+            (Widget::EmoteCombo, &widgets.combo_command),
+            (Widget::Deaths, &widgets.death_command),
+            (Widget::Score, &widgets.score_command),
+            (Widget::Chatters, &widgets.chatters_command),
+            (Widget::Timer, &widgets.timer_command),
+            (Widget::Stopwatch, &widgets.stopwatch_command),
+        ]
+        .into_iter()
+        .map(|(widget, name)| {
+            builtin(
+                name,
+                format!("{}: {}", widget_title(widget), widget_description(widget)),
+                settings.overlay.enabled && widgets.is_enabled(widget),
+                widgets.minimum_role,
+            )
+        }),
+    );
+    commands.push(builtin(
+        "gif",
+        t!("commands-builtin-gif"),
+        gif_role.is_some(),
+        gif_role.unwrap_or_default(),
+    ));
+    commands
+}
+
 /// Datos y dibujo de la tabla de comandos.
 struct CommandsTable {
-    /// Comandos visibles, cada uno con su posición en la lista completa.
-    rows: Vec<(usize, ChatCommand)>,
+    /// Comandos visibles; los propios llevan su posición en la lista completa y los integrados, `None`.
+    rows: Vec<(Option<usize>, ChatCommand)>,
     /// Cuántos comandos hay antes de filtrar.
     total: usize,
     prefix: String,
@@ -423,10 +491,22 @@ impl TableDelegate for CommandsTable {
             return div().into_any_element();
         };
         let index = *index;
+        // Las filas integradas no tienen posición propia: sus elementos se identifican por la fila.
+        let key = index.unwrap_or(self.total + row_ix);
         let text = |text: String| div().truncate().child(SharedString::from(text));
         match col_ix {
-            NAME => text(format!("{}{}", self.prefix, command.name))
-                .font_semibold()
+            NAME => h_flex()
+                .gap_1()
+                .overflow_hidden()
+                .child(text(format!("{}{}", self.prefix, command.name)).font_semibold())
+                .when(index.is_none(), |this| {
+                    this.child(
+                        Tag::secondary()
+                            .rounded_full()
+                            .small()
+                            .child(t!("commands-builtin")),
+                    )
+                })
                 .into_any_element(),
             RESPONSE => text(command.response.clone()).into_any_element(),
             ALIASES => text(self.aliases(command)).into_any_element(),
@@ -441,7 +521,7 @@ impl TableDelegate for CommandsTable {
                     if command.platforms.is_empty() || command.platforms.contains(&platform) {
                         let (name, icon, color) = brand(platform);
                         row = row.child(icon_badge(
-                            ("command-platform", index * PLATFORMS.len() + slot),
+                            ("command-platform", key * PLATFORMS.len() + slot),
                             Icon::default().path(icon).size_4(),
                             rgb(color).into(),
                             name,
@@ -450,14 +530,24 @@ impl TableDelegate for CommandsTable {
                 }
                 row.into_any_element()
             }
+            COOLDOWN if index.is_none() => text("-".to_owned()).into_any_element(),
             COOLDOWN => text(format!("{} s", command.cooldown_seconds)).into_any_element(),
-            ENABLED => self.enabled_switch(index, command.enabled),
-            _ => self.options_menu(index),
+            ENABLED => match index {
+                Some(index) => self.enabled_switch(index, command.enabled),
+                None => Switch::new(("command-builtin", key))
+                    .checked(command.enabled)
+                    .disabled(true)
+                    .into_any_element(),
+            },
+            _ => index.map_or_else(
+                || div().into_any_element(),
+                |index| self.options_menu(index),
+            ),
         }
     }
 
     fn cell_label(&self, row_ix: usize, col_ix: usize, _: &App) -> Option<SharedString> {
-        let (_, command) = self.rows.get(row_ix)?;
+        let (index, command) = self.rows.get(row_ix)?;
         let label = match col_ix {
             NAME => format!("{}{}", self.prefix, command.name),
             RESPONSE => command.response.clone(),
@@ -467,6 +557,7 @@ impl TableDelegate for CommandsTable {
                 .map(role_label)
                 .collect::<Vec<_>>()
                 .join(", "),
+            COOLDOWN if index.is_none() => "-".to_owned(),
             COOLDOWN => format!("{} s", command.cooldown_seconds),
             _ => return None,
         };
@@ -560,10 +651,16 @@ impl CommandsView {
         let prefix = self.state.read(cx).settings.settings.chat.prefix.clone();
         let query = self.search.read(cx).value();
         let filters = self.filters;
-        let total = commands.len();
+        let builtins = builtin_commands(
+            &self.state.read(cx).settings.settings,
+            self.bridge.gif_role(),
+        );
+        let total = commands.len() + builtins.len();
         let rows = commands
             .into_iter()
             .enumerate()
+            .map(|(index, command)| (Some(index), command))
+            .chain(builtins.into_iter().map(|command| (None, command)))
             .filter(|(_, command)| is_shown(command, filters, &query, &prefix))
             .collect();
         self.table.update(cx, |table, cx| {

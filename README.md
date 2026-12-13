@@ -4,6 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/Andro2k/syon/actions/workflows/ci.yml"><img src="https://github.com/Andro2k/syon/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://syonbot.netlify.app"><img src="https://api.netlify.com/api/v1/badges/7c720036-9165-4ec9-90c6-a6c8585f0d25/deploy-status" alt="Netlify Status"></a>
   <img src="https://img.shields.io/badge/Rust-1.100.1-dea584?logo=rust&logoColor=white" alt="Rust 1.100.1">
   <img src="https://img.shields.io/badge/plataformas-Kick%20%7C%20Twitch-6b46c1" alt="Kick y Twitch">
 </p>
@@ -14,6 +15,10 @@
   <a href="docs/00-vision.md">Visión</a> ·
   <a href="docs/adr/README.md">ADR</a> ·
   <a href="AGENTS.md">Reglas del repositorio</a>
+</p>
+
+<p align="center">
+    <a href='https://ko-fi.com/R6R115RP40' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi6.png?v=6' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
 </p>
 
 Aplicación de escritorio para streamers escrita en Rust: vincula plataformas
@@ -72,6 +77,10 @@ Las cuatro variables son `SYON_KICK_CLIENT_ID`, `SYON_KICK_CLIENT_SECRET`,
 `SYON_TWITCH_CLIENT_ID` y `SYON_TWITCH_CLIENT_SECRET`. Pueden definirse antes de compilar o solo al
 ejecutar: las variables presentes en el entorno tienen prioridad sobre las credenciales incrustadas.
 Se necesita la pareja completa de la plataforma que se vaya a usar.
+
+Para el comando `!gif` define `SYON_GIPHY_API_KEY` con una clave de
+[developers.giphy.com](https://developers.giphy.com/). `SYON_GIPHY_RATING` (`g`, `pg` o `pg-13`) y
+`SYON_GIPHY_MIN_ROLE` (`everyone`, `subscriber`, `vip`, `moderator` o `broadcaster`) son opcionales.
 
 ### Activar una plataforma
 
@@ -135,7 +144,7 @@ las plataformas con envío disponible; `@kick` o `@twitch` al inicio limita el d
 
 Kick puede recibir eventos de forma anónima si no hay credenciales, pero no podrá enviar mensajes ni
 responder a comandos. Twitch requiere credenciales y una sesión válida. Si el arranque indica que no
-hay plataformas activadas, revisa `settings.toml`; el registro está en `~/.SYON/data/syon.log`.
+hay plataformas activadas, revisa `settings.toml`; el registro está en `~/.SYON/logs/syon.log`.
 
 ## Comprobaciones locales
 
@@ -162,7 +171,7 @@ no depende de la consulta a Kick, que a veces responde 403. Ninguno es el id de 
 
 Un `channel_id` equivocado no impide arrancar: el chat puede seguir funcionando, pero se pierden los eventos del
 canal. Al arrancar, SYON pregunta una vez a Kick y, si los ids no coinciden, lo avisa en el registro
-(`~/.SYON/data/syon.log`) con el valor de los ajustes y el de Kick, sin corregirlos.
+(`~/.SYON/logs/syon.log`) con el valor de los ajustes y el de Kick, sin corregirlos.
 
 ## Documentación
 
@@ -173,6 +182,13 @@ canal. Al arrancar, SYON pregunta una vez a Kick y, si los ids no coinciden, lo 
 - [Decisiones de arquitectura (ADR)](docs/adr/README.md)
 - [Registro de dependencias](docs/deps.md)
 - [Walkthroughs](docs/walkthroughs/)
+
+## Descargas y firma de código
+
+Los binarios oficiales para Windows estarán disponibles en [GitHub Releases](https://github.com/Andro2k/SYON/releases).
+
+Free code signing on Windows provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
 
 ## Licencia
 

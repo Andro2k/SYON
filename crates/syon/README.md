@@ -40,7 +40,7 @@ flowchart TB
     classDef todo fill:#f7fafc,stroke:#718096,color:#1a202c,stroke-dasharray:5 5
 ```
 
-`syon` depende de `syon-domain`, `syon-app`, `syon-engine` y, solo para `syon rewards` y `syon webhooks`, de los adaptadores `syon-storage-sqlite` (`rewards.sqlite3`), `syon-storage-credentials` (`webhooks.toml`) y `syon-webhook-reqwest` (el envío de prueba): esos comandos editan sus archivos sin arrancar el engine.
+`syon` depende de `syon-domain`, `syon-app`, `syon-engine` y, solo para `syon rewards` y `syon webhooks`, de los adaptadores `syon-storage-sqlite` (`syon.sqlite3`), `syon-storage-credentials` (`webhooks.toml`) y `syon-webhook-reqwest` (el envío de prueba): esos comandos editan sus archivos sin arrancar el engine.
 
 Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores · naranja, engine · gris, binario · rojo, sistemas externos. Línea discontinua: relación que aún no existe o que solo implementa un puerto.
 
@@ -68,7 +68,7 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 Códigos de salida: 0 correcto, 1 fallo de arranque o sin plataformas activadas, 2 uso incorrecto.
 Los fallos de arranque salen por `stderr`, porque puede no haber registro todavía.
 
-Con `syon run`, tras la línea de cada canje la consola dice si la recompensa tenía asociación (`↳ «título» tiene asociación: alerta enviada al overlay`, sin asociación con el comando para crearla, archivo ausente o fallo del overlay). `syon rewards` no arranca el engine ni las plataformas, y `syon run` lee las asociaciones solo al arrancar: un cambio hecho con `rewards` lo aplica la siguiente ejecución de `run`. `add` y `remove` no modifican nada si `rewards.sqlite3` es ilegible o contiene asociaciones inválidas o repetidas, porque guardar reemplaza todo el contenido y las perdería; `list` las muestra como avisos y sigue.
+Con `syon run`, tras la línea de cada canje la consola dice si la recompensa tenía asociación (`↳ «título» tiene asociación: alerta enviada al overlay`, sin asociación con el comando para crearla, archivo ausente o fallo del overlay). `syon rewards` no arranca el engine ni las plataformas, y `syon run` lee las asociaciones solo al arrancar: un cambio hecho con `rewards` lo aplica la siguiente ejecución de `run`. `add` y `remove` no modifican nada si `syon.sqlite3` es ilegible o contiene asociaciones inválidas o repetidas, porque guardar reemplaza todo el contenido y las perdería; `list` las muestra como avisos y sigue.
 
 `syon webhooks` tampoco arranca el engine: un `syon run` en marcha lee `webhooks.toml` al arrancar y se entera de los cambios con `/webhooks reload` en la TUI (o al reiniciarlo). En la TUI, `/webhooks list|test|enable|disable|reload` funcionan con el engine vivo (`enable` y `disable` lo recargan solos); añadir y quitar destinos solo se hace en la terminal, para que la dirección no pase por el feed ni por el historial de la TUI. Un `webhooks.toml` ilegible hace fallar cada acción sin tocarlo, y `list` y los mensajes nunca imprimen una dirección ni un secreto.
 

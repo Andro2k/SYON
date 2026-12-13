@@ -212,9 +212,8 @@ impl From<&ChatSettings> for ChatSection {
 impl TryFrom<ChatSection> for ChatSettings {
     type Error = String;
     fn try_from(section: ChatSection) -> Result<Self, Self::Error> {
-        if section.prefix.trim().is_empty() || section.prefix.chars().count() > 4 {
-            return Err("chat.prefix: debe tener entre 1 y 4 caracteres".into());
-        }
+        // El prefijo es siempre `!`: el del archivo se lee, para no invalidar ajustes antiguos, y se descarta.
+        let prefix = ChatSettings::default().prefix;
         if section.duplicate_window_seconds == 0 || section.duplicate_window_seconds > 3600 {
             return Err("chat.duplicate_window_seconds: debe estar entre 1 y 3600".into());
         }
@@ -244,7 +243,7 @@ impl TryFrom<ChatSection> for ChatSettings {
         let mut commands = Vec::new();
         for command in section.commands {
             check_command(
-                &section.prefix,
+                &prefix,
                 &command.name,
                 &command.aliases,
                 &command.response,
@@ -314,7 +313,7 @@ impl TryFrom<ChatSection> for ChatSettings {
             }
         }
         Ok(Self {
-            prefix: section.prefix,
+            prefix,
             commands,
             ignored_users: section
                 .ignored_users

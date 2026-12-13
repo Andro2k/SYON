@@ -140,7 +140,7 @@ impl fmt::Display for AdminError {
             Self::WouldLose { .. } => write!(
                 f,
                 "no se modificó nada: guardar perdería {} asociaciones inválidas o repetidas; corrígelas o \
-                 bórralas en rewards.sqlite3 y vuelve a intentarlo",
+                 bórralas en la tabla reward_mappings de syon.sqlite3 y vuelve a intentarlo",
                 self.lost()
             ),
             Self::NotFound(key) => write!(
@@ -302,7 +302,7 @@ mod tests {
         fn load(&self) -> Result<RewardsLoad, RewardStoreError> {
             if self.unreadable {
                 return Err(RewardStoreError::Invalid {
-                    path: PathBuf::from("/datos/rewards.sqlite3"),
+                    path: PathBuf::from("/datos/syon.sqlite3"),
                     detail: "ilegible".to_owned(),
                 });
             }

@@ -12,6 +12,7 @@
 
 mod avatars;
 mod covers;
+mod giphy;
 mod sniff;
 mod store;
 
@@ -20,4 +21,5 @@ mod test_support;
 
 pub use avatars::HttpAvatarFetcher;
 pub use covers::HttpCoverStore;
+pub use giphy::HttpGifSearch;
 pub use store::{CONNECT_TIMEOUT, HttpImageStore, REQUEST_TIMEOUT, USER_AGENT};

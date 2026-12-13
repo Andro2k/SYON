@@ -1,22 +1,25 @@
 //! Pantalla de ajustes con el componente Settings de GPUI Kit, en cuatro páginas: General (segundo plano, salir y
-//! acceso a los archivos de la aplicación), Apariencia (tema e idioma), Conexiones (una fila por plataforma) y Acerca de
+//! acceso a los archivos de la aplicación), Apariencia (tema e idioma), Conexiones (una tarjeta por plataforma y los webhooks) y Acerca de
 //! (versión, enlaces y créditos). Lo que se elige se guarda en `[ui]` de `settings.toml` (ADR-0044); el tema, el idioma y
 //! el segundo plano se aplican cuando el engine avisa de que los ajustes se recargaron, así que el interruptor y el
 //! selector reflejan siempre lo guardado.
 
 use crate::{
     appearance,
+    assets::{SYON_MARK, brand},
     bridge::EngineBridge,
     i18n::t,
-    models::{LoginState, UiState},
+    models::{LoginState, StartState, UiState},
     views::{
         connect_dialog::ConnectDialog,
         connections::{Tone, login_label, platform_name, start_lines, status_label},
         webhooks::WebhooksPanel,
     },
 };
+use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
-    ActiveTheme as _, IconName, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Colorize as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeConfig,
+    ThemeRegistry,
     button::{Button, ButtonVariants as _},
     h_flex,
     setting::{SettingField, SettingGroup, SettingItem, SettingPage, Settings},
@@ -24,10 +27,13 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    App, AppContext, Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled,
-    Subscription, Window, div, px,
+    App, AppContext, Context, Div, Entity, Hsla, IntoElement, ParentElement, Render, SharedString,
+    Styled, Subscription, Window, div, prelude::*, px, rgb,
 };
-use std::{path::PathBuf, rc::Rc};
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+};
 use syon_app::{ConnectionStatus, UiSettings};
 use syon_domain::Platform;
 use syon_engine::{AppPaths, PlatformCredentials};
@@ -51,8 +57,128 @@ pub(crate) struct AppInfo {
     pub(crate) version: &'static str,
 }
 
+/// Ancho de los botones de acción de las filas de Ajustes («Abrir», «Abrir carpeta»…), para que sean todos iguales.
+const ACTION_BUTTON_WIDTH: f32 = 132.0;
+
+/// Tamaño de la maqueta de cada tema en la galería.
+const MOCKUP_WIDTH: f32 = 152.0;
+const MOCKUP_HEIGHT: f32 = 96.0;
+
 /// Las plataformas que se muestran en la página de conexiones, en este orden.
 const PLATFORMS: [Platform; 2] = [Platform::Kick, Platform::Twitch];
+
+/// Lo que una tarjeta de plataforma necesita para dibujarse.
+struct PlatformCard {
+    platform: Platform,
+    status: ConnectionStatus,
+    /// Lo que le pasa a la conexión, y si es un problema.
+    lines: Vec<(String, bool)>,
+}
+
+/// Lo que los botones de las tarjetas necesitan para conectar y desconectar.
+#[derive(Clone)]
+struct ConnectionActions {
+    state: Entity<UiState>,
+    bridge: Rc<EngineBridge>,
+    credentials: PlatformCredentials,
+}
+
+/// La tarjeta de una plataforma: el símbolo con su color de marca, el nombre, el estado y el botón.
+fn platform_card(card: &PlatformCard, actions: &ConnectionActions, cx: &App) -> Div {
+    let theme = cx.theme();
+    let (border, muted, danger, secondary) = (
+        theme.border,
+        theme.muted_foreground,
+        theme.danger,
+        theme.secondary,
+    );
+    let platform = card.platform;
+    let (name, icon, color) = brand(platform);
+    let brand_color: Hsla = rgb(color).into();
+    let (label, tone) = status_label(card.status);
+    let tag = match tone {
+        Tone::Good => Tag::success(),
+        Tone::Pending => Tag::warning(),
+        Tone::Idle => Tag::secondary(),
+    }
+    .child(label);
+    let button = if card.status == ConnectionStatus::Disconnected {
+        let ConnectionActions {
+            state,
+            bridge,
+            credentials,
+        } = actions.clone();
+        Button::new(("settings-connect", platform as usize))
+            .small()
+            .primary()
+            .label(t!("settings-connections-connect"))
+            .on_click(move |_, window, cx| {
+                ConnectDialog::open(
+                    platform,
+                    state.clone(),
+                    Rc::clone(&bridge),
+                    credentials.clone(),
+                    window,
+                    cx,
+                );
+            })
+    } else {
+        let bridge = Rc::clone(&actions.bridge);
+        Button::new(("settings-disconnect", platform as usize))
+            .small()
+            .label(t!("settings-connections-disconnect"))
+            .on_click(move |_, _, _| {
+                if let Err(error) = bridge.disconnect_platform(platform) {
+                    log::warn!("conexiones: no se pudo desconectar: {error}");
+                }
+            })
+    };
+    let mut panel = v_flex()
+        .flex_1()
+        .min_w(px(280.0))
+        .gap_3()
+        .p_4()
+        .border_1()
+        .border_color(border)
+        .rounded_lg()
+        .child(
+            h_flex()
+                .gap_3()
+                .items_center()
+                .child(
+                    div()
+                        .size(px(44.0))
+                        .flex_none()
+                        .rounded_lg()
+                        .bg(brand_color.opacity(0.15))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(Icon::default().path(icon).size_6().text_color(brand_color)),
+                )
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .gap_1()
+                        .child(div().font_semibold().child(name))
+                        .child(h_flex().child(tag)),
+                )
+                .child(button),
+        );
+    for (line, problem) in &card.lines {
+        panel = panel.child(
+            div()
+                .p_2()
+                .rounded_md()
+                .bg(secondary)
+                .text_sm()
+                .text_color(if *problem { danger } else { muted })
+                .child(SharedString::from(line.clone())),
+        );
+    }
+    panel
+}
 
 /// Vista de la pantalla de ajustes.
 pub(crate) struct SettingsView {
@@ -120,76 +246,52 @@ impl SettingsView {
         }
     }
 
-    /// Una fila por plataforma: su estado, lo que le pasa y su botón de conectar o desconectar (ADR-0045).
+    /// Una tarjeta por plataforma (su marca, su estado, lo que le pasa y su botón de conectar o desconectar, ADR-0045) y,
+    /// debajo, los webhooks salientes.
     fn connections_page(&self, cx: &App) -> SettingPage {
-        let items = PLATFORMS.into_iter().map(|platform| {
-            let name = platform_name(platform);
-            let entry = self.state.read(cx).connections.get(platform).cloned();
-            let status = entry
-                .as_ref()
-                .map_or(ConnectionStatus::Disconnected, |entry| entry.status);
-            let mut lines = Vec::new();
-            if let Some(entry) = &entry {
-                if !matches!(entry.login, LoginState::Idle) {
-                    lines.push(login_label(&entry.login));
-                }
-                lines.extend(start_lines(&entry.start));
-            }
-            if self.outdated.contains(&platform) {
-                lines.push(t!("connections-missing-permissions", platform = name));
-            }
-            let (state, bridge, credentials) = (
-                self.state.clone(),
-                Rc::clone(&self.bridge),
-                self.credentials.clone(),
-            );
-            let item = SettingItem::new(
-                name,
-                SettingField::render(move |_, _, _| {
-                    let (label, tone) = status_label(status);
-                    let tag = match tone {
-                        Tone::Good => Tag::success(),
-                        Tone::Pending => Tag::warning(),
-                        Tone::Idle => Tag::secondary(),
+        let cards: Vec<PlatformCard> = PLATFORMS
+            .into_iter()
+            .map(|platform| {
+                let name = platform_name(platform);
+                let entry = self.state.read(cx).connections.get(platform).cloned();
+                let status = entry
+                    .as_ref()
+                    .map_or(ConnectionStatus::Disconnected, |entry| entry.status);
+                // Cada línea dice si es un problema (se pinta en rojo) o solo un dato.
+                let mut lines = Vec::new();
+                if let Some(entry) = &entry {
+                    if matches!(entry.login, LoginState::Failed(_)) {
+                        lines.push((login_label(&entry.login), true));
                     }
-                    .child(label);
-                    let button = if status == ConnectionStatus::Disconnected {
-                        let (state, bridge, credentials) =
-                            (state.clone(), Rc::clone(&bridge), credentials.clone());
-                        Button::new(("settings-connect", platform as usize))
-                            .small()
-                            .primary()
-                            .label(t!("settings-connections-connect"))
-                            .on_click(move |_, window, cx| {
-                                ConnectDialog::open(
-                                    platform,
-                                    state.clone(),
-                                    Rc::clone(&bridge),
-                                    credentials.clone(),
-                                    window,
-                                    cx,
-                                );
-                            })
-                    } else {
-                        let bridge = Rc::clone(&bridge);
-                        Button::new(("settings-disconnect", platform as usize))
-                            .small()
-                            .label(t!("settings-connections-disconnect"))
-                            .on_click(move |_, _, _| {
-                                if let Err(error) = bridge.disconnect_platform(platform) {
-                                    log::warn!("conexiones: no se pudo desconectar: {error}");
-                                }
-                            })
-                    };
-                    h_flex().gap_3().items_center().child(tag).child(button)
-                }),
-            );
-            if lines.is_empty() {
-                item
-            } else {
-                item.description(lines.join(" "))
+                    let failed = matches!(entry.start, StartState::Failed(_));
+                    lines.extend(
+                        start_lines(&entry.start)
+                            .into_iter()
+                            .map(|line| (line, failed)),
+                    );
+                }
+                if self.outdated.contains(&platform) {
+                    lines.push((t!("connections-missing-permissions", platform = name), true));
+                }
+                PlatformCard {
+                    platform,
+                    status,
+                    lines,
+                }
+            })
+            .collect();
+        let actions = ConnectionActions {
+            state: self.state.clone(),
+            bridge: Rc::clone(&self.bridge),
+            credentials: self.credentials.clone(),
+        };
+        let items = [SettingItem::render(move |_, _, cx| {
+            let mut grid = h_flex().w_full().gap_3().flex_wrap().items_start();
+            for card in &cards {
+                grid = grid.child(platform_card(card, &actions, cx));
             }
-        });
+            grid
+        })];
         SettingPage::new(t!("settings-page-connections"))
             .icon(IconName::Network)
             .group(
@@ -210,24 +312,12 @@ impl SettingsView {
     }
 
     /// El tema (los de la carpeta `themes` y el del sistema) y el idioma.
-    fn appearance_page(&self, cx: &App) -> SettingPage {
-        let theme = SettingItem::new(
-            t!("settings-theme-title"),
-            SettingField::dropdown(
-                appearance::theme_choices(cx),
-                {
-                    let state = self.state.clone();
-                    move |cx: &App| SharedString::from(ui_of(&state, cx).theme)
-                },
-                {
-                    let (state, bridge) = (self.state.clone(), Rc::clone(&self.bridge));
-                    move |value: SharedString, cx: &mut App| {
-                        save(&state, &bridge, cx, |ui| ui.theme = value.to_string());
-                    }
-                },
-            ),
-        )
-        .description(t!("settings-theme-description"));
+    fn appearance_page(&self) -> SettingPage {
+        let gallery = SettingItem::render({
+            let (state, bridge) = (self.state.clone(), Rc::clone(&self.bridge));
+            let folder = self.info.paths.config_dir().join("themes");
+            move |_, _, cx| theme_gallery(&state, &bridge, &folder, cx)
+        });
         let language = SettingItem::new(
             t!("settings-language-title"),
             SettingField::dropdown(
@@ -250,16 +340,8 @@ impl SettingsView {
             .group(
                 SettingGroup::new()
                     .title(t!("settings-theme-group"))
-                    .items([
-                        theme,
-                        action_item(
-                            "settings-open-themes",
-                            t!("settings-theme-folder-title"),
-                            t!("settings-theme-folder-description"),
-                            t!("settings-open-folder"),
-                            reveal(self.info.paths.config_dir().join("themes")),
-                        ),
-                    ]),
+                    .description(t!("settings-theme-description"))
+                    .item(gallery),
             )
             .group(
                 SettingGroup::new()
@@ -366,9 +448,7 @@ impl SettingsView {
                         .rounded_2xl()
                         .border_1()
                         .border_color(border)
-                        .text_3xl()
-                        .font_bold()
-                        .child("S"),
+                        .child(Icon::default().path(SYON_MARK).size_8()),
                 )
                 .child(div().text_lg().font_semibold().child("SYON"))
                 .child(
@@ -436,6 +516,230 @@ impl SettingsView {
     }
 }
 
+/// Los colores con los que se dibuja la maqueta de un tema.
+#[derive(Clone, Copy)]
+struct Swatch {
+    background: Hsla,
+    foreground: Hsla,
+    sidebar: Hsla,
+    primary: Hsla,
+    muted: Hsla,
+    border: Hsla,
+}
+
+impl Swatch {
+    /// Los colores del tema que está aplicado ahora, para lo que un tema no defina.
+    fn current(cx: &App) -> Self {
+        let theme = cx.theme();
+        Self {
+            background: theme.background,
+            foreground: theme.foreground,
+            sidebar: theme.sidebar,
+            primary: theme.primary,
+            muted: theme.muted,
+            border: theme.border,
+        }
+    }
+
+    /// Los colores de `config`; lo que no defina sale de `fallback`.
+    fn of(config: &ThemeConfig, fallback: Self) -> Self {
+        let colors = &config.colors;
+        let pick = |value: &Option<SharedString>, default: Hsla| {
+            value
+                .as_ref()
+                .and_then(|hex| Hsla::parse_hex(hex).ok())
+                .unwrap_or(default)
+        };
+        Self {
+            background: pick(&colors.background, fallback.background),
+            foreground: pick(&colors.foreground, fallback.foreground),
+            sidebar: pick(&colors.sidebar, fallback.sidebar),
+            primary: pick(&colors.primary, fallback.primary),
+            muted: pick(&colors.muted, fallback.muted),
+            border: pick(&colors.border, fallback.border),
+        }
+    }
+}
+
+/// Una barra redondeada, para sugerir texto.
+fn mock_bar(color: Hsla, width: f32) -> Div {
+    div().h(px(4.0)).w(px(width)).rounded_full().bg(color)
+}
+
+/// Un cuadrado, para sugerir una tarjeta.
+fn mock_tile(color: Hsla) -> Div {
+    div().size(px(22.0)).rounded_sm().bg(color)
+}
+
+/// La maqueta de una ventana con los colores de un tema: barra lateral, título, tarjetas y un punto de acento.
+fn mockup(swatch: Swatch) -> Div {
+    h_flex()
+        .w(px(MOCKUP_WIDTH))
+        .h(px(MOCKUP_HEIGHT))
+        .flex_none()
+        .bg(swatch.background)
+        .child(
+            v_flex()
+                .w(px(34.0))
+                .h_full()
+                .flex_none()
+                .gap_1()
+                .p_2()
+                .bg(swatch.sidebar)
+                .child(mock_bar(swatch.foreground.opacity(0.45), 20.0))
+                .child(mock_bar(swatch.foreground.opacity(0.25), 14.0))
+                .child(mock_bar(swatch.foreground.opacity(0.25), 18.0)),
+        )
+        .child(
+            v_flex()
+                .flex_1()
+                .gap_2()
+                .p_2()
+                .child(mock_bar(swatch.foreground.opacity(0.55), 52.0))
+                .child(
+                    h_flex()
+                        .gap_1()
+                        .child(mock_tile(swatch.primary))
+                        .child(mock_tile(swatch.muted))
+                        .child(mock_tile(swatch.muted)),
+                )
+                .child(div().size(px(6.0)).rounded_full().bg(swatch.primary)),
+        )
+}
+
+/// La maqueta de «Sistema»: la mitad izquierda con el tema claro por defecto y la derecha con el oscuro.
+fn system_mockup(light: Swatch, dark: Swatch) -> Div {
+    let half = px(MOCKUP_WIDTH / 2.0);
+    div()
+        .relative()
+        .w(px(MOCKUP_WIDTH))
+        .h(px(MOCKUP_HEIGHT))
+        .flex_none()
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .w(half)
+                .h_full()
+                .overflow_hidden()
+                .child(mockup(light)),
+        )
+        .child(
+            div()
+                .absolute()
+                .top_0()
+                .right_0()
+                .w(half)
+                .h_full()
+                .overflow_hidden()
+                .child(div().ml(-half).child(mockup(dark))),
+        )
+}
+
+/// La galería de temas: una maqueta por tema (el del sistema, los que trae la aplicación y los importados) y, al final,
+/// un recuadro que abre la carpeta donde se importan. Tocar una maqueta aplica el tema.
+fn theme_gallery(
+    state: &Entity<UiState>,
+    bridge: &Rc<EngineBridge>,
+    folder: &Path,
+    cx: &App,
+) -> Div {
+    let (primary, border, foreground, muted) = {
+        let theme = cx.theme();
+        (
+            theme.primary,
+            theme.border,
+            theme.foreground,
+            theme.muted_foreground,
+        )
+    };
+    let current = ui_of(state, cx).theme;
+    let fallback = Swatch::current(cx);
+    let registry = ThemeRegistry::global(cx);
+    let system = system_mockup(
+        Swatch::of(registry.default_light_theme(), fallback),
+        Swatch::of(registry.default_dark_theme(), fallback),
+    );
+    let mut choices: Vec<(String, String, Div)> = vec![(
+        UiSettings::SYSTEM.to_owned(),
+        t!("settings-theme-system"),
+        system,
+    )];
+    choices.extend(
+        registry
+            .sorted_themes()
+            .into_iter()
+            .filter(|theme| !theme.is_default)
+            .map(|theme| {
+                (
+                    theme.name.to_string(),
+                    theme.name.to_string(),
+                    mockup(Swatch::of(theme, fallback)),
+                )
+            }),
+    );
+
+    let mut gallery = h_flex().w_full().gap_4().flex_wrap().items_start().py_2();
+    for (index, (value, label, preview)) in choices.into_iter().enumerate() {
+        let selected = value == current;
+        let (state, bridge) = (state.clone(), Rc::clone(bridge));
+        gallery = gallery.child(
+            v_flex()
+                .id(("settings-theme", index))
+                .gap_2()
+                .items_center()
+                .cursor_pointer()
+                .on_click(move |_, _, cx| {
+                    save(&state, &bridge, cx, |ui| ui.theme = value.clone());
+                })
+                .child(
+                    div()
+                        .rounded_lg()
+                        .overflow_hidden()
+                        .border_2()
+                        .border_color(if selected { primary } else { border })
+                        .child(preview),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(if selected { foreground } else { muted })
+                        .child(SharedString::from(label)),
+                ),
+        );
+    }
+    let folder = folder.to_path_buf();
+    gallery.child(
+        v_flex()
+            .id("settings-theme-folder")
+            .gap_2()
+            .items_center()
+            .cursor_pointer()
+            .on_click(move |_, _, cx| cx.reveal_path(&folder))
+            .child(
+                div()
+                    .w(px(MOCKUP_WIDTH + 4.0))
+                    .h(px(MOCKUP_HEIGHT + 4.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_lg()
+                    .border_2()
+                    .border_dashed()
+                    .border_color(border)
+                    .text_color(muted)
+                    .child(Icon::new(CatalogIcon::FolderPlus).size_6()),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(t!("settings-theme-open-folder")),
+            ),
+    )
+}
+
 /// Una fila con un botón que hace `action`: abrir una carpeta, mostrar un archivo o abrir un enlace.
 fn action_item(
     id: &'static str,
@@ -451,6 +755,7 @@ fn action_item(
             let action = Rc::clone(&action);
             Button::new(id)
                 .small()
+                .w(px(ACTION_BUTTON_WIDTH))
                 .label(label.clone())
                 .on_click(move |_, _, cx| action(cx))
         }),
@@ -503,7 +808,7 @@ impl Render for SettingsView {
             .min_h_0()
             .child(Settings::new("syon-settings").pages([
                 self.general_page(),
-                self.appearance_page(cx),
+                self.appearance_page(),
                 self.connections_page(cx),
                 self.about_page(),
             ]))

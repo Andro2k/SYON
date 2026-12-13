@@ -82,7 +82,7 @@ const fn widget_icon(widget: Widget) -> CatalogIcon {
     }
 }
 
-fn widget_title(widget: Widget) -> String {
+pub(crate) fn widget_title(widget: Widget) -> String {
     match widget {
         Widget::Shoutout => t!("widget-shoutout"),
         Widget::EmoteCombo => t!("widget-emote-combo"),
@@ -98,7 +98,7 @@ fn widget_title(widget: Widget) -> String {
     }
 }
 
-fn widget_description(widget: Widget) -> String {
+pub(crate) fn widget_description(widget: Widget) -> String {
     match widget {
         Widget::Shoutout => t!("widget-shoutout-description"),
         Widget::EmoteCombo => t!("widget-emote-combo-description"),
@@ -368,12 +368,15 @@ fn apply(
     for field in fields(widget) {
         let text = values.text(*field).trim();
         match field {
-            Field::Command | Field::ShoutoutResponse if text.is_empty() => {
+            Field::Command if text.trim_start_matches('!').is_empty() => {
+                return Err(FormError::Empty(field.label()));
+            }
+            Field::ShoutoutResponse if text.is_empty() => {
                 return Err(FormError::Empty(field.label()));
             }
             Field::Command => {
                 if let Some(command) = command_mut(&mut next.widgets, widget) {
-                    text.clone_into(command);
+                    text.trim_start_matches('!').clone_into(command);
                 }
             }
             Field::ShoutoutResponse => text.clone_into(&mut next.widgets.shoutout_response),
@@ -907,6 +910,8 @@ impl WidgetDetail {
                 .child(section(field.label()))
                 .child(if field.is_number() {
                     NumberInput::new(input).into_any_element()
+                } else if *field == Field::Command {
+                    Input::new(input).prefix("!").into_any_element()
                 } else {
                     Input::new(input).into_any_element()
                 })

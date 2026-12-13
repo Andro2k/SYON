@@ -360,7 +360,7 @@ pub struct RewardsLoad {
     pub warnings: Vec<String>,
 }
 
-/// Puerto de lectura y escritura de las asociaciones de recompensas (`rewards.sqlite3`, ADR-0023).
+/// Puerto de lectura y escritura de las asociaciones de recompensas (`syon.sqlite3`, ADR-0023).
 pub trait RewardStore: Send + Sync {
     /// Lee las asociaciones. Si todavía no hay archivo devuelve una carga vacía sin escribir nada. Una
     /// asociación inválida se descarta con un aviso y no impide cargar las demás; un contenido ilegible

@@ -129,7 +129,7 @@ impl OverlayRuntime {
             bus,
             server.publisher(),
             Arc::new(SqliteWidgetStateStore::new(
-                paths.widgets_file(),
+                paths.database_file(),
                 settings.overlay.widgets.chatters.retained_days,
             )),
             chat_handle,
@@ -186,7 +186,10 @@ mod tests {
         let root = TempRoot::new("defaults");
         let paths = AppPaths::under(&root.0);
         let urls = overlay_urls(&paths).unwrap();
-        let token = fs::read_to_string(paths.overlay_token_file()).unwrap();
+        let token = syon_storage_credentials::TomlCredentialStore::new(paths.credentials_file())
+            .overlay_token()
+            .unwrap()
+            .unwrap();
 
         assert!(urls.enabled);
         let routes: Vec<&str> = urls.pages.iter().map(|p| p.route.as_str()).collect();

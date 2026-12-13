@@ -598,7 +598,6 @@ mod tests {
         let dir = TempDir::new();
         let store = TomlSettingsStore::new(dir.file());
         let mut settings = Settings::default();
-        settings.chat.prefix = "?".into();
         settings.chat.commands.push(ChatCommand {
             name: "hola".into(),
             aliases: vec!["hi".into()],
@@ -750,7 +749,7 @@ mod tests {
             ("[tts]\nqueue_size = 101\n", "tts.queue_size"),
             ("[tts]\ntimeout_seconds = 0\n", "tts.timeout_seconds"),
             ("[tts]\ntimeout_seconds = 301\n", "tts.timeout_seconds"),
-            ("[tts.supertonic]\nvoice = 10\n", "tts.supertonic.voice"),
+            ("[tts.supertonic]\nvoice = 50\n", "tts.supertonic.voice"),
             ("[tts.supertonic]\nspeed = 0.4\n", "tts.supertonic.speed"),
             ("[tts.supertonic]\nspeed = nan\n", "tts.supertonic.speed"),
             ("[tts.supertonic]\nsteps = 3\n", "tts.supertonic.steps"),
@@ -768,9 +767,16 @@ mod tests {
     }
 
     #[test]
+    fn el_prefijo_de_los_comandos_no_se_puede_cambiar() {
+        let dir = TempDir::new();
+        std::fs::write(dir.file(), "[chat]\nprefix = \"?\"\n").unwrap();
+        let store = TomlSettingsStore::new(dir.file());
+        assert_eq!(store.load().unwrap().settings.chat.prefix, "!");
+    }
+
+    #[test]
     fn valida_chat_y_no_modifica_el_archivo_invalido() {
         for (content, expected) in [
-            ("[chat]\nprefix = \"\"\n", "chat.prefix"),
             (
                 "[[chat.commands]]\nname = \"x\"\nresponse = \"r\"\nminimum_role = \"owner\"\n",
                 "chat.commands",
@@ -955,27 +961,27 @@ mod tests {
             ),
             (
                 "[overlay.emote_explosion]\nmin_emotes = 0\n",
-                "overlay.emote_explosion.min_emotes",
+                "overlay.widgets.emote_explosion.min_emotes",
             ),
             (
                 "[overlay.emote_explosion]\nmin_emotes = 21\n",
-                "overlay.emote_explosion.min_emotes",
+                "overlay.widgets.emote_explosion.min_emotes",
             ),
             (
                 "[overlay.emote_explosion]\nparticles = 0\n",
-                "overlay.emote_explosion.particles",
+                "overlay.widgets.emote_explosion.particles",
             ),
             (
                 "[overlay.emote_explosion]\nparticles = 101\n",
-                "overlay.emote_explosion.particles",
+                "overlay.widgets.emote_explosion.particles",
             ),
             (
                 "[overlay.emote_explosion]\nplatforms = []\n",
-                "overlay.emote_explosion.platforms",
+                "overlay.widgets.emote_explosion.platforms",
             ),
             (
                 "[overlay.emote_explosion]\nplatforms = [\"mixer\"]\n",
-                "overlay.emote_explosion.platforms",
+                "overlay.widgets.emote_explosion.platforms",
             ),
         ] {
             let settings = assert_section_discarded(content, "overlay", expected);

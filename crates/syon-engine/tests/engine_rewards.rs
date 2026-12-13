@@ -1,4 +1,4 @@
-//! `Engine::start` arranca el servicio de recompensas con las asociaciones de `rewards.sqlite3` (diseño 008,
+//! `Engine::start` arranca el servicio de recompensas con las asociaciones de `syon.sqlite3` (diseño 008,
 //! sección 5): un canje con medio llega al overlay de registro, uno sin medio o con el archivo ausente se
 //! registra sin alerta, y `reload_rewards` aplica un archivo cambiado sin reiniciar. Vive en su propio
 //! binario porque `Engine::start` instala el registro global del proceso. No usa la red.
@@ -58,7 +58,7 @@ fn el_engine_arranca_las_recompensas_con_el_archivo_y_las_recarga_bajo_demanda()
     let missing = media.join("falta.png");
 
     // Dos con la misma clave (gana la primera), una con el archivo ausente y una con medio.
-    let store = SqliteRewardStore::new(paths.rewards_file());
+    let store = SqliteRewardStore::new(paths.database_file());
     store
         .save(&[
             mapping("Premio", &existing),

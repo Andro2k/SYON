@@ -1,13 +1,16 @@
 # syon-storage-sqlite
 
+Desde [ADR-0048](../../docs/adr/0048-una-base-sqlite-y-jerarquia-de-syon.md), música, recompensas y widgets comparten
+`data/syon.sqlite3` (tablas `music_*`, `reward_mappings` y `widget_*`), y `migrate_legacy` copia las bases antiguas.
+
 Adaptador del puerto `RewardStore` de [`syon-app`](../syon-app/README.md) sobre un archivo
-`rewards.sqlite3`. Guarda las asociaciones recompensa → medio del [diseño 008](../../docs/designs/008-recompensas.md),
+`syon.sqlite3`. Guarda las asociaciones recompensa → medio del [diseño 008](../../docs/designs/008-recompensas.md),
 que son datos del usuario y por eso no viven en `settings.toml` (ver
 [ADR-0023](../../docs/adr/0023-almacen-sqlite-para-recompensas.md) y
 [ADR-0024](../../docs/adr/0024-biblioteca-sqlite-para-recompensas.md)). Es el único crate que conoce
 `rusqlite`.
 
-También implementa `MusicStore` (`SqliteMusicStore`) sobre un archivo aparte, `music.sqlite3`
+También implementa `MusicStore` (`SqliteMusicStore`) en esa misma base
 ([diseño 011](../../docs/designs/011-musica-y-playlists.md)): la cola y el volumen entre arranques, el
 historial (las 1000 pistas más recientes), las playlists y las búsquedas ya resueltas (las 500 más recientes). Solo
 guarda datos de pistas, nunca audio. Como los otros almacenes, abre el archivo en cada operación, escribe en una
@@ -24,7 +27,7 @@ flowchart TB
     bin["syon rewards<br/>binario"]:::bin
     port["RewardStore<br/>puerto de syon-app"]:::app
     impl["SqliteRewardStore"]:::adp
-    file[("rewards.sqlite3<br/>tabla rewards<br/>user_version = 1")]:::ext
+    file[("syon.sqlite3<br/>tabla reward_mappings<br/>user_version = 1")]:::ext
     engine -->|"load"| port
     bin -->|"load · save"| port
     port --> impl
@@ -57,7 +60,7 @@ Colores: azul, puertos de `syon-app` · verde, adaptador · naranja, engine · g
 ## Qué hace
 
 - Implementa `RewardStore` con `SqliteRewardStore`: `load` y `save` de todas las asociaciones.
-- La tabla `rewards` tiene una fila por asociación: `position` (el orden), `platform` (`kick` o `twitch`),
+- La tabla `reward_mappings` tiene una fila por asociación: `position` (el orden), `platform` (`kick` o `twitch`),
   `title`, `media` (ruta, como texto), `volume`, `scale`, `pos_kind` (`at` o `random`) con `pos_x` y `pos_y`, y
   `duration_ms`. La versión del esquema va en `PRAGMA user_version`.
 - `save` reemplaza todo el contenido en **una transacción**: si falla, las asociaciones anteriores siguen

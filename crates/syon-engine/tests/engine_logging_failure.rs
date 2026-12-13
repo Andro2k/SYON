@@ -12,8 +12,8 @@ fn si_falla_el_registro_el_archivo_de_ajustes_invalido_no_se_mueve() {
     fs::create_dir_all(paths.config_dir()).unwrap();
     let broken = "[logging]\nlevel = 5\n";
     fs::write(paths.settings_file(), broken).unwrap();
-    // Un archivo con el nombre de la carpeta de datos impide crear `syon.log`.
-    fs::write(paths.data_dir(), "no soy una carpeta").unwrap();
+    // Un archivo con el nombre de la carpeta de registros impide crear `syon.log`.
+    fs::write(paths.logs_dir(), "no soy una carpeta").unwrap();
 
     let result = Engine::start(paths.clone(), "1.0.0");
 

@@ -9,15 +9,12 @@ use std::{
 /// (ADR-0020). En Windows es una carpeta visible: el punto es solo parte del nombre.
 const APP_DIR: &str = ".SYON";
 const SETTINGS_FILE: &str = "settings.toml";
+const DATABASE_FILE: &str = "syon.sqlite3";
 const LOG_FILE: &str = "syon.log";
 const CREDENTIALS_FILE: &str = "credentials.toml";
-const REWARDS_FILE: &str = "rewards.sqlite3";
 const WEBHOOKS_FILE: &str = "webhooks.toml";
-const OVERLAY_TOKEN_FILE: &str = "overlay-token";
-const WIDGETS_FILE: &str = "widgets.sqlite3";
-const MUSIC_FILE: &str = "music.sqlite3";
 
-/// Carpetas donde SYON guarda sus archivos: configuración, datos y caché.
+/// Carpetas donde SYON guarda sus archivos: configuración, datos, caché y registros.
 ///
 /// Solo [`AppPaths::from_system`] consulta el sistema operativo; el resto del engine y los
 /// adaptadores reciben rutas ya resueltas, de modo que las pruebas usan carpetas temporales
@@ -27,11 +24,12 @@ pub struct AppPaths {
     config_dir: PathBuf,
     data_dir: PathBuf,
     cache_dir: PathBuf,
+    logs_dir: PathBuf,
     home_dir: Option<PathBuf>,
 }
 
 impl AppPaths {
-    /// Resuelve las carpetas bajo `~/.SYON` (`config`, `data` y `cache`), con `~` la carpeta
+    /// Resuelve las carpetas bajo `~/.SYON` (`config`, `data`, `cache` y `logs`), con `~` la carpeta
     /// personal que da el sistema (`HOME` o `USERPROFILE`; ADR-0020). No crea nada.
     pub fn from_system() -> Result<Self, PathsError> {
         Self::from_home(env::home_dir())
@@ -48,7 +46,7 @@ impl AppPaths {
         Ok(paths)
     }
 
-    /// Reparte las tres carpetas bajo `root` (`config`, `data` y `cache`), sin consultar el
+    /// Reparte las carpetas bajo `root` (`config`, `data`, `cache` y `logs`), sin consultar el
     /// sistema. Sirve para pruebas y para una instalación portátil; no tiene carpeta personal.
     pub fn under(root: impl AsRef<Path>) -> Self {
         let root = root.as_ref();
@@ -56,6 +54,7 @@ impl AppPaths {
             config_dir: root.join("config"),
             data_dir: root.join("data"),
             cache_dir: root.join("cache"),
+            logs_dir: root.join("logs"),
             home_dir: None,
         }
     }
@@ -75,6 +74,11 @@ impl AppPaths {
         &self.cache_dir
     }
 
+    /// Carpeta de diagnóstico (el registro).
+    pub fn logs_dir(&self) -> &Path {
+        &self.logs_dir
+    }
+
     /// Carpeta personal del usuario, si se resolvió con el sistema. El registro la oculta en sus
     /// líneas; [`AppPaths::under`] no la tiene.
     pub fn home_dir(&self) -> Option<&Path> {
@@ -86,47 +90,27 @@ impl AppPaths {
         self.config_dir.join(SETTINGS_FILE)
     }
 
-    /// Archivo de registro actual (`syon.log`, en la carpeta de datos).
+    /// Archivo de registro actual (`syon.log`, en la carpeta de registros).
     pub fn log_file(&self) -> PathBuf {
-        self.data_dir.join(LOG_FILE)
+        self.logs_dir.join(LOG_FILE)
     }
 
-    /// Archivo de tokens de las plataformas (`credentials.toml`, en la carpeta de datos). Los
+    /// Archivo de tokens de las plataformas y del overlay (`credentials.toml`, en la carpeta de datos). Los
     /// tokens son estado y no preferencias, así que viven junto al log y no con los ajustes.
     pub fn credentials_file(&self) -> PathBuf {
         self.data_dir.join(CREDENTIALS_FILE)
     }
 
-    /// Base de datos de las asociaciones de recompensas (`rewards.sqlite3`, en la carpeta de datos). Son
-    /// datos del usuario y no preferencias, así que no viven en `settings.toml` (ADR-0023).
-    pub fn rewards_file(&self) -> PathBuf {
-        self.data_dir.join(REWARDS_FILE)
+    /// Base de datos única (`syon.sqlite3`, en la carpeta de datos): música, asociaciones de recompensas y
+    /// estado de los widgets (ADR-0048).
+    pub fn database_file(&self) -> PathBuf {
+        self.data_dir.join(DATABASE_FILE)
     }
 
-    /// Archivo de los destinos de los webhooks salientes (`webhooks.toml`, en la carpeta de datos, junto a
-    /// `credentials.toml`). Lleva direcciones y secretos de firma, así que no vive en `settings.toml`
-    /// (ADR-0034).
+    /// Archivo de los destinos de los webhooks salientes (`webhooks.toml`, en la carpeta de configuración,
+    /// porque lo edita el usuario; ADR-0048). Lleva direcciones y secretos de firma.
     pub fn webhooks_file(&self) -> PathBuf {
-        self.data_dir.join(WEBHOOKS_FILE)
-    }
-
-    /// Archivo con el token de los overlays (`overlay-token`, en la carpeta de datos). Es un secreto de
-    /// sesión, no una preferencia, así que no vive en `settings.toml`.
-    pub fn overlay_token_file(&self) -> PathBuf {
-        self.data_dir.join(OVERLAY_TOKEN_FILE)
-    }
-
-    /// Base de datos del estado duradero de los widgets (`widgets.sqlite3`, en la carpeta de datos):
-    /// muertes, marcador y chatters por día. Va aparte de las recompensas (diseño 009, sección 7).
-    pub fn widgets_file(&self) -> PathBuf {
-        self.data_dir.join(WIDGETS_FILE)
-    }
-
-    /// Base de datos de la música (`music.sqlite3`, en la carpeta de datos): la cola guardada, el
-    /// volumen, el historial, las búsquedas recientes y las listas de reproducción (diseño 011,
-    /// sección 8).
-    pub fn music_file(&self) -> PathBuf {
-        self.data_dir.join(MUSIC_FILE)
+        self.config_dir.join(WEBHOOKS_FILE)
     }
 }
 
@@ -164,30 +148,23 @@ mod tests {
             paths.settings_file(),
             Path::new("/raiz/config/settings.toml")
         );
-        assert_eq!(paths.log_file(), Path::new("/raiz/data/syon.log"));
+        assert_eq!(paths.log_file(), Path::new("/raiz/logs/syon.log"));
         assert_eq!(
             paths.credentials_file(),
             Path::new("/raiz/data/credentials.toml")
         );
+        assert_eq!(paths.database_file(), Path::new("/raiz/data/syon.sqlite3"));
         assert_eq!(
-            paths.rewards_file(),
-            Path::new("/raiz/data/rewards.sqlite3")
+            paths.webhooks_file(),
+            Path::new("/raiz/config/webhooks.toml")
         );
-        assert_eq!(
-            paths.overlay_token_file(),
-            Path::new("/raiz/data/overlay-token")
-        );
-        assert_eq!(
-            paths.widgets_file(),
-            Path::new("/raiz/data/widgets.sqlite3")
-        );
-        assert_eq!(paths.webhooks_file(), Path::new("/raiz/data/webhooks.toml"));
     }
 
     #[test]
-    fn los_webhooks_viven_junto_a_las_credenciales() {
+    fn los_webhooks_viven_en_la_configuracion_y_no_con_los_datos() {
         let paths = AppPaths::under("/raiz");
-        assert_eq!(
+        assert_eq!(paths.webhooks_file().parent(), Some(paths.config_dir()));
+        assert_ne!(
             paths.webhooks_file().parent(),
             paths.credentials_file().parent()
         );
@@ -261,7 +238,7 @@ mod tests {
             "credentials.toml"
         );
         assert_eq!(paths.credentials_file().parent(), Some(paths.data_dir()));
-        assert_eq!(paths.rewards_file().file_name().unwrap(), "rewards.sqlite3");
-        assert_eq!(paths.rewards_file().parent(), Some(paths.data_dir()));
+        assert_eq!(paths.database_file().file_name().unwrap(), "syon.sqlite3");
+        assert_eq!(paths.database_file().parent(), Some(paths.data_dir()));
     }
 }

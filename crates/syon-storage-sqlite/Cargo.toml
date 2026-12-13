@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Adaptadores SQLite de SYON: asociaciones de recompensas (rewards.sqlite3), estado de los widgets (widgets.sqlite3) y datos de la música (music.sqlite3)"
+description = "Adaptadores SQLite de SYON: música, recompensas y widgets en syon.sqlite3, y la caché de avatares"
 
 [dependencies]
 syon-app.workspace = true

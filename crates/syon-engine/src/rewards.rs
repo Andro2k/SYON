@@ -556,7 +556,7 @@ mod tests {
     #[test]
     fn load_book_con_un_almacen_ilegible_arranca_vacio_y_no_escribe() {
         let store = FakeStore::new(Err(RewardStoreError::Invalid {
-            path: PathBuf::from("/datos/rewards.sqlite3"),
+            path: PathBuf::from("/datos/syon.sqlite3"),
             detail: "el archivo no es una base de datos SQLite".to_owned(),
         }));
         let book = load_book(&store);
