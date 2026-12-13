@@ -598,7 +598,6 @@ mod tests {
         let dir = TempDir::new();
         let store = TomlSettingsStore::new(dir.file());
         let mut settings = Settings::default();
-        settings.chat.prefix = "?".into();
         settings.chat.commands.push(ChatCommand {
             name: "hola".into(),
             aliases: vec!["hi".into()],
@@ -768,9 +767,16 @@ mod tests {
     }
 
     #[test]
+    fn el_prefijo_de_los_comandos_no_se_puede_cambiar() {
+        let dir = TempDir::new();
+        std::fs::write(dir.file(), "[chat]\nprefix = \"?\"\n").unwrap();
+        let store = TomlSettingsStore::new(dir.file());
+        assert_eq!(store.load().unwrap().settings.chat.prefix, "!");
+    }
+
+    #[test]
     fn valida_chat_y_no_modifica_el_archivo_invalido() {
         for (content, expected) in [
-            ("[chat]\nprefix = \"\"\n", "chat.prefix"),
             (
                 "[[chat.commands]]\nname = \"x\"\nresponse = \"r\"\nminimum_role = \"owner\"\n",
                 "chat.commands",
