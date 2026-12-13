@@ -480,9 +480,10 @@ impl YoutubeClient {
                 }
                 Err(ChunkError::Expired(status)) => {
                     log::warn!(
-                        "música: el servidor de audio rechazó al cliente {} con {}",
+                        "música: el servidor de audio rechazó al cliente {} con {} tras {} bytes",
                         PLAYER_CLIENTS[client].name,
-                        status.as_u16()
+                        status.as_u16(),
+                        buffer.len()
                     );
                     let rejected = || {
                         TrackSourceError::Unavailable(format!(
@@ -492,11 +493,11 @@ impl YoutubeClient {
                     };
                     // Un rechazo antes del primer byte no es una dirección caducada: ese cliente
                     // no sirve y se pasa al siguiente. A mitad de descarga sí puede ser caducidad:
-                    // se renueva con el mismo cliente, una sola vez.
-                    let start = if buffer.is_empty() {
+                    // se renueva con el mismo cliente, una sola vez. Si la dirección renovada
+                    // tampoco sirve (YouTube corta así a quien no trae PO token), también se pasa
+                    // al siguiente.
+                    let start = if buffer.is_empty() || renewed {
                         client + 1
-                    } else if renewed {
-                        return Err(rejected());
                     } else {
                         renewed = true;
                         client
@@ -504,8 +505,10 @@ impl YoutubeClient {
                     let Ok(resolved) = self.player_from(id, start).await else {
                         return Err(rejected());
                     };
+                    // Otro cliente puede servir otro formato: se empieza desde cero.
                     if resolved.client != client {
                         buffer.clear();
+                        renewed = false;
                     }
                     total = resolved.info.stream.content_length;
                     stream = resolved.info.stream;
@@ -1328,6 +1331,41 @@ mod tests {
             server.count("/youtubei/v1/player"),
             PLAYER_CLIENTS.len(),
             "uno por cada cliente de la lista"
+        );
+    }
+
+    #[tokio::test]
+    async fn si_un_cliente_corta_a_mitad_y_tambien_al_renovar_se_prueba_el_siguiente() {
+        let server = serve(|addr| {
+            move |request: &Request| {
+                if let Some(reply) = serve_player_pages(request) {
+                    reply
+                } else if request.path.starts_with("/youtubei/v1/player") {
+                    let path = if client_name_of(request) == "VISIONOS" {
+                        "cortado"
+                    } else {
+                        "entero"
+                    };
+                    Reply::json(
+                        200,
+                        &player_json(&format!("http://{addr}/{path}"), Some(23)),
+                    )
+                } else if request.path.starts_with("/cortado")
+                    && !request.headers["range"].starts_with("bytes=0-")
+                {
+                    Reply::status(403)
+                } else {
+                    ranged(&audio(), request, true)
+                }
+            }
+        })
+        .await;
+        let audio_in = client(&server, 10).open(&track(), 1024).await.unwrap();
+        assert_eq!(audio_in.as_bytes(), audio().as_slice());
+        assert_eq!(
+            server.count("/youtubei/v1/player"),
+            3,
+            "el primero, su renovación y el siguiente"
         );
     }
 
