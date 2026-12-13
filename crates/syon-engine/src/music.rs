@@ -6,6 +6,7 @@
 
 use crate::{
     AppPaths, ChatHandle, EventBus,
+    builtin::{BuiltinCooldowns, invokes, permits},
     commands::{authorized, filtered, may_give_commands, parse_command, plain},
     tts::until_stopped,
 };
@@ -21,11 +22,12 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 use syon_app::{
-    ChatSettings, EnqueueError, HISTORY_LIMIT, MAX_PLAYLIST_TRACKS, MAX_VOLUME, MinimumChatRole,
-    MusicLimits, MusicPlayer, MusicPlayerError, MusicQuery, MusicSettings, MusicState, MusicStore,
-    MusicStoreError, NowPlaying, OverlayEvent, OverlayPublisher, PlayOutcome, Playlist,
-    PlaylistNameError, PlaylistSummary, QueryError, QueueEntry, Requester, TopTrack, Track,
-    TrackAudio, TrackSource, TrackSourceError, TrackSourceFuture, VideoId, classify_music_query,
+    BuiltinCommand, ChatSettings, EnqueueError, HISTORY_LIMIT, MAX_PLAYLIST_TRACKS, MAX_VOLUME,
+    MinimumChatRole, MusicLimits, MusicPlayer, MusicPlayerError, MusicQuery, MusicSettings,
+    MusicState, MusicStore, MusicStoreError, NowPlaying, OverlayEvent, OverlayPublisher,
+    PlayOutcome, Playlist, PlaylistNameError, PlaylistSummary, QueryError, QueueEntry, Requester,
+    TopTrack, Track, TrackAudio, TrackSource, TrackSourceError, TrackSourceFuture, VideoId,
+    classify_music_query,
 };
 use syon_domain::{ChatRoles, Event, EventKind, Platform, Timestamp};
 use syon_music_rodio::RodioMusicPlayer;
@@ -935,21 +937,33 @@ impl MusicService {
         runtime: &Handle,
         bus: &EventBus,
         music: &MusicSettings,
-        chat: &ChatSettings,
+        chat: watch::Receiver<ChatSettings>,
         sender: ChatHandle,
     ) {
         let mut receiver = bus.subscribe("music_chat", 256);
         let handle = self.handle.clone();
-        let (music, chat) = (music.clone(), chat.clone());
+        let music = music.clone();
         let in_flight = Arc::new(AtomicUsize::new(0));
         let spawner = runtime.clone();
         self.tasks.push(runtime.spawn(async move {
             let mut seen = Recent::default();
+            let mut cooldowns = BuiltinCooldowns::default();
             while let Some(event) = receiver.recv().await {
+                // Los ajustes del chat se leen en cada mensaje: editar un comando no pide reiniciar.
+                let chat = chat.borrow().clone();
                 let Some(request) = music_action(&music, &chat, &event) else {
                     continue;
                 };
                 if seen.duplicate(&request, &event, chat.duplicate_window_seconds) {
+                    continue;
+                }
+                if !cooldowns.admit(
+                    &chat,
+                    request.command.builtin(),
+                    request.platform,
+                    request.requester.author_id.as_deref().unwrap_or_default(),
+                    Instant::now(),
+                ) {
                     continue;
                 }
                 if in_flight.fetch_add(1, Ordering::SeqCst) >= MAX_IN_FLIGHT {
@@ -1000,6 +1014,20 @@ pub(crate) enum MusicCommand {
     Volume(String),
 }
 
+impl MusicCommand {
+    fn builtin(&self) -> BuiltinCommand {
+        match self {
+            Self::Request(_) => BuiltinCommand::Request,
+            Self::Skip => BuiltinCommand::Skip,
+            Self::Song => BuiltinCommand::Song,
+            Self::Pause => BuiltinCommand::Pause,
+            Self::Resume => BuiltinCommand::Resume,
+            Self::Playlist(_) => BuiltinCommand::Playlist,
+            Self::Volume(_) => BuiltinCommand::Volume,
+        }
+    }
+}
+
 /// El comando de música que contiene un evento del bus, o `None` si no es uno o no debe atenderse.
 ///
 /// Un mensaje se atiende solo si es de otra persona con identidad conocida (como en la
@@ -1022,25 +1050,45 @@ pub(crate) fn music_action(
     }
     let (name, args) = parse_command(&chat.prefix, &message.text)?;
     let names = &music.commands;
-    let matches = |candidate: &str| candidate.eq_ignore_ascii_case(name);
+    let matches = |builtin, candidate: &str| invokes(chat, builtin, candidate, name);
     let args = args.to_owned();
-    let command = if matches(&names.request) {
+    let command = if matches(BuiltinCommand::Request, &names.request) {
         MusicCommand::Request(args)
-    } else if matches(&names.skip) {
+    } else if matches(BuiltinCommand::Skip, &names.skip) {
         MusicCommand::Skip
-    } else if matches(&names.song) {
+    } else if matches(BuiltinCommand::Song, &names.song) {
         MusicCommand::Song
-    } else if matches(&names.pause) {
+    } else if matches(BuiltinCommand::Pause, &names.pause) {
         MusicCommand::Pause
-    } else if matches(&names.resume) {
+    } else if matches(BuiltinCommand::Resume, &names.resume) {
         MusicCommand::Resume
-    } else if matches(&names.playlist) {
+    } else if matches(BuiltinCommand::Playlist, &names.playlist) {
         MusicCommand::Playlist(args)
-    } else if matches(&names.volume) {
+    } else if matches(BuiltinCommand::Volume, &names.volume) {
         MusicCommand::Volume(args)
     } else {
         return None;
     };
+    // Con regla propia decide ella; sin regla, `respond` aplica los permisos de fábrica.
+    let mut roles = message.roles;
+    let builtin = command.builtin();
+    if chat.builtins.contains_key(&builtin) {
+        if !permits(
+            chat,
+            builtin,
+            event.platform,
+            message,
+            MinimumChatRole::Everyone,
+        ) {
+            return None;
+        }
+        if matches!(
+            command,
+            MusicCommand::Skip | MusicCommand::Pause | MusicCommand::Resume
+        ) {
+            roles.moderator = true;
+        }
+    }
     Some(ChatMusic {
         platform: event.platform,
         requester: Requester {
@@ -1048,7 +1096,7 @@ pub(crate) fn music_action(
             author_id: message.author_id.clone(),
             name: plain(&message.author.name),
         },
-        roles: message.roles,
+        roles,
         command,
     })
 }

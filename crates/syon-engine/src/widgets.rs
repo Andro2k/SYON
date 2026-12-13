@@ -8,7 +8,8 @@
 
 use crate::{
     ChatHandle, EventBus,
-    commands::{ChatResponse, authorized, contains_any, is_ignored, parse_command, plain},
+    builtin::{BuiltinCooldowns, invokes, permits},
+    commands::{ChatResponse, contains_any, is_ignored, parse_command, plain},
     overlay_chat::is_command,
 };
 use std::{
@@ -16,13 +17,13 @@ use std::{
     time::{Duration, SystemTime},
 };
 use syon_app::{
-    ChatSettings, ChatterCount, ChatterDay, Countdown, DeathCounter, EmoteBurst, EmoteCombo,
-    EmoteRef, OverlayEvent, OverlayExplosionSettings, OverlayPublisher, OverlayWidgetsSettings,
-    PollState, Score, Settings, Shoutout, Stopwatch, TopChatters, Widget, WidgetEvent,
-    WidgetPersistentState, WidgetStateStore,
+    BuiltinCommand, ChatSettings, ChatterCount, ChatterDay, Countdown, DeathCounter, EmoteBurst,
+    EmoteCombo, EmoteRef, OverlayEvent, OverlayExplosionSettings, OverlayPublisher,
+    OverlayWidgetsSettings, PollState, Score, Settings, Shoutout, Stopwatch, TopChatters, Widget,
+    WidgetEvent, WidgetPersistentState, WidgetStateStore,
 };
 use syon_domain::{ChatMessage, Event, EventKind, Platform, Timestamp};
-use tokio::{runtime::Handle, task::JoinHandle, time::MissedTickBehavior};
+use tokio::{runtime::Handle, sync::watch, task::JoinHandle, time::MissedTickBehavior};
 
 /// Capacidad de la cola de eventos de este consumidor.
 const QUEUE_CAPACITY: usize = 256;
@@ -74,6 +75,7 @@ pub(crate) struct WidgetState {
     last_burst_ms: Option<i64>,
     chatters_dirty: bool,
     published_day: i64,
+    builtin_cooldowns: BuiltinCooldowns,
 }
 
 impl WidgetState {
@@ -88,6 +90,7 @@ impl WidgetState {
             stopwatch: Stopwatch::new(),
             combos: [None, None],
             last_emote: None,
+            builtin_cooldowns: BuiltinCooldowns::default(),
             last_burst_ms: None,
             chatters_dirty: false,
             published_day: utc_day(now_ms),
@@ -171,7 +174,15 @@ impl WidgetState {
         if let Some((name, args)) = parse_command(&self.chat.prefix, &message.text)
             && let Some(kind) = self.command_kind(name)
         {
-            if self.may_command(kind, message) {
+            if self.may_command(kind, platform, message)
+                && self.builtin_cooldowns.admit(
+                    &self.chat,
+                    kind.builtin(),
+                    platform,
+                    message.author_id.as_deref().unwrap_or_default(),
+                    std::time::Instant::now(),
+                )
+            {
                 log::info!("widgets: comando {kind:?} de {platform:?} atendido");
                 self.run_command(kind, platform, message, args, now_ms, reaction);
             } else {
@@ -348,20 +359,24 @@ impl WidgetState {
         ];
         table
             .into_iter()
-            .find(|(command, _)| command.to_lowercase() == name)
+            .find(|(command, kind)| {
+                command.to_lowercase() == name
+                    || invokes(&self.chat, kind.builtin(), command, &name)
+            })
             .map(|(_, kind)| kind)
             .filter(|kind| self.widgets.is_enabled(kind.widget()))
     }
 
     /// Permisos y filtros de `[chat]`. El propio streamer siempre puede (decisión D9); los usuarios
     /// ignorados y las frases bloqueadas valen para todos.
-    fn may_command(&self, _kind: CommandKind, message: &ChatMessage) -> bool {
+    fn may_command(&self, kind: CommandKind, platform: Platform, message: &ChatMessage) -> bool {
         if is_ignored(&self.chat.ignored_users, message)
             || contains_any(&self.chat.blocked_phrases, &message.text.to_lowercase())
         {
             return false;
         }
-        message.is_self == Some(true) || authorized(self.widgets.minimum_role, message.roles)
+        let role = self.widgets.minimum_role;
+        permits(&self.chat, kind.builtin(), platform, message, role)
     }
 
     fn run_command(
@@ -568,6 +583,20 @@ impl WidgetState {
     }
 }
 
+impl CommandKind {
+    fn builtin(self) -> BuiltinCommand {
+        match self {
+            Self::Shoutout => BuiltinCommand::Shoutout,
+            Self::Combo => BuiltinCommand::Combo,
+            Self::Deaths => BuiltinCommand::Deaths,
+            Self::Score => BuiltinCommand::Score,
+            Self::Chatters => BuiltinCommand::Chatters,
+            Self::Timer => BuiltinCommand::Timer,
+            Self::Stopwatch => BuiltinCommand::Stopwatch,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CommandKind {
     Shoutout,
@@ -750,6 +779,7 @@ impl WidgetService {
         store: Arc<dyn WidgetStateStore>,
         chat: ChatHandle,
         settings: &Settings,
+        rules: watch::Receiver<ChatSettings>,
     ) -> Self {
         let (persistent, persist) = match store.load() {
             Ok(state) => (state, true),
@@ -775,6 +805,7 @@ impl WidgetService {
                 tokio::select! {
                     event = receiver.recv() => {
                         let Some(event) = event else { break };
+                        state.chat.builtins.clone_from(&rules.borrow().builtins);
                         let reaction = state.handle(&event, event.received_at.as_unix_ms());
                         for widget_event in reaction.events {
                             publish(publisher.as_ref(), widget_event);
@@ -1742,6 +1773,7 @@ mod tests {
             store.clone(),
             ChatHandle::new(registry, runtime.handle().clone()),
             &settings(),
+            watch::channel(ChatSettings::default()).1,
         );
         Harness {
             _runtime: runtime,

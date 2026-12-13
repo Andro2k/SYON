@@ -6,6 +6,7 @@
 
 use crate::{
     EventBus,
+    builtin::{BuiltinCooldowns, invokes, permits},
     chat::SenderRegistry,
     commands::{authorized, contains_any, is_ignored, parse_command},
 };
@@ -22,8 +23,8 @@ use std::{
     time::{Duration, Instant},
 };
 use syon_app::{
-    AudioClip, AudioPlayer, ChatSettings, MAX_SPEECH_CHARS, PlayError, SpeechText, SynthFuture,
-    TtsEngine, TtsError, TtsSettings,
+    AudioClip, AudioPlayer, BuiltinCommand, ChatSettings, MAX_SPEECH_CHARS, PlayError, SpeechText,
+    SynthFuture, TtsEngine, TtsError, TtsSettings,
 };
 use syon_domain::{ChatEmote, Event, EventKind};
 use syon_tts_rodio::RodioPlayer;
@@ -354,6 +355,7 @@ impl TtsService {
         let mut receiver = bus.subscribe("tts_chat", 256);
         let handle = self.handle.clone();
         self.tasks.push(runtime.spawn(async move {
+            let mut cooldowns = BuiltinCooldowns::default();
             while let Some(event) = receiver.recv().await {
                 let text = {
                     let tts = tts.borrow();
@@ -361,7 +363,9 @@ impl TtsService {
                         continue;
                     }
                     let chat = chat.borrow();
-                    speech_for(&tts, &chat, &event, &sent)
+                    speech_for(&tts, &chat, &event, &sent).filter(|_| {
+                        !tts.use_command || admit_command(&mut cooldowns, &chat, &event)
+                    })
                 };
                 if let Some(text) = text {
                     // El texto ya pasó la limpieza: solo falla si no queda nada que leer.
@@ -607,7 +611,13 @@ pub(crate) fn chat_speech(tts: &TtsSettings, chat: &ChatSettings, event: &Event)
     if !tts.platforms.is_empty() && !tts.platforms.contains(&event.platform) {
         return None;
     }
-    if !authorized(tts.min_role, message.roles) || is_ignored(&tts.ignored_users, message) {
+    let allowed = if tts.use_command {
+        let builtin = BuiltinCommand::Tts;
+        permits(chat, builtin, event.platform, message, tts.min_role)
+    } else {
+        authorized(tts.min_role, message.roles)
+    };
+    if !allowed || is_ignored(&tts.ignored_users, message) {
         return None;
     }
     if contains_any(&chat.blocked_phrases, &message.text.to_lowercase()) {
@@ -617,7 +627,7 @@ pub(crate) fn chat_speech(tts: &TtsSettings, chat: &ChatSettings, event: &Event)
     let readable = without_emotes(&message.text, &message.emotes);
     let body = if tts.use_command {
         let (name, args) = parse_command(&chat.prefix, &readable)?;
-        if !name.eq_ignore_ascii_case("tts") {
+        if !invokes(chat, BuiltinCommand::Tts, "tts", name) {
             return None;
         }
         args
@@ -636,6 +646,16 @@ pub(crate) fn chat_speech(tts: &TtsSettings, chat: &ChatSettings, event: &Event)
         None => spoken,
     };
     Some(text.chars().take(MAX_SPEECH_CHARS).collect())
+}
+
+/// Aplica la espera por usuario de `!tts`.
+fn admit_command(cooldowns: &mut BuiltinCooldowns, chat: &ChatSettings, event: &Event) -> bool {
+    let EventKind::Chat(message) = &event.kind else {
+        return false;
+    };
+    let user = message.author_id.as_deref().unwrap_or(&message.author.name);
+    let now = std::time::Instant::now();
+    cooldowns.admit(chat, BuiltinCommand::Tts, event.platform, user, now)
 }
 
 /// El texto sin los emotes, que no se leen (como los emojis). Cada emote se sustituye por un espacio para que

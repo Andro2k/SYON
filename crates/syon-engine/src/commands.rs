@@ -394,7 +394,7 @@ pub fn check_pattern(pattern: &str) -> Result<(), String> {
 }
 
 /// Si `roles` permite usar un comando limitado a `allowed`.
-fn allows(allowed: &[MinimumChatRole], roles: ChatRoles) -> bool {
+pub(crate) fn allows(allowed: &[MinimumChatRole], roles: ChatRoles) -> bool {
     allowed.is_empty()
         || roles.broadcaster
         || allowed.iter().any(|role| match role {

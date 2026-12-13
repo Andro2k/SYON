@@ -7,12 +7,13 @@ use crate::{
 };
 use std::{net::SocketAddr, sync::Arc};
 use syon_app::{
-    AlertOverlay, OverlayError, OverlayEvent, OverlayPublisher, RewardAlert, Settings, Widget,
+    AlertOverlay, ChatSettings, OverlayError, OverlayEvent, OverlayPublisher, RewardAlert,
+    Settings, Widget,
 };
 use syon_overlay_http::OverlayServer;
 use syon_storage_sqlite::SqliteWidgetStateStore;
 use syon_storage_toml::TomlSettingsStore;
-use tokio::runtime::Handle;
+use tokio::{runtime::Handle, sync::watch};
 
 /// Una página de overlay lista para pegar en OBS como fuente de navegador.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,6 +95,7 @@ impl OverlayRuntime {
         paths: &AppPaths,
         settings: &Settings,
         chat_handle: ChatHandle,
+        rules: watch::Receiver<ChatSettings>,
     ) -> Option<Self> {
         if !settings.overlay.enabled {
             log::info!("engine: overlay desactivado en los ajustes");
@@ -134,6 +136,7 @@ impl OverlayRuntime {
             )),
             chat_handle,
             settings,
+            rules,
         );
         Some(Self {
             _chat: chat,

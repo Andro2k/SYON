@@ -83,6 +83,8 @@ pub struct ChatSettings {
     pub prefix: String,
     /// Comandos disponibles.
     pub commands: Vec<ChatCommand>,
+    /// Lo cambiado de los comandos integrados.
+    pub builtins: std::collections::BTreeMap<crate::BuiltinCommand, crate::BuiltinRule>,
     /// Usuarios que no pueden activar comandos, por id o nombre.
     pub ignored_users: Vec<ChatUserFilter>,
     /// Frases que deben aparecer para permitir comandos.
@@ -104,6 +106,7 @@ impl Default for ChatSettings {
         Self {
             prefix: "!".into(),
             commands: Vec::new(),
+            builtins: std::collections::BTreeMap::new(),
             ignored_users: Vec::new(),
             required_phrases: Vec::new(),
             blocked_phrases: Vec::new(),

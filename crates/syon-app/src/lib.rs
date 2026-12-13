@@ -8,6 +8,7 @@ mod avatar_fetcher;
 mod avatar_resolver;
 mod avatar_store;
 mod backoff;
+mod builtin;
 mod chat_content;
 mod chat_sender;
 mod command_rules;
@@ -44,6 +45,7 @@ pub use avatar_store::{
     AvatarStoreError, MAX_AVATAR_BYTES, StoredAvatar, prune_cutoff,
 };
 pub use backoff::{Backoff, STABLE_AFTER};
+pub use builtin::{BuiltinCommand, BuiltinRule};
 pub use chat_content::{ChatSegment, emote_image_url, split_message};
 pub use chat_sender::{ChatSender, ChatText, MAX_CHAT_LENGTH, SendError, SendFuture, SentMessage};
 pub use command_rules::{MAX_COMMAND_COOLDOWN_SECONDS, check_command, check_commands};

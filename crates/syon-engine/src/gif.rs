@@ -3,7 +3,8 @@
 
 use crate::{
     EventBus,
-    commands::{authorized, filtered, may_give_commands, parse_command},
+    builtin::{invokes, permits},
+    commands::{filtered, may_give_commands, parse_command},
 };
 use std::{
     collections::{HashMap, VecDeque},
@@ -11,7 +12,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use syon_app::{ChatSettings, GifConfig, GifSearch, MinimumChatRole};
+use syon_app::{BuiltinCommand, ChatSettings, GifConfig, GifSearch, MinimumChatRole};
 use syon_assets_http::HttpGifSearch;
 use syon_domain::{Event, EventKind, MessageId, Platform};
 use tokio::{
@@ -49,6 +50,8 @@ struct Request {
     message_id: MessageId,
     user: String,
     query: String,
+    /// Espera de este usuario hasta su siguiente GIF.
+    cooldown: Duration,
 }
 
 /// Límites del comando: la cuota por hora de GIPHY y una espera corta, global y por usuario.
@@ -60,9 +63,9 @@ struct Cooldowns {
 }
 
 impl Cooldowns {
-    fn admit(&mut self, user: &str, now: Instant) -> bool {
+    fn admit(&mut self, user: &str, now: Instant, user_cooldown: Duration) -> bool {
         self.users
-            .retain(|_, at| now.duration_since(*at) < USER_COOLDOWN);
+            .retain(|_, at| now.duration_since(*at) < user_cooldown);
         while self
             .recent
             .front()
@@ -120,7 +123,7 @@ impl GifService {
                 let Some(request) = request else {
                     continue;
                 };
-                if !cooldowns.admit(&request.user, Instant::now()) {
+                if !cooldowns.admit(&request.user, Instant::now(), request.cooldown) {
                     log::debug!("gif: petición descartada por la espera");
                     continue;
                 }
@@ -167,16 +170,17 @@ fn gif_request(config: &GifConfig, chat: &ChatSettings, event: &Event) -> Option
     let EventKind::Chat(message) = &event.kind else {
         return None;
     };
+    let gif = BuiltinCommand::Gif;
     if !may_give_commands(message, &chat.prefix)
         || filtered(chat, message)
-        || !authorized(config.minimum_role, message.roles)
+        || !permits(chat, gif, event.platform, message, config.minimum_role)
     {
         return None;
     }
     let author = message.author_id.as_deref()?;
     let (name, args) = parse_command(&chat.prefix, &message.text)?;
     let query: String = args.trim().chars().take(MAX_QUERY_CHARS).collect();
-    if !name.eq_ignore_ascii_case(COMMAND) || query.is_empty() {
+    if !invokes(chat, gif, COMMAND, name) || query.is_empty() {
         return None;
     }
     Some(Request {
@@ -184,6 +188,9 @@ fn gif_request(config: &GifConfig, chat: &ChatSettings, event: &Event) -> Option
         message_id: message.id.clone(),
         user: format!("{:?}:{author}", event.platform),
         query,
+        cooldown: chat.builtins.get(&gif).map_or(USER_COOLDOWN, |rule| {
+            Duration::from_secs(rule.cooldown_seconds)
+        }),
     })
 }
 
@@ -195,11 +202,11 @@ mod tests {
     fn un_usuario_puede_volver_a_pedir_tras_la_espera_corta() {
         let mut cooldowns = Cooldowns::default();
         let start = Instant::now();
-        assert!(cooldowns.admit("ana", start));
-        assert!(!cooldowns.admit("luis", start + Duration::from_secs(2)));
-        assert!(cooldowns.admit("luis", start + Duration::from_secs(3)));
-        assert!(!cooldowns.admit("ana", start + Duration::from_secs(9)));
-        assert!(cooldowns.admit("ana", start + Duration::from_secs(10)));
+        assert!(cooldowns.admit("ana", start, USER_COOLDOWN));
+        assert!(!cooldowns.admit("luis", start + Duration::from_secs(2), USER_COOLDOWN));
+        assert!(cooldowns.admit("luis", start + Duration::from_secs(3), USER_COOLDOWN));
+        assert!(!cooldowns.admit("ana", start + Duration::from_secs(9), USER_COOLDOWN));
+        assert!(cooldowns.admit("ana", start + Duration::from_secs(10), USER_COOLDOWN));
     }
 
     #[test]
@@ -207,9 +214,10 @@ mod tests {
         let mut cooldowns = Cooldowns::default();
         let start = Instant::now();
         for turn in 0..90 {
-            assert!(cooldowns.admit("ana", start + USER_COOLDOWN * turn));
+            let now = start + USER_COOLDOWN * turn;
+            assert!(cooldowns.admit("ana", now, USER_COOLDOWN));
         }
-        assert!(!cooldowns.admit("ana", start + Duration::from_secs(1000)));
-        assert!(cooldowns.admit("ana", start + HOUR));
+        assert!(!cooldowns.admit("ana", start + Duration::from_secs(1000), USER_COOLDOWN));
+        assert!(cooldowns.admit("ana", start + HOUR, USER_COOLDOWN));
     }
 }
