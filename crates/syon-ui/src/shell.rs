@@ -398,9 +398,13 @@ impl Render for Shell {
                         v_flex()
                             .flex_1()
                             .min_h(px(0.0))
-                            .when(self.destination != Destination::Settings, |this| {
-                                this.pt_3()
-                            })
+                            .when(
+                                !matches!(
+                                    self.destination,
+                                    Destination::Settings | Destination::Chat
+                                ),
+                                |this| this.pt_3(),
+                            )
                             .child(content),
                     ),
             ),

@@ -6,7 +6,7 @@ use crate::press::{pressable, pressable_block};
 use crate::{
     bridge::EngineBridge,
     models::{ChatFilter, PLATFORMS, UiState},
-    views::chat::{platform_label, send_choices},
+    views::chat::{HEADER_HEIGHT, platform_label, send_choices},
 };
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
@@ -456,7 +456,14 @@ impl ChatSidePanel {
 
 impl Render for ChatSidePanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mut tabs = h_flex().flex_wrap().gap_1();
+        let border = cx.theme().border;
+        let mut tabs = h_flex()
+            .h(px(HEADER_HEIGHT))
+            .flex_none()
+            .px_2()
+            .gap_1()
+            .border_b_1()
+            .border_color(border);
         let entries = [
             (Tab::Moderation, t!("chat-tab-moderation")),
             (Tab::AntiSpam, t!("chat-tab-spam")),
@@ -490,7 +497,7 @@ impl Render for ChatSidePanel {
         v_flex()
             .size_full()
             .gap_2()
-            .child(div().px_3().child(tabs))
+            .child(tabs)
             .when_some(failure, |this, reason| {
                 this.child(div().px_3().text_sm().text_color(danger).child(reason))
             })

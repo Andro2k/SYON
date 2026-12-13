@@ -359,8 +359,12 @@ fn message_body(
 
 /// Ancho de la columna del avatar; las filas que continúan un grupo dejan el mismo hueco.
 const AVATAR_COLUMN: f32 = 40.0;
+/// Separación entre el avatar y la burbuja.
+const AVATAR_GAP: f32 = 8.0;
 /// Ancho del panel lateral.
-const PANEL_WIDTH: f32 = 300.0;
+const PANEL_WIDTH: f32 = 320.0;
+/// Alto de la franja superior, igual en la lista y en el panel.
+pub(crate) const HEADER_HEIGHT: f32 = 44.0;
 
 /// Una fila del chat, siempre alineada a la izquierda: avatar con el badge de su plataforma, cabecera
 /// con los roles, el nombre y la hora, y la burbuja con el texto y sus emotes. Los mensajes seguidos
@@ -393,28 +397,12 @@ fn chat_row(
             .child(gif_element(index, path, muted)),
         _ => text,
     };
-    let bubble = div()
-        .max_w_full()
-        .px_3()
-        .py_1()
-        .rounded(theme.radius_lg)
-        .bg(if own {
-            theme.primary.opacity(0.16)
-        } else {
-            theme.secondary
-        })
-        .child(text);
-
-    let avatar = div()
-        .w(px(AVATAR_COLUMN))
-        .flex_none()
-        .when(group.is_first(), |this| {
-            this.child(author_avatar(line, avatars))
-        });
-    let mut content = v_flex().flex_1().min_w(px(0.0)).items_start().gap_1();
-
-    if group.is_first() {
-        let mut header = h_flex().gap_1p5().items_center();
+    // La cabecera va sola encima, para que el avatar quede a la altura de la primera burbuja.
+    let header = group.is_first().then(|| {
+        let mut header = h_flex()
+            .gap_1p5()
+            .items_center()
+            .pl(px(AVATAR_COLUMN + AVATAR_GAP));
         for (slot, role) in role_badges(line.roles).into_iter().enumerate() {
             header = header.child(icon_badge(
                 ("chat-role", index * 4 + slot),
@@ -437,9 +425,35 @@ fn chat_row(
         if !own && !line.roles.broadcaster {
             header = header.child(moderation.mute_button(index, line, cx));
         }
-        content = content.child(header);
-    }
-    content = content.child(bubble);
+        header
+    });
+    let avatar = div()
+        .w(px(AVATAR_COLUMN))
+        .flex_none()
+        .when(group.is_first(), |this| {
+            this.child(author_avatar(line, avatars))
+        });
+    // La primera burbuja mide al menos lo que el avatar, con el texto centrado.
+    let bubble = v_flex()
+        .max_w_full()
+        .when(group.is_first(), |this| {
+            this.min_h(px(AVATAR_COLUMN)).justify_center()
+        })
+        .px_3()
+        .py_1()
+        .rounded(theme.radius_lg)
+        .bg(if own {
+            theme.primary.opacity(0.16)
+        } else {
+            theme.secondary
+        })
+        .child(text);
+    let mut content = v_flex()
+        .flex_1()
+        .min_w(px(0.0))
+        .items_start()
+        .gap_1()
+        .child(bubble);
     if line.deleted {
         content = content.child(
             div()
@@ -449,19 +463,25 @@ fn chat_row(
         );
     }
 
-    h_flex()
+    v_flex()
         .id(("chat-line", index))
         .role(Role::ListItem)
         .group("chat-row")
         .w_full()
-        .items_start()
-        .gap_2()
+        .gap_1()
         .px_3()
         .when(group.is_first(), |this| this.pt_3())
         .when(!group.is_first(), |this| this.pt_1())
         .when(group.is_last(), |this| this.pb_1())
-        .child(avatar)
-        .child(content)
+        .children(header)
+        .child(
+            h_flex()
+                .w_full()
+                .items_start()
+                .gap(px(AVATAR_GAP))
+                .child(avatar)
+                .child(content),
+        )
 }
 
 /// Lo que hace falta para silenciar a alguien desde su mensaje.
@@ -721,36 +741,54 @@ impl ChatView {
         cx.notify();
     }
 
-    /// Franja de arriba de la lista: el botón que muestra u oculta el panel lateral. El contador de
-    /// mensajes está en la barra de estado.
+    /// Franja de arriba de la lista: a quién se envía y el botón que muestra u oculta el panel
+    /// lateral. El contador de mensajes está en la barra de estado.
     fn toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        h_flex().px_3().pb_2().justify_end().child(pressable(
-            "press-chat-panel",
-            Button::new("chat-panel")
-                .ghost()
-                .small()
-                .icon(if self.panel_open {
-                    IconName::PanelRightClose
-                } else {
-                    IconName::PanelRightOpen
-                })
-                .label(t!("chat-panel-open"))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.panel_open = !this.panel_open;
-                    // Al cambiar el ancho de la lista cambia el alto de las filas.
-                    this.scroller
-                        .update(cx, |scroller, cx| scroller.remeasure(cx));
-                    cx.notify();
-                })),
-        ))
+        let theme = cx.theme();
+        let (muted, border) = (theme.muted_foreground, theme.border);
+        let target = target_label(self.state.read(cx).chat.filter());
+        h_flex()
+            .h(px(HEADER_HEIGHT))
+            .flex_none()
+            .px_3()
+            .gap_2()
+            .justify_between()
+            .border_b_1()
+            .border_color(border)
+            .child(
+                div()
+                    .min_w(px(0.0))
+                    .truncate()
+                    .text_sm()
+                    .text_color(muted)
+                    .child(SharedString::from(target)),
+            )
+            .child(pressable(
+                "press-chat-panel",
+                Button::new("chat-panel")
+                    .ghost()
+                    .small()
+                    .icon(if self.panel_open {
+                        IconName::PanelRightClose
+                    } else {
+                        IconName::PanelRightOpen
+                    })
+                    .label(t!("chat-panel-open"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.panel_open = !this.panel_open;
+                        // Al cambiar el ancho de la lista cambia el alto de las filas.
+                        this.scroller
+                            .update(cx, |scroller, cx| scroller.remeasure(cx));
+                        cx.notify();
+                    })),
+            ))
     }
 
     fn composer(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        let (muted, danger, border) = (theme.muted_foreground, theme.danger, theme.border);
+        let (danger, border) = (theme.danger, theme.border);
         let chat = &self.state.read(cx).chat;
         let current = chat.filter();
-        let target = target_label(current);
         let state = self.state.clone();
         let failures: Vec<String> = chat
             .last_send()
@@ -807,12 +845,6 @@ impl ChatView {
                                     })
                             }),
                     )),
-            )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(SharedString::from(target)),
             )
             .children(failures.into_iter().map(|failure| {
                 div()
