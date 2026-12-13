@@ -56,7 +56,7 @@ flowchart LR
 | [005](005-comandos-filtros-antispam.md) | Comandos, filtros y antispam | F3 | Implementado |
 | [006](006-tts.md) | TTS con Kokoro: voz local para el chat | F4 | Implementado |
 | [007](007-identidad-propia-de-kick.md) | Identidad propia de Kick | F3 | Implementado |
-| [008](008-recompensas.md) | Recompensas: medios asociados a los canjes, overlay y miniaturas | F5 | Aceptado |
+| [008](008-recompensas.md) | Recompensas: medios asociados a los canjes, overlay y miniaturas | F5 | Implementado |
 | [009](009-servidor-de-overlays.md) | Servidor de overlays: recompensas, chat, música y widgets | F6 | Implementado |
 | [010](010-tts-sherpa-onnx-integrado.md) | TTS integrado: Sherpa-ONNX y Kokoro empaquetados | F4 | Implementado |
 | [011](011-musica-y-playlists.md) | Música y playlists: cliente propio de YouTube sin yt-dlp, cola, playlists y overlay de música | F7 | Aceptado |

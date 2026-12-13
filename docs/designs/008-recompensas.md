@@ -1,6 +1,6 @@
 # Diseño 008: recompensas (F5)
 
-- Estado: Aceptado el 2026-11-30 (D1 a D7); implementados los parches 2 a 5 y 7 del plan (P28, [WT-0.5.0_11](../walkthroughs/WT-0.5.0_11.md)); las miniaturas (parche 6) son de F9 (P38)
+- Estado: Implementado (verificado en vivo el 2026-12-13). Aceptado el 2026-11-30 (D1 a D7); implementados los parches 2 a 5 y 7 del plan (P28, [WT-0.5.0_11](../walkthroughs/WT-0.5.0_11.md)); las miniaturas (parche 6) son de F9 (P38)
 - Fase: F5
 - Fecha: 2026-11-29
 - Origen: P5 de `docs/estado.md` (hecho al proponer este diseño; su aceptación sigue pendiente en P27)

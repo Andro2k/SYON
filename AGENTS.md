@@ -23,11 +23,8 @@ para cualquier persona o herramienta que cambie el repositorio.
 
 ## Disposición de crates
 
-Estado: F1 completa ([WT-0.2.0_01](docs/walkthroughs/WT-0.2.0_01.md)) y F2 implementada, a falta del
-contraste en vivo ([WT-0.3.0_01](docs/walkthroughs/WT-0.3.0_01.md)). `syon-domain`, `syon-app`,
-`syon-engine` (arranque, bus de eventos, rutas de datos, registro, runtime y conectores), `syon-storage-toml`, `syon-storage-credentials` y `syon-platform-kick` (eventos, OAuth y feed en tiempo real) existen; el
-engine ya lee los ajustes y arranca el registro ([ADR-0010](docs/adr/0010-arranque-del-engine.md)). Los
-demás adaptadores llegan con su fase, con el [diseño 001](docs/designs/001-nucleo-dominio-eventos.md) como base.
+El estado de cada fase está en [docs/estado.md](docs/estado.md); la base de los crates es el
+[diseño 001](docs/designs/001-nucleo-dominio-eventos.md).
 
 ```text
 crates/
@@ -40,16 +37,18 @@ crates/
   syon-platform-twitch/ adaptador de Twitch: OAuth, API de Helix y conexión a EventSub
   syon-tts-supertonic/  adaptador de voz: Supertonic-3 integrado en el proceso con sherpa-onnx (OfflineTts), sin programa externo
   syon-tts-rodio/       adaptador de reproducción: suena el WAV de la voz con rodio
+  syon-music-youtube/   adaptador de la fuente de música: cliente propio de YouTube
+  syon-music-rodio/     adaptador de reproducción de la música con rodio y symphonia
   syon-overlay-http/    adaptador del servidor local de overlays: páginas, medios y WebSocket en 127.0.0.1 (Axum sobre Hyper)
   syon-webhook-reqwest/ adaptador de los webhooks salientes: da formato a la carga (genérica o de Discord), la firma con HMAC-SHA256 y la envía con reqwest
   syon-assets-http/     adaptador de las imágenes de emotes: las baja del CDN de Kick y Twitch con reqwest y las guarda en ~/.SYON/cache/emotes
   syon-engine/          ensambla todo: bus, rutas, logging, runtime, conectores; corre sin interfaz
-  syon-ui/              interfaz gráfica con GPUI Kit (F9): por ahora, una ventana con el spike de F9 (temporal) y el engine
+  syon-ui/              interfaz gráfica con GPUI Kit (F9): pantallas de la aplicación sobre el engine
   syon/                 binario de consola: run (conecta y muestra eventos) y login; credenciales de la aplicación
 xtask/                  tareas de mantenimiento (cargo xtask)
 ```
 
-Los crates de plataformas, TTS, música, overlays y la UI se crean en su fase, no
+Cada crate se crea en su fase, no
 antes (ver [ADR-0003](docs/adr/0003-arquitectura-hexagonal-workspace.md)).
 
 La dirección de dependencias es estricta. No se crea una arista de vuelta:
