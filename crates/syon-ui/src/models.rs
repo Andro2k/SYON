@@ -61,6 +61,8 @@ pub struct ChatLine {
     pub received_at: Timestamp,
     /// La plataforma lo borró: se dibuja tachado o atenuado.
     pub deleted: bool,
+    /// GIF que pidió con `!gif`, cuando ya está en la caché.
+    pub gif: Option<std::path::PathBuf>,
 }
 
 /// Qué plataformas muestra el chat.
@@ -102,6 +104,8 @@ pub struct ChatModel {
     evicted_by: [u64; PLATFORMS.len()],
     filter: ChatFilter,
     last_send: Vec<ChatSendReport>,
+    /// GIF añadidos a filas: la vista lo compara para volver a medirlas.
+    gif_count: u64,
 }
 
 impl ChatModel {
@@ -114,7 +118,35 @@ impl ChatModel {
             evicted_by: [0; PLATFORMS.len()],
             filter: ChatFilter::All,
             last_send: Vec::new(),
+            gif_count: 0,
         }
+    }
+
+    /// Añade el GIF a la fila que lo pidió, si sigue en el chat. Devuelve `true` si cambió.
+    pub fn attach_gif(
+        &mut self,
+        platform: Platform,
+        id: &syon_domain::MessageId,
+        path: std::path::PathBuf,
+    ) -> bool {
+        let line = self
+            .lines
+            .iter_mut()
+            .rev()
+            .find(|line| line.platform == platform && line.id == *id);
+        match line {
+            Some(line) if !line.deleted => {
+                line.gif = Some(path);
+                self.gif_count += 1;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Cuántos GIF se han añadido.
+    pub fn gif_count(&self) -> u64 {
+        self.gif_count
     }
 
     /// Aplica un evento del bus: añade un mensaje de chat o marca como borrado el que dice el evento.
@@ -140,6 +172,7 @@ impl ChatModel {
                     emotes: message.emotes.clone(),
                     received_at: event.received_at,
                     deleted: false,
+                    gif: None,
                 });
                 true
             }
@@ -1133,6 +1166,7 @@ impl UiState {
                 },
             ),
             UiMessage::Cover { id, state } => self.covers.set(id, state),
+            UiMessage::Gif { platform, id, path } => self.chat.attach_gif(platform, &id, path),
             UiMessage::Voices {
                 entries,
                 model_installed,

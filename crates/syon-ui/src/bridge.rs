@@ -62,6 +62,8 @@ pub const BUS_QUEUE: usize = 1_024;
 pub const UI_EVENT_QUEUE: usize = 2_048;
 /// Cada cuánto mira el puente si hay eventos nuevos en el bus.
 const PUMP_INTERVAL: Duration = Duration::from_millis(10);
+/// Cada cuánto se recogen los GIF que anuncia el engine.
+const GIF_INTERVAL: Duration = Duration::from_millis(250);
 /// Cada cuánto el puente lee el estado que el engine no anuncia por el bus (conexiones, música, overlays).
 const TICK_INTERVAL: Duration = Duration::from_millis(250);
 
@@ -142,6 +144,12 @@ impl Future for Notified<'_> {
 pub enum UiMessage {
     /// Un evento del bus.
     Event(Arc<Event>),
+    /// El GIF que pidió un mensaje con `!gif` ya está en la caché.
+    Gif {
+        platform: Platform,
+        id: syon_domain::MessageId,
+        path: std::path::PathBuf,
+    },
     /// La cola del bus y los eventos perdidos.
     Bus(BusLoad),
     /// Estado de la conexión de cada plataforma registrada.
@@ -541,6 +549,7 @@ impl EngineBridge {
         let pages = overlay_urls(engine.paths()).map_or_else(|_| Vec::new(), |urls| urls.pages);
         let music = engine.music();
         let chat = engine.chat_handle();
+        let gifs = engine.subscribe_gifs();
         let engine: SharedEngine = Arc::new(RwLock::new(engine));
 
         let pump = spawn_pump(
@@ -553,6 +562,28 @@ impl EngineBridge {
             Arc::clone(&stop),
         )?;
         let mut workers = vec![pump];
+
+        if let Some(mut gifs) = gifs {
+            let gif_sender = sender.clone();
+            let worker = spawn_ticker(
+                "syon-ui-gif",
+                GIF_INTERVAL,
+                move || {
+                    while let Ok(gif) = gifs.try_recv() {
+                        gif_sender.send(UiMessage::Gif {
+                            platform: gif.platform,
+                            id: gif.message_id,
+                            path: gif.path,
+                        });
+                    }
+                },
+                Arc::clone(&stop),
+            );
+            match worker {
+                Ok(worker) => workers.push(worker),
+                Err(error) => log::warn!("interfaz: no se mostrarán los GIF: {error}"),
+            }
+        }
 
         let mut snapshots = Snapshots {
             connections: Latest::new(),

@@ -220,6 +220,8 @@ fn clock(unix_ms: i64, zone: &TimeZone) -> String {
 
 /// Alto con el que se dibuja un emote, en píxeles. El nombre que se ve mientras no hay imagen tiene el mismo alto.
 const EMOTE_HEIGHT: f32 = 24.0;
+/// Alto de un GIF, fijo para que la fila no cambie mientras se decodifica.
+const GIF_HEIGHT: f32 = 140.0;
 
 /// Imágenes que hay que tener para dibujar los emotes de un mensaje de `platform`. Un emote con un identificador que no
 /// sirve para armar su dirección se deja fuera: se verá su nombre.
@@ -319,6 +321,21 @@ fn emote_element(
     }
 }
 
+/// El GIF de `!gif` con la atribución que exige GIPHY. El identificador hace que GPUI lo anime.
+fn gif_element(line: usize, path: &Path, muted: Hsla) -> impl IntoElement {
+    let key = SharedString::from(format!("gif-{line}"));
+    v_flex()
+        .gap_1()
+        .child(
+            img(path.to_path_buf())
+                .h(px(GIF_HEIGHT))
+                .max_w_full()
+                .object_fit(ObjectFit::Contain)
+                .id(key),
+        )
+        .child(div().text_xs().text_color(muted).child("Powered By GIPHY"))
+}
+
 /// Cuerpo de un mensaje con emotes: una fila que salta de línea con el texto por palabras y cada emote como imagen.
 fn message_body(
     line: usize,
@@ -365,6 +382,13 @@ fn chat_row(
     let text = match body_segments(&line.text, &line.emotes) {
         Some(segments) => text.child(message_body(index, line.platform, segments, images, muted)),
         None => text.child(SharedString::from(line.text.clone())),
+    };
+    let text = match &line.gif {
+        Some(path) if !line.deleted => v_flex()
+            .gap_1()
+            .child(text)
+            .child(gif_element(index, path, muted)),
+        _ => text,
     };
     let variant = if own {
         BubbleVariant::Tinted
@@ -521,6 +545,8 @@ pub(crate) struct ChatView {
     scroller: Entity<MessageScrollerState>,
     /// Lo último que se le dijo al scroller.
     synced: Snapshot,
+    /// GIF que el scroller ya midió.
+    gifs: u64,
     input: Entity<InputState>,
     /// Por qué no se pudo lanzar el último envío.
     error: Option<String>,
@@ -537,6 +563,7 @@ impl ChatView {
     ) -> Self {
         let synced = Self::snapshot(&state, cx);
         request_images(&state, &bridge, synced.len, cx);
+        let gifs = state.read(cx).chat.gif_count();
         let scroller = cx.new(|cx| MessageScrollerState::new(synced.len, cx));
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("chat-placeholder")));
         let observe = cx.observe(&state, |this, _, cx| {
@@ -556,6 +583,7 @@ impl ChatView {
             bridge,
             scroller,
             synced,
+            gifs,
             input,
             error: None,
             _observe: observe,
@@ -596,6 +624,13 @@ impl ChatView {
                     scroller.append(append, cx);
                 }
             }),
+        }
+        // Una fila que recibe su GIF crece: hay que volver a medirla.
+        let gifs = self.state.read(cx).chat.gif_count();
+        if gifs != self.gifs {
+            self.gifs = gifs;
+            self.scroller
+                .update(cx, |scroller, cx| scroller.remeasure(cx));
         }
     }
 
@@ -844,6 +879,7 @@ mod tests {
             received_at: syon_domain::Timestamp::from_unix_ms(unix_ms),
             is_self: Some(false),
             deleted: false,
+            gif: None,
         }
     }
 
