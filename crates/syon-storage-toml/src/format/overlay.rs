@@ -19,7 +19,9 @@ pub(super) struct OverlaySection {
     chat: ChatSection,
     appearance: AppearanceSection,
     widgets: WidgetsSection,
-    emote_explosion: ExplosionSection,
+    /// Sitio anterior de `[overlay.widgets.emote_explosion]`: se lee, pero ya no se escribe.
+    #[serde(skip_serializing)]
+    emote_explosion: Option<ExplosionSection>,
 }
 
 /// Subsección `[overlay.chat]`.
@@ -64,6 +66,9 @@ struct WidgetsSection {
     minimum_role: String,
     emote_combo: ComboSection,
     chatters: ChattersSection,
+    /// Sin el valor por defecto del contenedor, para distinguir que falta y leer el sitio anterior.
+    #[serde(default)]
+    emote_explosion: Option<ExplosionSection>,
 }
 
 /// Subsección `[overlay.widgets.emote_combo]`.
@@ -84,7 +89,7 @@ struct ChattersSection {
     bot_users: Vec<UserFilterSection>,
 }
 
-/// Subsección `[overlay.emote_explosion]`.
+/// Subsección `[overlay.widgets.emote_explosion]`.
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
 struct ExplosionSection {
@@ -142,8 +147,11 @@ impl From<&OverlaySettings> for OverlaySection {
             port: i64::from(settings.port),
             chat: ChatSection::from(&settings.chat),
             appearance: AppearanceSection::from(&settings.appearance),
-            widgets: WidgetsSection::from(&settings.widgets),
-            emote_explosion: ExplosionSection::from(&settings.emote_explosion),
+            widgets: WidgetsSection {
+                emote_explosion: Some(ExplosionSection::from(&settings.emote_explosion)),
+                ..WidgetsSection::from(&settings.widgets)
+            },
+            emote_explosion: None,
         }
     }
 }
@@ -192,6 +200,7 @@ impl From<&OverlayWidgetsSettings> for WidgetsSection {
             minimum_role: role_name(settings.minimum_role),
             emote_combo: ComboSection::from(&settings.combo),
             chatters: ChattersSection::from(&settings.chatters),
+            emote_explosion: None,
         }
     }
 }
@@ -236,7 +245,13 @@ impl From<&OverlayExplosionSettings> for ExplosionSection {
 impl TryFrom<OverlaySection> for OverlaySettings {
     type Error = String;
 
-    fn try_from(section: OverlaySection) -> Result<Self, Self::Error> {
+    fn try_from(mut section: OverlaySection) -> Result<Self, Self::Error> {
+        let explosion = section
+            .widgets
+            .emote_explosion
+            .take()
+            .or(section.emote_explosion.take())
+            .unwrap_or_default();
         Ok(Self {
             enabled: section.enabled,
             port: bounded(section.port, 1, 65_535, "overlay.port")?,
@@ -256,20 +271,20 @@ impl TryFrom<OverlaySection> for OverlaySettings {
             widgets: section.widgets.try_into()?,
             emote_explosion: OverlayExplosionSettings {
                 min_emotes: bounded(
-                    section.emote_explosion.min_emotes,
+                    explosion.min_emotes,
                     1,
                     20,
-                    "overlay.emote_explosion.min_emotes",
+                    "overlay.widgets.emote_explosion.min_emotes",
                 )?,
                 particles: bounded(
-                    section.emote_explosion.particles,
+                    explosion.particles,
                     1,
                     100,
-                    "overlay.emote_explosion.particles",
+                    "overlay.widgets.emote_explosion.particles",
                 )?,
                 platforms: platforms(
-                    &section.emote_explosion.platforms,
-                    "overlay.emote_explosion.platforms",
+                    &explosion.platforms,
+                    "overlay.widgets.emote_explosion.platforms",
                 )?,
             },
         })

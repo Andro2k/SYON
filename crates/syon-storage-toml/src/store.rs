@@ -961,27 +961,27 @@ mod tests {
             ),
             (
                 "[overlay.emote_explosion]\nmin_emotes = 0\n",
-                "overlay.emote_explosion.min_emotes",
+                "overlay.widgets.emote_explosion.min_emotes",
             ),
             (
                 "[overlay.emote_explosion]\nmin_emotes = 21\n",
-                "overlay.emote_explosion.min_emotes",
+                "overlay.widgets.emote_explosion.min_emotes",
             ),
             (
                 "[overlay.emote_explosion]\nparticles = 0\n",
-                "overlay.emote_explosion.particles",
+                "overlay.widgets.emote_explosion.particles",
             ),
             (
                 "[overlay.emote_explosion]\nparticles = 101\n",
-                "overlay.emote_explosion.particles",
+                "overlay.widgets.emote_explosion.particles",
             ),
             (
                 "[overlay.emote_explosion]\nplatforms = []\n",
-                "overlay.emote_explosion.platforms",
+                "overlay.widgets.emote_explosion.platforms",
             ),
             (
                 "[overlay.emote_explosion]\nplatforms = [\"mixer\"]\n",
-                "overlay.emote_explosion.platforms",
+                "overlay.widgets.emote_explosion.platforms",
             ),
         ] {
             let settings = assert_section_discarded(content, "overlay", expected);
