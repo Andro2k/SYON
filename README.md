@@ -16,6 +16,10 @@
   <a href="AGENTS.md">Reglas del repositorio</a>
 </p>
 
+<p align="center">
+    <a href='https://ko-fi.com/R6R115RP40' target='_blank'><img height='36' style='border:0px;height:36px;' src='https://storage.ko-fi.com/cdn/kofi6.png?v=6' border='0' alt='Buy Me a Coffee at ko-fi.com' /></a>
+</p>
+
 Aplicación de escritorio para streamers escrita en Rust: vincula plataformas
 de streaming y reacciona a su chat y eventos con comandos, recompensas, voz,
 música y overlays. Es la reconstrucción de MiniKick.
