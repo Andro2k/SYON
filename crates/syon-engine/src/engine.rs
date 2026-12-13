@@ -23,9 +23,10 @@ use crate::{
 use std::{error::Error, fmt, io, net::SocketAddr, path::PathBuf, sync::Arc, time::Instant};
 use syon_app::{
     AlertOverlay, AvatarKey, CatalogError, ChatCommand, ChatSender, ChatSettings, ConnectionStatus,
-    EmoteImage, GifConfig, ImageError, NewReward, OverlayPublisher, PlatformConnector,
-    PlatformReward, Resolution, RewardCatalog, RewardStore, Settings, SettingsStore as _,
-    TtsSettings, VideoId, WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
+    EmoteImage, GifConfig, ImageError, MinimumChatRole, NewReward, OverlayPublisher,
+    PlatformConnector, PlatformReward, Resolution, RewardCatalog, RewardStore, Settings,
+    SettingsStore as _, TtsSettings, VideoId, WebhookEndpoint, WebhookEndpointStore,
+    WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -380,6 +381,11 @@ impl Engine {
             config,
             self.chat_settings.subscribe(),
         );
+    }
+
+    /// Rol mínimo de `!gif`; `None` si el comando no está activo.
+    pub fn gif_minimum_role(&self) -> Option<MinimumChatRole> {
+        self.gifs.as_ref().map(GifService::minimum_role)
     }
 
     /// Los GIF que pide el chat con `!gif`; `None` si no hay clave de GIPHY.

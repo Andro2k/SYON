@@ -533,6 +533,7 @@ pub struct EngineBridge {
     engine: SharedEngine,
     sender: UiSender,
     chat: syon_engine::ChatHandle,
+    gif_role: Option<syon_app::MinimumChatRole>,
     stop: Arc<AtomicBool>,
     workers: Vec<JoinHandle<()>>,
 }
@@ -553,6 +554,7 @@ impl EngineBridge {
         let music = engine.music();
         let chat = engine.chat_handle();
         let gifs = engine.subscribe_gifs();
+        let gif_role = engine.gif_minimum_role();
         let engine: SharedEngine = Arc::new(RwLock::new(engine));
 
         let pump = spawn_pump(
@@ -624,6 +626,7 @@ impl EngineBridge {
             engine,
             sender,
             chat,
+            gif_role,
             stop,
             workers,
         };
@@ -812,6 +815,11 @@ impl EngineBridge {
             drop(guard);
             sender.send(message);
         })
+    }
+
+    /// Rol mínimo de `!gif`; `None` si no hay clave de GIPHY.
+    pub fn gif_role(&self) -> Option<syon_app::MinimumChatRole> {
+        self.gif_role
     }
 
     /// Guarda los comandos de chat y avisa `SettingsReloaded` o `SettingsFailed`.

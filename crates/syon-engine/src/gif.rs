@@ -11,7 +11,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use syon_app::{ChatSettings, GifConfig, GifSearch};
+use syon_app::{ChatSettings, GifConfig, GifSearch, MinimumChatRole};
 use syon_assets_http::HttpGifSearch;
 use syon_domain::{Event, EventKind, MessageId, Platform};
 use tokio::{
@@ -87,6 +87,7 @@ impl Cooldowns {
 pub(crate) struct GifService {
     sender: broadcast::Sender<ChatGif>,
     task: JoinHandle<()>,
+    minimum_role: MinimumChatRole,
 }
 
 impl GifService {
@@ -105,6 +106,7 @@ impl GifService {
         };
         let search: Arc<dyn GifSearch> = Arc::new(search);
         let (sender, _) = broadcast::channel(QUEUE);
+        let minimum_role = config.minimum_role;
         let output = sender.clone();
         let mut receiver = bus.subscribe("gif_chat", 256);
         let spawner = runtime.clone();
@@ -139,7 +141,15 @@ impl GifService {
             }
         });
         log::info!("gif: comando !gif activado");
-        Some(Self { sender, task })
+        Some(Self {
+            sender,
+            task,
+            minimum_role,
+        })
+    }
+
+    pub(crate) fn minimum_role(&self) -> MinimumChatRole {
+        self.minimum_role
     }
 
     pub(crate) fn subscribe(&self) -> broadcast::Receiver<ChatGif> {
