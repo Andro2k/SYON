@@ -8,14 +8,17 @@ use crate::{
     models::{ACTIVITY_MINUTES, PLATFORMS, UiState, platform_slot},
     router::Destination,
     shell::Shell,
-    views::connections::{Tone, status_label},
+    views::{
+        connections::{Tone, status_label},
+        panel::panel,
+    },
 };
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     ActiveTheme, Icon, Sizable as _, StyledExt,
     button::{Button, ButtonVariants as _},
     chart::AreaChart,
-    grid_layout::{GridArea, GridItem, GridLayoutState, grid_drag_handle, grid_layout},
+    grid_layout::{GridArea, GridLayoutState, grid_layout},
     h_flex,
     tag::Tag,
     v_flex,
@@ -135,67 +138,6 @@ impl DashboardView {
             zone: TimeZone::system(),
             _state: observe,
         }
-    }
-
-    /// Un widget: la cabecera es el asa para arrastrarlo y el cuerpo va sobre el fondo de la ventana.
-    fn widget(
-        &self,
-        id: &'static str,
-        icon: IconName,
-        title: String,
-        content: AnyElement,
-        cx: &App,
-    ) -> GridItem {
-        let theme = cx.theme();
-        let radius = theme.radius_lg;
-        let header = grid_drag_handle(&self.grid, id)
-            .flex()
-            .items_center()
-            .gap_2()
-            .px_2()
-            .py_1p5()
-            .cursor_grab()
-            .child(Icon::new(icon).size_4().text_color(theme.muted_foreground))
-            .child(
-                div()
-                    .flex_1()
-                    .truncate()
-                    .font_semibold()
-                    .child(title.clone()),
-            )
-            .child(
-                Icon::new(IconName::GripVertical)
-                    .size_4()
-                    .text_color(theme.muted_foreground),
-            );
-        GridItem::new(id)
-            .drag_handle_only(true)
-            .accessibility_label(title)
-            .rounded(radius)
-            .child(
-                v_flex()
-                    .size_full()
-                    .overflow_hidden()
-                    .p_1()
-                    .gap_1()
-                    .rounded(radius)
-                    .border_1()
-                    .border_color(theme.border)
-                    .bg(theme.muted)
-                    .child(header)
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_h(px(0.0))
-                            .overflow_hidden()
-                            .p_3()
-                            .rounded(theme.radius)
-                            .border_1()
-                            .border_color(theme.border)
-                            .bg(theme.background)
-                            .child(content),
-                    ),
-            )
     }
 
     /// Las cuatro cifras de la sesión, separadas por una línea.
@@ -431,35 +373,41 @@ impl Render for DashboardView {
         let grid = grid_layout("dashboard-grid", &self.grid, cx)
             .accessibility_label(t!("nav-dashboard"))
             .w_full()
-            .item(self.widget(
+            .gap_3()
+            .item(panel(
+                &self.grid,
                 "summary",
                 IconName::ChartPie,
                 t!("dashboard-summary"),
                 self.summary(cx),
                 cx,
             ))
-            .item(self.widget(
+            .item(panel(
+                &self.grid,
                 "activity",
                 IconName::Activity,
                 t!("dashboard-activity"),
                 self.activity(cx),
                 cx,
             ))
-            .item(self.widget(
+            .item(panel(
+                &self.grid,
                 "platforms",
                 IconName::Plug,
                 t!("dashboard-platforms"),
                 platforms,
                 cx,
             ))
-            .item(self.widget(
+            .item(panel(
+                &self.grid,
                 "chatters",
                 IconName::Users,
                 t!("dashboard-top-chatters"),
                 self.top_chatters(cx),
                 cx,
             ))
-            .item(self.widget(
+            .item(panel(
+                &self.grid,
                 "commands",
                 IconName::Terminal,
                 t!("dashboard-top-commands"),

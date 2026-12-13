@@ -44,7 +44,11 @@ icon_assets!(
         Activity,
         ChartPie,
         Plug,
-        Terminal
+        Terminal,
+        Search,
+        ListMusic,
+        TrendingUp,
+        ListVideo
     ]
 );
 

@@ -7,6 +7,7 @@
 
 use crate::i18n::t;
 use crate::press::pressable;
+use crate::views::panel::panel;
 use crate::{
     bridge::EngineBridge,
     models::{MusicModel, PlaylistContents, UiState},
@@ -16,6 +17,7 @@ use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, StyledExt as _,
     WindowExt as _,
     button::{Button, ButtonVariant, ButtonVariants as _},
+    grid_layout::{GridArea, GridLayoutState, grid_layout},
     h_flex,
     input::{Input, InputState},
     progress::Progress,
@@ -32,8 +34,42 @@ use syon_app::{QueueEntry, Track, VideoId};
 
 /// Pistas de la cola de las que se pide la carátula.
 const QUEUE_COVERS: usize = 10;
-/// Pistas de la cola que se muestran en «a continuación».
-const UP_NEXT: usize = 3;
+/// Por debajo de este ancho de ventana, los widgets se apilan en una columna.
+const NARROW: f32 = 1100.0;
+
+/// Disposición de partida, sobre 12 columnas: a la izquierda lo que suena, pedir y las recientes; la
+/// cola a la derecha, a toda la altura; debajo, las tendencias y las playlists.
+fn default_areas() -> [GridArea; 6] {
+    [
+        GridArea::new("now").col_span(8).row_span(5).min_span(6, 5),
+        GridArea::new("request")
+            .row(5)
+            .col_span(8)
+            .row_span(3)
+            .min_span(4, 3),
+        GridArea::new("recent")
+            .row(8)
+            .col_span(8)
+            .row_span(5)
+            .min_span(4, 4),
+        GridArea::new("queue")
+            .col(8)
+            .col_span(4)
+            .row_span(13)
+            .min_span(3, 5),
+        GridArea::new("trending")
+            .row(13)
+            .col_span(6)
+            .row_span(8)
+            .min_span(4, 4),
+        GridArea::new("playlists")
+            .col(6)
+            .row(13)
+            .col_span(6)
+            .row_span(8)
+            .min_span(4, 4),
+    ]
+}
 
 /// Una duración como `m:ss`, o `h:mm:ss` si pasa de una hora.
 fn clock(duration: Duration) -> String {
@@ -74,6 +110,7 @@ pub(crate) struct MusicView {
     new_playlist: Entity<InputState>,
     add_track: Entity<InputState>,
     volume: Entity<SliderState>,
+    grid: Entity<GridLayoutState>,
     /// Volumen que la persona acaba de soltar y el engine aún no confirmó: mientras tanto el control no vuelve atrás.
     pending_volume: Option<u8>,
     /// Por qué no se pudo lanzar la última orden (el hilo no arrancó).
@@ -105,6 +142,7 @@ impl MusicView {
                 .step(1.0)
                 .default_value(0.0)
         });
+        let grid = cx.new(|cx| GridLayoutState::new(cx).default_areas(default_areas()));
         let observe = cx.observe_in(&state, window, |this, state, window, cx| {
             this.sync_volume(state.read(cx).music.volume, window, cx);
             this.refresh_history(cx);
@@ -127,6 +165,7 @@ impl MusicView {
             new_playlist,
             add_track,
             volume,
+            grid,
             pending_volume: None,
             launch_error: None,
             last_track: None,
@@ -301,19 +340,9 @@ impl MusicView {
         }
     }
 
-    /// Título de una sección, en mayúsculas pequeñas.
-    fn section_title(text: String, cx: &App) -> Div {
-        div()
-            .text_xs()
-            .font_semibold()
-            .text_color(cx.theme().muted_foreground)
-            .child(text.to_uppercase())
-    }
-
     fn now_playing(&self, music: &MusicModel, cx: &mut Context<Self>) -> Div {
         let muted = cx.theme().muted_foreground;
         let danger = cx.theme().danger;
-        let secondary = cx.theme().secondary;
         let playing = music.now_playing.as_ref();
         let paused = playing.is_some_and(|playing| playing.paused);
         let has_track = playing.is_some();
@@ -419,7 +448,7 @@ impl MusicView {
                 .child(div().w(px(44.0)).text_sm().child(format!("{volume}%"))),
         );
 
-        let mut left = v_flex().flex_1().min_w(px(360.0)).gap_2().child(
+        let mut left = v_flex().gap_2().child(
             h_flex()
                 .gap_4()
                 .items_start()
@@ -435,78 +464,14 @@ impl MusicView {
             );
         }
 
-        let mut next = v_flex()
-            .w(px(300.0))
-            .flex_none()
-            .gap_2()
-            .child(Self::section_title(t!("music-up-next"), cx));
-        if music.queue.is_empty() {
-            next = next.child(
-                div()
-                    .text_sm()
-                    .text_color(muted)
-                    .child(t!("music-queue-empty")),
-            );
-        }
-        for entry in music.queue.iter().take(UP_NEXT) {
-            next = next.child(
-                h_flex()
-                    .gap_3()
-                    .items_center()
-                    .p_2()
-                    .rounded_lg()
-                    .bg(secondary)
-                    .child(self.cover(Some(&entry.track), 40.0, cx))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .child(SharedString::from(entry.track.title.clone())),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(muted)
-                                    .truncate()
-                                    .child(SharedString::from(entry.track.artist.clone())),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(clock(entry.track.duration)),
-                    ),
-            );
-        }
-        let more = music.queue.len().saturating_sub(UP_NEXT);
-        if more > 0 {
-            next = next.child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(t!("music-up-next-more", count = more)),
-            );
-        }
-
-        card(cx).child(
-            h_flex()
-                .gap_6()
-                .items_start()
-                .flex_wrap()
-                .child(left)
-                .child(next),
-        )
+        left
     }
 
     /// Cuadrícula de las últimas pistas con su carátula; tocar una la pone en la cola.
     fn recent_card(&self, cx: &mut Context<Self>) -> Div {
         let muted = cx.theme().muted_foreground;
         let recent = self.state.read(cx).music_history.recent.clone();
-        let mut panel = card(cx).child(Self::section_title(t!("music-recent-title"), cx));
+        let mut panel = v_flex().gap_2();
         if recent.is_empty() {
             return panel.child(
                 div()
@@ -548,7 +513,7 @@ impl MusicView {
         let muted = cx.theme().muted_foreground;
         let secondary = cx.theme().secondary;
         let top = self.state.read(cx).music_history.top.clone();
-        let mut panel = card(cx).child(Self::section_title(t!("music-trending-title"), cx));
+        let mut panel = v_flex().gap_2();
         if top.is_empty() {
             return panel.child(
                 div()
@@ -593,31 +558,25 @@ impl MusicView {
     }
 
     fn request_row(&self, cx: &mut Context<Self>) -> Div {
-        card(cx)
-            .child(div().font_semibold().child(t!("music-request-title")))
-            .child(
-                h_flex()
-                    .gap_2()
-                    .child(div().flex_1().child(Input::new(&self.request)))
-                    .child(pressable(
-                        "press-music-request",
-                        Button::new("music-request")
-                            .primary()
-                            .label(t!("music-request"))
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.submit_request(window, cx)),
-                            ),
-                    )),
-            )
+        v_flex().gap_2().child(
+            h_flex()
+                .gap_2()
+                .child(div().flex_1().child(Input::new(&self.request)))
+                .child(pressable(
+                    "press-music-request",
+                    Button::new("music-request")
+                        .primary()
+                        .label(t!("music-request"))
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.submit_request(window, cx)),
+                        ),
+                )),
+        )
     }
 
     fn queue_card(&self, music: &MusicModel, cx: &mut Context<Self>) -> Div {
         let muted = cx.theme().muted_foreground;
-        let mut panel = card(cx).child(
-            div()
-                .font_semibold()
-                .child(t!("music-queue-title", count = music.queue.len())),
-        );
+        let mut panel = v_flex().gap_2();
         if music.queue.is_empty() {
             panel = panel.child(
                 div()
@@ -667,21 +626,19 @@ impl MusicView {
         let library = self.state.read(cx).music_library.clone();
         let data = library.data();
         let selected_name = data.selected.as_ref().map(|open| open.name.clone());
-        let mut panel = card(cx)
-            .child(div().font_semibold().child(t!("music-playlists-title")))
-            .child(
-                h_flex()
-                    .gap_2()
-                    .child(div().flex_1().child(Input::new(&self.new_playlist)))
-                    .child(pressable(
-                        "press-music-playlist-create",
-                        Button::new("music-playlist-create")
-                            .label(t!("music-playlist-create"))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.submit_new_playlist(window, cx);
-                            })),
-                    )),
-            );
+        let mut panel = v_flex().gap_2().child(
+            h_flex()
+                .gap_2()
+                .child(div().flex_1().child(Input::new(&self.new_playlist)))
+                .child(pressable(
+                    "press-music-playlist-create",
+                    Button::new("music-playlist-create")
+                        .label(t!("music-playlist-create"))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.submit_new_playlist(window, cx);
+                        })),
+                )),
+        );
         if let Some(error) = &data.error {
             panel = panel.child(
                 div()
@@ -865,30 +822,25 @@ impl MusicView {
 }
 
 impl Render for MusicView {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let (muted, danger, success) = (theme.muted_foreground, theme.danger, theme.success);
         let model = self.state.read(cx);
         let music = model.music.clone();
         let feedback = model.music_library.feedback().cloned();
 
-        let mut page = v_flex()
+        let page = v_flex()
             .id("music")
             .size_full()
             .overflow_y_scroll()
             .px_4()
             .pb_4()
-            .gap_4();
+            .gap_2();
         if !music.available {
             return page
                 .child(card(cx).child(div().text_color(muted).child(t!("music-disabled"))))
                 .into_any_element();
         }
-        page = page
-            .child(self.now_playing(&music, cx))
-            .child(self.recent_card(cx))
-            .child(self.trending_card(cx))
-            .child(self.request_row(cx));
         let line = match (&self.launch_error, &feedback) {
             (Some(error), _) => Some((error.clone(), danger)),
             (None, Some(feedback)) => Some((
@@ -897,26 +849,90 @@ impl Render for MusicView {
             )),
             (None, None) => None,
         };
+        let mut request = self.request_row(cx);
         if let Some((text, color)) = line {
-            page = page.child(
+            request = request.child(
                 div()
                     .text_sm()
                     .text_color(color)
                     .child(SharedString::from(text)),
             );
         }
+        let now = self.now_playing(&music, cx);
+        let recent = self.recent_card(cx);
+        let queue = self.queue_card(&music, cx);
+        let trending = self.trending_card(cx);
+        let playlists = self.playlists_card(cx);
+
+        let cx: &App = cx;
+        let narrow = window.viewport_size().width < px(NARROW);
+        let grid = grid_layout("music-grid", &self.grid, cx)
+            .accessibility_label(t!("nav-music"))
+            .w_full()
+            .gap_3()
+            .item(panel(
+                &self.grid,
+                "now",
+                CatalogIcon::Play,
+                t!("music-now-title"),
+                now,
+                cx,
+            ))
+            .item(panel(
+                &self.grid,
+                "request",
+                CatalogIcon::Search,
+                t!("music-request-title"),
+                request,
+                cx,
+            ))
+            .item(panel(
+                &self.grid,
+                "recent",
+                CatalogIcon::Clock,
+                t!("music-recent-title"),
+                recent,
+                cx,
+            ))
+            .item(panel(
+                &self.grid,
+                "queue",
+                CatalogIcon::ListMusic,
+                t!("music-queue-title", count = music.queue.len()),
+                queue,
+                cx,
+            ))
+            .item(panel(
+                &self.grid,
+                "trending",
+                CatalogIcon::TrendingUp,
+                t!("music-trending-title"),
+                trending,
+                cx,
+            ))
+            .item(panel(
+                &self.grid,
+                "playlists",
+                CatalogIcon::ListVideo,
+                t!("music-playlists-title"),
+                playlists,
+                cx,
+            ))
+            .when(narrow, |grid| grid.reflow(1));
+        let state = self.grid.clone();
         page.child(
-            h_flex()
-                .gap_4()
-                .items_start()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .child(self.queue_card(&music, cx)),
-                )
-                .child(div().flex_1().min_w(px(0.0)).child(self.playlists_card(cx))),
+            h_flex().justify_end().child(pressable(
+                "press-music-reset",
+                Button::new("music-reset")
+                    .ghost()
+                    .small()
+                    .label(t!("dashboard-reset-layout"))
+                    .on_click(move |_, _, cx| {
+                        state.update(cx, |grid, cx| grid.set_areas(default_areas(), cx));
+                    }),
+            )),
         )
+        .child(grid)
         .into_any_element()
     }
 }

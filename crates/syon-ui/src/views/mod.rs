@@ -7,6 +7,7 @@ pub(crate) mod connect_dialog;
 pub(crate) mod connections;
 pub(crate) mod dashboard;
 pub(crate) mod music;
+pub(crate) mod panel;
 pub(crate) mod rewards;
 pub(crate) mod settings;
 pub(crate) mod voice;
