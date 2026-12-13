@@ -13,10 +13,11 @@ use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
-use syon_app::{GifError, GifFuture, GifRating, GifSearch, ImageError};
+use syon_app::{GifError, GifFuture, GifRating, GifSearch, ImageError, giphy_link_id};
 use tokio::fs;
 
 const SEARCH_URL: &str = "https://api.giphy.com/v1/gifs/search";
+const GIF_URL: &str = "https://api.giphy.com/v1/gifs";
 /// Versiones de un GIF, de la preferida a la más ligera.
 const RENDITIONS: [&str; 3] = [
     "fixed_height",
@@ -60,17 +61,13 @@ impl HttpGifSearch {
         })
     }
 
-    async fn search(&self, query: &str) -> Result<Value, GifError> {
+    async fn get_json(&self, url: &str, params: &[(&str, &str)]) -> Result<Value, GifError> {
         let unreachable = |error: ReqwestError| GifError::Unreachable(describe(&error).to_owned());
         let response = self
             .client
-            .get(SEARCH_URL)
-            .query(&[
-                ("api_key", self.api_key.as_str()),
-                ("q", query),
-                ("limit", "1"),
-                ("rating", self.rating.as_str()),
-            ])
+            .get(url)
+            .query(&[("api_key", self.api_key.as_str())])
+            .query(params)
             .send()
             .await
             .map_err(unreachable)?;
@@ -82,9 +79,35 @@ impl HttpGifSearch {
         serde_json::from_slice(&body).map_err(|_| GifError::Unusable)
     }
 
+    /// El primer resultado de buscar `query`.
+    async fn search(&self, query: &str) -> Result<Value, GifError> {
+        let params = [
+            ("q", query),
+            ("limit", "1"),
+            ("rating", self.rating.as_str()),
+        ];
+        let answer = self.get_json(SEARCH_URL, &params).await?;
+        answer["data"].get(0).cloned().ok_or(GifError::NoResults)
+    }
+
+    /// El GIF de un enlace. Pedir por identificador no filtra, así que la clasificación se comprueba aquí.
+    async fn by_id(&self, id: &str) -> Result<Value, GifError> {
+        let mut answer = self.get_json(&format!("{GIF_URL}/{id}"), &[]).await?;
+        let item = answer["data"].take();
+        if item["id"].as_str().is_none() {
+            return Err(GifError::NoResults);
+        }
+        if !within_rating(self.rating, item["rating"].as_str()) {
+            return Err(GifError::NotAllowed);
+        }
+        Ok(item)
+    }
+
     async fn load(&self, query: &str) -> Result<PathBuf, GifError> {
-        let answer = self.search(query).await?;
-        let first = answer["data"].get(0).ok_or(GifError::NoResults)?;
+        let first = match giphy_link_id(query) {
+            Some(id) => self.by_id(id).await?,
+            None => self.search(query).await?,
+        };
         let id = first["id"]
             .as_str()
             .filter(|id| is_safe_id(id))
@@ -135,6 +158,16 @@ impl GifSearch for HttpGifSearch {
     }
 }
 
+/// Si la clasificación que declara GIPHY cabe en la permitida; sin clasificación no se admite.
+fn within_rating(allowed: GifRating, rating: Option<&str>) -> bool {
+    match rating {
+        Some("y" | "g") => true,
+        Some("pg") => allowed != GifRating::G,
+        Some("pg-13") => allowed == GifRating::Pg13,
+        _ => false,
+    }
+}
+
 /// El identificador nombra un archivo: solo letras, cifras, guion y guion bajo.
 fn is_safe_id(id: &str) -> bool {
     !id.is_empty()
@@ -170,6 +203,14 @@ mod tests {
             "https://media.giphy.com.evil.test/a.gif"
         ));
         assert!(!is_giphy_media_url("https://media@evil.test/.giphy.com"));
+    }
+
+    #[test]
+    fn un_enlace_no_salta_la_clasificacion() {
+        assert!(within_rating(GifRating::G, Some("g")));
+        assert!(!within_rating(GifRating::G, Some("pg")));
+        assert!(!within_rating(GifRating::Pg13, Some("r")));
+        assert!(!within_rating(GifRating::Pg13, None));
     }
 
     #[test]

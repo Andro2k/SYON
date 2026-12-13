@@ -8,7 +8,7 @@
 ## 1. Alcance
 
 `!gif <búsqueda>` busca en GIPHY y muestra un GIF animado bajo el mensaje, en la interfaz y en el overlay de chat.
-Quedan fuera: enlaces pegados por espectadores, stickers y clips.
+Quedan fuera: enlaces a otros sitios y clips.
 
 ## 2. Flujo
 
@@ -40,7 +40,7 @@ Fuente: <https://developers.giphy.com/docs/api/>, consultada el 2026-12-12.
 | D3 | Quién puede usarlo | Desactivado hasta poner la clave; rol mínimo configurable, por defecto todos |
 | D4 | Esperas | 3 s global, 10 s por usuario y como mucho 90 búsquedas por hora (cambio del autor del 2026-12-13) |
 | D5 | Dónde se ve | Interfaz y overlay de chat; la interfaz primero |
-| D6 | Enlaces de espectadores | No: solo texto de búsqueda |
+| D6 | Enlaces de espectadores | Solo de GIPHY, con `!gif` o sueltos, sujetos a la clasificación (cambio del autor del 2026-12-13) |
 
 ## 5. Plan de parches
 

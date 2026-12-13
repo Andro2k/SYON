@@ -12,7 +12,9 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use syon_app::{BuiltinCommand, ChatSettings, GifConfig, GifSearch, MinimumChatRole};
+use syon_app::{
+    BuiltinCommand, ChatSettings, GifConfig, GifSearch, MinimumChatRole, giphy_link_id,
+};
 use syon_assets_http::HttpGifSearch;
 use syon_domain::{Event, EventKind, MessageId, Platform};
 use tokio::{
@@ -166,23 +168,43 @@ impl Drop for GifService {
     }
 }
 
+/// Lo que se pide tras `!gif`: un enlace de GIPHY entero o un texto de búsqueda recortado. Un enlace a otro sitio
+/// no se busca.
+fn command_query(args: &str) -> Option<String> {
+    if giphy_link_id(args).is_some() {
+        return Some(args.to_owned());
+    }
+    if args.is_empty() || args.contains("://") {
+        return None;
+    }
+    Some(args.chars().take(MAX_QUERY_CHARS).collect())
+}
+
 fn gif_request(config: &GifConfig, chat: &ChatSettings, event: &Event) -> Option<Request> {
     let EventKind::Chat(message) = &event.kind else {
         return None;
     };
     let gif = BuiltinCommand::Gif;
-    if !may_give_commands(message, &chat.prefix)
+    // Un enlace de GIPHY suelto vale como `!gif <enlace>`. El streamer puede pegarlo: SYON solo lo muestra.
+    let text = message.text.trim();
+    let bare_link = giphy_link_id(text).is_some();
+    let own_link = bare_link && message.is_self == Some(true);
+    if !(may_give_commands(message, &chat.prefix) || own_link)
         || filtered(chat, message)
         || !permits(chat, gif, event.platform, message, config.minimum_role)
     {
         return None;
     }
     let author = message.author_id.as_deref()?;
-    let (name, args) = parse_command(&chat.prefix, &message.text)?;
-    let query: String = args.trim().chars().take(MAX_QUERY_CHARS).collect();
-    if !invokes(chat, gif, COMMAND, name) || query.is_empty() {
-        return None;
-    }
+    let query = if bare_link {
+        text.to_owned()
+    } else {
+        let (name, args) = parse_command(&chat.prefix, &message.text)?;
+        if !invokes(chat, gif, COMMAND, name) {
+            return None;
+        }
+        command_query(args.trim())?
+    };
     Some(Request {
         platform: event.platform,
         message_id: message.id.clone(),
