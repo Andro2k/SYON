@@ -62,7 +62,7 @@ const fn icon(destination: Destination) -> IconName {
         Destination::Music => IconName::Play,
         Destination::Voice => IconName::Mic,
         Destination::Widgets => IconName::LayoutDashboard,
-        Destination::Logs => IconName::ScrollText,
+        Destination::Logs => IconName::FileText,
         Destination::Settings => IconName::Settings,
     }
 }

@@ -14,7 +14,6 @@ icon_assets!(
     ExtraIcons,
     [
         MessageSquare,
-        ScrollText,
         Crown,
         Sword,
         Gem,
