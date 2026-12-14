@@ -10,7 +10,7 @@ Diseño: [020](../../docs/designs/020-distribucion.md).
   Antes hay que cerrar P50. Mientras ese release no exista, el instalador instala SYON sin voz.
 
 Las credenciales de las plataformas se definen en *Settings → Secrets and variables → Actions* con los nombres
-`SYON_KICK_CLIENT_ID`, `SYON_KICK_CLIENT_SECRET`, `SYON_TWITCH_CLIENT_ID` y `SYON_TWITCH_CLIENT_SECRET`.
+`SYON_KICK_CLIENT_ID`, `SYON_KICK_CLIENT_SECRET`, `SYON_TWITCH_CLIENT_ID`, `SYON_TWITCH_CLIENT_SECRET` y, para `!gif`, `SYON_GIPHY_API_KEY`.
 
 ## Desde el PC
 
