@@ -7,15 +7,15 @@
 
 use crate::i18n::t;
 use crate::press::pressable;
-use crate::views::panel::panel;
+use crate::views::{panel::panel, playlist::PlaylistDialog};
 use crate::{
     bridge::EngineBridge,
-    models::{MusicModel, PlaylistContents, UiState},
+    models::{MusicModel, UiState},
 };
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, WindowExt as _,
-    button::{Button, ButtonVariant, ButtonVariants as _},
+    button::{Button, ButtonVariants as _},
     grid_layout::{GridArea, GridLayoutState, grid_layout},
     h_flex,
     input::{Input, InputEvent, InputState},
@@ -37,42 +37,42 @@ const QUEUE_COVERS: usize = 10;
 /// Por debajo de este ancho de ventana, los widgets se apilan en una columna.
 const NARROW: f32 = 1100.0;
 
-/// Disposición de partida, sobre 12 columnas: a la izquierda lo que suena, pedir y las recientes; la
+/// Disposición de partida, sobre 12 columnas: arriba lo que suena y pedir, con las recientes al lado; la
 /// cola a la derecha, a toda la altura; debajo, las tendencias y las playlists.
 fn default_areas() -> [GridArea; 6] {
     [
-        GridArea::new("now").col_span(8).row_span(5).min_span(6, 5),
+        GridArea::new("now").col_span(5).row_span(5).min_span(5, 5),
         GridArea::new("request")
             .row(5)
-            .col_span(8)
+            .col_span(5)
             .row_span(3)
             .min_span(4, 3),
         GridArea::new("recent")
-            .row(8)
-            .col_span(8)
-            .row_span(5)
-            .min_span(4, 4),
+            .col(5)
+            .col_span(3)
+            .row_span(8)
+            .min_span(3, 6),
         GridArea::new("queue")
             .col(8)
             .col_span(4)
-            .row_span(13)
+            .row_span(16)
             .min_span(3, 5),
         GridArea::new("trending")
-            .row(13)
-            .col_span(6)
+            .row(8)
+            .col_span(4)
             .row_span(8)
             .min_span(4, 4),
         GridArea::new("playlists")
-            .col(6)
-            .row(13)
-            .col_span(6)
+            .col(4)
+            .row(8)
+            .col_span(4)
             .row_span(8)
-            .min_span(4, 4),
+            .min_span(3, 4),
     ]
 }
 
 /// Una duración como `m:ss`, o `h:mm:ss` si pasa de una hora.
-fn clock(duration: Duration) -> String {
+pub(super) fn clock(duration: Duration) -> String {
     let total = duration.as_secs();
     let (hours, minutes, seconds) = (total / 3600, total / 60 % 60, total % 60);
     if hours > 0 {
@@ -102,6 +102,10 @@ fn card(cx: &App) -> Div {
         .rounded(cx.theme().radius)
 }
 
+/// Lado de la carátula de una pista reciente.
+const RECENT: f32 = 104.0;
+/// Lado de la carátula de lo que suena, igual a la altura de los datos y controles de al lado.
+const NOW: f32 = 172.0;
 /// Lado de la portada de una playlist.
 const TILE: f32 = 132.0;
 
@@ -129,13 +133,35 @@ impl Render for DraggedTrack {
     }
 }
 
+/// La carátula de `track` en un cuadrado de `size` píxeles, o un recuadro con una nota si aún no está.
+pub(super) fn cover(state: &Entity<UiState>, track: Option<&Track>, size: f32, cx: &App) -> Div {
+    let theme = cx.theme();
+    let frame = div()
+        .size(px(size))
+        .flex_none()
+        .rounded_lg()
+        .overflow_hidden()
+        .bg(theme.muted);
+    let path = track
+        .and_then(|track| state.read(cx).covers.path(&track.id))
+        .map(Path::to_path_buf);
+    match path {
+        Some(path) => frame.child(img(path).size_full().object_fit(ObjectFit::Cover)),
+        None => frame
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(theme.muted_foreground)
+            .child("♪"),
+    }
+}
+
 /// Vista de la pantalla de música.
 pub(crate) struct MusicView {
     state: Entity<UiState>,
     bridge: Rc<EngineBridge>,
     request: Entity<InputState>,
     new_playlist: Entity<InputState>,
-    add_track: Entity<InputState>,
     volume: Entity<SliderState>,
     grid: Entity<GridLayoutState>,
     /// Volumen que la persona acaba de soltar y el engine aún no confirmó: mientras tanto el control no vuelve atrás.
@@ -147,7 +173,7 @@ pub(crate) struct MusicView {
     last_track: Option<Option<VideoId>>,
     _observe: Subscription,
     _volume_events: Subscription,
-    _enter: [Subscription; 3],
+    _enter: [Subscription; 2],
 }
 
 impl MusicView {
@@ -161,8 +187,6 @@ impl MusicView {
             cx.new(|cx| InputState::new(window, cx).placeholder(t!("music-request-hint")));
         let new_playlist =
             cx.new(|cx| InputState::new(window, cx).placeholder(t!("music-playlist-name-hint")));
-        let add_track =
-            cx.new(|cx| InputState::new(window, cx).placeholder(t!("music-playlist-add-hint")));
         let volume = cx.new(|_| {
             SliderState::new()
                 .min(0.0)
@@ -205,26 +229,12 @@ impl MusicView {
                     }
                 },
             ),
-            cx.subscribe_in(
-                &add_track,
-                window,
-                |this, _, event: &InputEvent, window, cx| {
-                    if !matches!(event, InputEvent::PressEnter { .. }) {
-                        return;
-                    }
-                    let open = this.state.read(cx).music_library.data().selected.as_ref();
-                    if let Some(name) = open.map(|open| open.name.clone()) {
-                        this.submit_add_track(name, window, cx);
-                    }
-                },
-            ),
         ];
         let mut view = Self {
             state,
             bridge,
             request,
             new_playlist,
-            add_track,
             volume,
             grid,
             pending_volume: None,
@@ -297,39 +307,6 @@ impl MusicView {
         cx.notify();
     }
 
-    fn submit_add_track(&mut self, playlist: String, window: &mut Window, cx: &mut Context<Self>) {
-        let text = Self::text(&self.add_track, cx);
-        if text.is_empty() {
-            return;
-        }
-        let result = self.bridge.add_to_playlist(playlist, text);
-        self.note(result);
-        Self::clear(&self.add_track, window, cx);
-        cx.notify();
-    }
-
-    fn confirm_delete(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
-        let view = cx.entity();
-        window.open_alert_dialog(cx, move |alert, _, _| {
-            let (view, name_to_delete) = (view.clone(), name.clone());
-            alert
-                .title(t!("music-delete-title", name = name.as_str()))
-                .description(t!("music-delete-description"))
-                .confirm()
-                .ok_text(t!("music-delete"))
-                .ok_variant(ButtonVariant::Danger)
-                .cancel_text(t!("music-cancel"))
-                .on_ok(move |_, _, cx| {
-                    view.update(cx, |this, cx| {
-                        let result = this.bridge.delete_playlist(name_to_delete.clone());
-                        this.note(result);
-                        cx.notify();
-                    });
-                    true
-                })
-        });
-    }
-
     /// Vuelve a leer las pistas recientes y el ranking cuando cambia la pista que suena (y la primera vez).
     fn refresh_history(&mut self, cx: &mut Context<Self>) {
         let current = self
@@ -384,29 +361,6 @@ impl MusicView {
         }
     }
 
-    /// La carátula de `track` en un cuadrado de `size` píxeles, o un recuadro con una nota si aún no está.
-    fn cover(&self, track: Option<&Track>, size: f32, cx: &App) -> Div {
-        let theme = cx.theme();
-        let frame = div()
-            .size(px(size))
-            .flex_none()
-            .rounded_lg()
-            .overflow_hidden()
-            .bg(theme.muted);
-        let path = track
-            .and_then(|track| self.state.read(cx).covers.path(&track.id))
-            .map(Path::to_path_buf);
-        match path {
-            Some(path) => frame.child(img(path).size_full().object_fit(ObjectFit::Cover)),
-            None => frame
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(theme.muted_foreground)
-                .child("♪"),
-        }
-    }
-
     fn now_playing(&self, music: &MusicModel, cx: &mut Context<Self>) -> Div {
         let muted = cx.theme().muted_foreground;
         let danger = cx.theme().danger;
@@ -414,7 +368,11 @@ impl MusicView {
         let paused = playing.is_some_and(|playing| playing.paused);
         let has_track = playing.is_some();
 
-        let mut info = v_flex().flex_1().min_w(px(0.0)).gap_1();
+        let mut info = v_flex()
+            .flex_1()
+            .min_w(px(0.0))
+            .h(px(NOW))
+            .justify_between();
         match playing {
             Some(playing) => {
                 let track = &playing.entry.track;
@@ -470,7 +428,6 @@ impl MusicView {
             h_flex()
                 .gap_2()
                 .items_center()
-                .pt_1()
                 .child(pressable(
                     "press-music-pause",
                     Button::new("music-pause")
@@ -519,7 +476,12 @@ impl MusicView {
             h_flex()
                 .gap_4()
                 .items_start()
-                .child(self.cover(playing.map(|playing| &playing.entry.track), 128.0, cx))
+                .child(cover(
+                    &self.state,
+                    playing.map(|playing| &playing.entry.track),
+                    NOW,
+                    cx,
+                ))
                 .child(info),
         );
         if let Some(failure) = &music.failure {
@@ -547,14 +509,18 @@ impl MusicView {
                     .child(t!("music-recent-empty")),
             );
         }
-        let mut grid = h_flex().gap_3().flex_wrap();
-        for (index, track) in recent.into_iter().enumerate() {
-            let cover = self.cover(Some(&track), 96.0, cx);
+        // Como mucho tres por fila: seis pistas en 3 × 2.
+        let mut grid = h_flex()
+            .gap_3()
+            .flex_wrap()
+            .max_w(px(3.0 * RECENT + 2.0 * 12.0));
+        for (index, track) in recent.into_iter().take(6).enumerate() {
+            let cover = cover(&self.state, Some(&track), RECENT, cx);
             let caption = SharedString::from(track.title.clone());
             grid = grid.child(
                 v_flex()
                     .id(("music-recent", index))
-                    .w(px(96.0))
+                    .w(px(RECENT))
                     .gap_1()
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -590,7 +556,7 @@ impl MusicView {
             );
         }
         for (index, item) in top.into_iter().enumerate() {
-            let cover = self.cover(Some(&item.track), 40.0, cx);
+            let cover = cover(&self.state, Some(&item.track), 40.0, cx);
             let label = SharedString::from(format!("{} - {}", item.track.title, item.track.artist));
             let plays = t!("music-plays", count = item.plays);
             let track = item.track;
@@ -708,7 +674,7 @@ impl MusicView {
                     .text_color(muted)
                     .child(position.to_string()),
             )
-            .child(self.cover(Some(&entry.track), 36.0, cx))
+            .child(cover(&self.state, Some(&entry.track), 36.0, cx))
             .child(
                 v_flex()
                     .flex_1()
@@ -796,12 +762,28 @@ impl MusicView {
         )
     }
 
+    /// Abre el diálogo con las pistas de la playlist `name`.
+    fn open_playlist(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        let result = self.bridge.load_music_library(Some(name.clone()));
+        self.note(result);
+        let (state, bridge) = (self.state.clone(), Rc::clone(&self.bridge));
+        let title = SharedString::from(name.clone());
+        let content = cx.new(|cx| PlaylistDialog::new(state, bridge, name, window, cx));
+        window.open_dialog(cx, move |dialog, _, _| {
+            dialog
+                .title(title.clone())
+                .width(px(560.0))
+                .child(content.clone())
+        });
+        cx.notify();
+    }
+
     /// La portada cuadrada de una playlist: mosaico de cuatro carátulas, o una sola si no llega.
     fn mosaic(&self, tracks: &[Track], cx: &App) -> Div {
         if tracks.len() < 4 {
-            return self.cover(tracks.first(), TILE, cx);
+            return cover(&self.state, tracks.first(), TILE, cx);
         }
-        let cell = |track: &Track| self.cover(Some(track), TILE / 2.0, cx).rounded_none();
+        let cell = |track: &Track| cover(&self.state, Some(track), TILE / 2.0, cx).rounded_none();
         v_flex()
             .size(px(TILE))
             .rounded_lg()
@@ -814,7 +796,6 @@ impl MusicView {
         let muted = cx.theme().muted_foreground;
         let library = self.state.read(cx).music_library.clone();
         let data = library.data();
-        let selected_name = data.selected.as_ref().map(|open| open.name.clone());
         let mut panel = v_flex().gap_2().child(
             h_flex()
                 .gap_2()
@@ -848,16 +829,10 @@ impl MusicView {
         let mut list = h_flex().gap_3().flex_wrap().items_start();
         for (index, playlist) in data.playlists.iter().enumerate() {
             let name = playlist.name.clone();
-            let selected = selected_name.as_deref() == Some(playlist.name.as_str());
             let tracks = data
                 .previews
                 .get(&playlist.name)
                 .map_or(&[][..], Vec::as_slice);
-            let border = if selected {
-                cx.theme().primary
-            } else {
-                cx.theme().transparent
-            };
             list = list.child(
                 v_flex()
                     .id(("music-playlist", index))
@@ -865,15 +840,9 @@ impl MusicView {
                     .p_1()
                     .gap_1()
                     .rounded_lg()
-                    .border_2()
-                    .border_color(border)
                     .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        // Pulsar la que está abierta la cierra.
-                        let wanted = (!selected).then(|| name.clone());
-                        let result = this.bridge.load_music_library(wanted);
-                        this.note(result);
-                        cx.notify();
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_playlist(name.clone(), window, cx);
                     }))
                     .child(self.mosaic(tracks, cx))
                     .child(
@@ -892,155 +861,7 @@ impl MusicView {
             );
         }
         panel = panel.child(list);
-        if let Some(open) = &data.selected {
-            panel = panel.child(self.playlist_detail(open, cx));
-        }
         panel
-    }
-
-    fn playlist_detail(&self, open: &PlaylistContents, cx: &mut Context<Self>) -> Div {
-        let muted = cx.theme().muted_foreground;
-        let (play_name, front_name, delete_name, add_name) = (
-            open.name.clone(),
-            open.name.clone(),
-            open.name.clone(),
-            open.name.clone(),
-        );
-        let mut detail = v_flex()
-            .gap_2()
-            .pt_2()
-            .border_t_1()
-            .border_color(cx.theme().border)
-            .child(
-                h_flex()
-                    .gap_2()
-                    .items_center()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .font_semibold()
-                            .truncate()
-                            .child(SharedString::from(open.name.clone())),
-                    )
-                    .child(pressable(
-                        "press-music-playlist-play",
-                        Button::new("music-playlist-play")
-                            .small()
-                            .primary()
-                            .label(t!("music-playlist-play"))
-                            .disabled(open.tracks.is_empty())
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                let result = this.bridge.play_playlist(play_name.clone(), false);
-                                this.note(result);
-                                cx.notify();
-                            })),
-                    ))
-                    .child(pressable(
-                        "press-music-playlist-front",
-                        Button::new("music-playlist-front")
-                            .small()
-                            .label(t!("music-playlist-play-first"))
-                            .disabled(open.tracks.is_empty())
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                let result = this.bridge.play_playlist(front_name.clone(), true);
-                                this.note(result);
-                                cx.notify();
-                            })),
-                    ))
-                    .child(pressable(
-                        "press-music-playlist-delete",
-                        Button::new("music-playlist-delete")
-                            .small()
-                            .danger()
-                            .label(t!("music-delete"))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.confirm_delete(delete_name.clone(), window, cx);
-                            })),
-                    )),
-            )
-            .child(
-                h_flex()
-                    .gap_2()
-                    .child(div().flex_1().child(Input::new(&self.add_track)))
-                    .child(pressable(
-                        "press-music-playlist-add",
-                        Button::new("music-playlist-add")
-                            .label(t!("music-playlist-add"))
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.submit_add_track(add_name.clone(), window, cx);
-                            })),
-                    )),
-            );
-        if open.tracks.is_empty() {
-            detail = detail.child(
-                div()
-                    .text_sm()
-                    .text_color(muted)
-                    .child(t!("music-playlist-empty")),
-            );
-        }
-        for (index, track) in open.tracks.iter().enumerate() {
-            detail = detail.child(self.track_row(&open.name, index, track, cx));
-        }
-        detail
-    }
-
-    fn track_row(
-        &self,
-        playlist: &str,
-        index: usize,
-        track: &Track,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let muted = cx.theme().muted_foreground;
-        let name = playlist.to_owned();
-        h_flex()
-            .gap_2()
-            .items_center()
-            .child(
-                div()
-                    .w(px(24.0))
-                    .text_sm()
-                    .text_color(muted)
-                    .child((index + 1).to_string()),
-            )
-            .child(self.cover(Some(track), 36.0, cx))
-            .child(
-                v_flex()
-                    .flex_1()
-                    .min_w(px(0.0))
-                    .child(
-                        div()
-                            .truncate()
-                            .child(SharedString::from(track.title.clone())),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted)
-                            .truncate()
-                            .child(SharedString::from(format!(
-                                "{} · {}",
-                                track.artist,
-                                clock(track.duration)
-                            ))),
-                    ),
-            )
-            .child(pressable(
-                ("press-music-track-remove", index),
-                Button::new(("music-track-remove", index))
-                    .small()
-                    .ghost()
-                    .icon(CatalogIcon::Trash)
-                    .accessibility_label(t!("music-playlist-remove"))
-                    .tooltip(t!("music-playlist-remove"))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let result = this.bridge.remove_from_playlist(name.clone(), index + 1);
-                        this.note(result);
-                        cx.notify();
-                    })),
-            ))
     }
 }
 

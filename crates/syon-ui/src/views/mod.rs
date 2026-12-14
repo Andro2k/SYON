@@ -9,6 +9,7 @@ pub(crate) mod connections;
 pub(crate) mod dashboard;
 pub(crate) mod music;
 pub(crate) mod panel;
+mod playlist;
 pub(crate) mod rewards;
 pub(crate) mod settings;
 pub(crate) mod voice;
