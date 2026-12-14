@@ -17,8 +17,8 @@ use std::{
     time::{Duration, SystemTime},
 };
 use syon_app::{
-    BuiltinCommand, ChatSettings, ChatterCount, ChatterDay, Countdown, DeathCounter, EmoteBurst,
-    EmoteCombo, EmoteRef, OverlayEvent, OverlayExplosionSettings, OverlayPublisher,
+    BuiltinCommand, ChatSettings, ChatterCount, ChatterDay, ClockPhase, Countdown, DeathCounter,
+    EmoteBurst, EmoteCombo, EmoteRef, OverlayEvent, OverlayExplosionSettings, OverlayPublisher,
     OverlayWidgetsSettings, PollState, Score, Settings, Shoutout, Stopwatch, TopChatters, Widget,
     WidgetEvent, WidgetPersistentState, WidgetStateStore,
 };
@@ -400,16 +400,15 @@ impl WidgetState {
     }
 
     fn shoutout(&self, platform: Platform, args: &str, reaction: &mut Reaction) {
-        let Some(channel) = args
-            .split_whitespace()
-            .next()
+        let (target, name) = shoutout_target(platform, args);
+        let Some(channel) = name
             .map(|word| word.trim_start_matches('@'))
             .filter(|word| valid_channel(word))
         else {
             log::debug!("widgets: shoutout sin un nombre de canal válido");
             return;
         };
-        let link = match platform {
+        let link = match target {
             Platform::Kick => format!("https://kick.com/{channel}"),
             Platform::Twitch => format!("https://www.twitch.tv/{channel}"),
         };
@@ -536,7 +535,7 @@ impl WidgetState {
                 self.countdown.stop();
                 Ok(())
             }
-            other => match parse_duration_ms(other) {
+            other => match parse_duration_ms(other).and_then(|_| spoken_duration_ms(args)) {
                 Some(duration) => self.countdown.start(duration, now_ms),
                 None => return,
             },
@@ -552,8 +551,14 @@ impl WidgetState {
     fn stopwatch_command(&mut self, args: &str, now_ms: i64, reaction: &mut Reaction) {
         let word = args.split_whitespace().next().unwrap_or("").to_lowercase();
         let result = match word.as_str() {
+            // Sin nada detrás, arranca, pausa o continúa según cómo esté.
+            "" => match self.stopwatch.snapshot().phase {
+                ClockPhase::Running => self.stopwatch.pause(now_ms),
+                ClockPhase::Paused => self.stopwatch.resume(now_ms),
+                _ => self.stopwatch.start(now_ms),
+            },
             "start" | "iniciar" => self.stopwatch.start(now_ms),
-            "pause" | "pausa" => self.stopwatch.pause(now_ms),
+            "pause" | "pausa" | "stop" | "parar" => self.stopwatch.pause(now_ms),
             "resume" | "reanudar" | "continuar" => self.stopwatch.resume(now_ms),
             "reset" | "reiniciar" => {
                 self.stopwatch.reset();
@@ -669,6 +674,23 @@ fn score_text(score: Score) -> String {
     )
 }
 
+/// `parse_duration_ms` de la primera palabra, admitiendo la unidad aparte (`5 min`).
+fn spoken_duration_ms(args: &str) -> Option<u64> {
+    let mut words = args.split_whitespace();
+    let first = words.next()?.to_lowercase();
+    let unit = match words.next().map(str::to_lowercase).as_deref() {
+        Some("h" | "hora" | "horas") => "h",
+        Some("m" | "min" | "minuto" | "minutos") => "m",
+        Some("s" | "seg" | "segundo" | "segundos") => "s",
+        _ => "",
+    };
+    if first.bytes().all(|b| b.is_ascii_digit()) {
+        parse_duration_ms(&format!("{first}{unit}"))
+    } else {
+        parse_duration_ms(&first)
+    }
+}
+
 /// Duración de un temporizador: segundos sueltos (`90`), unidades (`5m`, `1h30m`, `2m30s`) o `m:s` y
 /// `h:m:s`. Nada de cero ni de más de un día.
 fn parse_duration_ms(text: &str) -> Option<u64> {
@@ -724,6 +746,22 @@ fn valid_channel(name: &str) -> bool {
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// La plataforma del canal saludado y su nombre: `kick nombre` o `twitch nombre` la eligen; un nombre solo es un
+/// canal de `origin`.
+fn shoutout_target(origin: Platform, args: &str) -> (Platform, Option<&str>) {
+    let mut words = args.split_whitespace();
+    let first = words.next();
+    let chosen = match first {
+        Some(word) if word.eq_ignore_ascii_case("kick") => Some(Platform::Kick),
+        Some(word) if word.eq_ignore_ascii_case("twitch") => Some(Platform::Twitch),
+        _ => None,
+    };
+    match (chosen, words.next()) {
+        (Some(platform), Some(name)) => (platform, Some(name)),
+        _ => (origin, first),
+    }
 }
 
 /// Sustituye `{channel}` y `{link}` en una sola pasada.
@@ -1874,5 +1912,17 @@ mod tests {
         bus.publish(live_command("!death +"));
         assert!(!bus.stats().iter().any(|s| s.name == "widgets"));
         drop(_runtime);
+    }
+
+    #[test]
+    fn el_shoutout_admite_la_plataforma_antes_del_nombre() {
+        let origin = Platform::Kick;
+        assert_eq!(
+            shoutout_target(origin, "twitch abc"),
+            (Platform::Twitch, Some("abc"))
+        );
+        assert_eq!(shoutout_target(origin, "abc"), (origin, Some("abc")));
+        assert_eq!(shoutout_target(origin, "twitch"), (origin, Some("twitch")));
+        assert_eq!(spoken_duration_ms("5 min"), parse_duration_ms("5m"));
     }
 }

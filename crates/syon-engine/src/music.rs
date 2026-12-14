@@ -1064,7 +1064,9 @@ pub(crate) fn music_action(
         MusicCommand::Resume
     } else if matches(BuiltinCommand::Playlist, &names.playlist) {
         MusicCommand::Playlist(args)
-    } else if matches(BuiltinCommand::Volume, &names.volume) {
+    } else if matches(BuiltinCommand::Volume, &names.volume)
+        || matches(BuiltinCommand::Volume, "volumen")
+    {
         MusicCommand::Volume(args)
     } else {
         return None;
@@ -1173,7 +1175,7 @@ async fn respond(
             } else if !moderator {
                 Vec::new()
             } else {
-                match args.parse::<u8>() {
+                match args.trim_end_matches('%').trim().parse::<u8>() {
                     Ok(volume) if volume <= MAX_VOLUME => {
                         vec![format!("Volumen: {}%.", handle.set_volume(volume))]
                     }
