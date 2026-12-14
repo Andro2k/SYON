@@ -1103,6 +1103,9 @@ pub(crate) fn music_action(
     };
     // Con regla propia decide ella; sin regla, `respond` aplica los permisos de fábrica.
     let mut roles = message.roles;
+    if message.is_self == Some(true) {
+        roles.broadcaster = true;
+    }
     let builtin = command.builtin();
     if chat.builtins.contains_key(&builtin) {
         if !permits(
@@ -1116,7 +1119,10 @@ pub(crate) fn music_action(
         }
         if matches!(
             command,
-            MusicCommand::Skip | MusicCommand::Pause | MusicCommand::Resume
+            MusicCommand::Skip
+                | MusicCommand::Pause
+                | MusicCommand::Resume
+                | MusicCommand::Volume(_)
         ) {
             roles.moderator = true;
         }

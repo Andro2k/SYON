@@ -956,6 +956,40 @@ fn el_volumen_se_consulta_por_cualquiera_y_se_cambia_solo_por_moderadores() {
 }
 
 #[test]
+fn el_volumen_responde_a_regla_propia_y_al_streamer_sin_insignia() {
+    let f = Fixture::new(&settings());
+    let mut own = chat_event("!volumen 54", ChatRoles::default());
+    if let EventKind::Chat(message) = &mut own.kind {
+        message.is_self = Some(true);
+    }
+    let request = music_action(&settings(), &chat(), &own).unwrap();
+    let replies = f
+        .runtime
+        .block_on(respond(&f.handle, &settings(), "!", &request));
+    assert_eq!(replies, ["Volumen: 54%."]);
+    assert_eq!(f.handle.volume(), 54);
+
+    let mut custom_chat = chat();
+    custom_chat.builtins.insert(
+        syon_app::BuiltinCommand::Volume,
+        syon_app::BuiltinRule {
+            enabled: true,
+            aliases: Vec::new(),
+            allowed_roles: Vec::new(),
+            platforms: Vec::new(),
+            cooldown_seconds: 0,
+        },
+    );
+    let viewer = chat_event("!volumen 32", ChatRoles::default());
+    let request = music_action(&settings(), &custom_chat, &viewer).unwrap();
+    let replies = f
+        .runtime
+        .block_on(respond(&f.handle, &settings(), "!", &request));
+    assert_eq!(replies, ["Volumen: 32%."]);
+    assert_eq!(f.handle.volume(), 32);
+}
+
+#[test]
 fn playlist_lista_las_pistas_de_quien_pregunta_en_mensajes_de_ocho() {
     let f = Fixture::new(&settings());
     assert_eq!(
