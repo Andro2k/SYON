@@ -544,7 +544,7 @@ fn avatar_key(line: &ChatLine) -> Option<AvatarKey> {
 }
 
 /// Formato de GPUI que corresponde al de un avatar.
-const fn image_format(format: AvatarFormat) -> ImageFormat {
+pub(super) const fn image_format(format: AvatarFormat) -> ImageFormat {
     match format {
         AvatarFormat::Png => ImageFormat::Png,
         AvatarFormat::Jpeg => ImageFormat::Jpeg,

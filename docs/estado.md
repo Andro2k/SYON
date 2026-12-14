@@ -37,6 +37,7 @@ instancia y no se reescriben. Un frente que se deja a medias pasa a «Pausado (e
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
 | Overlays: rediseño del chat ([diseño 021](designs/021-overlay-de-chat.md)), a petición del autor | Pausado (Claude-D) ([WT-0.9.0_81](walkthroughs/WT-0.9.0_81.md)): hecha la página nueva; faltan ajustes, controles y avatares (parches 2 a 4 del diseño 021) | `syon-overlay-http` (`pages/chat.*`, `pages.rs`), diseño 021, WT-0.9.0_81 | Claude-D |
+| Distribución (F10): buscar actualizaciones desde Ajustes, a petición del autor | Hecho ([WT-0.10.0_03](walkthroughs/WT-0.10.0_03.md)); falta compilar y probar | `syon-app` (`update.rs`), `syon-update-github`, `syon-engine` (`updates.rs`), `syon-ui` (Ajustes), `xtask` (`arch_check.rs`) | Claude-B |
 | Distribución (F10): diseño 019 y ADR-0050 (instalador con Inno Setup y actualizador propio), a petición del autor | Hecho ([WT-0.10.0_01](walkthroughs/WT-0.10.0_01.md)): solo documentos; el autor decide D1 a D8 (P102) | `docs/designs/019-distribucion.md`, `docs/adr/0050-instalador-inno-setup-y-actualizador-propio.md`, sus índices, `docs/estado.md` (solo mis filas y la de F10) y `docs/walkthroughs/WT-0.10.0_01.md` | Claude-B |
 | Interfaz (F9): pantalla de Registro (diseño 019, parches 1 y 2), a petición del autor | Hecho ([WT-0.9.0_77](walkthroughs/WT-0.9.0_77.md)); falta compilar y probar la interfaz | `syon-engine` (`log_reader.rs`), `syon-ui` (vista, barra lateral, textos), `docs/designs/019` | Claude-D |
 | Nombres de comando únicos entre los propios y los integrados (resto del [issue #17](https://github.com/Andro2k/SYON/issues/17); P99) | Hecho ([WT-0.9.0_71](walkthroughs/WT-0.9.0_71.md)), sin probar: a cargo del autor | `syon-app`, `syon-storage-toml`, `syon-engine` (solo el aviso al arrancar) | Claude-D |
@@ -202,6 +203,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P103 | Interfaz: tarjetas de Widgets y recientes de Música repartidas a todo el ancho, y etiquetas de rol centradas en Comandos ([WT-0.9.0_78](walkthroughs/WT-0.9.0_78.md)); falta verlo en la app | Por probar | Claude-C | |
 | P104 | Interfaz: las miniaturas de tema tomaban la barra lateral del tema activo ([WT-0.9.0_79](walkthroughs/WT-0.9.0_79.md)); falta verlo en la app | Por probar | Claude-C | |
 | P105 | Interfaz: la barra lateral se abre según el ancho y la página tiene un ancho máximo centrado ([WT-0.9.0_80](walkthroughs/WT-0.9.0_80.md)); falta verlo en la app | Por probar | Claude-C | |
+| P106 | Panel: repaso visual, paneles de cuenta y reproductor, y menú «Añadir panel» ([WT-0.9.0_81](walkthroughs/WT-0.9.0_81.md)); falta verlo en la app con las dos cuentas | Por probar | Claude-C | |
 
 ## Pendiente de decidir o verificar
 

@@ -28,6 +28,7 @@ const ADAPTER_PREFIXES: &[&str] = &[
     "syon-webhook-",
     "syon-overlay-",
     "syon-assets-",
+    "syon-update-",
 ];
 
 /// Papel de un crate según su nombre; `None` si la tabla no lo conoce.

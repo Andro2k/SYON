@@ -8040,6 +8040,7 @@ dependencies = [
  "syon-storage-toml",
  "syon-tts-rodio",
  "syon-tts-supertonic",
+ "syon-update-github",
  "syon-webhook-reqwest",
  "tokio",
 ]
@@ -8180,6 +8181,15 @@ dependencies = [
  "syon-domain",
  "syon-engine",
  "unic-langid",
+]
+
+[[package]]
+name = "syon-update-github"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde_json",
+ "syon-app",
 ]
 
 [[package]]

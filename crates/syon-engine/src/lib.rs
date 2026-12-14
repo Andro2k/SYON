@@ -4,6 +4,7 @@
 
 #![warn(missing_docs)]
 
+mod accounts;
 mod avatars;
 mod builtin;
 mod chat;
@@ -34,12 +35,14 @@ mod settings_loading;
 mod subscriber;
 mod thumbnails;
 mod tts;
+mod updates;
 mod voices;
 mod webhook_events;
 mod webhooks;
 mod widget_layout;
 mod widgets;
 
+pub use accounts::Account;
 pub use chat::{ChatHandle, SendResult};
 pub use commands::check_pattern;
 pub use credentials::{AppCredentials, PlatformCredentials};
@@ -63,6 +66,7 @@ pub use platforms::{
 pub use rewards::{LogOverlay, RewardObserver, RewardOutcome, RewardService};
 pub use subscriber::SubscriberStats;
 pub use tts::TtsHandle;
+pub use updates::Updates;
 pub use voices::Voices;
 pub use webhook_events::{generate_webhook_secret, new_webhook_endpoint_id, webhook_test_event};
 pub use webhooks::{WebhookStats, WebhookTestReport};

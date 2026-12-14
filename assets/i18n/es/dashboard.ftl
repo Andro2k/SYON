@@ -14,3 +14,7 @@ dashboard-activity = Mensajes por minuto
 dashboard-no-activity = La gráfica aparecerá con el primer mensaje del chat.
 dashboard-platforms = Plataformas
 dashboard-reset-layout = Restablecer disposición
+dashboard-account = Tu cuenta
+dashboard-player = Reproductor
+dashboard-add-panel = Añadir panel
+dashboard-no-account = Todavía no hay ninguna cuenta conectada.
