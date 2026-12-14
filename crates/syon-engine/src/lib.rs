@@ -17,6 +17,7 @@ mod images;
 mod kick_session;
 mod layout;
 mod log_file;
+mod log_reader;
 mod logging;
 mod login;
 mod music;
@@ -46,6 +47,7 @@ pub use engine::{Engine, StartError};
 pub use event_bus::EventBus;
 pub use gif::ChatGif;
 pub use layout::{LayoutNote, migrate_layout};
+pub use log_reader::{LogEntry, LogFilter, parse_log, read_log};
 pub use logging::{LoggingConfig, LoggingError, init as init_logging};
 pub use login::{LoginError, LoginOutcome};
 pub use music::{
