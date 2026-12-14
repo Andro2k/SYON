@@ -208,9 +208,9 @@ impl Shell {
         let ui = cx.observe_in(&state, window, Self::apply_ui);
         let applied_ui = state.read(cx).settings.settings.ui.clone();
         let dashboard = {
-            let state = state.clone();
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             let shell = cx.weak_entity();
-            cx.new(|cx| DashboardView::new(state, shell, cx))
+            cx.new(|cx| DashboardView::new(state, shell, bridge, cx))
         };
         let settings = {
             let bridge = Rc::clone(&bridge);

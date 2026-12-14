@@ -7,7 +7,7 @@
 
 use crate::i18n::t;
 use crate::press::pressable;
-use crate::views::{panel::panel, playlist::PlaylistDialog};
+use crate::views::{layout::saved_grid, panel::panel, playlist::PlaylistDialog};
 use crate::{
     bridge::EngineBridge,
     models::{MusicModel, UiState},
@@ -173,6 +173,7 @@ pub(crate) struct MusicView {
     last_track: Option<Option<VideoId>>,
     _observe: Subscription,
     _volume_events: Subscription,
+    _grid_events: Subscription,
     _enter: [Subscription; 2],
 }
 
@@ -194,7 +195,7 @@ impl MusicView {
                 .step(1.0)
                 .default_value(0.0)
         });
-        let grid = cx.new(|cx| GridLayoutState::new(cx).default_areas(default_areas()));
+        let (grid, grid_events) = saved_grid("music", default_areas(), Rc::clone(&bridge), cx);
         let observe = cx.observe_in(&state, window, |this, state, window, cx| {
             this.sync_volume(state.read(cx).music.volume, window, cx);
             this.refresh_history(cx);
@@ -242,6 +243,7 @@ impl MusicView {
             last_track: None,
             _observe: observe,
             _volume_events: volume_events,
+            _grid_events: grid_events,
             _enter: enter,
         };
         let result = view.bridge.load_music_library(None);
@@ -956,6 +958,7 @@ impl Render for MusicView {
             ))
             .when(narrow, |grid| grid.reflow(1));
         let state = self.grid.clone();
+        let bridge = Rc::clone(&self.bridge);
         // El aviso va sobre la rejilla: lo dan órdenes de varios widgets y ahí se ve desde todos.
         let notice = div()
             .flex_1()
@@ -974,6 +977,10 @@ impl Render for MusicView {
                     .label(t!("dashboard-reset-layout"))
                     .on_click(move |_, _, cx| {
                         state.update(cx, |grid, cx| grid.set_areas(default_areas(), cx));
+                        // `set_areas` no avisa: lo guardado se olvida aquí.
+                        if let Err(error) = bridge.save_widget_layout("music", Vec::new()) {
+                            log::warn!("interfaz: no se pudo restablecer la disposición: {error}");
+                        }
                     }),
             )),
         )

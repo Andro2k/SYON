@@ -41,7 +41,7 @@ use std::{
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit,
     NewMapping, NewReward, OverlaySettings, RewardStore, Settings, Track, UiSettings, VideoId,
-    VoiceEntry, WebhookEndpointStore,
+    VoiceEntry, WebhookEndpointStore, WidgetPlacement,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
@@ -1501,6 +1501,28 @@ impl EngineBridge {
     }
 
     /// Lanza una orden corta en un hilo propio con el engine y el emisor.
+    /// La disposición guardada de los widgets de `screen`. Se lee en el momento, al crear la pantalla.
+    pub fn widget_layout(&self, screen: &str) -> Vec<WidgetPlacement> {
+        self.engine
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .widget_layout(screen)
+    }
+
+    /// Guarda la disposición de `screen` en un hilo aparte; una lista vacía vuelve a la de partida.
+    pub fn save_widget_layout(
+        &self,
+        screen: &'static str,
+        widgets: Vec<WidgetPlacement>,
+    ) -> io::Result<()> {
+        self.spawn_task("disposicion", move |engine, _| {
+            engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .save_widget_layout(screen, &widgets);
+        })
+    }
+
     fn spawn_task(
         &self,
         name: &str,

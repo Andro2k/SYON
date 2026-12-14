@@ -194,6 +194,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P67 | Voz (F4): decidir si la carga del modelo de Supertonic-3 sale del arranque (con el disco frío tardó unos 20 s) | Autor | Autor | Medir el arranque con y sin la carga adelantada; si se decide moverla, es un parche de `syon-engine` o `syon-tts-supertonic` |
 | P92 | Recompensas: crear y editar desde el formulario. «Guardar» envía los cambios a la plataforma y luego guarda la asociación ([WT-0.9.0_72](walkthroughs/WT-0.9.0_72.md)); falta que el autor ejecute las pruebas y lo revise en vivo con una recompensa creada desde SYON en Kick y en Twitch | Por probar | Claude-C | [Diseño 008](designs/008-recompensas.md), sección 7 |
 | P101 | Música: arrastrar la cola, quitar o guardar en una playlist desde cada fila, playlists en mosaico y campos de texto que perdían el foco dentro de los widgets ([WT-0.9.0_74](walkthroughs/WT-0.9.0_74.md)). Ajustes tras verlo: iconos, recientes en 3 × 2 y playlist en un diálogo ([WT-0.9.0_75](walkthroughs/WT-0.9.0_75.md)); falta revisarlos en la app | Por probar | Claude-C | [Diseño 011](designs/011-musica-y-playlists.md) |
+| P102 | Interfaz: recordar la disposición de los widgets de Música y del panel entre sesiones ([WT-0.9.0_76](walkthroughs/WT-0.9.0_76.md)); falta comprobarlo en la app | Por probar | Claude-C | Archivos en `data/layouts/` |
 
 ## Pendiente de decidir o verificar
 
