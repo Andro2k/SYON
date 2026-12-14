@@ -12,7 +12,7 @@ Solo documentación; no hay cambios de código ni dependencias.
 - [Diseño 020](../designs/020-distribucion.md) (entró como 019): instalador, modelo de voz, release, firma, actualizador, decisiones
   D1 a D8 y plan de parches. Propuesto.
 - [ADR-0050](../adr/0050-instalador-inno-setup-y-actualizador-propio.md): propuesto.
-- [Estado](../estado.md): F10 pasa a «En diseño» y se abre P102.
+- [Estado](../estado.md): F10 pasa a «En diseño» y se abrió un pendiente para aceptar D1 a D8, ya cerrado.
 
 ## Parches
 
