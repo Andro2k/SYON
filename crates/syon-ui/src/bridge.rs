@@ -21,7 +21,7 @@ use crate::i18n::t;
 use crate::models::{
     AvatarImage, BusLoad, CatalogState, ChatSendReport, EmoteImageState, LoginState, MappingsState,
     MusicFeedback, MusicHistoryData, MusicLibraryData, MusicModel, OverlaysModel, PlaylistContents,
-    RewardActivity, StartState, WebhookRow, WebhookTestState, WebhooksState,
+    RewardActivity, SaveOutcome, StartState, WebhookRow, WebhookTestState, WebhooksState,
 };
 use crate::webhook_admin::{self, EditWebhook, NewWebhook, WebhookAdminError};
 use std::{
@@ -41,7 +41,7 @@ use std::{
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit,
     NewMapping, NewReward, OverlaySettings, RewardStore, Settings, Track, UiSettings, VideoId,
-    VoiceEntry, WebhookEndpointStore,
+    VoiceEntry, WebhookEndpointStore, WidgetPlacement,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
@@ -179,6 +179,8 @@ pub enum UiMessage {
         /// Nuevo estado.
         state: CatalogState,
     },
+    /// Cómo acabó de crearse o cambiarse una recompensa en su plataforma.
+    RewardSaved(SaveOutcome),
     /// Las asociaciones recompensa → medio que hay guardadas ahora.
     RewardMappings(MappingsState),
     /// Un alta, edición o baja de asociación no se pudo hacer; el texto dice por qué.
@@ -835,6 +837,17 @@ impl EngineBridge {
         self.save_settings("comandos", |engine| engine.save_commands(commands))
     }
 
+    /// Guarda lo cambiado de un comando integrado y avisa igual que [`Self::save_commands`].
+    pub fn save_builtin(
+        &self,
+        command: syon_app::BuiltinCommand,
+        rule: syon_app::BuiltinRule,
+    ) -> io::Result<()> {
+        self.save_settings("comandos", move |engine| {
+            engine.save_builtin_rule(command, rule)
+        })
+    }
+
     /// Guarda las reglas generales del chat y avisa igual que [`Self::save_commands`].
     pub fn save_chat_rules(&self, rules: ChatSettings) -> io::Result<()> {
         self.save_settings("reglas", |engine| engine.save_chat_rules(rules))
@@ -891,30 +904,35 @@ impl EngineBridge {
         })
     }
 
-    /// Crea una recompensa en `platform`: avisa `Loading` y después la lista actualizada o el fallo.
+    /// Crea una recompensa en `platform`, o cambia la `id`. Devuelve el número de la orden; al acabar avisa
+    /// `RewardCatalog` con la lista nueva si salió bien y siempre `RewardSaved` con ese número. Un fallo no toca la
+    /// lista que ya se veía.
     pub fn save_reward(
         &self,
         platform: Platform,
         id: Option<String>,
         reward: NewReward,
-    ) -> io::Result<()> {
-        self.spawn_task("crear recompensa", move |engine, sender| {
-            sender.send(UiMessage::RewardCatalog {
-                platform,
-                state: CatalogState::Loading,
-            });
+    ) -> io::Result<u64> {
+        static TICKET: AtomicU64 = AtomicU64::new(1);
+        let ticket = TICKET.fetch_add(1, Ordering::Relaxed);
+        self.spawn_task("guardar recompensa", move |engine, sender| {
             let done_sender = sender.clone();
             engine
                 .read()
                 .unwrap_or_else(PoisonError::into_inner)
                 .save_platform_reward(platform, id, reward, move |result| {
-                    let state = match result {
-                        Ok(rewards) => CatalogState::Loaded(rewards),
-                        Err(error) => CatalogState::Failed(error),
+                    let error = match result {
+                        Ok(rewards) => {
+                            let state = CatalogState::Loaded(rewards);
+                            done_sender.send(UiMessage::RewardCatalog { platform, state });
+                            None
+                        }
+                        Err(error) => Some(error),
                     };
-                    done_sender.send(UiMessage::RewardCatalog { platform, state });
+                    done_sender.send(UiMessage::RewardSaved(SaveOutcome { ticket, error }));
                 });
-        })
+        })?;
+        Ok(ticket)
     }
 
     /// Lee las asociaciones recompensa → medio de `syon.sqlite3` y avisa `RewardMappings`.
@@ -1076,6 +1094,38 @@ impl EngineBridge {
         })
     }
 
+    /// Quita de la cola la pista `id` que espera en `position` (desde 1). La cola nueva llega con el estado.
+    pub fn music_remove_queued(&self, position: usize, id: VideoId) -> io::Result<()> {
+        self.music_task("musica-quitar-cola", move |music, _| {
+            music.remove_queued(position, &id);
+        })
+    }
+
+    /// Lleva la pista `id` de la posición `from` a la `to` de la cola (desde 1).
+    pub fn music_move_queued(&self, from: usize, id: VideoId, to: usize) -> io::Result<()> {
+        self.music_task("musica-mover-cola", move |music, _| {
+            music.move_queued(from, &id, to);
+        })
+    }
+
+    /// Añade a la playlist `name` una pista conocida y vuelve a leer, dejando abierta `open`.
+    pub fn add_track_to_playlist(
+        &self,
+        name: String,
+        track: Track,
+        open: Option<String>,
+    ) -> io::Result<()> {
+        self.playlist_task("musica-guardar", open, move |music| {
+            let title = track.title.clone();
+            music.add_track_to_playlist(&name, track)?;
+            Ok(t!(
+                "music-feedback-added",
+                title = title.as_str(),
+                name = name.as_str()
+            ))
+        })
+    }
+
     /// Lee las playlists y abre `selected`, si se da. Avisa `MusicLibrary`.
     pub fn load_music_library(&self, selected: Option<String>) -> io::Result<()> {
         self.music_task("musica-playlists", move |music, sender| {
@@ -1216,6 +1266,13 @@ impl EngineBridge {
     /// Guarda la voz elegida y avisa igual que [`Self::save_commands`].
     pub fn save_voice(&self, voice: u32) -> io::Result<()> {
         self.save_settings("voz", move |engine| engine.save_voice(voice))
+    }
+
+    /// Guarda si la voz lee solo lo pedido con `!tts`.
+    pub fn save_tts_use_command(&self, use_command: bool) -> io::Result<()> {
+        self.save_settings("voz", move |engine| {
+            engine.save_tts_use_command(use_command)
+        })
     }
 
     /// Lee `text` con la voz `voice`. La primera vez carga el modelo, así que puede tardar.
@@ -1444,6 +1501,28 @@ impl EngineBridge {
     }
 
     /// Lanza una orden corta en un hilo propio con el engine y el emisor.
+    /// La disposición guardada de los widgets de `screen`. Se lee en el momento, al crear la pantalla.
+    pub fn widget_layout(&self, screen: &str) -> Vec<WidgetPlacement> {
+        self.engine
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .widget_layout(screen)
+    }
+
+    /// Guarda la disposición de `screen` en un hilo aparte; una lista vacía vuelve a la de partida.
+    pub fn save_widget_layout(
+        &self,
+        screen: &'static str,
+        widgets: Vec<WidgetPlacement>,
+    ) -> io::Result<()> {
+        self.spawn_task("disposicion", move |engine, _| {
+            engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .save_widget_layout(screen, &widgets);
+        })
+    }
+
     fn spawn_task(
         &self,
         name: &str,
@@ -1484,8 +1563,18 @@ fn read_library(music: &MusicHandle, selected: Option<String>) -> MusicLibraryDa
         let tracks = music.playlist_tracks(&name).ok()?;
         Some(PlaylistContents { name, tracks })
     });
+    // Las primeras pistas de cada una dibujan su portada.
+    let previews = playlists
+        .iter()
+        .filter_map(|playlist| {
+            let mut tracks = music.playlist_tracks(&playlist.name).ok()?;
+            tracks.truncate(4);
+            Some((playlist.name.clone(), tracks))
+        })
+        .collect();
     MusicLibraryData {
         playlists,
+        previews,
         selected,
         error: None,
         loaded: true,

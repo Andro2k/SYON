@@ -18,6 +18,9 @@ pub(super) struct OverlaySection {
     port: i64,
     chat: ChatSection,
     appearance: AppearanceSection,
+    /// Sin el `widgets` del valor por defecto del contenedor, que ya traería la explosión y taparía el sitio
+    /// anterior cuando no hay tabla `[overlay.widgets]`.
+    #[serde(default)]
     widgets: WidgetsSection,
     /// Sitio anterior de `[overlay.widgets.emote_explosion]`: se lee, pero ya no se escribe.
     #[serde(skip_serializing)]

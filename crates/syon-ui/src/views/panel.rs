@@ -1,6 +1,7 @@
 //! Marco de un widget de las rejillas del panel y de la música: la cabecera es el asa para
 //! arrastrarlo y el contenido se desplaza dentro, así que el widget no cambia de tamaño con él.
 
+use gpui_kit::MouseButton;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     ActiveTheme, Icon, StyledExt,
@@ -60,6 +61,9 @@ pub(crate) fn panel(
                 .child(
                     div()
                         .id(SharedString::from(format!("{id}-body")))
+                        // La rejilla se queda con el foco al pulsar un widget; sin parar aquí el clic, los campos
+                        // de texto de dentro lo pierden en el acto. El widget se selecciona por su cabecera.
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .flex_1()
                         .min_h(px(0.0))
                         .overflow_y_scroll()

@@ -48,7 +48,11 @@ icon_assets!(
         Search,
         ListMusic,
         TrendingUp,
-        ListVideo
+        ListVideo,
+        X,
+        Copy,
+        ListPlus,
+        Trash
     ]
 );
 
@@ -131,6 +135,8 @@ mod tests {
             TWITCH_ICON,
             "icons/message-square.svg",
             "icons/check.svg",
+            "icons/list-plus.svg",
+            "icons/trash.svg",
         ] {
             let bytes = AppAssets.load(path).expect("la carga no falla");
             assert!(bytes.is_some_and(|bytes| !bytes.is_empty()), "{path}");

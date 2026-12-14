@@ -25,3 +25,5 @@ voice-filter-male = Masculinas
 voice-filter-installed = Descargadas
 voice-filter-empty = No hay voces con este filtro.
 voice-license = Voces de supertonic-voicelab, unos 290 KB cada una, con licencia OpenRAIL-M y sus restricciones de uso. Se evaluaron en inglés: escúchalas antes de elegir.
+voice-use-command = Usar comando !tts
+voice-use-command-help = Activado, la voz lee solo lo que se pida con !tts <texto>. Apagado, lee el chat según tus ajustes.

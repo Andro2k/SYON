@@ -1,4 +1,4 @@
-//! Pantalla de Voz (diseño 016 y ADR-0047): probar una frase, elegir la voz y descargar más voces.
+//! Pantalla de Voz (diseño 016 y ADR-0049): probar una frase, elegir la voz y descargar más voces.
 //!
 //! La vista solo manda órdenes al puente y dibuja `UiState::voices`; la voz elegida es la de los ajustes.
 
@@ -11,11 +11,12 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputState},
+    switch::Switch,
     tag::Tag,
     v_flex,
 };
 use gpui_kit::{
-    App, Context, Div, Entity, IntoElement, ParentElement, Render, SharedString, Styled,
+    App, Context, Div, Entity, Hsla, IntoElement, ParentElement, Render, SharedString, Styled,
     Subscription, Window, div, prelude::*, px,
 };
 use std::{io, rc::Rc};
@@ -247,6 +248,30 @@ impl VoiceView {
     }
 }
 
+impl VoiceView {
+    /// Interruptor de «leer solo lo pedido con `!tts`», con su explicación.
+    fn command_switch(use_command: bool, muted: Hsla, cx: &mut Context<Self>) -> Div {
+        v_flex()
+            .gap_1()
+            .child(
+                Switch::new("voice-use-command")
+                    .label(t!("voice-use-command"))
+                    .checked(use_command)
+                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                        let result = this.bridge.save_tts_use_command(*checked);
+                        this.note(result);
+                        cx.notify();
+                    })),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(t!("voice-use-command-help")),
+            )
+    }
+}
+
 impl Render for VoiceView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
@@ -255,6 +280,7 @@ impl Render for VoiceView {
         let voices = model.voices.clone();
         let tts = &model.settings.settings.tts;
         let (enabled, selected) = (tts.enabled, tts.supertonic.voice);
+        let use_command = tts.use_command;
         let rejected = model.settings.reload_error.clone();
         let loaded = !voices.entries.is_empty();
 
@@ -281,6 +307,7 @@ impl Render for VoiceView {
                     .child(t!("voice-tts-disabled")),
             );
         }
+        page = page.child(Self::command_switch(use_command, muted, cx));
         page = page.child(self.header(selected, cx));
         for error in [&self.launch_error, &voices.error, &rejected]
             .into_iter()

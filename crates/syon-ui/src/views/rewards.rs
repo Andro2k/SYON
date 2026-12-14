@@ -230,6 +230,32 @@ fn mapping_edit(original: &RewardMapping, values: &FormValues) -> Result<Mapping
     })
 }
 
+/// El color de una recompensa como lo devuelve el selector (`#rrggbb`), o vacío si no se entiende.
+fn hex_color(color: Option<Hsla>) -> String {
+    color.map_or_else(String::new, |color| {
+        color.to_hex().chars().take(7).collect()
+    })
+}
+
+/// Si lo escrito cambia algo de la recompensa tal como la tiene la plataforma.
+fn reward_changed(current: &PlatformReward, draft: &NewReward) -> bool {
+    let color = hex_color(gpui_kit::Hsla::parse_hex(&current.color).ok());
+    draft.title != current.title.trim()
+        || draft.cost != current.cost.unwrap_or(1)
+        || draft.description != current.description.trim()
+        || draft.requires_input != current.requires_input
+        || !draft.color.eq_ignore_ascii_case(&color)
+}
+
+/// Guardado en la plataforma que aún no ha contestado.
+struct Saving {
+    ticket: u64,
+    /// Título enviado: es el de la recompensa si la plataforma la acepta.
+    title: String,
+    /// Si al salir bien hay que guardar también la asociación y cerrar.
+    then_save: bool,
+}
+
 /// Qué abre el formulario.
 #[derive(Clone)]
 enum FormTarget {
@@ -707,8 +733,9 @@ struct RewardForm {
     color: Entity<ColorPickerState>,
     /// Recompensa cuyos datos están ahora en los campos.
     filled: Option<PlatformReward>,
+    saving: Option<Saving>,
     error: Option<String>,
-    _subscriptions: [Subscription; 4],
+    _subscriptions: [Subscription; 3],
 }
 
 impl RewardForm {
@@ -772,6 +799,7 @@ impl RewardForm {
         let color = cx.new(|cx| ColorPickerState::new(window, cx));
         let subscriptions = [
             cx.observe_in(&state, window, |this, _, window, cx| {
+                this.finish_saving(window, cx);
                 this.sync_rewards(window, cx);
                 cx.notify();
             }),
@@ -786,12 +814,6 @@ impl RewardForm {
                 },
             ),
             cx.subscribe(&volume, |_, _, _: &SliderEvent, cx| cx.notify()),
-            cx.subscribe(&media, |this, _, event: &InputEvent, cx| {
-                if matches!(event, InputEvent::Change) {
-                    this.request_preview(cx);
-                    cx.notify();
-                }
-            }),
         ];
         let mut form = Self {
             state,
@@ -816,25 +838,13 @@ impl RewardForm {
             requires_input: false,
             color,
             filled: None,
+            saving: None,
             error: None,
             _subscriptions: subscriptions,
         };
         form.load_rewards(false, cx);
         form.sync_rewards(window, cx);
-        form.request_preview(cx);
         form
-    }
-
-    /// Pide la miniatura si el medio escrito es un vídeo.
-    fn request_preview(&mut self, cx: &mut Context<Self>) {
-        let media = PathBuf::from(self.media.read(cx).value().trim());
-        if MediaKind::from_path(&media) != Some(MediaKind::Video) {
-            return;
-        }
-        let result = request_thumbnails(&self.state, &self.bridge, vec![media], cx);
-        if let Err(error) = result {
-            log::warn!("miniaturas: no se pudo pedir: {error}");
-        }
     }
 
     /// Pide las recompensas de la plataforma si faltan, o siempre con `force`.
@@ -957,33 +967,41 @@ impl RewardForm {
         cx.notify();
     }
 
-    /// Crea la recompensa de los campos, o cambia la `id`.
-    fn save_reward(&mut self, id: Option<String>, cx: &mut Context<Self>) {
+    /// La recompensa escrita en los campos; `None` si le falta el título o el coste no es mayor que 0.
+    fn draft(&self, cx: &Context<Self>) -> Option<NewReward> {
         let text = |input: &Entity<InputState>| input.read(cx).value().trim().to_owned();
         let title = text(&self.new_title);
-        let description = text(&self.new_description);
-        let cost = text(&self.new_cost).parse::<u64>().ok().filter(|c| *c > 0);
-        let color = self
-            .color
-            .read(cx)
-            .value()
-            .map(|color| color.to_hex().chars().take(7).collect::<String>())
-            .unwrap_or_default();
-        let (false, Some(cost)) = (title.is_empty(), cost) else {
+        let cost = text(&self.new_cost)
+            .parse::<u64>()
+            .ok()
+            .filter(|c| *c > 0)?;
+        (!title.is_empty()).then(|| NewReward {
+            title,
+            cost,
+            description: text(&self.new_description),
+            requires_input: self.requires_input,
+            color: hex_color(self.color.read(cx).value()),
+        })
+    }
+
+    /// Envía a la plataforma la recompensa de los campos: la crea, o cambia la `id`.
+    fn save_reward(&mut self, id: Option<String>, then_save: bool, cx: &mut Context<Self>) {
+        if self.saving.is_some() {
+            return;
+        }
+        let Some(reward) = self.draft(cx) else {
             self.error = Some(t!("rewards-create-invalid"));
             cx.notify();
             return;
         };
-        let reward = NewReward {
-            title: title.clone(),
-            cost,
-            description,
-            requires_input: self.requires_input,
-            color,
-        };
+        let title = reward.title.clone();
         match self.bridge.save_reward(self.platform, id, reward) {
-            Ok(()) => {
-                self.pending = Some(title);
+            Ok(ticket) => {
+                self.saving = Some(Saving {
+                    ticket,
+                    title,
+                    then_save,
+                });
                 self.error = None;
             }
             Err(error) => {
@@ -993,22 +1011,53 @@ impl RewardForm {
         cx.notify();
     }
 
+    /// Recoge la respuesta de la plataforma al guardado en curso, si ya llegó.
+    fn finish_saving(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ticket) = self.saving.as_ref().map(|saving| saving.ticket) else {
+            return;
+        };
+        let saved = self.state.read(cx).rewards.saved();
+        let Some(outcome) = saved.filter(|outcome| outcome.ticket == ticket).cloned() else {
+            return;
+        };
+        let Some(saving) = self.saving.take() else {
+            return;
+        };
+        match outcome.error {
+            // La plataforma rechazó la recompensa: lo local (medio, volumen, escala) se guarda igual.
+            Some(reason) if saving.then_save => {
+                self.error = Some(match self.launch_mapping(cx) {
+                    Ok(()) => t!("rewards-saved-local", reason = reason.as_str()),
+                    Err(error) => error,
+                });
+                cx.notify();
+            }
+            Some(reason) => self.error = Some(reason),
+            None if saving.then_save => {
+                // La asociación se identifica por el título: con el nuevo, se renombra con ella.
+                self.chosen = saving.title;
+                self.filled = None;
+                self.save_mapping(window, cx);
+            }
+            None => self.pending = Some(saving.title),
+        }
+    }
+
     /// Campos de la recompensa y el botón que los envía a la plataforma.
     fn reward_fields(
         &self,
-        id: Option<String>,
+        creating: bool,
         loading: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let label = |text: String| div().text_sm().font_semibold().child(text);
-        let submit = if id.is_some() {
-            t!("rewards-update-submit")
-        } else {
-            t!("rewards-create-submit")
-        };
         v_flex()
             .gap_2()
-            .child(label(t!("rewards-create-title")))
+            .child(label(if creating {
+                t!("rewards-create-title")
+            } else {
+                t!("rewards-reward-title")
+            }))
             .child(Input::new(&self.new_title))
             .child(label(t!("rewards-create-description")))
             .child(Input::new(&self.new_description))
@@ -1039,12 +1088,15 @@ impl RewardForm {
                         cx.notify();
                     })),
             )
-            .child(
-                Button::new("reward-save-platform")
-                    .label(submit)
-                    .loading(loading)
-                    .on_click(cx.listener(move |this, _, _, cx| this.save_reward(id.clone(), cx))),
-            )
+            // Los cambios de una existente los envía «Guardar»; solo crearla tiene su botón.
+            .when(creating, |this| {
+                this.child(
+                    Button::new("reward-save-platform")
+                        .label(t!("rewards-create-submit"))
+                        .loading(loading || self.saving.is_some())
+                        .on_click(cx.listener(|this, _, _, cx| this.save_reward(None, false, cx))),
+                )
+            })
     }
 
     fn manual(&self, cx: &Context<Self>) -> bool {
@@ -1075,7 +1127,47 @@ impl RewardForm {
         }
     }
 
+    /// El «Guardar» del diálogo: si cambió algo de la recompensa, lo envía antes a su plataforma.
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.saving.is_some() {
+            return;
+        }
+        // La asociación se comprueba antes de tocar la plataforma, para no dejar el cambio a medias.
+        let values = self.values(cx);
+        let invalid = match &self.original {
+            Some(original) => mapping_edit(original, &values).err(),
+            None => new_mapping(&values).err(),
+        };
+        if let Some(error) = invalid {
+            self.error = Some(error.message());
+            cx.notify();
+            return;
+        }
+        if !self.creating
+            && let Some(found) = self.selected_reward(cx).filter(|found| found.editable)
+            && self
+                .draft(cx)
+                .is_none_or(|draft| reward_changed(&found, &draft))
+        {
+            self.save_reward(Some(found.id), true, cx);
+            return;
+        }
+        self.save_mapping(window, cx);
+    }
+
+    /// Guarda la asociación y cierra el diálogo.
+    fn save_mapping(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.launch_mapping(cx) {
+            Ok(()) => window.close_dialog(cx),
+            Err(error) => {
+                self.error = Some(error);
+                cx.notify();
+            }
+        }
+    }
+
+    /// Manda guardar la asociación que describen los campos.
+    fn launch_mapping(&self, cx: &mut Context<Self>) -> Result<(), String> {
         let values = self.values(cx);
         let launched = match &self.original {
             Some(original) => {
@@ -1084,15 +1176,10 @@ impl RewardForm {
             None => new_mapping(&values).map(|new| self.bridge.add_reward_mapping(new)),
         };
         match launched {
-            Ok(Ok(())) => window.close_dialog(cx),
-            Ok(Err(error)) => {
-                self.error = Some(t!("rewards-launch-failed", error = error.to_string()));
-                cx.notify();
+            Ok(result) => {
+                result.map_err(|error| t!("rewards-launch-failed", error = error.to_string()))
             }
-            Err(error) => {
-                self.error = Some(error.message());
-                cx.notify();
-            }
+            Err(error) => Err(error.message()),
         }
     }
 
@@ -1105,7 +1192,7 @@ impl RewardForm {
             prompt: None,
         });
         let media = self.media.clone();
-        cx.spawn_in(window, async move |this, cx| {
+        cx.spawn_in(window, async move |_, cx| {
             let Ok(Ok(Some(paths))) = picked.await else {
                 return;
             };
@@ -1113,35 +1200,9 @@ impl RewardForm {
                 let _ = media.update_in(cx, |input, window, cx| {
                     input.set_value(path.display().to_string(), window, cx);
                 });
-                let _ = this.update(cx, |this, cx| {
-                    this.request_preview(cx);
-                    cx.notify();
-                });
             }
         })
         .detach();
-    }
-}
-
-impl RewardForm {
-    /// Vista previa del medio elegido, si es una imagen o un vídeo.
-    fn preview(&self, cx: &Context<Self>) -> Option<AnyElement> {
-        let media = PathBuf::from(self.media.read(cx).value().trim());
-        let kind = MediaKind::from_path(&media).filter(|kind| *kind != MediaKind::Audio)?;
-        let theme = cx.theme();
-        let thumbnail = self.state.read(cx).thumbnails.path(&media);
-        let picture = media_cover(kind, &media, thumbnail, theme.muted_foreground);
-        Some(
-            v_flex()
-                .h(px(160.0))
-                .overflow_hidden()
-                .items_center()
-                .justify_center()
-                .rounded_lg()
-                .bg(theme.secondary)
-                .child(picture)
-                .into_any_element(),
-        )
     }
 }
 
@@ -1224,12 +1285,12 @@ impl Render for RewardForm {
             })
             .map(|this| {
                 if self.creating {
-                    return this.child(self.reward_fields(None, loading, cx));
+                    return this.child(self.reward_fields(true, loading, cx));
                 }
                 let this = this.child(reward);
                 match selected {
                     Some(found) if found.editable => {
-                        this.child(self.reward_fields(Some(found.id), loading, cx))
+                        this.child(self.reward_fields(false, loading, cx))
                     }
                     Some(found) => this.child(
                         h_flex()
@@ -1269,7 +1330,6 @@ impl Render for RewardForm {
                     .text_color(muted)
                     .child(t!("rewards-form-media-hint")),
             )
-            .when_some(self.preview(cx), |this, preview| this.child(preview))
             .child(
                 h_flex()
                     .gap_4()
@@ -1341,6 +1401,7 @@ impl Render for RewardForm {
                         Button::new("reward-save")
                             .primary()
                             .label(t!("rewards-save"))
+                            .loading(self.saving.is_some())
                             .on_click(cx.listener(|this, _, window, cx| this.submit(window, cx))),
                     )),
             )
@@ -1473,5 +1534,44 @@ mod tests {
     #[test]
     fn el_nombre_del_archivo_no_lleva_la_carpeta() {
         assert_eq!(file_name(Path::new("/medios/baile.mp4")), "baile.mp4");
+    }
+
+    fn platform_reward() -> PlatformReward {
+        PlatformReward {
+            id: "1".to_owned(),
+            title: "Baile".to_owned(),
+            cost: Some(100),
+            enabled: true,
+            description: String::new(),
+            color: "#FF8000".to_owned(),
+            requires_input: false,
+            editable: true,
+        }
+    }
+
+    #[test]
+    fn solo_un_cambio_de_la_recompensa_se_envia_a_la_plataforma() {
+        let current = platform_reward();
+        let same = NewReward {
+            title: current.title.clone(),
+            cost: 100,
+            description: String::new(),
+            requires_input: false,
+            color: hex_color(gpui_kit::Hsla::parse_hex(&current.color).ok()),
+        };
+        assert!(!reward_changed(&current, &same));
+
+        let changes: [fn(&mut NewReward); 5] = [
+            |draft| draft.title = "Salto".to_owned(),
+            |draft| draft.cost = 200,
+            |draft| draft.description = "Una".to_owned(),
+            |draft| draft.requires_input = true,
+            |draft| draft.color = "#000000".to_owned(),
+        ];
+        for change in changes {
+            let mut draft = same.clone();
+            change(&mut draft);
+            assert!(reward_changed(&current, &draft), "{draft:?}");
+        }
     }
 }

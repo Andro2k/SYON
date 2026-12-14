@@ -763,12 +763,15 @@ fn lo_que_no_es_un_comando_de_musica_no_se_atiende() {
 }
 
 #[test]
-fn los_mensajes_propios_o_de_origen_dudoso_nunca_se_atienden() {
+fn el_streamer_usa_la_musica_y_el_origen_dudoso_nunca_se_atiende() {
     let mut own = chat_event("!sr x", ChatRoles::default());
+    let mut own_text = chat_event("sr x", ChatRoles::default());
     let mut unknown = chat_event("!sr x", ChatRoles::default());
     let mut anonymous = chat_event("!sr x", ChatRoles::default());
-    if let EventKind::Chat(message) = &mut own.kind {
-        message.is_self = Some(true);
+    for event in [&mut own, &mut own_text] {
+        if let EventKind::Chat(message) = &mut event.kind {
+            message.is_self = Some(true);
+        }
     }
     if let EventKind::Chat(message) = &mut unknown.kind {
         message.is_self = None;
@@ -776,7 +779,8 @@ fn los_mensajes_propios_o_de_origen_dudoso_nunca_se_atienden() {
     if let EventKind::Chat(message) = &mut anonymous.kind {
         message.author_id = None;
     }
-    for event in [own, unknown, anonymous] {
+    assert!(music_action(&settings(), &chat(), &own).is_some());
+    for event in [own_text, unknown, anonymous] {
         assert!(music_action(&settings(), &chat(), &event).is_none());
     }
 }

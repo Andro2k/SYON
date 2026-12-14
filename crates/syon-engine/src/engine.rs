@@ -24,10 +24,10 @@ use crate::{
 };
 use std::{error::Error, fmt, io, net::SocketAddr, path::PathBuf, sync::Arc, time::Instant};
 use syon_app::{
-    AlertOverlay, AvatarKey, CatalogError, ChatCommand, ChatSender, ChatSettings, ConnectionStatus,
-    EmoteImage, GifConfig, ImageError, MinimumChatRole, NewReward, OverlayPublisher,
-    PlatformConnector, PlatformReward, Resolution, RewardCatalog, RewardStore, Settings,
-    SettingsStore as _, TtsSettings, VideoId, WebhookEndpoint, WebhookEndpointStore,
+    AlertOverlay, AvatarKey, BuiltinCommand, BuiltinRule, CatalogError, ChatCommand, ChatSender,
+    ChatSettings, ConnectionStatus, EmoteImage, GifConfig, ImageError, MinimumChatRole, NewReward,
+    OverlayPublisher, PlatformConnector, PlatformReward, Resolution, RewardCatalog, RewardStore,
+    Settings, SettingsStore as _, TtsSettings, VideoId, WebhookEndpoint, WebhookEndpointStore,
     WebhookStoreError,
 };
 use syon_domain::Platform;
@@ -138,11 +138,12 @@ fn spawn_music(
     bus: &EventBus,
     overlay: Option<Arc<dyn OverlayPublisher>>,
     chat: &SenderRegistry,
+    rules: watch::Receiver<ChatSettings>,
 ) -> MusicService {
     let sender = ChatHandle::new(chat.clone(), runtime.clone());
     let mut service =
         MusicService::with_adapters(runtime, &settings.music, paths, overlay, &sender);
-    service.read_chat(runtime, bus, &settings.music, &settings.chat, sender);
+    service.read_chat(runtime, bus, &settings.music, rules, sender);
     service
 }
 
@@ -200,6 +201,9 @@ impl Engine {
         if let Some(problem) = &loaded.problem {
             log::warn!("engine: {}", recover(problem, &settings_file));
         }
+        for notice in &loaded.notices {
+            log::warn!("engine: {notice}");
+        }
         if !loaded.warnings.is_empty() {
             log::warn!(
                 "engine: {}",
@@ -225,16 +229,14 @@ impl Engine {
                 paths.cache_dir(),
                 &voice_library,
             );
-            if loaded.settings.tts.read_chat {
-                service.read_chat(
-                    runtime.handle(),
-                    &bus,
-                    tts_settings.subscribe(),
-                    chat_settings.subscribe(),
-                    chat.clone(),
-                );
-                log::info!("engine: la voz lee el chat que pase el filtro");
-            }
+            // Siempre suscrita: la lectura se enciende y se apaga en caliente desde la interfaz.
+            service.read_chat(
+                runtime.handle(),
+                &bus,
+                tts_settings.subscribe(),
+                chat_settings.subscribe(),
+                chat.clone(),
+            );
             service
         });
         let overlay = OverlayRuntime::start(
@@ -243,6 +245,7 @@ impl Engine {
             &paths,
             &loaded.settings,
             ChatHandle::new(chat.clone(), runtime.handle().clone()),
+            chat_settings.subscribe(),
         );
         // Con servidor, las alertas van a las pantallas; sin él (desactivado o con el puerto ocupado)
         // solo se registran.
@@ -266,6 +269,7 @@ impl Engine {
                 &bus,
                 overlay.as_ref().map(OverlayRuntime::publisher),
                 &chat,
+                chat_settings.subscribe(),
             )
         });
         let images = ImageService::start(paths.cache_dir());
@@ -496,7 +500,7 @@ impl Engine {
             self.paths.cache_dir(),
             &self.voice_library,
         );
-        if self.settings.tts.read_chat {
+        if self.settings.tts.read_chat || self.settings.tts.use_command {
             service.read_chat(
                 self.runtime.handle(),
                 &self.bus,
@@ -527,6 +531,7 @@ impl Engine {
             &self.bus,
             self.overlay.as_ref().map(OverlayRuntime::publisher),
             &self.chat,
+            self.chat_settings.subscribe(),
         );
         let handle = service.handle();
         self.music = Some(service);
@@ -573,12 +578,28 @@ impl Engine {
         self.save_chat(|chat| chat.commands = commands)
     }
 
+    /// Guarda lo cambiado de un comando integrado.
+    pub fn save_builtin_rule(
+        &mut self,
+        command: BuiltinCommand,
+        rule: BuiltinRule,
+    ) -> Result<Vec<String>, String> {
+        self.save_chat(|chat| {
+            chat.builtins.insert(command, rule);
+        })
+    }
+
     /// Sustituye las reglas generales del chat (prefijo, tiempos y filtros); los comandos de `rules` se ignoran y se
     /// conservan los del archivo.
     pub fn save_chat_rules(&mut self, rules: ChatSettings) -> Result<Vec<String>, String> {
         self.save_chat(|chat| {
             let commands = std::mem::take(&mut chat.commands);
-            *chat = ChatSettings { commands, ..rules };
+            let builtins = std::mem::take(&mut chat.builtins);
+            *chat = ChatSettings {
+                commands,
+                builtins,
+                ..rules
+            };
         })
     }
 

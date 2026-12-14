@@ -83,6 +83,8 @@ pub struct ChatSettings {
     pub prefix: String,
     /// Comandos disponibles.
     pub commands: Vec<ChatCommand>,
+    /// Lo cambiado de los comandos integrados.
+    pub builtins: std::collections::BTreeMap<crate::BuiltinCommand, crate::BuiltinRule>,
     /// Usuarios que no pueden activar comandos, por id o nombre.
     pub ignored_users: Vec<ChatUserFilter>,
     /// Frases que deben aparecer para permitir comandos.
@@ -104,6 +106,7 @@ impl Default for ChatSettings {
         Self {
             prefix: "!".into(),
             commands: Vec::new(),
+            builtins: std::collections::BTreeMap::new(),
             ignored_users: Vec::new(),
             required_phrases: Vec::new(),
             blocked_phrases: Vec::new(),
@@ -122,6 +125,8 @@ pub struct TtsSettings {
     pub enabled: bool,
     /// Lee en voz alta el chat que pase el filtro.
     pub read_chat: bool,
+    /// Lee solo lo que se pida con `!tts <texto>`, en lugar de todo el chat.
+    pub use_command: bool,
     /// Antepone el nombre del autor a lo leído.
     pub read_author: bool,
     /// Lee también lo que escribe la cuenta con la que SYON inició sesión. Lo que SYON mismo envía al chat
@@ -151,6 +156,7 @@ impl Default for TtsSettings {
         Self {
             enabled: false,
             read_chat: false,
+            use_command: false,
             read_author: false,
             read_own_messages: false,
             platforms: Vec::new(),
@@ -168,7 +174,7 @@ impl Default for TtsSettings {
 /// Ajustes del motor Supertonic-3 integrado (ADR-0030).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TtsSupertonicSettings {
-    /// Número de voz de estilo: de 0 a 9 las que trae el modelo y de 10 a 49 las descargables (ADR-0047).
+    /// Número de voz de estilo: de 0 a 9 las que trae el modelo y de 10 a 49 las descargables (ADR-0049).
     /// El defecto es la 5, que eligió el autor al oír las diez.
     pub voice: u32,
     /// Velocidad de habla, de 0.5 a 2.0; 1.0 es la normal.

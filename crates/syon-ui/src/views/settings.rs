@@ -18,7 +18,7 @@ use crate::{
 };
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
-    ActiveTheme as _, Colorize as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeConfig,
+    ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, Theme, ThemeConfig,
     ThemeRegistry,
     button::{Button, ButtonVariants as _},
     h_flex,
@@ -524,39 +524,20 @@ struct Swatch {
     sidebar: Hsla,
     primary: Hsla,
     muted: Hsla,
-    border: Hsla,
 }
 
 impl Swatch {
-    /// Los colores del tema que está aplicado ahora, para lo que un tema no defina.
-    fn current(cx: &App) -> Self {
-        let theme = cx.theme();
+    /// Los colores con los que la aplicación se vería con `config`. Se resuelven como al aplicarlo, así que
+    /// lo que el tema no define sale de sus propios colores o de los de su modo, nunca del tema activo.
+    fn of(config: &Rc<ThemeConfig>) -> Self {
+        let mut theme = Theme::default();
+        theme.apply_config(config);
         Self {
             background: theme.background,
             foreground: theme.foreground,
             sidebar: theme.sidebar,
             primary: theme.primary,
             muted: theme.muted,
-            border: theme.border,
-        }
-    }
-
-    /// Los colores de `config`; lo que no defina sale de `fallback`.
-    fn of(config: &ThemeConfig, fallback: Self) -> Self {
-        let colors = &config.colors;
-        let pick = |value: &Option<SharedString>, default: Hsla| {
-            value
-                .as_ref()
-                .and_then(|hex| Hsla::parse_hex(hex).ok())
-                .unwrap_or(default)
-        };
-        Self {
-            background: pick(&colors.background, fallback.background),
-            foreground: pick(&colors.foreground, fallback.foreground),
-            sidebar: pick(&colors.sidebar, fallback.sidebar),
-            primary: pick(&colors.primary, fallback.primary),
-            muted: pick(&colors.muted, fallback.muted),
-            border: pick(&colors.border, fallback.border),
         }
     }
 }
@@ -655,11 +636,10 @@ fn theme_gallery(
         )
     };
     let current = ui_of(state, cx).theme;
-    let fallback = Swatch::current(cx);
     let registry = ThemeRegistry::global(cx);
     let system = system_mockup(
-        Swatch::of(registry.default_light_theme(), fallback),
-        Swatch::of(registry.default_dark_theme(), fallback),
+        Swatch::of(registry.default_light_theme()),
+        Swatch::of(registry.default_dark_theme()),
     );
     let mut choices: Vec<(String, String, Div)> = vec![(
         UiSettings::SYSTEM.to_owned(),
@@ -675,7 +655,7 @@ fn theme_gallery(
                 (
                     theme.name.to_string(),
                     theme.name.to_string(),
-                    mockup(Swatch::of(theme, fallback)),
+                    mockup(Swatch::of(theme)),
                 )
             }),
     );
@@ -812,5 +792,28 @@ impl Render for SettingsView {
                 self.connections_page(cx),
                 self.about_page(),
             ]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gpui_kit::component::ThemeMode;
+
+    #[test]
+    fn la_miniatura_de_un_tema_no_depende_del_que_esta_activo() {
+        let theme = |mode: ThemeMode, background: &str| {
+            let mut config = ThemeConfig::default();
+            config.mode = mode;
+            config.colors.background = Some(background.to_owned().into());
+            Rc::new(config)
+        };
+
+        // Sin color de barra lateral, sale del fondo del propio tema.
+        let light = Swatch::of(&theme(ThemeMode::Light, "#FFFFFF"));
+        let dark = Swatch::of(&theme(ThemeMode::Dark, "#101010"));
+
+        assert!(light.sidebar.l > 0.8, "{:?}", light.sidebar);
+        assert!(dark.sidebar.l < 0.2, "{:?}", dark.sidebar);
     }
 }

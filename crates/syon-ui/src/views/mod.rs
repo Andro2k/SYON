@@ -2,12 +2,16 @@
 //! espera al engine.
 
 pub(crate) mod chat;
+pub(crate) mod chat_panel;
 pub(crate) mod commands;
 pub(crate) mod connect_dialog;
 pub(crate) mod connections;
 pub(crate) mod dashboard;
+mod layout;
+pub(crate) mod logs;
 pub(crate) mod music;
 pub(crate) mod panel;
+mod playlist;
 pub(crate) mod rewards;
 pub(crate) mod settings;
 pub(crate) mod voice;

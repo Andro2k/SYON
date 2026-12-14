@@ -1,5 +1,5 @@
 //! Las voces descargables de [supertonic-voicelab](https://github.com/franciscocarloserra/supertonic-voicelab), con
-//! la revisión, el tamaño y la huella fijados (ADR-0047). Son mezclas de las voces del modelo y heredan su licencia
+//! la revisión, el tamaño y la huella fijados (ADR-0049). Son mezclas de las voces del modelo y heredan su licencia
 //! OpenRAIL-M. Generado desde `new-voices/index.json` de esa revisión; no se edita a mano.
 
 /// Revisión fijada del repositorio de las voces: un cambio allí no cambia lo que SYON descarga.

@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use syon_app::{
-    ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel, LoggingSettings,
-    MAX_COMMAND_COOLDOWN_SECONDS, MAX_SPEECH_CHARS, MinimumChatRole, MusicSettings,
-    OverlaySettings, Settings, SettingsLoad, TtsAudioSettings, TtsSettings, TtsSupertonicSettings,
-    TwitchSettings, UiSettings, check_command,
+    BuiltinCommand, BuiltinRule, ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel,
+    LoggingSettings, MAX_COMMAND_COOLDOWN_SECONDS, MAX_SPEECH_CHARS, MinimumChatRole,
+    MusicSettings, OverlaySettings, Settings, SettingsLoad, TtsAudioSettings, TtsSettings,
+    TtsSupertonicSettings, TwitchSettings, UiSettings, check_command, resolve_command_names,
 };
 use syon_domain::Platform;
 use toml::{Table, Value};
@@ -60,6 +60,8 @@ struct KickSection {
 struct ChatSection {
     prefix: String,
     commands: Vec<CommandSection>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    builtins: Vec<BuiltinSection>,
     ignored_users: Vec<UserFilterSection>,
     required_phrases: Vec<String>,
     blocked_phrases: Vec<String>,
@@ -75,6 +77,7 @@ impl Default for ChatSection {
         Self {
             prefix: settings.prefix,
             commands: Vec::new(),
+            builtins: Vec::new(),
             ignored_users: Vec::new(),
             required_phrases: Vec::new(),
             blocked_phrases: Vec::new(),
@@ -83,6 +86,95 @@ impl Default for ChatSection {
             response_cooldown_seconds: settings.response_cooldown_seconds,
             platform_interval_seconds: settings.platform_interval_seconds,
         }
+    }
+}
+
+/// `[[chat.builtins]]`: lo cambiado de un comando integrado.
+#[derive(Serialize, Deserialize)]
+struct BuiltinSection {
+    command: String,
+    #[serde(default = "enabled_default")]
+    enabled: bool,
+    #[serde(default)]
+    aliases: Vec<String>,
+    #[serde(default)]
+    allowed_roles: Vec<String>,
+    #[serde(default)]
+    platforms: Vec<String>,
+    #[serde(default)]
+    cooldown_seconds: u64,
+}
+
+impl BuiltinSection {
+    fn new(command: BuiltinCommand, rule: &BuiltinRule) -> Self {
+        Self {
+            command: command.key().to_owned(),
+            enabled: rule.enabled,
+            aliases: rule.aliases.clone(),
+            allowed_roles: rule
+                .allowed_roles
+                .iter()
+                .map(|role| role_name(*role).to_owned())
+                .collect(),
+            platforms: rule
+                .platforms
+                .iter()
+                .map(|platform| match platform {
+                    Platform::Kick => "kick".to_owned(),
+                    Platform::Twitch => "twitch".to_owned(),
+                })
+                .collect(),
+            cooldown_seconds: rule.cooldown_seconds,
+        }
+    }
+
+    fn parse(self, prefix: &str) -> Result<(BuiltinCommand, BuiltinRule), String> {
+        let key = self.command;
+        let command = BuiltinCommand::from_key(&key)
+            .ok_or_else(|| format!("chat.builtins: comando desconocido {key}"))?;
+        for alias in &self.aliases {
+            check_command(
+                prefix,
+                alias,
+                &[],
+                "-",
+                &mut std::collections::HashSet::new(),
+            )?;
+        }
+        let allowed_roles = self
+            .allowed_roles
+            .iter()
+            .map(|name| {
+                parse_role(name)
+                    .ok_or_else(|| format!("chat.builtins.{key}: rol desconocido {name}"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let platforms = self
+            .platforms
+            .iter()
+            .map(|name| match name.as_str() {
+                "kick" => Ok(Platform::Kick),
+                "twitch" => Ok(Platform::Twitch),
+                _ => Err(format!(
+                    "chat.builtins.{key}: plataforma desconocida {name}"
+                )),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if self.cooldown_seconds > MAX_COMMAND_COOLDOWN_SECONDS {
+            return Err(format!(
+                "chat.builtins.{key}.cooldown_seconds: no puede superar {MAX_COMMAND_COOLDOWN_SECONDS}"
+            ));
+        }
+        Ok((
+            command,
+            BuiltinRule {
+                enabled: self.enabled,
+                aliases: self.aliases,
+                allowed_roles,
+                platforms,
+                cooldown_seconds: self.cooldown_seconds,
+            },
+        ))
     }
 }
 
@@ -190,6 +282,11 @@ impl From<&ChatSettings> for ChatSection {
                     pattern: command.pattern.clone(),
                     cooldown_seconds: Some(command.cooldown_seconds),
                 })
+                .collect(),
+            builtins: settings
+                .builtins
+                .iter()
+                .map(|(command, rule)| BuiltinSection::new(*command, rule))
                 .collect(),
             ignored_users: settings
                 .ignored_users
@@ -312,9 +409,15 @@ impl TryFrom<ChatSection> for ChatSettings {
                 return Err("chat.ignored_users: cada filtro necesita author_id o name".into());
             }
         }
+        let builtins = section
+            .builtins
+            .into_iter()
+            .map(|builtin| builtin.parse(&prefix))
+            .collect::<Result<_, _>>()?;
         Ok(Self {
             prefix,
             commands,
+            builtins,
             ignored_users: section
                 .ignored_users
                 .into_iter()
@@ -339,6 +442,7 @@ impl TryFrom<ChatSection> for ChatSettings {
 struct TtsSection {
     enabled: bool,
     read_chat: bool,
+    use_command: bool,
     read_author: bool,
     read_own_messages: bool,
     platforms: Vec<String>,
@@ -390,6 +494,7 @@ impl From<&TtsSettings> for TtsSection {
         Self {
             enabled: settings.enabled,
             read_chat: settings.read_chat,
+            use_command: settings.use_command,
             read_author: settings.read_author,
             read_own_messages: settings.read_own_messages,
             platforms: settings.platforms.iter().map(platform_name).collect(),
@@ -489,6 +594,7 @@ impl TryFrom<TtsSection> for TtsSettings {
         Ok(Self {
             enabled: section.enabled,
             read_chat: section.read_chat,
+            use_command: section.use_command,
             read_author: section.read_author,
             read_own_messages: section.read_own_messages,
             platforms: unique,
@@ -635,7 +741,12 @@ pub(crate) fn parse(text: &str) -> Result<SettingsLoad, String> {
     if let Some(ui) = keep(&mut warnings, "ui", ui_section(&table)) {
         settings.ui = ui;
     }
-    Ok(SettingsLoad { settings, warnings })
+    let notices = resolve_command_names(&mut settings);
+    Ok(SettingsLoad {
+        settings,
+        warnings,
+        notices,
+    })
 }
 
 /// Devuelve el valor de una sección leída, o `None` y un aviso si era inválida.

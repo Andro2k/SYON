@@ -58,7 +58,10 @@ impl TomlSettingsStore {
     /// guarda cambios del usuario lo llama antes para no escribir valores que la lectura rechazaría.
     pub fn check(settings: &Settings) -> Result<(), String> {
         let content = format::render(settings).map_err(|error| error.to_string())?;
-        let warnings = format::parse(&content)?.warnings;
+        let load = format::parse(&content)?;
+        // Un nombre repetido se resuelve al leer, pero no se admite al guardar.
+        let mut warnings = load.warnings;
+        warnings.extend(load.notices);
         if warnings.is_empty() {
             Ok(())
         } else {
@@ -638,6 +641,7 @@ mod tests {
         let mut settings = Settings::default();
         settings.tts.enabled = true;
         settings.tts.read_chat = true;
+        settings.tts.use_command = true;
         settings.tts.read_author = true;
         settings.tts.read_own_messages = true;
         settings.tts.platforms = vec![Platform::Twitch];

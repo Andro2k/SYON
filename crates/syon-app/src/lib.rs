@@ -8,8 +8,10 @@ mod avatar_fetcher;
 mod avatar_resolver;
 mod avatar_store;
 mod backoff;
+mod builtin;
 mod chat_content;
 mod chat_sender;
+mod command_names;
 mod command_rules;
 mod cover_store;
 mod credential_store;
@@ -31,6 +33,7 @@ mod tts;
 mod ui_settings;
 mod voice;
 mod webhooks;
+mod widget_layout;
 mod widgets;
 
 pub use avatar_directory::{
@@ -44,13 +47,15 @@ pub use avatar_store::{
     AvatarStoreError, MAX_AVATAR_BYTES, StoredAvatar, prune_cutoff,
 };
 pub use backoff::{Backoff, STABLE_AFTER};
+pub use builtin::{BuiltinCommand, BuiltinRule};
 pub use chat_content::{ChatSegment, emote_image_url, split_message};
 pub use chat_sender::{ChatSender, ChatText, MAX_CHAT_LENGTH, SendError, SendFuture, SentMessage};
+pub use command_names::resolve_command_names;
 pub use command_rules::{MAX_COMMAND_COOLDOWN_SECONDS, check_command, check_commands};
 pub use cover_store::{CoverStore, cover_download_url, is_trusted_cover_url};
 pub use credential_store::{CredentialError, CredentialStore, Credentials};
 pub use event_sink::EventSink;
-pub use gif::{GifConfig, GifError, GifFuture, GifRating, GifSearch};
+pub use gif::{GifConfig, GifError, GifFuture, GifRating, GifSearch, giphy_link_id};
 pub use image_store::{EmoteImage, ImageError, ImageFuture, ImageStore, MAX_IMAGE_BYTES};
 pub use music::{
     EnqueueError, HISTORY_LIMIT, HistoryEntry, MAX_QUERY_CHARS, MusicLimits, MusicQuery,
@@ -101,6 +106,7 @@ pub use webhooks::{
     WebhookLane, WebhookListError, WebhookPlatform, WebhookSecret, WebhookSendFuture,
     WebhookSender, WebhookStoreError, WebhookUrl, WebhookValue, validate_endpoints,
 };
+pub use widget_layout::{WidgetLayoutError, WidgetLayoutStore, WidgetPlacement};
 pub use widgets::{
     ChatterCount, ChatterDay, ClockError, ClockPhase, ClockState, Countdown, DeathCounter,
     EmoteBurst, EmoteCombo, EmoteRef, PollState, Score, Shoutout, Stopwatch, TopChatters, Widget,

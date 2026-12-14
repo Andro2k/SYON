@@ -56,7 +56,7 @@ flowchart LR
 | [005](005-comandos-filtros-antispam.md) | Comandos, filtros y antispam | F3 | Implementado |
 | [006](006-tts.md) | TTS con Kokoro: voz local para el chat | F4 | Implementado |
 | [007](007-identidad-propia-de-kick.md) | Identidad propia de Kick | F3 | Implementado |
-| [008](008-recompensas.md) | Recompensas: medios asociados a los canjes, overlay y miniaturas | F5 | Aceptado |
+| [008](008-recompensas.md) | Recompensas: medios asociados a los canjes, overlay y miniaturas | F5 | Implementado |
 | [009](009-servidor-de-overlays.md) | Servidor de overlays: recompensas, chat, música y widgets | F6 | Implementado |
 | [010](010-tts-sherpa-onnx-integrado.md) | TTS integrado: Sherpa-ONNX y Kokoro empaquetados | F4 | Implementado |
 | [011](011-musica-y-playlists.md) | Música y playlists: cliente propio de YouTube sin yt-dlp, cola, playlists y overlay de música | F7 | Aceptado |
@@ -66,4 +66,6 @@ flowchart LR
 | [015](015-verificacion-y-limpieza-del-prototipo.md) | Verificación unificada del workspace y retirada del prototipo Kick | Transversal | Implementado |
 | [016](016-interfaz-gpui-kit.md) | Interfaz de escritorio con GPUI Kit: arquitectura, pantallas, spike y plan de parches | F9 | Aceptado |
 | [017](017-sesion-y-po-token-de-youtube.md) | Sesión de YouTube Music y PO token con un webview de Windows (solo en papel, por si el registro de P66 lo pide) | F7 | Propuesta |
-| [017](017-gifs-de-giphy-en-el-chat.md) | Comando `!gif` con GIPHY en el chat | Transversal | Aceptado |
+| [018](018-gifs-de-giphy-en-el-chat.md) | Comando `!gif` con GIPHY en el chat | Transversal | Aceptado |
+| [020](019-distribucion.md) | Distribución: instalador con Inno Setup y actualizador propio | F10 | Propuesta |
+| [019](019-registro-y-reportes.md) | Pantallas de Registro y Reportes | F9 | Aceptado |

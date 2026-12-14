@@ -50,3 +50,10 @@ music-click-to-queue = Toca una carátula para ponerla otra vez en la cola.
 music-trending-title = Tendencias
 music-trending-empty = Todavía no hay suficientes reproducciones para un ranking.
 music-plays = { $count } reproducciones
+music-queue-remove = Quitar de la cola
+music-queue-save = Añadir a una playlist
+music-queue-no-playlists = Crea primero una playlist
+music-playlist-count = { $count ->
+    [one] { $count } canción
+   *[other] { $count } canciones
+}

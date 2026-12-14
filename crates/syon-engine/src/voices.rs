@@ -1,4 +1,4 @@
-//! Las voces que ve la interfaz: la lista, la descarga y la baja (ADR-0047). La voz elegida se guarda con
+//! Las voces que ve la interfaz: la lista, la descarga y la baja (ADR-0049). La voz elegida se guarda con
 //! [`crate::Engine::save_voice`] y se prueba con [`crate::Engine::preview_voice`].
 
 use syon_app::VoiceEntry;

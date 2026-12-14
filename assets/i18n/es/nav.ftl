@@ -6,6 +6,7 @@ nav-rewards = Recompensas
 nav-music = Música
 nav-voice = Voz
 nav-widgets = Widgets
+nav-logs = Registro
 nav-settings = Ajustes
 
 group-live = En directo

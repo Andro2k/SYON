@@ -37,7 +37,8 @@ use gpui_kit::{
 };
 use std::{ops::Range, rc::Rc};
 use syon_app::{
-    ChatCommand, MAX_COMMAND_COOLDOWN_SECONDS, MinimumChatRole, Settings, Widget, check_commands,
+    BuiltinCommand, BuiltinRule, ChatCommand, MAX_COMMAND_COOLDOWN_SECONDS, MinimumChatRole,
+    Settings, Widget, check_commands,
 };
 use syon_domain::Platform;
 use syon_engine::check_pattern;
@@ -233,55 +234,140 @@ fn role_tag(role: MinimumChatRole) -> Tag {
     tag.rounded_full().small().child(role_label(role))
 }
 
-/// Un comando que trae SYON, como fila de solo lectura. `enabled` dice si ahora responde.
-fn builtin(name: &str, response: String, enabled: bool, role: MinimumChatRole) -> ChatCommand {
-    ChatCommand {
-        name: name.to_owned(),
-        aliases: Vec::new(),
-        response,
+/// De dónde sale una fila de la tabla.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Origin {
+    /// Comando del usuario, con su posición en la lista completa.
+    Custom(usize),
+    /// Comando que trae SYON; `available` dice si su función está activada.
+    Builtin {
+        command: BuiltinCommand,
+        available: bool,
+    },
+}
+
+/// La regla que guarda lo editable de `command`.
+fn rule_of(command: &ChatCommand, enabled: bool) -> BuiltinRule {
+    BuiltinRule {
         enabled,
-        platforms: Vec::new(),
-        allowed_roles: match role {
-            MinimumChatRole::Everyone => Vec::new(),
-            role => vec![role],
-        },
-        pattern: None,
-        cooldown_seconds: 0,
+        aliases: command.aliases.clone(),
+        allowed_roles: command.allowed_roles.clone(),
+        platforms: command.platforms.clone(),
+        cooldown_seconds: command.cooldown_seconds,
     }
 }
 
-/// Los comandos de la música, los widgets y `!gif`, con los nombres de los ajustes.
-fn builtin_commands(settings: &Settings, gif_role: Option<MinimumChatRole>) -> Vec<ChatCommand> {
+/// Los roles que alcanzan `minimum`, para mostrar el permiso de fábrica.
+fn default_roles(minimum: MinimumChatRole) -> Vec<MinimumChatRole> {
+    use MinimumChatRole::{Broadcaster, Everyone, Moderator, Subscriber, Vip};
+    match minimum {
+        Everyone => Vec::new(),
+        Subscriber => vec![Subscriber, Vip, Moderator],
+        Vip => vec![Vip, Moderator],
+        Moderator => vec![Moderator],
+        Broadcaster => vec![Broadcaster],
+    }
+}
+
+/// La fila de un comando integrado: nombre y respuesta fijos, y lo demás según su regla o de fábrica.
+fn builtin(
+    settings: &Settings,
+    command: BuiltinCommand,
+    name: &str,
+    response: String,
+    available: bool,
+    role: MinimumChatRole,
+) -> (Origin, ChatCommand) {
+    let rule = settings.chat.builtins.get(&command).cloned();
+    let rule = rule.unwrap_or_else(|| BuiltinRule {
+        enabled: true,
+        aliases: Vec::new(),
+        allowed_roles: default_roles(role),
+        platforms: Vec::new(),
+        cooldown_seconds: if command == BuiltinCommand::Gif {
+            10
+        } else {
+            0
+        },
+    });
+    let row = ChatCommand {
+        name: name.to_owned(),
+        aliases: rule.aliases,
+        response,
+        enabled: available && rule.enabled,
+        platforms: rule.platforms,
+        allowed_roles: rule.allowed_roles,
+        pattern: None,
+        cooldown_seconds: rule.cooldown_seconds,
+    };
+    (Origin::Builtin { command, available }, row)
+}
+
+/// Los comandos de la música, los widgets, la voz y `!gif`, con los nombres de los ajustes.
+fn builtin_commands(
+    settings: &Settings,
+    gif_role: Option<MinimumChatRole>,
+) -> Vec<(Origin, ChatCommand)> {
+    use BuiltinCommand as B;
     let everyone = MinimumChatRole::Everyone;
     let moderator = MinimumChatRole::Moderator;
     let names = &settings.music.commands;
-    let mut commands: Vec<ChatCommand> = [
-        (&names.request, t!("commands-builtin-request"), everyone),
-        (&names.song, t!("commands-builtin-song"), everyone),
-        (&names.playlist, t!("commands-builtin-playlist"), everyone),
-        (&names.volume, t!("commands-builtin-volume"), everyone),
-        (&names.skip, t!("commands-builtin-skip"), moderator),
-        (&names.pause, t!("commands-builtin-pause"), moderator),
-        (&names.resume, t!("commands-builtin-resume"), moderator),
+    let mut rows: Vec<(Origin, ChatCommand)> = [
+        (
+            B::Request,
+            &names.request,
+            t!("commands-builtin-request"),
+            everyone,
+        ),
+        (B::Song, &names.song, t!("commands-builtin-song"), everyone),
+        (
+            B::Playlist,
+            &names.playlist,
+            t!("commands-builtin-playlist"),
+            everyone,
+        ),
+        (
+            B::Volume,
+            &names.volume,
+            t!("commands-builtin-volume"),
+            everyone,
+        ),
+        (B::Skip, &names.skip, t!("commands-builtin-skip"), moderator),
+        (
+            B::Pause,
+            &names.pause,
+            t!("commands-builtin-pause"),
+            moderator,
+        ),
+        (
+            B::Resume,
+            &names.resume,
+            t!("commands-builtin-resume"),
+            moderator,
+        ),
     ]
     .into_iter()
-    .map(|(name, text, role)| builtin(name, text, settings.music.enabled, role))
+    .map(|(command, name, text, role)| {
+        builtin(settings, command, name, text, settings.music.enabled, role)
+    })
     .collect();
 
     let widgets = &settings.overlay.widgets;
-    commands.extend(
+    rows.extend(
         [
-            (Widget::Shoutout, &widgets.shoutout_command),
-            (Widget::EmoteCombo, &widgets.combo_command),
-            (Widget::Deaths, &widgets.death_command),
-            (Widget::Score, &widgets.score_command),
-            (Widget::Chatters, &widgets.chatters_command),
-            (Widget::Timer, &widgets.timer_command),
-            (Widget::Stopwatch, &widgets.stopwatch_command),
+            (B::Shoutout, Widget::Shoutout, &widgets.shoutout_command),
+            (B::Combo, Widget::EmoteCombo, &widgets.combo_command),
+            (B::Deaths, Widget::Deaths, &widgets.death_command),
+            (B::Score, Widget::Score, &widgets.score_command),
+            (B::Chatters, Widget::Chatters, &widgets.chatters_command),
+            (B::Timer, Widget::Timer, &widgets.timer_command),
+            (B::Stopwatch, Widget::Stopwatch, &widgets.stopwatch_command),
         ]
         .into_iter()
-        .map(|(widget, name)| {
+        .map(|(command, widget, name)| {
             builtin(
+                settings,
+                command,
                 name,
                 format!("{}: {}", widget_title(widget), widget_description(widget)),
                 settings.overlay.enabled && widgets.is_enabled(widget),
@@ -289,19 +375,29 @@ fn builtin_commands(settings: &Settings, gif_role: Option<MinimumChatRole>) -> V
             )
         }),
     );
-    commands.push(builtin(
+    rows.push(builtin(
+        settings,
+        B::Tts,
+        "tts",
+        t!("commands-builtin-tts"),
+        settings.tts.enabled && settings.tts.use_command,
+        settings.tts.min_role,
+    ));
+    rows.push(builtin(
+        settings,
+        B::Gif,
         "gif",
         t!("commands-builtin-gif"),
         gif_role.is_some(),
         gif_role.unwrap_or_default(),
     ));
-    commands
+    rows
 }
 
 /// Datos y dibujo de la tabla de comandos.
 struct CommandsTable {
-    /// Comandos visibles; los propios llevan su posición en la lista completa y los integrados, `None`.
-    rows: Vec<(Option<usize>, ChatCommand)>,
+    /// Comandos visibles, cada uno con su origen.
+    rows: Vec<(Origin, ChatCommand)>,
     /// Cuántos comandos hay antes de filtrar.
     total: usize,
     prefix: String,
@@ -393,6 +489,50 @@ impl CommandsTable {
                     .ok();
             })
             .into_any_element()
+    }
+
+    fn builtin_switch(
+        &self,
+        key: usize,
+        command: BuiltinCommand,
+        available: bool,
+        enabled: bool,
+    ) -> AnyElement {
+        let view = self.view.clone();
+        Switch::new(("command-builtin", key))
+            .checked(enabled)
+            .disabled(!available)
+            .on_click(move |enabled: &bool, _, cx| {
+                let enabled = *enabled;
+                view.update(cx, |this, cx| {
+                    this.set_builtin_enabled(command, enabled, cx);
+                })
+                .ok();
+            })
+            .into_any_element()
+    }
+
+    /// Los integrados solo se editan: no se pueden eliminar.
+    fn builtin_menu(&self, key: usize, command: BuiltinCommand) -> AnyElement {
+        let view = self.view.clone();
+        pressable(
+            ("press-builtin-options", key),
+            Button::new(("builtin-options", key))
+                .ghost()
+                .small()
+                .icon(IconName::Ellipsis)
+                .accessibility_label(t!("commands-options"))
+                .dropdown_menu(move |menu, _, _| {
+                    let edit = view.clone();
+                    menu.item(PopupMenuItem::new(t!("commands-edit")).on_click(
+                        move |_, window, cx| {
+                            edit.update(cx, |this, cx| this.open_builtin(command, window, cx))
+                                .ok();
+                        },
+                    ))
+                }),
+        )
+        .into_any_element()
     }
 
     fn options_menu(&self, index: usize) -> AnyElement {
@@ -487,19 +627,22 @@ impl TableDelegate for CommandsTable {
         _: &mut Window,
         _: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        let Some((index, command)) = self.rows.get(row_ix) else {
+        let Some((origin, command)) = self.rows.get(row_ix) else {
             return div().into_any_element();
         };
-        let index = *index;
+        let origin = *origin;
         // Las filas integradas no tienen posición propia: sus elementos se identifican por la fila.
-        let key = index.unwrap_or(self.total + row_ix);
+        let key = match origin {
+            Origin::Custom(index) => index,
+            Origin::Builtin { .. } => self.total + row_ix,
+        };
         let text = |text: String| div().truncate().child(SharedString::from(text));
         match col_ix {
             NAME => h_flex()
                 .gap_1()
                 .overflow_hidden()
                 .child(text(format!("{}{}", self.prefix, command.name)).font_semibold())
-                .when(index.is_none(), |this| {
+                .when(matches!(origin, Origin::Builtin { .. }), |this| {
                     this.child(
                         Tag::secondary()
                             .rounded_full()
@@ -510,13 +653,15 @@ impl TableDelegate for CommandsTable {
                 .into_any_element(),
             RESPONSE => text(command.response.clone()).into_any_element(),
             ALIASES => text(self.aliases(command)).into_any_element(),
+            // A toda la altura de la celda: si no, la fila de etiquetas queda pegada arriba.
             ROLE => h_flex()
+                .h_full()
                 .gap_1()
                 .overflow_hidden()
                 .children(shown_roles(command).into_iter().map(role_tag))
                 .into_any_element(),
             PLATFORM => {
-                let mut row = h_flex().gap_2();
+                let mut row = h_flex().h_full().gap_2();
                 for (slot, platform) in PLATFORMS.into_iter().enumerate() {
                     if command.platforms.is_empty() || command.platforms.contains(&platform) {
                         let (name, icon, color) = brand(platform);
@@ -530,24 +675,25 @@ impl TableDelegate for CommandsTable {
                 }
                 row.into_any_element()
             }
-            COOLDOWN if index.is_none() => text("-".to_owned()).into_any_element(),
             COOLDOWN => text(format!("{} s", command.cooldown_seconds)).into_any_element(),
-            ENABLED => match index {
-                Some(index) => self.enabled_switch(index, command.enabled),
-                None => Switch::new(("command-builtin", key))
-                    .checked(command.enabled)
-                    .disabled(true)
-                    .into_any_element(),
+            ENABLED => match origin {
+                Origin::Custom(index) => self.enabled_switch(index, command.enabled),
+                Origin::Builtin {
+                    command: builtin,
+                    available,
+                } => self.builtin_switch(key, builtin, available, command.enabled),
             },
-            _ => index.map_or_else(
-                || div().into_any_element(),
-                |index| self.options_menu(index),
-            ),
+            _ => match origin {
+                Origin::Custom(index) => self.options_menu(index),
+                Origin::Builtin {
+                    command: builtin, ..
+                } => self.builtin_menu(key, builtin),
+            },
         }
     }
 
     fn cell_label(&self, row_ix: usize, col_ix: usize, _: &App) -> Option<SharedString> {
-        let (index, command) = self.rows.get(row_ix)?;
+        let (_, command) = self.rows.get(row_ix)?;
         let label = match col_ix {
             NAME => format!("{}{}", self.prefix, command.name),
             RESPONSE => command.response.clone(),
@@ -557,7 +703,6 @@ impl TableDelegate for CommandsTable {
                 .map(role_label)
                 .collect::<Vec<_>>()
                 .join(", "),
-            COOLDOWN if index.is_none() => "-".to_owned(),
             COOLDOWN => format!("{} s", command.cooldown_seconds),
             _ => return None,
         };
@@ -659,8 +804,8 @@ impl CommandsView {
         let rows = commands
             .into_iter()
             .enumerate()
-            .map(|(index, command)| (Some(index), command))
-            .chain(builtins.into_iter().map(|command| (None, command)))
+            .map(|(index, command)| (Origin::Custom(index), command))
+            .chain(builtins)
             .filter(|(_, command)| is_shown(command, filters, &query, &prefix))
             .collect();
         self.table.update(cx, |table, cx| {
@@ -709,6 +854,64 @@ impl CommandsView {
             .err()
             .map(|error| error.to_string());
         cx.notify();
+    }
+
+    /// La fila de un comando integrado tal como está ahora.
+    fn builtin_row(&self, builtin: BuiltinCommand, cx: &App) -> Option<ChatCommand> {
+        let settings = &self.state.read(cx).settings.settings;
+        let mut command = builtin_commands(settings, self.bridge.gif_role())
+            .into_iter()
+            .find_map(|(origin, command)| match origin {
+                Origin::Builtin { command: found, .. } if found == builtin => Some(command),
+                _ => None,
+            })?;
+        // La fila muestra si responde ahora; lo que se edita es la regla.
+        command.enabled = settings
+            .chat
+            .builtins
+            .get(&builtin)
+            .is_none_or(|rule| rule.enabled);
+        Some(command)
+    }
+
+    fn set_builtin_enabled(
+        &mut self,
+        builtin: BuiltinCommand,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(command) = self.builtin_row(builtin, cx) else {
+            return;
+        };
+        self.error = self
+            .bridge
+            .save_builtin(builtin, rule_of(&command, enabled))
+            .err()
+            .map(|error| error.to_string());
+        cx.notify();
+    }
+
+    fn open_builtin(
+        &mut self,
+        builtin: BuiltinCommand,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(command) = self.builtin_row(builtin, cx) else {
+            return;
+        };
+        let (state, bridge) = (self.state.clone(), Rc::clone(&self.bridge));
+        let form = cx.new(|cx| {
+            let mut form = CommandForm::new(state, bridge, None, Some(command), window, cx);
+            form.builtin = Some(builtin);
+            form
+        });
+        window.open_dialog(cx, move |dialog, _, _| {
+            dialog
+                .title(t!("commands-edit-title"))
+                .width(px(560.0))
+                .child(form.clone())
+        });
     }
 
     fn open_form(&mut self, index: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
@@ -838,6 +1041,8 @@ struct CommandForm {
     state: Entity<UiState>,
     bridge: Rc<EngineBridge>,
     index: Option<usize>,
+    /// El comando integrado que se edita; su nombre y su respuesta no cambian.
+    builtin: Option<BuiltinCommand>,
     /// Pestaña visible: 0 es General y 1 es Avanzado.
     tab: usize,
     name: Entity<InputState>,
@@ -934,6 +1139,7 @@ impl CommandForm {
             state,
             bridge,
             index,
+            builtin: None,
             tab: 0,
             name,
             aliases,
@@ -1007,6 +1213,9 @@ impl CommandForm {
     fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let prefix = self.state.read(cx).settings.settings.chat.prefix.clone();
         let result = self.command(cx).and_then(|command| {
+            if let Some(builtin) = self.builtin {
+                return self.save_builtin(builtin, &prefix, &command, cx);
+            }
             let commands = with_command(current(&self.state, cx), self.index, command);
             check_commands(&prefix, &commands)?;
             self.bridge
@@ -1020,6 +1229,39 @@ impl CommandForm {
                 cx.notify();
             }
         }
+    }
+
+    /// Valida los alias de un integrado contra los demás nombres y guarda su regla.
+    fn save_builtin(
+        &self,
+        builtin: BuiltinCommand,
+        prefix: &str,
+        command: &ChatCommand,
+        cx: &App,
+    ) -> Result<(), String> {
+        check_commands(prefix, std::slice::from_ref(command))?;
+        let settings = &self.state.read(cx).settings.settings;
+        let others: Vec<ChatCommand> = builtin_commands(settings, self.bridge.gif_role())
+            .into_iter()
+            .filter(|(origin, _)| {
+                !matches!(origin, Origin::Builtin { command: other, .. } if *other == builtin)
+            })
+            .map(|(_, other)| other)
+            .chain(current(&self.state, cx))
+            .collect();
+        let taken = command.aliases.iter().find(|alias| {
+            others.iter().any(|other| {
+                std::iter::once(&other.name)
+                    .chain(&other.aliases)
+                    .any(|name| name.eq_ignore_ascii_case(alias))
+            })
+        });
+        if let Some(alias) = taken {
+            return Err(t!("commands-builtin-alias-taken", name = alias.as_str()));
+        }
+        self.bridge
+            .save_builtin(builtin, rule_of(command, command.enabled))
+            .map_err(|error| error.to_string())
     }
 
     fn platform_boxes(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1107,11 +1349,24 @@ impl CommandForm {
         v_flex()
             .gap_2()
             .child(label(t!("commands-name")))
-            .child(Input::new(&self.name).prefix(div().text_color(muted).child(prefix)))
+            .child(
+                Input::new(&self.name)
+                    .prefix(div().text_color(muted).child(prefix))
+                    .disabled(self.builtin.is_some()),
+            )
             .child(label(t!("commands-response")))
-            .child(Textarea::new(&self.response).token(|token, _, _| InputToken::new(token)))
-            .child(self.variable_buttons(cx))
-            .child(self.preview(cx))
+            .map(|this| {
+                if self.builtin.is_some() {
+                    let response = self.response.read(cx).value().to_string();
+                    this.child(div().text_sm().text_color(muted).child(response))
+                } else {
+                    this.child(
+                        Textarea::new(&self.response).token(|token, _, _| InputToken::new(token)),
+                    )
+                    .child(self.variable_buttons(cx))
+                    .child(self.preview(cx))
+                }
+            })
             .child(
                 h_flex()
                     .gap_3()
@@ -1153,15 +1408,17 @@ impl CommandForm {
             .child(Input::new(&self.aliases).disabled(self.use_pattern))
             .child(label(t!("commands-platforms")))
             .child(self.platform_boxes(cx))
-            .child(
-                Checkbox::new("command-use-pattern")
-                    .label(t!("commands-use-pattern"))
-                    .checked(self.use_pattern)
-                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
-                        this.use_pattern = *checked;
-                        cx.notify();
-                    })),
-            )
+            .when(self.builtin.is_none(), |this| {
+                this.child(
+                    Checkbox::new("command-use-pattern")
+                        .label(t!("commands-use-pattern"))
+                        .checked(self.use_pattern)
+                        .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                            this.use_pattern = *checked;
+                            cx.notify();
+                        })),
+                )
+            })
             .when(self.use_pattern, |this| {
                 this.child(Textarea::new(&self.pattern))
                     .child(

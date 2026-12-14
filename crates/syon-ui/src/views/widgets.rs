@@ -7,6 +7,7 @@
 
 use crate::i18n::t;
 use crate::press::pressable;
+use crate::views::grid_fillers;
 use crate::{
     assets::brand,
     bridge::EngineBridge,
@@ -598,7 +599,8 @@ impl WidgetsView {
             .position(|w| *w == widget)
             .unwrap_or_default();
         v_flex()
-            .w(px(CARD_WIDTH))
+            .flex_1()
+            .min_w(px(CARD_WIDTH))
             .h(px(CARD_HEIGHT))
             .border_1()
             .border_color(border)
@@ -691,7 +693,14 @@ impl Render for WidgetsView {
                 v_flex()
                     .gap_2()
                     .child(div().font_semibold().child(t!("widgets-all")))
-                    .child(h_flex().flex_wrap().items_start().gap_4().children(cards)),
+                    .child(
+                        h_flex()
+                            .flex_wrap()
+                            .items_start()
+                            .gap_4()
+                            .children(cards)
+                            .children(grid_fillers(CARD_WIDTH)),
+                    ),
             )
             .into_any_element()
     }

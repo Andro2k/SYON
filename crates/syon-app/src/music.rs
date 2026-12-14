@@ -441,6 +441,30 @@ impl MusicQueue {
         self.upcoming.get(position.checked_sub(1)?)
     }
 
+    /// Quita la pista que espera en `position` (desde 1) si sigue siendo `id`. La cola avanza sola,
+    /// así que una orden dada sobre una lista vieja no debe tocar otra pista.
+    pub fn remove_at(&mut self, position: usize, id: &VideoId) -> Option<QueueEntry> {
+        let index = position.checked_sub(1)?;
+        if self.upcoming.get(index)?.track.id != *id {
+            return None;
+        }
+        self.upcoming.remove(index)
+    }
+
+    /// Lleva la pista que espera en `from` a la posición `to` (ambas desde 1) si en `from` sigue
+    /// `id`. Un `to` mayor que la cola la deja al final. Devuelve si se movió.
+    pub fn move_entry(&mut self, from: usize, id: &VideoId, to: usize) -> bool {
+        if to == 0 || from == to {
+            return false;
+        }
+        let Some(entry) = self.remove_at(from, id) else {
+            return false;
+        };
+        let index = (to - 1).min(self.upcoming.len());
+        self.upcoming.insert(index, entry);
+        true
+    }
+
     /// Las posiciones, desde 1, de las pistas que esperan y pidió esa persona.
     pub fn positions_of(&self, requester: &Requester) -> Vec<usize> {
         let key = requester.key();
@@ -1307,5 +1331,40 @@ mod tests {
             .contains("1 s")
         );
         assert!(QueryError::ForeignLink.to_string().contains("YouTube"));
+    }
+
+    #[test]
+    fn mover_y_quitar_solo_tocan_la_pista_indicada() {
+        let mut queue = MusicQueue::new(MusicLimits {
+            max_queue_size: 10,
+            max_user_songs: 10,
+            user_cooldown: Duration::ZERO,
+            max_song_duration: Duration::from_secs(600),
+        });
+        let track = |id: &str| Track {
+            id: VideoId::parse(id).unwrap(),
+            title: id.to_owned(),
+            artist: String::new(),
+            duration: Duration::from_secs(60),
+            thumbnail: None,
+        };
+        let (a, b, c) = ("aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc");
+        assert_eq!(queue.enqueue_front([track(a), track(b), track(c)]), 3);
+        let order = |queue: &MusicQueue| -> Vec<String> {
+            queue
+                .upcoming()
+                .map(|entry| entry.track.title.clone())
+                .collect()
+        };
+
+        assert!(queue.move_entry(1, &track(a).id, 3));
+        assert_eq!(order(&queue), [b, c, a]);
+        assert!(queue.move_entry(3, &track(a).id, 1));
+        assert_eq!(order(&queue), [a, b, c]);
+        assert!(!queue.move_entry(1, &track(b).id, 2), "la lista ya cambió");
+        assert!(queue.remove_at(2, &track(a).id).is_none());
+        assert!(queue.remove_at(0, &track(a).id).is_none());
+        assert!(queue.remove_at(2, &track(b).id).is_some());
+        assert_eq!(order(&queue), [a, c]);
     }
 }

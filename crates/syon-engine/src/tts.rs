@@ -6,8 +6,9 @@
 
 use crate::{
     EventBus,
+    builtin::{BuiltinCooldowns, invokes, permits},
     chat::SenderRegistry,
-    commands::{authorized, contains_any, is_ignored},
+    commands::{authorized, contains_any, is_ignored, parse_command},
 };
 use std::{
     collections::VecDeque,
@@ -22,8 +23,8 @@ use std::{
     time::{Duration, Instant},
 };
 use syon_app::{
-    AudioClip, AudioPlayer, ChatSettings, MAX_SPEECH_CHARS, PlayError, SpeechText, SynthFuture,
-    TtsEngine, TtsError, TtsSettings,
+    AudioClip, AudioPlayer, BuiltinCommand, ChatSettings, MAX_SPEECH_CHARS, PlayError, SpeechText,
+    SynthFuture, TtsEngine, TtsError, TtsSettings,
 };
 use syon_domain::{ChatEmote, Event, EventKind};
 use syon_tts_rodio::RodioPlayer;
@@ -354,14 +355,17 @@ impl TtsService {
         let mut receiver = bus.subscribe("tts_chat", 256);
         let handle = self.handle.clone();
         self.tasks.push(runtime.spawn(async move {
+            let mut cooldowns = BuiltinCooldowns::default();
             while let Some(event) = receiver.recv().await {
                 let text = {
                     let tts = tts.borrow();
-                    if !tts.read_chat {
+                    if !tts.read_chat && !tts.use_command {
                         continue;
                     }
                     let chat = chat.borrow();
-                    speech_for(&tts, &chat, &event, &sent)
+                    speech_for(&tts, &chat, &event, &sent).filter(|_| {
+                        !tts.use_command || admit_command(&mut cooldowns, &chat, &event)
+                    })
                 };
                 if let Some(text) = text {
                     // El texto ya pasó la limpieza: solo falla si no queda nada que leer.
@@ -577,7 +581,7 @@ pub(crate) fn speech_for(
 ) -> Option<String> {
     if let EventKind::Chat(message) = &event.kind
         && message.is_self == Some(true)
-        && tts.read_own_messages
+        && (tts.read_own_messages || tts.use_command)
         && sent.consume_own_echo(event.platform, message)
     {
         return None;
@@ -592,7 +596,8 @@ pub(crate) fn speech_for(
 /// - su plataforma está en `[tts] platforms` (vacío admite todas), su autor alcanza `min_role` y no
 ///   está en `ignored_users`;
 /// - no contiene ninguna de las `blocked_phrases` de `[chat]` (el criterio del diseño 005);
-/// - no empieza por el prefijo de comando de `[chat]`, que tiene su propio camino;
+/// - no empieza por el prefijo de comando de `[chat]`, que tiene su propio camino; con `use_command` es al revés:
+///   solo se lee lo que sigue a `!tts`;
 /// - después de limpiarlo queda algo con letras o números.
 pub(crate) fn chat_speech(tts: &TtsSettings, chat: &ChatSettings, event: &Event) -> Option<String> {
     let EventKind::Chat(message) = &event.kind else {
@@ -600,25 +605,38 @@ pub(crate) fn chat_speech(tts: &TtsSettings, chat: &ChatSettings, event: &Event)
     };
     match message.is_self {
         Some(false) => {}
-        Some(true) if tts.read_own_messages => {}
+        Some(true) if tts.read_own_messages || tts.use_command => {}
         _ => return None,
     }
     if !tts.platforms.is_empty() && !tts.platforms.contains(&event.platform) {
         return None;
     }
-    if !authorized(tts.min_role, message.roles) || is_ignored(&tts.ignored_users, message) {
+    let allowed = if tts.use_command {
+        let builtin = BuiltinCommand::Tts;
+        permits(chat, builtin, event.platform, message, tts.min_role)
+    } else {
+        authorized(tts.min_role, message.roles)
+    };
+    if !allowed || is_ignored(&tts.ignored_users, message) {
         return None;
     }
     if contains_any(&chat.blocked_phrases, &message.text.to_lowercase()) {
         return None;
     }
-    if !chat.prefix.is_empty() && message.text.trim_start().starts_with(&chat.prefix) {
+    // Los emotes se quitan antes de separar el comando: sus posiciones son las del mensaje entero.
+    let readable = without_emotes(&message.text, &message.emotes);
+    let body = if tts.use_command {
+        let (name, args) = parse_command(&chat.prefix, &readable)?;
+        if !invokes(chat, BuiltinCommand::Tts, "tts", name) {
+            return None;
+        }
+        args
+    } else if !chat.prefix.is_empty() && message.text.trim_start().starts_with(&chat.prefix) {
         return None;
-    }
-    let spoken = clean(
-        &without_emotes(&message.text, &message.emotes),
-        tts.max_chars.min(MAX_SPEECH_CHARS),
-    )?;
+    } else {
+        readable.as_str()
+    };
+    let spoken = clean(body, tts.max_chars.min(MAX_SPEECH_CHARS))?;
     if !tts.read_author {
         return Some(spoken);
     }
@@ -628,6 +646,16 @@ pub(crate) fn chat_speech(tts: &TtsSettings, chat: &ChatSettings, event: &Event)
         None => spoken,
     };
     Some(text.chars().take(MAX_SPEECH_CHARS).collect())
+}
+
+/// Aplica la espera por usuario de `!tts`.
+fn admit_command(cooldowns: &mut BuiltinCooldowns, chat: &ChatSettings, event: &Event) -> bool {
+    let EventKind::Chat(message) = &event.kind else {
+        return false;
+    };
+    let user = message.author_id.as_deref().unwrap_or(&message.author.name);
+    let now = std::time::Instant::now();
+    cooldowns.admit(chat, BuiltinCommand::Tts, event.platform, user, now)
 }
 
 /// El texto sin los emotes, que no se leen (como los emojis). Cada emote se sustituye por un espacio para que
@@ -1016,6 +1044,20 @@ mod tests {
         let mut settings = ChatSettings::default();
         change(&mut settings);
         settings
+    }
+
+    #[test]
+    fn con_use_command_solo_se_lee_lo_que_sigue_a_tts() {
+        let tts = tts_with(|tts| tts.use_command = true);
+        let chat = ChatSettings::default();
+        let read = |text| {
+            let event = chat_event(Platform::Kick, "ana", Some(false), text);
+            chat_speech(&tts, &chat, &event)
+        };
+        assert_eq!(read("!tts hola"), Some("hola".to_owned()));
+        assert_eq!(read("hola"), None);
+        assert_eq!(read("!sr hola"), None);
+        assert_eq!(read("!tts"), None);
     }
 
     fn speech(event: &Event) -> Option<String> {

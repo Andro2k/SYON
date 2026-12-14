@@ -1,9 +1,10 @@
-//! Comando `!gif` ([diseño 017](../../../docs/designs/017-gifs-de-giphy-en-el-chat.md)): escucha el chat, aplica
+//! Comando `!gif` ([diseño 018](../../../docs/designs/018-gifs-de-giphy-en-el-chat.md)): escucha el chat, aplica
 //! filtros, rol y esperas, y anuncia el GIF cuando llega. La red va en su propia tarea, así que el bus no espera.
 
 use crate::{
     EventBus,
-    commands::{authorized, filtered, parse_command},
+    builtin::{invokes, permits},
+    commands::{filtered, may_give_commands, parse_command},
 };
 use std::{
     collections::{HashMap, VecDeque},
@@ -11,7 +12,9 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use syon_app::{ChatSettings, GifConfig, GifSearch, MinimumChatRole};
+use syon_app::{
+    BuiltinCommand, ChatSettings, GifConfig, GifSearch, MinimumChatRole, giphy_link_id,
+};
 use syon_assets_http::HttpGifSearch;
 use syon_domain::{Event, EventKind, MessageId, Platform};
 use tokio::{
@@ -49,6 +52,8 @@ struct Request {
     message_id: MessageId,
     user: String,
     query: String,
+    /// Espera de este usuario hasta su siguiente GIF.
+    cooldown: Duration,
 }
 
 /// Límites del comando: la cuota por hora de GIPHY y una espera corta, global y por usuario.
@@ -60,9 +65,9 @@ struct Cooldowns {
 }
 
 impl Cooldowns {
-    fn admit(&mut self, user: &str, now: Instant) -> bool {
+    fn admit(&mut self, user: &str, now: Instant, user_cooldown: Duration) -> bool {
         self.users
-            .retain(|_, at| now.duration_since(*at) < USER_COOLDOWN);
+            .retain(|_, at| now.duration_since(*at) < user_cooldown);
         while self
             .recent
             .front()
@@ -120,7 +125,7 @@ impl GifService {
                 let Some(request) = request else {
                     continue;
                 };
-                if !cooldowns.admit(&request.user, Instant::now()) {
+                if !cooldowns.admit(&request.user, Instant::now(), request.cooldown) {
                     log::debug!("gif: petición descartada por la espera");
                     continue;
                 }
@@ -163,27 +168,51 @@ impl Drop for GifService {
     }
 }
 
+/// Lo que se pide tras `!gif`: un enlace de GIPHY entero o un texto de búsqueda recortado. Un enlace a otro sitio
+/// no se busca.
+fn command_query(args: &str) -> Option<String> {
+    if giphy_link_id(args).is_some() {
+        return Some(args.to_owned());
+    }
+    if args.is_empty() || args.contains("://") {
+        return None;
+    }
+    Some(args.chars().take(MAX_QUERY_CHARS).collect())
+}
+
 fn gif_request(config: &GifConfig, chat: &ChatSettings, event: &Event) -> Option<Request> {
     let EventKind::Chat(message) = &event.kind else {
         return None;
     };
-    if message.is_self != Some(false)
+    let gif = BuiltinCommand::Gif;
+    // Un enlace de GIPHY suelto vale como `!gif <enlace>`. El streamer puede pegarlo: SYON solo lo muestra.
+    let text = message.text.trim();
+    let bare_link = giphy_link_id(text).is_some();
+    let own_link = bare_link && message.is_self == Some(true);
+    if !(may_give_commands(message, &chat.prefix) || own_link)
         || filtered(chat, message)
-        || !authorized(config.minimum_role, message.roles)
+        || !permits(chat, gif, event.platform, message, config.minimum_role)
     {
         return None;
     }
     let author = message.author_id.as_deref()?;
-    let (name, args) = parse_command(&chat.prefix, &message.text)?;
-    let query: String = args.trim().chars().take(MAX_QUERY_CHARS).collect();
-    if !name.eq_ignore_ascii_case(COMMAND) || query.is_empty() {
-        return None;
-    }
+    let query = if bare_link {
+        text.to_owned()
+    } else {
+        let (name, args) = parse_command(&chat.prefix, &message.text)?;
+        if !invokes(chat, gif, COMMAND, name) {
+            return None;
+        }
+        command_query(args.trim())?
+    };
     Some(Request {
         platform: event.platform,
         message_id: message.id.clone(),
         user: format!("{:?}:{author}", event.platform),
         query,
+        cooldown: chat.builtins.get(&gif).map_or(USER_COOLDOWN, |rule| {
+            Duration::from_secs(rule.cooldown_seconds)
+        }),
     })
 }
 
@@ -195,11 +224,11 @@ mod tests {
     fn un_usuario_puede_volver_a_pedir_tras_la_espera_corta() {
         let mut cooldowns = Cooldowns::default();
         let start = Instant::now();
-        assert!(cooldowns.admit("ana", start));
-        assert!(!cooldowns.admit("luis", start + Duration::from_secs(2)));
-        assert!(cooldowns.admit("luis", start + Duration::from_secs(3)));
-        assert!(!cooldowns.admit("ana", start + Duration::from_secs(9)));
-        assert!(cooldowns.admit("ana", start + Duration::from_secs(10)));
+        assert!(cooldowns.admit("ana", start, USER_COOLDOWN));
+        assert!(!cooldowns.admit("luis", start + Duration::from_secs(2), USER_COOLDOWN));
+        assert!(cooldowns.admit("luis", start + Duration::from_secs(3), USER_COOLDOWN));
+        assert!(!cooldowns.admit("ana", start + Duration::from_secs(9), USER_COOLDOWN));
+        assert!(cooldowns.admit("ana", start + Duration::from_secs(10), USER_COOLDOWN));
     }
 
     #[test]
@@ -207,9 +236,10 @@ mod tests {
         let mut cooldowns = Cooldowns::default();
         let start = Instant::now();
         for turn in 0..90 {
-            assert!(cooldowns.admit("ana", start + USER_COOLDOWN * turn));
+            let now = start + USER_COOLDOWN * turn;
+            assert!(cooldowns.admit("ana", now, USER_COOLDOWN));
         }
-        assert!(!cooldowns.admit("ana", start + Duration::from_secs(1000)));
-        assert!(cooldowns.admit("ana", start + HOUR));
+        assert!(!cooldowns.admit("ana", start + Duration::from_secs(1000), USER_COOLDOWN));
+        assert!(cooldowns.admit("ana", start + HOUR, USER_COOLDOWN));
     }
 }

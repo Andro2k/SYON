@@ -8,7 +8,8 @@
 
 use crate::{
     ChatHandle, EventBus,
-    commands::{ChatResponse, authorized, contains_any, is_ignored, parse_command, plain},
+    builtin::{BuiltinCooldowns, invokes, permits},
+    commands::{ChatResponse, contains_any, is_ignored, parse_command, plain},
     overlay_chat::is_command,
 };
 use std::{
@@ -16,13 +17,13 @@ use std::{
     time::{Duration, SystemTime},
 };
 use syon_app::{
-    ChatSettings, ChatterCount, ChatterDay, Countdown, DeathCounter, EmoteBurst, EmoteCombo,
-    EmoteRef, OverlayEvent, OverlayExplosionSettings, OverlayPublisher, OverlayWidgetsSettings,
-    PollState, Score, Settings, Shoutout, Stopwatch, TopChatters, Widget, WidgetEvent,
-    WidgetPersistentState, WidgetStateStore,
+    BuiltinCommand, ChatSettings, ChatterCount, ChatterDay, ClockPhase, Countdown, DeathCounter,
+    EmoteBurst, EmoteCombo, EmoteRef, OverlayEvent, OverlayExplosionSettings, OverlayPublisher,
+    OverlayWidgetsSettings, PollState, Score, Settings, Shoutout, Stopwatch, TopChatters, Widget,
+    WidgetEvent, WidgetPersistentState, WidgetStateStore,
 };
 use syon_domain::{ChatMessage, Event, EventKind, Platform, Timestamp};
-use tokio::{runtime::Handle, task::JoinHandle, time::MissedTickBehavior};
+use tokio::{runtime::Handle, sync::watch, task::JoinHandle, time::MissedTickBehavior};
 
 /// Capacidad de la cola de eventos de este consumidor.
 const QUEUE_CAPACITY: usize = 256;
@@ -74,6 +75,7 @@ pub(crate) struct WidgetState {
     last_burst_ms: Option<i64>,
     chatters_dirty: bool,
     published_day: i64,
+    builtin_cooldowns: BuiltinCooldowns,
 }
 
 impl WidgetState {
@@ -88,6 +90,7 @@ impl WidgetState {
             stopwatch: Stopwatch::new(),
             combos: [None, None],
             last_emote: None,
+            builtin_cooldowns: BuiltinCooldowns::default(),
             last_burst_ms: None,
             chatters_dirty: false,
             published_day: utc_day(now_ms),
@@ -171,8 +174,22 @@ impl WidgetState {
         if let Some((name, args)) = parse_command(&self.chat.prefix, &message.text)
             && let Some(kind) = self.command_kind(name)
         {
-            if self.may_command(kind, message) {
+            if self.may_command(kind, platform, message)
+                && self.builtin_cooldowns.admit(
+                    &self.chat,
+                    kind.builtin(),
+                    platform,
+                    message.author_id.as_deref().unwrap_or_default(),
+                    std::time::Instant::now(),
+                )
+            {
+                log::info!("widgets: comando {kind:?} de {platform:?} atendido");
                 self.run_command(kind, platform, message, args, now_ms, reaction);
+            } else {
+                log::info!(
+                    "widgets: comando {kind:?} de {platform:?} ignorado; requiere {:?} o está filtrado",
+                    self.widgets.minimum_role
+                );
             }
             return;
         }
@@ -342,20 +359,24 @@ impl WidgetState {
         ];
         table
             .into_iter()
-            .find(|(command, _)| command.to_lowercase() == name)
+            .find(|(command, kind)| {
+                command.to_lowercase() == name
+                    || invokes(&self.chat, kind.builtin(), command, &name)
+            })
             .map(|(_, kind)| kind)
             .filter(|kind| self.widgets.is_enabled(kind.widget()))
     }
 
     /// Permisos y filtros de `[chat]`. El propio streamer siempre puede (decisión D9); los usuarios
     /// ignorados y las frases bloqueadas valen para todos.
-    fn may_command(&self, _kind: CommandKind, message: &ChatMessage) -> bool {
+    fn may_command(&self, kind: CommandKind, platform: Platform, message: &ChatMessage) -> bool {
         if is_ignored(&self.chat.ignored_users, message)
             || contains_any(&self.chat.blocked_phrases, &message.text.to_lowercase())
         {
             return false;
         }
-        message.is_self == Some(true) || authorized(self.widgets.minimum_role, message.roles)
+        let role = self.widgets.minimum_role;
+        permits(&self.chat, kind.builtin(), platform, message, role)
     }
 
     fn run_command(
@@ -379,16 +400,15 @@ impl WidgetState {
     }
 
     fn shoutout(&self, platform: Platform, args: &str, reaction: &mut Reaction) {
-        let Some(channel) = args
-            .split_whitespace()
-            .next()
+        let (target, name) = shoutout_target(platform, args);
+        let Some(channel) = name
             .map(|word| word.trim_start_matches('@'))
             .filter(|word| valid_channel(word))
         else {
             log::debug!("widgets: shoutout sin un nombre de canal válido");
             return;
         };
-        let link = match platform {
+        let link = match target {
             Platform::Kick => format!("https://kick.com/{channel}"),
             Platform::Twitch => format!("https://www.twitch.tv/{channel}"),
         };
@@ -515,7 +535,7 @@ impl WidgetState {
                 self.countdown.stop();
                 Ok(())
             }
-            other => match parse_duration_ms(other) {
+            other => match parse_duration_ms(other).and_then(|_| spoken_duration_ms(args)) {
                 Some(duration) => self.countdown.start(duration, now_ms),
                 None => return,
             },
@@ -531,8 +551,14 @@ impl WidgetState {
     fn stopwatch_command(&mut self, args: &str, now_ms: i64, reaction: &mut Reaction) {
         let word = args.split_whitespace().next().unwrap_or("").to_lowercase();
         let result = match word.as_str() {
+            // Sin nada detrás, arranca, pausa o continúa según cómo esté.
+            "" => match self.stopwatch.snapshot().phase {
+                ClockPhase::Running => self.stopwatch.pause(now_ms),
+                ClockPhase::Paused => self.stopwatch.resume(now_ms),
+                _ => self.stopwatch.start(now_ms),
+            },
             "start" | "iniciar" => self.stopwatch.start(now_ms),
-            "pause" | "pausa" => self.stopwatch.pause(now_ms),
+            "pause" | "pausa" | "stop" | "parar" => self.stopwatch.pause(now_ms),
             "resume" | "reanudar" | "continuar" => self.stopwatch.resume(now_ms),
             "reset" | "reiniciar" => {
                 self.stopwatch.reset();
@@ -559,6 +585,20 @@ impl WidgetState {
             platforms: vec![platform],
             text,
         });
+    }
+}
+
+impl CommandKind {
+    fn builtin(self) -> BuiltinCommand {
+        match self {
+            Self::Shoutout => BuiltinCommand::Shoutout,
+            Self::Combo => BuiltinCommand::Combo,
+            Self::Deaths => BuiltinCommand::Deaths,
+            Self::Score => BuiltinCommand::Score,
+            Self::Chatters => BuiltinCommand::Chatters,
+            Self::Timer => BuiltinCommand::Timer,
+            Self::Stopwatch => BuiltinCommand::Stopwatch,
+        }
     }
 }
 
@@ -634,6 +674,23 @@ fn score_text(score: Score) -> String {
     )
 }
 
+/// `parse_duration_ms` de la primera palabra, admitiendo la unidad aparte (`5 min`).
+fn spoken_duration_ms(args: &str) -> Option<u64> {
+    let mut words = args.split_whitespace();
+    let first = words.next()?.to_lowercase();
+    let unit = match words.next().map(str::to_lowercase).as_deref() {
+        Some("h" | "hora" | "horas") => "h",
+        Some("m" | "min" | "minuto" | "minutos") => "m",
+        Some("s" | "seg" | "segundo" | "segundos") => "s",
+        _ => "",
+    };
+    if first.bytes().all(|b| b.is_ascii_digit()) {
+        parse_duration_ms(&format!("{first}{unit}"))
+    } else {
+        parse_duration_ms(&first)
+    }
+}
+
 /// Duración de un temporizador: segundos sueltos (`90`), unidades (`5m`, `1h30m`, `2m30s`) o `m:s` y
 /// `h:m:s`. Nada de cero ni de más de un día.
 fn parse_duration_ms(text: &str) -> Option<u64> {
@@ -691,6 +748,22 @@ fn valid_channel(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
+/// La plataforma del canal saludado y su nombre: `kick nombre` o `twitch nombre` la eligen; un nombre solo es un
+/// canal de `origin`.
+fn shoutout_target(origin: Platform, args: &str) -> (Platform, Option<&str>) {
+    let mut words = args.split_whitespace();
+    let first = words.next();
+    let chosen = match first {
+        Some(word) if word.eq_ignore_ascii_case("kick") => Some(Platform::Kick),
+        Some(word) if word.eq_ignore_ascii_case("twitch") => Some(Platform::Twitch),
+        _ => None,
+    };
+    match (chosen, words.next()) {
+        (Some(platform), Some(name)) => (platform, Some(name)),
+        _ => (origin, first),
+    }
+}
+
 /// Sustituye `{channel}` y `{link}` en una sola pasada.
 fn fill(template: &str, channel: &str, link: &str) -> String {
     let mut out = String::with_capacity(template.len());
@@ -744,6 +817,7 @@ impl WidgetService {
         store: Arc<dyn WidgetStateStore>,
         chat: ChatHandle,
         settings: &Settings,
+        rules: watch::Receiver<ChatSettings>,
     ) -> Self {
         let (persistent, persist) = match store.load() {
             Ok(state) => (state, true),
@@ -769,6 +843,7 @@ impl WidgetService {
                 tokio::select! {
                     event = receiver.recv() => {
                         let Some(event) = event else { break };
+                        state.chat.builtins.clone_from(&rules.borrow().builtins);
                         let reaction = state.handle(&event, event.received_at.as_unix_ms());
                         for widget_event in reaction.events {
                             publish(publisher.as_ref(), widget_event);
@@ -1736,6 +1811,7 @@ mod tests {
             store.clone(),
             ChatHandle::new(registry, runtime.handle().clone()),
             &settings(),
+            watch::channel(ChatSettings::default()).1,
         );
         Harness {
             _runtime: runtime,
@@ -1836,5 +1912,17 @@ mod tests {
         bus.publish(live_command("!death +"));
         assert!(!bus.stats().iter().any(|s| s.name == "widgets"));
         drop(_runtime);
+    }
+
+    #[test]
+    fn el_shoutout_admite_la_plataforma_antes_del_nombre() {
+        let origin = Platform::Kick;
+        assert_eq!(
+            shoutout_target(origin, "twitch abc"),
+            (Platform::Twitch, Some("abc"))
+        );
+        assert_eq!(shoutout_target(origin, "abc"), (origin, Some("abc")));
+        assert_eq!(shoutout_target(origin, "twitch"), (origin, Some("twitch")));
+        assert_eq!(spoken_duration_ms("5 min"), parse_duration_ms("5m"));
     }
 }
