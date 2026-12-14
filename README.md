@@ -186,7 +186,7 @@ canal. Al arrancar, SYON pregunta una vez a Kick y, si los ids no coinciden, lo 
 
 Los binarios oficiales para Windows estarán disponibles en [GitHub Releases](https://github.com/Andro2k/SYON/releases).
 
-Free code signing on Windows provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+El instalador no está firmado, así que Windows puede mostrar un aviso de SmartScreen («Más información» → «Ejecutar de todas formas»).
 
 
 ## Licencia
