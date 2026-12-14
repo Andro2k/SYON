@@ -5,6 +5,7 @@
 
 #![warn(missing_docs)]
 
+mod account;
 mod api;
 mod avatars;
 mod callback;
@@ -23,6 +24,7 @@ mod subscriptions;
 mod test_support;
 mod token;
 
+pub use account::own_account;
 pub use api::{
     CreatedSubscription, ListedSubscription, SentChat, SubscriptionList, SubscriptionRequest,
     TokenInfo, TwitchApi,

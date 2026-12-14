@@ -4,6 +4,7 @@
 
 #![warn(missing_docs)]
 
+mod accounts;
 mod avatars;
 mod builtin;
 mod chat;
@@ -40,6 +41,7 @@ mod webhooks;
 mod widget_layout;
 mod widgets;
 
+pub use accounts::Account;
 pub use chat::{ChatHandle, SendResult};
 pub use commands::check_pattern;
 pub use credentials::{AppCredentials, PlatformCredentials};
