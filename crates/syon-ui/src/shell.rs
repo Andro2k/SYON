@@ -16,6 +16,7 @@ use crate::{
         chat::ChatView,
         commands::CommandsView,
         dashboard::DashboardView,
+        logs::LogsView,
         music::MusicView,
         rewards::RewardsView,
         settings::{AppInfo, SettingsView},
@@ -61,6 +62,7 @@ const fn icon(destination: Destination) -> IconName {
         Destination::Music => IconName::Play,
         Destination::Voice => IconName::Mic,
         Destination::Widgets => IconName::LayoutDashboard,
+        Destination::Logs => IconName::ScrollText,
         Destination::Settings => IconName::Settings,
     }
 }
@@ -153,6 +155,7 @@ pub(crate) struct Shell {
     widgets: Entity<WidgetsView>,
     status: Entity<StatusInfo>,
     settings: Entity<SettingsView>,
+    logs: Entity<LogsView>,
     /// Los ajustes de la interfaz que ya se aplicaron (tema, idioma y segundo plano).
     applied_ui: UiSettings,
     _bridge: Rc<EngineBridge>,
@@ -212,6 +215,10 @@ impl Shell {
             let shell = cx.weak_entity();
             cx.new(|cx| DashboardView::new(state, shell, bridge, cx))
         };
+        let logs = {
+            let path = info.paths.log_file();
+            cx.new(|cx| LogsView::new(path, window, cx))
+        };
         let settings = {
             let bridge = Rc::clone(&bridge);
             cx.new(|cx| SettingsView::new(state, bridge, credentials, info, cx))
@@ -230,6 +237,7 @@ impl Shell {
             _bridge: bridge,
             _pump: pump,
             settings,
+            logs,
             applied_ui,
             _toasts: toasts,
             _ui: ui,
@@ -260,6 +268,9 @@ impl Shell {
 
     pub(crate) fn select(&mut self, destination: Destination, cx: &mut Context<Self>) {
         self.destination = destination;
+        self.logs.update(cx, |logs, cx| {
+            logs.set_active(destination == Destination::Logs, cx);
+        });
         cx.notify();
     }
 
@@ -284,10 +295,13 @@ impl Shell {
         let collapsed = self.collapsed;
         // Ajustes es un elemento de menú igual a los de arriba, con el mismo aspecto, la misma alineación a la izquierda y
         // la misma columna de iconos al plegar; solo va en el pie.
-        let settings = AnimatedMenu::new(vec![self.item(Destination::Settings, cx)])
-            .collapsed(collapsed)
-            .render("settings-menu", window, cx)
-            .into_any_element();
+        let settings = AnimatedMenu::new(vec![
+            self.item(Destination::Logs, cx),
+            self.item(Destination::Settings, cx),
+        ])
+        .collapsed(collapsed)
+        .render("settings-menu", window, cx)
+        .into_any_element();
         Sidebar::new("syon-sidebar")
             .w(px(SIDEBAR_WIDTH))
             .collapsible(true)
@@ -380,6 +394,10 @@ impl Render for Shell {
             Destination::Widgets => div()
                 .size_full()
                 .child(self.widgets.clone())
+                .into_any_element(),
+            Destination::Logs => div()
+                .size_full()
+                .child(self.logs.clone())
                 .into_any_element(),
             Destination::Settings => div()
                 .size_full()

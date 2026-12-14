@@ -1,0 +1,12 @@
+# Pantalla de Registro.
+logs-search = Buscar en el registro…
+logs-run = Ejecución
+logs-level-all = Todos los niveles
+logs-level-info = Información o más
+logs-level-warn = Avisos y errores
+logs-level-error = Solo errores
+logs-origin-all = Todos los orígenes
+logs-follow = Seguir
+logs-copy = Copiar
+logs-folder = Abrir carpeta
+logs-empty = No hay entradas que mostrar.
