@@ -1,6 +1,6 @@
-# Diseño 019: distribución (instalador y actualizador)
+# Diseño 020: distribución (instalador y actualizador)
 
-- Estado: Propuesta
+- Estado: Aceptado (el autor lo aceptó el 2026-12-14; SignPath no se concedió, ver D6)
 - Fase: F10
 - Fecha: 2026-12-14
 - Origen: petición del autor. Ya eligió Inno Setup con actualizador propio y que la persona no descargue nada aparte.
@@ -38,27 +38,22 @@ El engine ya busca el modelo en esa carpeta, así que no cambia. El acceso direc
 
 Los siete archivos del modelo y la licencia se publican como adjuntos de un release propio,
 `modelo-voz-supertonic-3-int8-2026-05-11`, **marcado como preliminar** para que GitHub no lo dé como la última
-versión de SYON. Tamaños y SHA-256 salen del [manifiesto](../tts-package-manifest.example.json) (unos 145 MB); una
-prueba de `xtask` exige que el guion del instalador coincida con él.
+versión de SYON. Lo crea el workflow `modelo-voz.yml` desde el archivo oficial de sherpa-onnx, comprobando cada
+SHA-256 del [manifiesto](../tts-package-manifest.example.json) (unos 145 MB).
 
-Cada archivo es una entrada de `[Files]` con `external download ignoreversion onlyifdoesntexist`, `Hash`,
-`DestName` y `ExternalSize`
-([documentación](https://jrsoftware.org/inno-setup/documentation/topic_filessection.htm)). Si falla la descarga,
-SYON debe quedar instalado, sin voz, y ejecutar otra vez el instalador debe completarla.
+`cargo xtask package` genera desde ese manifiesto el código que el instalador usa para descargar solo lo que
+falte, con la página de descarga de Inno Setup. Si falla, avisa, instala SYON sin voz y ejecutar otra vez el
+instalador la completa.
 
-## 4. Construcción y firma
+## 4. Construcción
 
-Un workflow `release.yml`, lanzado por una etiqueta `vX.Y.Z` en un ejecutor de GitHub:
+El workflow `release.yml` corre en un ejecutor de Windows de GitHub:
 
-1. Comprueba que la etiqueta coincide con la versión del workspace.
+1. Con una etiqueta `vX.Y.Z`, comprueba que coincide con la versión del workspace.
 2. Compila con las credenciales de las plataformas, que solo recibe este trabajo ([ADR-0018](../adr/0018-credenciales-de-aplicacion-incrustadas.md)).
-3. Envía `syon.exe` a SignPath; el autor aprueba la petición.
-4. Construye el instalador con el ejecutable firmado y lo envía a firmar (segunda aprobación).
-5. Crea el release en borrador con el instalador y `SHA256SUMS`.
-6. El autor firma `SHA256SUMS` en su equipo (D4), adjunta la firma y publica.
-
-Las DLL de terceros no se firman en nombre de SYON. La política de firma se publica en `docs/` y se enlaza desde el
-README.
+3. Ejecuta `cargo xtask package` y obtiene el instalador y `SHA256SUMS`.
+4. Con una etiqueta, crea el release en borrador; con un `push` a `dist/**`, solo deja el instalador como artefacto.
+5. El autor firma `SHA256SUMS` en su equipo (D4, con el actualizador), adjunta la firma y publica.
 
 ## 5. Actualizador
 
@@ -79,7 +74,7 @@ syon-ui             aviso, progreso y ajuste en «Acerca de»
 
 Los datos de `~/.SYON` no se tocan al actualizar ni al desinstalar.
 
-## 6. Decisiones a aceptar
+## 6. Decisiones
 
 | Id | Decisión | Recomendación |
 |----|----------|---------------|
@@ -88,7 +83,7 @@ Los datos de `~/.SYON` no se tocan al actualizar ni al desinstalar.
 | D3 | Cuándo actualizar | Consulta al abrir, avisa y pide confirmación; se puede desactivar |
 | D4 | Verificación de la descarga | Firma minisign de `SHA256SUMS` con una clave que solo tiene el autor; añade `minisign-verify` |
 | D5 | Versión | Única, en `[workspace.package]`; la primera pública es `0.10.0` |
-| D6 | Firma de Windows | SignPath desde GitHub Actions, con dos aprobaciones por release |
+| D6 | Firma de Windows | Sin firma: SignPath no se concedió (cambio del 2026-12-14). Windows avisará con SmartScreen |
 | D7 | Al desinstalar | Conservar `~/.SYON` |
 | D8 | Plataforma | Solo Windows x64 en esta fase |
 
@@ -97,23 +92,21 @@ cuenta de GitHub. La firma sí, a cambio de un paso manual en cada release y de 
 
 ## 7. Por comprobar
 
-- Que un fallo de descarga en `[Files]` permita terminar la instalación; si no, se usa `[Code]` de Inno Setup.
-- Que `onlyifdoesntexist` evite la descarga, y no solo la copia, y que desinstalar borre lo descargado.
+- El guion de Inno Setup y los dos workflows no se han ejecutado todavía.
+- Que la descarga del modelo, su fallo y la desinstalación se comporten como dice la sección 3.
 - Las DLL necesarias en un Windows limpio, incluido el runtime de Visual C++.
-- Cómo firmar el desinstalador con un firmante remoto.
-- Que la solicitud a SignPath esté aprobada y qué exige sobre los componentes de terceros.
 
 ## 8. Bloqueos antes de publicar (autor)
 
 P50 (licencia del modelo, que también cubre publicar sus archivos), los términos de Kick y Twitch sobre secretos
-incrustados, los de YouTube, y el cierre de F9.
+incrustados, los de YouTube, los avisos de licencias de terceros y el cierre de F9.
 
 ## 9. Plan de parches
 
-1. Versión única del workspace y prueba de coherencia del manifiesto.
-2. Guion de Inno Setup y `cargo xtask package`; probar instalación y desinstalación en un Windows limpio.
-3. Workflow `release.yml` sin firma, a un release en borrador.
-4. Firma con SignPath y política de firma.
+1. Versión única del workspace.
+2. Guion de Inno Setup y `cargo xtask package`.
+3. Workflows `release.yml` y `modelo-voz.yml`.
+4. Prueba en un Windows limpio (autor) y correcciones.
 5. Puerto `UpdateSource` y adaptador, con pruebas sobre respuestas fijas.
 6. Engine e interfaz del actualizador.
 7. Prueba de actualizar de una versión a la siguiente y cierre.
