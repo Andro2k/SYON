@@ -141,12 +141,39 @@ pub(crate) struct Wiring {
     pub(crate) info: AppInfo,
 }
 
+/// Ancho de ventana desde el que la barra lateral se abre sola.
+const SIDEBAR_OPENS_AT: f32 = 1280.0;
+/// Ancho máximo de la página; lo que sobre queda de margen a los lados.
+const CONTENT_MAX_WIDTH: f32 = 1440.0;
+
+/// Cómo está la barra lateral: sigue al ancho de la ventana hasta que la persona la pliega o la abre.
+#[derive(Debug, Default)]
+struct SidebarMode {
+    /// Si la ventana superaba el umbral la última vez.
+    wide: bool,
+    /// Lo que eligió la persona, plegada o no; vale hasta que la ventana vuelva a cruzar el umbral.
+    chosen: Option<bool>,
+}
+
+impl SidebarMode {
+    /// Si toca plegarla con una ventana de `width` píxeles.
+    fn collapsed(&mut self, width: f32) -> bool {
+        let wide = width >= SIDEBAR_OPENS_AT;
+        if wide != self.wide {
+            self.wide = wide;
+            self.chosen = None;
+        }
+        self.chosen.unwrap_or(!wide)
+    }
+}
+
 /// Vista raíz: barra lateral y página.
 pub(crate) struct Shell {
     destination: Destination,
     dashboard: Entity<DashboardView>,
-    /// Barra lateral plegada a solo iconos; empieza así, como un riel.
+    /// Barra lateral plegada a solo iconos en este dibujo.
     collapsed: bool,
+    sidebar_mode: SidebarMode,
     chat: Entity<ChatView>,
     commands: Entity<CommandsView>,
     rewards: Entity<RewardsView>,
@@ -227,6 +254,7 @@ impl Shell {
             destination: Destination::Dashboard,
             dashboard,
             collapsed: true,
+            sidebar_mode: SidebarMode::default(),
             chat,
             commands,
             rewards,
@@ -336,7 +364,7 @@ impl Shell {
                         t!("shell-collapse-sidebar")
                     })
                     .on_click(cx.listener(|this, _, _, cx| {
-                        this.collapsed = !this.collapsed;
+                        this.sidebar_mode.chosen = Some(!this.collapsed);
                         cx.notify();
                     })),
             ))
@@ -366,6 +394,8 @@ impl Shell {
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let border = cx.theme().border;
+        let width = f32::from(window.viewport_size().width);
+        self.collapsed = self.sidebar_mode.collapsed(width);
         let content = match self.destination {
             Destination::Dashboard => div()
                 .size_full()
@@ -404,6 +434,23 @@ impl Render for Shell {
                 .child(self.settings.clone())
                 .into_any_element(),
         };
+        // Chat y Ajustes reparten ellos su ancho; el resto se centra con un máximo.
+        let content = if matches!(self.destination, Destination::Settings | Destination::Chat) {
+            content
+        } else {
+            h_flex()
+                .size_full()
+                .justify_center()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .max_w(px(CONTENT_MAX_WIDTH))
+                        .h_full()
+                        .child(content),
+                )
+                .into_any_element()
+        };
         let body = h_flex().size_full().child(self.sidebar(window, cx)).child(
             v_flex().flex_1().min_w(px(0.0)).h_full().p_2().child(
                 v_flex()
@@ -434,5 +481,29 @@ impl Render for Shell {
             .when(client_decorated, |this| this.child(title_bar()))
             .child(self.status_bar(cx))
             .child(div().flex_1().min_h(px(0.0)).child(body))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn la_barra_sigue_al_ancho_hasta_que_se_elige_y_vuelve_a_seguirlo_al_cruzar_el_umbral() {
+        let mut mode = SidebarMode::default();
+        assert!(mode.collapsed(900.0));
+        assert!(!mode.collapsed(1920.0));
+
+        mode.chosen = Some(true);
+        assert!(mode.collapsed(1600.0), "manda lo elegido");
+        assert!(mode.collapsed(900.0));
+        assert!(
+            !mode.collapsed(1920.0),
+            "al volver a ensanchar sigue al ancho"
+        );
+
+        mode.chosen = Some(false);
+        assert!(!mode.collapsed(1920.0));
+        assert!(mode.collapsed(900.0));
     }
 }

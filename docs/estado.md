@@ -198,6 +198,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P102 | Interfaz: recordar la disposición de los widgets de Música y del panel entre sesiones ([WT-0.9.0_76](walkthroughs/WT-0.9.0_76.md)); falta comprobarlo en la app | Por probar | Claude-C | Archivos en `data/layouts/` |
 | P103 | Interfaz: tarjetas de Widgets y recientes de Música repartidas a todo el ancho, y etiquetas de rol centradas en Comandos ([WT-0.9.0_78](walkthroughs/WT-0.9.0_78.md)); falta verlo en la app | Por probar | Claude-C | |
 | P104 | Interfaz: las miniaturas de tema tomaban la barra lateral del tema activo ([WT-0.9.0_79](walkthroughs/WT-0.9.0_79.md)); falta verlo en la app | Por probar | Claude-C | |
+| P105 | Interfaz: la barra lateral se abre según el ancho y la página tiene un ancho máximo centrado ([WT-0.9.0_80](walkthroughs/WT-0.9.0_80.md)); falta verlo en la app | Por probar | Claude-C | |
 
 ## Pendiente de decidir o verificar
 

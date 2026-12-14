@@ -103,7 +103,7 @@ fn card(cx: &App) -> Div {
 }
 
 /// Alto de la carátula de una pista reciente y ancho mínimo de su columna.
-const RECENT: f32 = 112.0;
+const RECENT: f32 = 96.0;
 /// Lado de la carátula de lo que suena, igual a la altura de los datos y controles de al lado.
 const NOW: f32 = 172.0;
 /// Lado de la portada de una playlist.
