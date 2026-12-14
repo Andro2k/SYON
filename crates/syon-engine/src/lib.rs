@@ -36,6 +36,7 @@ mod tts;
 mod voices;
 mod webhook_events;
 mod webhooks;
+mod widget_layout;
 mod widgets;
 
 pub use chat::{ChatHandle, SendResult};
