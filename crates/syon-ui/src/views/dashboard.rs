@@ -3,7 +3,9 @@
 
 use crate::i18n::t;
 use crate::press::pressable;
-use crate::views::layout::saved_grid;
+use crate::views::chat::image_format;
+use crate::views::layout::{Missing, placements, saved_grid};
+use crate::views::music::cover;
 use crate::{
     assets::brand,
     bridge::EngineBridge,
@@ -15,6 +17,8 @@ use crate::{
         panel::panel,
     },
 };
+use gpui_kit::Image;
+use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     ActiveTheme, Icon, Sizable as _, StyledExt,
@@ -25,12 +29,19 @@ use gpui_kit::component::{
     tag::Tag,
     v_flex,
 };
+use gpui_kit::component::{
+    avatar::Avatar,
+    menu::{DropdownMenu as _, PopupMenuItem},
+    progress::Progress,
+};
 use gpui_kit::{
     AnyElement, App, Context, Entity, Hsla, IntoElement, ParentElement, Render, SharedString,
     Styled, Subscription, WeakEntity, Window, div, prelude::*, px, relative, rgb,
 };
 use jiff::tz::TimeZone;
 use std::rc::Rc;
+use std::sync::Arc;
+use syon_app::AvatarKey;
 use syon_domain::Platform;
 
 /// Cuántas filas muestra cada clasificación.
@@ -57,35 +68,71 @@ fn clock(unix_ms: i64, zone: &TimeZone) -> String {
 }
 
 /// Disposición de partida, sobre 12 columnas.
-fn default_areas() -> [GridArea; 5] {
+/// Todos los paneles en su sitio de partida: llenan las doce columnas sin huecos.
+fn default_areas() -> [GridArea; 7] {
     [
+        GridArea::new("account")
+            .col_span(4)
+            .row_span(4)
+            .min_span(3, 4),
         GridArea::new("summary")
-            .col_span(12)
-            .row_span(3)
+            .col(4)
+            .col_span(8)
+            .row_span(4)
             .min_span(6, 3),
         GridArea::new("activity")
-            .row(3)
+            .row(4)
             .col_span(8)
             .row_span(7)
             .min_span(4, 5),
         GridArea::new("platforms")
             .col(8)
-            .row(3)
+            .row(4)
             .col_span(4)
             .row_span(7)
             .min_span(3, 6),
+        GridArea::new("player")
+            .row(11)
+            .col_span(4)
+            .row_span(6)
+            .min_span(3, 6),
         GridArea::new("chatters")
-            .row(10)
-            .col_span(6)
+            .col(4)
+            .row(11)
+            .col_span(4)
             .row_span(6)
             .min_span(3, 4),
         GridArea::new("commands")
-            .col(6)
-            .row(10)
-            .col_span(6)
+            .col(8)
+            .row(11)
+            .col_span(4)
             .row_span(6)
             .min_span(3, 4),
     ]
+}
+
+/// Los paneles que hay, en el orden del menú.
+const PANELS: [&str; 7] = [
+    "account",
+    "summary",
+    "activity",
+    "platforms",
+    "player",
+    "chatters",
+    "commands",
+];
+
+/// Icono y título de cada panel.
+fn panel_kind(id: &str) -> (IconName, String) {
+    match id {
+        "account" => (IconName::Users, t!("dashboard-account")),
+        "summary" => (IconName::ChartPie, t!("dashboard-summary")),
+        "activity" => (IconName::Activity, t!("dashboard-activity")),
+        "platforms" => (IconName::Plug, t!("dashboard-platforms")),
+        "player" => (IconName::Play, t!("dashboard-player")),
+        "chatters" => (IconName::Users, t!("dashboard-top-chatters")),
+        _ => (IconName::Terminal, t!("dashboard-top-commands")),
+    }
 }
 
 /// Icono y texto centrados para un widget sin datos.
@@ -124,6 +171,8 @@ pub(crate) struct DashboardView {
     grid: Entity<GridLayoutState>,
     bridge: Rc<EngineBridge>,
     zone: TimeZone,
+    /// Las plataformas conectadas la última vez que se pidieron las cuentas.
+    accounts_for: Vec<Platform>,
     _grid_events: Subscription,
     _state: Subscription,
 }
@@ -135,14 +184,24 @@ impl DashboardView {
         bridge: Rc<EngineBridge>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let observe = cx.observe(&state, |_, _, cx| cx.notify());
-        let (grid, grid_events) = saved_grid("dashboard", default_areas(), Rc::clone(&bridge), cx);
+        let observe = cx.observe(&state, |this: &mut Self, _, cx| {
+            this.refresh_accounts(cx);
+            cx.notify();
+        });
+        let (grid, grid_events) = saved_grid(
+            "dashboard",
+            default_areas(),
+            Missing::Hidden,
+            Rc::clone(&bridge),
+            cx,
+        );
         Self {
             state,
             shell,
             grid,
             bridge,
             _grid_events: grid_events,
+            accounts_for: Vec::new(),
             zone: TimeZone::system(),
             _state: observe,
         }
@@ -163,44 +222,60 @@ impl DashboardView {
             .count();
         let figures = [
             (
+                IconName::Activity,
                 t!("dashboard-messages"),
                 session.total_messages().to_string(),
             ),
             (
+                IconName::Users,
                 t!("dashboard-participants"),
                 session.participants().to_string(),
             ),
             (
+                IconName::Terminal,
                 t!("dashboard-command-uses"),
                 session.command_uses().to_string(),
             ),
-            (t!("dashboard-active-commands"), active.to_string()),
+            (
+                IconName::ChartPie,
+                t!("dashboard-active-commands"),
+                active.to_string(),
+            ),
         ];
         h_flex()
             .size_full()
             .items_center()
-            .children(
-                figures
-                    .into_iter()
-                    .enumerate()
-                    .map(|(index, (title, value))| {
+            .flex_wrap()
+            .gap_3()
+            .children(figures.into_iter().map(|(icon, title, value)| {
+                h_flex()
+                    .flex_1()
+                    .min_w(px(150.0))
+                    .gap_3()
+                    .p_3()
+                    .items_center()
+                    .rounded(theme.radius)
+                    .bg(theme.muted.opacity(0.5))
+                    .child(
+                        div()
+                            .p_2()
+                            .rounded(theme.radius)
+                            .bg(theme.primary.opacity(0.15))
+                            .child(Icon::new(icon).size_5().text_color(theme.primary)),
+                    )
+                    .child(
                         v_flex()
-                            .flex_1()
                             .min_w(px(0.0))
-                            .px_3()
-                            .when(index > 0, |this| {
-                                this.border_l_1().border_color(theme.border)
-                            })
                             .child(
                                 div()
                                     .truncate()
-                                    .text_sm()
+                                    .text_xs()
                                     .text_color(theme.muted_foreground)
                                     .child(title),
                             )
-                            .child(div().text_2xl().font_semibold().child(value))
-                    }),
-            )
+                            .child(div().text_2xl().font_semibold().child(value)),
+                    )
+            }))
             .into_any_element()
     }
 
@@ -320,6 +395,232 @@ impl DashboardView {
             )
     }
 
+    /// Pide las cuentas cuando cambian las plataformas conectadas, y los avatares que falten.
+    fn refresh_accounts(&mut self, cx: &mut Context<Self>) {
+        let state = self.state.read(cx);
+        let connected: Vec<Platform> = PLATFORMS
+            .into_iter()
+            .filter(|platform| {
+                state
+                    .connections
+                    .get(*platform)
+                    .is_some_and(|entry| matches!(status_label(entry.status).1, Tone::Good))
+            })
+            .collect();
+        let wanted: Vec<AvatarKey> = state
+            .accounts
+            .iter()
+            .filter_map(|account| AvatarKey::new(account.platform, account.user_id.as_deref()?))
+            .filter(|key| state.avatars.state(key).is_none())
+            .collect();
+        if connected != self.accounts_for {
+            self.accounts_for = connected;
+            if let Err(error) = self.bridge.fetch_accounts() {
+                log::warn!("interfaz: no se pudieron pedir las cuentas: {error}");
+            }
+        }
+        if wanted.is_empty() {
+            return;
+        }
+        let bridge = Rc::clone(&self.bridge);
+        self.state.update(cx, |state, _| {
+            let users = state.avatars.request(wanted);
+            if bridge.fetch_avatars(users.clone()).is_err() {
+                for key in users {
+                    state.avatars.set(key, None);
+                }
+            }
+        });
+    }
+
+    /// Las cuentas con sesión, con su logo.
+    fn account(&self, cx: &App) -> AnyElement {
+        let muted = cx.theme().muted_foreground;
+        let state = self.state.read(cx);
+        if state.accounts.is_empty() {
+            return empty(IconName::Users, t!("dashboard-no-account"), cx);
+        }
+        v_flex()
+            .size_full()
+            .justify_center()
+            .gap_3()
+            .children(state.accounts.iter().map(|account| {
+                let (brand_name, icon, color) = brand(account.platform);
+                let name = SharedString::from(account.name.clone());
+                let mut avatar = Avatar::new().name(name.clone()).size_12();
+                let image = account
+                    .user_id
+                    .as_deref()
+                    .and_then(|id| AvatarKey::new(account.platform, id))
+                    .and_then(|key| state.avatars.image(&key));
+                if let Some(image) = image {
+                    avatar = avatar.src(Arc::new(Image::from_bytes(
+                        image_format(image.format),
+                        image.bytes.to_vec(),
+                    )));
+                }
+                h_flex().gap_3().items_center().child(avatar).child(
+                    v_flex()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .child(div().text_lg().font_semibold().truncate().child(name))
+                        .child(
+                            h_flex()
+                                .gap_1()
+                                .items_center()
+                                .child(Icon::default().path(icon).size_3().text_color(rgb(color)))
+                                .child(div().text_xs().text_color(muted).child(brand_name)),
+                        ),
+                )
+            }))
+            .into_any_element()
+    }
+
+    /// El reproductor en pequeño: lo que suena, con pausar y saltar.
+    fn player(&self, cx: &App) -> AnyElement {
+        let muted = cx.theme().muted_foreground;
+        let music = &self.state.read(cx).music;
+        let Some(playing) = music.now_playing.as_ref() else {
+            return empty(IconName::Play, t!("music-nothing-playing"), cx);
+        };
+        let track = &playing.entry.track;
+        let paused = playing.paused;
+        let elapsed = playing.position.unwrap_or_default();
+        let percent = if track.duration.is_zero() {
+            0.0
+        } else {
+            (elapsed.as_secs_f32() / track.duration.as_secs_f32() * 100.0).clamp(0.0, 100.0)
+        };
+        let (play_icon, play_tip) = if paused {
+            (CatalogIcon::Play, t!("music-resume"))
+        } else {
+            (CatalogIcon::Pause, t!("music-pause"))
+        };
+        let (pause, skip) = (Rc::clone(&self.bridge), Rc::clone(&self.bridge));
+        v_flex()
+            .size_full()
+            .justify_center()
+            .gap_3()
+            .child(
+                h_flex()
+                    .gap_3()
+                    .items_center()
+                    .child(cover(&self.state, Some(track), 72.0, cx))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .font_semibold()
+                                    .child(SharedString::from(track.title.clone())),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_sm()
+                                    .text_color(muted)
+                                    .child(SharedString::from(track.artist.clone())),
+                            ),
+                    ),
+            )
+            .child(Progress::new("dashboard-progress").value(percent))
+            .child(
+                h_flex()
+                    .justify_center()
+                    .gap_2()
+                    .child(pressable(
+                        "press-dashboard-pause",
+                        Button::new("dashboard-pause")
+                            .primary()
+                            .rounded_full()
+                            .icon(Icon::new(play_icon))
+                            .tooltip(play_tip)
+                            .on_click(move |_, _, _| {
+                                if let Err(error) = pause.music_pause(!paused) {
+                                    log::warn!("interfaz: no se pudo pausar: {error}");
+                                }
+                            }),
+                    ))
+                    .child(pressable(
+                        "press-dashboard-skip",
+                        Button::new("dashboard-skip")
+                            .ghost()
+                            .rounded_full()
+                            .icon(Icon::new(CatalogIcon::SkipForward))
+                            .tooltip(t!("music-skip"))
+                            .on_click(move |_, _, _| {
+                                if let Err(error) = skip.music_skip() {
+                                    log::warn!("interfaz: no se pudo saltar: {error}");
+                                }
+                            }),
+                    )),
+            )
+            .into_any_element()
+    }
+
+    /// Pone o quita el panel `id` y guarda cómo queda. Uno nuevo entra debajo de los que hay.
+    fn toggle_panel(&mut self, id: &str, cx: &mut Context<Self>) {
+        let mut areas = self.grid.read(cx).areas().to_vec();
+        if let Some(index) = areas.iter().position(|area| *area.id == *id) {
+            // Sin paneles lo guardado quedaría vacío, que significa «la disposición de partida».
+            if areas.len() == 1 {
+                return;
+            }
+            areas.remove(index);
+        } else if let Some(mut area) = default_areas().into_iter().find(|area| *area.id == *id) {
+            area.col = 0;
+            area.row = areas
+                .iter()
+                .map(|area| area.row + area.row_span)
+                .max()
+                .unwrap_or(0);
+            areas.push(area);
+        }
+        self.grid.update(cx, |grid, cx| grid.set_areas(areas, cx));
+        // `set_areas` no avisa: se guarda aquí.
+        let saved = placements(self.grid.read(cx).areas());
+        if let Err(error) = self.bridge.save_widget_layout("dashboard", saved) {
+            log::warn!("interfaz: no se pudo guardar la disposición: {error}");
+        }
+        cx.notify();
+    }
+
+    /// El botón con el menú de paneles, marcados los que están puestos.
+    fn panels_menu(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let view = cx.entity().downgrade();
+        let shown: Vec<String> = self
+            .grid
+            .read(cx)
+            .areas()
+            .iter()
+            .map(|area| area.id.to_string())
+            .collect();
+        pressable(
+            "press-dashboard-panels",
+            Button::new("dashboard-panels")
+                .small()
+                .icon(IconName::Plus)
+                .label(t!("dashboard-add-panel"))
+                .dropdown_menu(move |mut menu, _, _| {
+                    for area in default_areas() {
+                        let id = area.id.to_string();
+                        let checked = shown.contains(&id);
+                        let view = view.clone();
+                        menu = menu.item(
+                            PopupMenuItem::new(panel_kind(&id).1)
+                                .checked(checked)
+                                .on_click(move |_, _, cx| {
+                                    view.update(cx, |this, cx| this.toggle_panel(&id, cx)).ok();
+                                }),
+                        );
+                    }
+                    menu
+                }),
+        )
+    }
+
     fn top_chatters(&self, cx: &App) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let top = self.state.read(cx).session.top_chatters(TOP);
@@ -375,54 +676,35 @@ impl DashboardView {
 
 impl Render for DashboardView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let platforms = self.platforms(cx);
+        let mut platforms = Some(self.platforms(cx));
+        let menu = self.panels_menu(cx);
         let cx: &App = cx;
         let narrow = window.viewport_size().width < px(NARROW);
-        let grid = grid_layout("dashboard-grid", &self.grid, cx)
+        let mut grid = grid_layout("dashboard-grid", &self.grid, cx)
             .accessibility_label(t!("nav-dashboard"))
             .w_full()
-            .gap_3()
-            .item(panel(
-                &self.grid,
-                "summary",
-                IconName::ChartPie,
-                t!("dashboard-summary"),
-                self.summary(cx),
-                cx,
-            ))
-            .item(panel(
-                &self.grid,
-                "activity",
-                IconName::Activity,
-                t!("dashboard-activity"),
-                self.activity(cx),
-                cx,
-            ))
-            .item(panel(
-                &self.grid,
-                "platforms",
-                IconName::Plug,
-                t!("dashboard-platforms"),
-                platforms,
-                cx,
-            ))
-            .item(panel(
-                &self.grid,
-                "chatters",
-                IconName::Users,
-                t!("dashboard-top-chatters"),
-                self.top_chatters(cx),
-                cx,
-            ))
-            .item(panel(
-                &self.grid,
-                "commands",
-                IconName::Terminal,
-                t!("dashboard-top-commands"),
-                self.top_commands(cx),
-                cx,
-            ))
-            .when(narrow, |grid| grid.reflow(1));
+            .gap_3();
+        // Solo se dibujan los paneles puestos.
+        for id in PANELS {
+            if self.grid.read(cx).area(id).is_none() {
+                continue;
+            }
+            let content = match id {
+                "account" => self.account(cx),
+                "summary" => self.summary(cx),
+                "activity" => self.activity(cx),
+                "platforms" => match platforms.take() {
+                    Some(platforms) => platforms,
+                    None => continue,
+                },
+                "player" => self.player(cx),
+                "chatters" => self.top_chatters(cx),
+                _ => self.top_commands(cx),
+            };
+            let (icon, title) = panel_kind(id);
+            grid = grid.item(panel(&self.grid, id, icon, title, content, cx));
+        }
+        let grid = grid.when(narrow, |grid| grid.reflow(1));
         let state = self.grid.clone();
         let bridge = Rc::clone(&self.bridge);
         v_flex()
@@ -433,7 +715,7 @@ impl Render for DashboardView {
             .gap_2()
             .overflow_y_scroll()
             .child(
-                h_flex().justify_end().child(pressable(
+                h_flex().justify_end().gap_2().child(menu).child(pressable(
                     "press-dashboard-reset",
                     Button::new("dashboard-reset")
                         .ghost()

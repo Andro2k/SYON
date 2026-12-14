@@ -9,15 +9,29 @@ use syon_app::WidgetPlacement;
 /// Columnas de las rejillas de SYON.
 const COLUMNS: usize = 12;
 
+/// Qué pasa con un widget que no está en lo guardado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Missing {
+    /// Sale en su sitio de partida.
+    Shown,
+    /// La persona lo quitó: no sale.
+    Hidden,
+}
+
 /// La rejilla de `screen` como se dejó la última vez, que se guarda cada vez que la persona mueve o
 /// redimensiona un widget.
 pub(super) fn saved_grid<V: 'static>(
     screen: &'static str,
     defaults: impl IntoIterator<Item = GridArea>,
+    missing: Missing,
     bridge: Rc<EngineBridge>,
     cx: &mut Context<V>,
 ) -> (Entity<GridLayoutState>, Subscription) {
-    let areas = restore(defaults, &bridge.widget_layout(screen));
+    let saved = bridge.widget_layout(screen);
+    let mut areas = restore(defaults, &saved);
+    if missing == Missing::Hidden && !saved.is_empty() {
+        areas.retain(|area| saved.iter().any(|widget| *area.id == *widget.id));
+    }
     let grid = cx.new(|cx| GridLayoutState::new(cx).default_areas(areas));
     let saving = cx.subscribe(&grid, move |_, _, event: &GridLayoutEvent, _| {
         if let GridLayoutEvent::Change(areas) = event
@@ -49,7 +63,7 @@ fn restore(
         .collect()
 }
 
-fn placements(areas: &[GridArea]) -> Vec<WidgetPlacement> {
+pub(super) fn placements(areas: &[GridArea]) -> Vec<WidgetPlacement> {
     areas
         .iter()
         .map(|area| WidgetPlacement {

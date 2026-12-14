@@ -7,7 +7,12 @@
 
 use crate::i18n::t;
 use crate::press::pressable;
-use crate::views::{grid_fillers, layout::saved_grid, panel::panel, playlist::PlaylistDialog};
+use crate::views::{
+    grid_fillers,
+    layout::{Missing, saved_grid},
+    panel::panel,
+    playlist::PlaylistDialog,
+};
 use crate::{
     bridge::EngineBridge,
     models::{MusicModel, UiState},
@@ -195,7 +200,13 @@ impl MusicView {
                 .step(1.0)
                 .default_value(0.0)
         });
-        let (grid, grid_events) = saved_grid("music", default_areas(), Rc::clone(&bridge), cx);
+        let (grid, grid_events) = saved_grid(
+            "music",
+            default_areas(),
+            Missing::Shown,
+            Rc::clone(&bridge),
+            cx,
+        );
         let observe = cx.observe_in(&state, window, |this, state, window, cx| {
             this.sync_volume(state.read(cx).music.volume, window, cx);
             this.refresh_history(cx);

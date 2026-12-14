@@ -45,9 +45,9 @@ use syon_app::{
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
-    AppCredentials, BlockingMusic, Engine, LoginError, LoginOutcome, MusicHandle, OverlayPage,
-    PlatformCredentials, PlatformStart, PlaylistError, RewardOutcome, new_webhook_endpoint_id,
-    overlay_urls,
+    Account, AppCredentials, BlockingMusic, Engine, LoginError, LoginOutcome, MusicHandle,
+    OverlayPage, PlatformCredentials, PlatformStart, PlaylistError, RewardOutcome,
+    new_webhook_endpoint_id, overlay_urls,
 };
 
 /// Pistas recientes que lee la pantalla de música.
@@ -238,6 +238,8 @@ pub enum UiMessage {
         /// Cómo salió.
         state: EmoteImageState,
     },
+    /// Las cuentas con sesión.
+    Accounts(Vec<Account>),
     /// Llegó el avatar de un usuario del chat, o no hay.
     Avatar {
         /// Usuario pedido.
@@ -1520,6 +1522,19 @@ impl EngineBridge {
                 .read()
                 .unwrap_or_else(PoisonError::into_inner)
                 .save_widget_layout(screen, &widgets);
+        })
+    }
+
+    /// Pide las cuentas con sesión. Avisa `Accounts`.
+    pub fn fetch_accounts(&self) -> io::Result<()> {
+        self.spawn_task("cuentas", move |engine, sender| {
+            let sender = sender.clone();
+            engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .fetch_accounts(move |accounts| {
+                    sender.send(UiMessage::Accounts(accounts));
+                });
         })
     }
 

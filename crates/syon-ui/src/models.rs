@@ -19,6 +19,7 @@ use syon_app::{
     WebhookEndpoint, WebhookEventType, WebhookFormat, WebhookPlatform,
 };
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
+use syon_engine::Account;
 use syon_engine::{LoginOutcome, NowPlayingInfo, OverlayPage, WebhookTestReport};
 
 /// Mensajes que conserva el chat: al llegar más, se descartan los más antiguos.
@@ -1135,6 +1136,8 @@ pub struct UiState {
     pub thumbnails: ThumbnailsModel,
     /// Avatares de los usuarios del chat.
     pub avatars: AvatarsModel,
+    /// Las cuentas con sesión, para el panel de usuario.
+    pub accounts: Vec<Account>,
     /// Avisos de eventos que la ventana aún no mostró.
     pub toasts: ToastQueue,
 }
@@ -1159,6 +1162,7 @@ impl UiState {
             images: EmoteImagesModel::default(),
             thumbnails: ThumbnailsModel::default(),
             avatars: AvatarsModel::default(),
+            accounts: Vec::new(),
             toasts: ToastQueue::default(),
         }
     }
@@ -1201,6 +1205,11 @@ impl UiState {
             UiMessage::RewardCatalog { platform, state } => {
                 self.rewards.set_catalog(platform, state);
                 true
+            }
+            UiMessage::Accounts(accounts) => {
+                let changed = self.accounts != accounts;
+                self.accounts = accounts;
+                changed
             }
             UiMessage::RewardSaved(outcome) => {
                 self.rewards.set_saved(outcome);
