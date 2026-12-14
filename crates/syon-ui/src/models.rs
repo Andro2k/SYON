@@ -664,6 +664,8 @@ pub struct PlaylistContents {
 pub struct MusicLibraryData {
     /// Las playlists, con cuántas pistas tiene cada una.
     pub playlists: Vec<PlaylistSummary>,
+    /// Hasta cuatro pistas de cada playlist, por nombre, para su portada.
+    pub previews: HashMap<String, Vec<Track>>,
     /// La playlist abierta, si hay una y existe.
     pub selected: Option<PlaylistContents>,
     /// Por qué no se pudieron leer, si falló.

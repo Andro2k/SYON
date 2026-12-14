@@ -14,12 +14,12 @@ use crate::{
 };
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, StyledExt as _,
-    WindowExt as _,
+    ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, WindowExt as _,
     button::{Button, ButtonVariant, ButtonVariants as _},
     grid_layout::{GridArea, GridLayoutState, grid_layout},
     h_flex,
     input::{Input, InputEvent, InputState},
+    menu::{DropdownMenu as _, PopupMenuItem},
     progress::Progress,
     slider::{Slider, SliderEvent, SliderState},
     tag::Tag,
@@ -100,6 +100,33 @@ fn card(cx: &App) -> Div {
         .border_1()
         .border_color(cx.theme().border)
         .rounded(cx.theme().radius)
+}
+
+/// Lado de la portada de una playlist.
+const TILE: f32 = 132.0;
+
+/// La pista de la cola que se está arrastrando.
+#[derive(Clone)]
+struct DraggedTrack {
+    position: usize,
+    id: VideoId,
+    title: SharedString,
+}
+
+impl Render for DraggedTrack {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = cx.theme();
+        div()
+            .px_3()
+            .py_1()
+            .rounded(theme.radius)
+            .border_1()
+            .border_color(theme.primary)
+            .bg(theme.background)
+            .text_color(theme.foreground)
+            .text_sm()
+            .child(self.title.clone())
+    }
 }
 
 /// Vista de la pantalla de música.
@@ -339,6 +366,11 @@ impl MusicView {
             );
             wanted.extend(model.music_history.recent.iter().cloned());
             wanted.extend(model.music_history.top.iter().map(|top| top.track.clone()));
+            let library = model.music_library.data();
+            wanted.extend(library.previews.values().flatten().cloned());
+            if let Some(open) = &library.selected {
+                wanted.extend(open.tracks.iter().cloned());
+            }
             wanted
         };
         let to_fetch = self
@@ -620,40 +652,162 @@ impl MusicView {
                     .child(t!("music-queue-empty")),
             );
         }
+        let library = self.state.read(cx).music_library.data();
+        let names: Rc<[String]> = library
+            .playlists
+            .iter()
+            .map(|playlist| playlist.name.clone())
+            .collect();
+        let open = library.selected.as_ref().map(|open| open.name.clone());
         for (index, entry) in music.queue.iter().enumerate() {
-            panel = panel.child(
-                h_flex()
-                    .gap_2()
-                    .items_center()
-                    .child(
-                        div()
-                            .w(px(24.0))
-                            .text_sm()
-                            .text_color(muted)
-                            .child((index + 1).to_string()),
-                    )
-                    .child(self.cover(Some(&entry.track), 36.0, cx))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .child(SharedString::from(entry.track.title.clone())),
-                            )
-                            .child(div().text_xs().text_color(muted).truncate().child(
-                                SharedString::from(format!(
-                                    "{} · {}",
-                                    entry.track.artist,
-                                    clock(entry.track.duration)
-                                )),
-                            )),
-                    )
-                    .child(Tag::secondary().outline().child(requested_by(entry))),
-            );
+            panel = panel.child(self.queue_row(index + 1, entry, &names, &open, cx));
         }
         panel
+    }
+
+    /// Una fila de la cola: se arrastra sobre otra para ocupar su sitio.
+    fn queue_row(
+        &self,
+        position: usize,
+        entry: &QueueEntry,
+        names: &Rc<[String]>,
+        open: &Option<String>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let muted = cx.theme().muted_foreground;
+        let (over, radius) = (cx.theme().secondary, cx.theme().radius);
+        let dragged = DraggedTrack {
+            position,
+            id: entry.track.id.clone(),
+            title: SharedString::from(entry.track.title.clone()),
+        };
+        let id = entry.track.id.clone();
+        let removed = entry.track.id.clone();
+        h_flex()
+            .id(("music-queue-row", position))
+            .gap_2()
+            .items_center()
+            .rounded(radius)
+            .cursor_grab()
+            .on_drag(dragged, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+            .drag_over::<DraggedTrack>(move |style, _, _, _| style.bg(over))
+            .on_drop(cx.listener(move |this, dragged: &DraggedTrack, _, cx| {
+                if dragged.id == id && dragged.position == position {
+                    return;
+                }
+                let result =
+                    this.bridge
+                        .music_move_queued(dragged.position, dragged.id.clone(), position);
+                this.note(result);
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .w(px(24.0))
+                    .text_sm()
+                    .text_color(muted)
+                    .child(position.to_string()),
+            )
+            .child(self.cover(Some(&entry.track), 36.0, cx))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w(px(0.0))
+                    .child(
+                        div()
+                            .truncate()
+                            .child(SharedString::from(entry.track.title.clone())),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .truncate()
+                            .child(SharedString::from(format!(
+                                "{} · {}",
+                                entry.track.artist,
+                                clock(entry.track.duration)
+                            ))),
+                    ),
+            )
+            .child(Tag::secondary().outline().child(requested_by(entry)))
+            .child(self.save_button(position, entry.track.clone(), names, open, cx))
+            .child(pressable(
+                ("press-music-queue-remove", position),
+                Button::new(("music-queue-remove", position))
+                    .ghost()
+                    .small()
+                    .icon(CatalogIcon::Trash)
+                    .accessibility_label(t!("music-queue-remove"))
+                    .tooltip(t!("music-queue-remove"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let result = this.bridge.music_remove_queued(position, removed.clone());
+                        this.note(result);
+                        cx.notify();
+                    })),
+            ))
+    }
+
+    /// Botón con el menú de playlists a las que añadir `track`.
+    fn save_button(
+        &self,
+        position: usize,
+        track: Track,
+        names: &Rc<[String]>,
+        open: &Option<String>,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let view = cx.entity().downgrade();
+        let (names, open) = (names.clone(), open.clone());
+        pressable(
+            ("press-music-queue-save", position),
+            Button::new(("music-queue-save", position))
+                .ghost()
+                .small()
+                .icon(CatalogIcon::ListPlus)
+                .accessibility_label(t!("music-queue-save"))
+                .tooltip(t!("music-queue-save"))
+                .dropdown_menu(move |mut menu, _, _| {
+                    if names.is_empty() {
+                        return menu.item(
+                            PopupMenuItem::new(t!("music-queue-no-playlists")).disabled(true),
+                        );
+                    }
+                    for name in names.iter() {
+                        let (view, name) = (view.clone(), name.clone());
+                        let (track, open) = (track.clone(), open.clone());
+                        menu = menu.item(PopupMenuItem::new(name.clone()).on_click(
+                            move |_, _, cx| {
+                                view.update(cx, |this, cx| {
+                                    let result = this.bridge.add_track_to_playlist(
+                                        name.clone(),
+                                        track.clone(),
+                                        open.clone(),
+                                    );
+                                    this.note(result);
+                                    cx.notify();
+                                })
+                                .ok();
+                            },
+                        ));
+                    }
+                    menu
+                }),
+        )
+    }
+
+    /// La portada cuadrada de una playlist: mosaico de cuatro carátulas, o una sola si no llega.
+    fn mosaic(&self, tracks: &[Track], cx: &App) -> Div {
+        if tracks.len() < 4 {
+            return self.cover(tracks.first(), TILE, cx);
+        }
+        let cell = |track: &Track| self.cover(Some(track), TILE / 2.0, cx).rounded_none();
+        v_flex()
+            .size(px(TILE))
+            .rounded_lg()
+            .overflow_hidden()
+            .child(h_flex().child(cell(&tracks[0])).child(cell(&tracks[1])))
+            .child(h_flex().child(cell(&tracks[2])).child(cell(&tracks[3])))
     }
 
     fn playlists_card(&self, cx: &mut Context<Self>) -> Div {
@@ -691,21 +845,51 @@ impl MusicView {
                     .child(t!("music-playlists-empty")),
             );
         }
-        let mut list = h_flex().gap_1().flex_wrap();
+        let mut list = h_flex().gap_3().flex_wrap().items_start();
         for (index, playlist) in data.playlists.iter().enumerate() {
             let name = playlist.name.clone();
-            list = list.child(pressable(
-                ("press-music-playlist", index),
-                Button::new(("music-playlist", index))
-                    .small()
-                    .label(format!("{} ({})", playlist.name, playlist.tracks))
-                    .selected(selected_name.as_deref() == Some(playlist.name.as_str()))
+            let selected = selected_name.as_deref() == Some(playlist.name.as_str());
+            let tracks = data
+                .previews
+                .get(&playlist.name)
+                .map_or(&[][..], Vec::as_slice);
+            let border = if selected {
+                cx.theme().primary
+            } else {
+                cx.theme().transparent
+            };
+            list = list.child(
+                v_flex()
+                    .id(("music-playlist", index))
+                    .w(px(TILE + 12.0))
+                    .p_1()
+                    .gap_1()
+                    .rounded_lg()
+                    .border_2()
+                    .border_color(border)
+                    .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        let result = this.bridge.load_music_library(Some(name.clone()));
+                        // Pulsar la que está abierta la cierra.
+                        let wanted = (!selected).then(|| name.clone());
+                        let result = this.bridge.load_music_library(wanted);
                         this.note(result);
                         cx.notify();
-                    })),
-            ));
+                    }))
+                    .child(self.mosaic(tracks, cx))
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_semibold()
+                            .truncate()
+                            .child(SharedString::from(playlist.name.clone())),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(t!("music-playlist-count", count = playlist.tracks)),
+                    ),
+            );
         }
         panel = panel.child(list);
         if let Some(open) = &data.selected {
@@ -821,6 +1005,7 @@ impl MusicView {
                     .text_color(muted)
                     .child((index + 1).to_string()),
             )
+            .child(self.cover(Some(track), 36.0, cx))
             .child(
                 v_flex()
                     .flex_1()
@@ -846,7 +1031,10 @@ impl MusicView {
                 ("press-music-track-remove", index),
                 Button::new(("music-track-remove", index))
                     .small()
-                    .label(t!("music-playlist-remove"))
+                    .ghost()
+                    .icon(CatalogIcon::Trash)
+                    .accessibility_label(t!("music-playlist-remove"))
+                    .tooltip(t!("music-playlist-remove"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let result = this.bridge.remove_from_playlist(name.clone(), index + 1);
                         this.note(result);

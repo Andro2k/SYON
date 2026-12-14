@@ -1094,6 +1094,38 @@ impl EngineBridge {
         })
     }
 
+    /// Quita de la cola la pista `id` que espera en `position` (desde 1). La cola nueva llega con el estado.
+    pub fn music_remove_queued(&self, position: usize, id: VideoId) -> io::Result<()> {
+        self.music_task("musica-quitar-cola", move |music, _| {
+            music.remove_queued(position, &id);
+        })
+    }
+
+    /// Lleva la pista `id` de la posición `from` a la `to` de la cola (desde 1).
+    pub fn music_move_queued(&self, from: usize, id: VideoId, to: usize) -> io::Result<()> {
+        self.music_task("musica-mover-cola", move |music, _| {
+            music.move_queued(from, &id, to);
+        })
+    }
+
+    /// Añade a la playlist `name` una pista conocida y vuelve a leer, dejando abierta `open`.
+    pub fn add_track_to_playlist(
+        &self,
+        name: String,
+        track: Track,
+        open: Option<String>,
+    ) -> io::Result<()> {
+        self.playlist_task("musica-guardar", open, move |music| {
+            let title = track.title.clone();
+            music.add_track_to_playlist(&name, track)?;
+            Ok(t!(
+                "music-feedback-added",
+                title = title.as_str(),
+                name = name.as_str()
+            ))
+        })
+    }
+
     /// Lee las playlists y abre `selected`, si se da. Avisa `MusicLibrary`.
     pub fn load_music_library(&self, selected: Option<String>) -> io::Result<()> {
         self.music_task("musica-playlists", move |music, sender| {
@@ -1509,8 +1541,18 @@ fn read_library(music: &MusicHandle, selected: Option<String>) -> MusicLibraryDa
         let tracks = music.playlist_tracks(&name).ok()?;
         Some(PlaylistContents { name, tracks })
     });
+    // Las primeras pistas de cada una dibujan su portada.
+    let previews = playlists
+        .iter()
+        .filter_map(|playlist| {
+            let mut tracks = music.playlist_tracks(&playlist.name).ok()?;
+            tracks.truncate(4);
+            Some((playlist.name.clone(), tracks))
+        })
+        .collect();
     MusicLibraryData {
         playlists,
+        previews,
         selected,
         error: None,
         loaded: true,
