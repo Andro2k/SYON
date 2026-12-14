@@ -3,8 +3,10 @@
 
 use crate::i18n::t;
 use crate::press::pressable;
+use crate::views::layout::saved_grid;
 use crate::{
     assets::brand,
+    bridge::EngineBridge,
     models::{ACTIVITY_MINUTES, PLATFORMS, UiState, platform_slot},
     router::Destination,
     shell::Shell,
@@ -28,6 +30,7 @@ use gpui_kit::{
     Styled, Subscription, WeakEntity, Window, div, prelude::*, px, relative, rgb,
 };
 use jiff::tz::TimeZone;
+use std::rc::Rc;
 use syon_domain::Platform;
 
 /// Cuántas filas muestra cada clasificación.
@@ -119,7 +122,9 @@ pub(crate) struct DashboardView {
     state: Entity<UiState>,
     shell: WeakEntity<Shell>,
     grid: Entity<GridLayoutState>,
+    bridge: Rc<EngineBridge>,
     zone: TimeZone,
+    _grid_events: Subscription,
     _state: Subscription,
 }
 
@@ -127,14 +132,17 @@ impl DashboardView {
     pub(crate) fn new(
         state: Entity<UiState>,
         shell: WeakEntity<Shell>,
+        bridge: Rc<EngineBridge>,
         cx: &mut Context<Self>,
     ) -> Self {
         let observe = cx.observe(&state, |_, _, cx| cx.notify());
-        let grid = cx.new(|cx| GridLayoutState::new(cx).default_areas(default_areas()));
+        let (grid, grid_events) = saved_grid("dashboard", default_areas(), Rc::clone(&bridge), cx);
         Self {
             state,
             shell,
             grid,
+            bridge,
+            _grid_events: grid_events,
             zone: TimeZone::system(),
             _state: observe,
         }
@@ -416,6 +424,7 @@ impl Render for DashboardView {
             ))
             .when(narrow, |grid| grid.reflow(1));
         let state = self.grid.clone();
+        let bridge = Rc::clone(&self.bridge);
         v_flex()
             .id("dashboard")
             .size_full()
@@ -432,6 +441,11 @@ impl Render for DashboardView {
                         .label(t!("dashboard-reset-layout"))
                         .on_click(move |_, _, cx| {
                             state.update(cx, |grid, cx| grid.set_areas(default_areas(), cx));
+                            if let Err(error) = bridge.save_widget_layout("dashboard", Vec::new()) {
+                                log::warn!(
+                                    "interfaz: no se pudo restablecer la disposición: {error}"
+                                );
+                            }
                         }),
                 )),
             )

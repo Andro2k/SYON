@@ -7,7 +7,7 @@
 
 use crate::i18n::t;
 use crate::press::pressable;
-use crate::views::{panel::panel, playlist::PlaylistDialog};
+use crate::views::{grid_fillers, layout::saved_grid, panel::panel, playlist::PlaylistDialog};
 use crate::{
     bridge::EngineBridge,
     models::{MusicModel, UiState},
@@ -102,8 +102,8 @@ fn card(cx: &App) -> Div {
         .rounded(cx.theme().radius)
 }
 
-/// Lado de la carátula de una pista reciente.
-const RECENT: f32 = 104.0;
+/// Alto de la carátula de una pista reciente y ancho mínimo de su columna.
+const RECENT: f32 = 96.0;
 /// Lado de la carátula de lo que suena, igual a la altura de los datos y controles de al lado.
 const NOW: f32 = 172.0;
 /// Lado de la portada de una playlist.
@@ -173,6 +173,7 @@ pub(crate) struct MusicView {
     last_track: Option<Option<VideoId>>,
     _observe: Subscription,
     _volume_events: Subscription,
+    _grid_events: Subscription,
     _enter: [Subscription; 2],
 }
 
@@ -194,7 +195,7 @@ impl MusicView {
                 .step(1.0)
                 .default_value(0.0)
         });
-        let grid = cx.new(|cx| GridLayoutState::new(cx).default_areas(default_areas()));
+        let (grid, grid_events) = saved_grid("music", default_areas(), Rc::clone(&bridge), cx);
         let observe = cx.observe_in(&state, window, |this, state, window, cx| {
             this.sync_volume(state.read(cx).music.volume, window, cx);
             this.refresh_history(cx);
@@ -242,6 +243,7 @@ impl MusicView {
             last_track: None,
             _observe: observe,
             _volume_events: volume_events,
+            _grid_events: grid_events,
             _enter: enter,
         };
         let result = view.bridge.load_music_library(None);
@@ -509,18 +511,17 @@ impl MusicView {
                     .child(t!("music-recent-empty")),
             );
         }
-        // Como mucho tres por fila: seis pistas en 3 × 2.
-        let mut grid = h_flex()
-            .gap_3()
-            .flex_wrap()
-            .max_w(px(3.0 * RECENT + 2.0 * 12.0));
+        // Caben las que dé el ancho y se reparten la fila entera.
+        let mut grid = h_flex().w_full().items_start().gap_3().flex_wrap();
         for (index, track) in recent.into_iter().take(6).enumerate() {
-            let cover = cover(&self.state, Some(&track), RECENT, cx);
+            let cover = cover(&self.state, Some(&track), RECENT, cx).w_full();
             let caption = SharedString::from(track.title.clone());
             grid = grid.child(
                 v_flex()
                     .id(("music-recent", index))
-                    .w(px(RECENT))
+                    .flex_1()
+                    .min_w(px(RECENT))
+                    .overflow_hidden()
                     .gap_1()
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -532,7 +533,7 @@ impl MusicView {
                     .child(div().text_xs().truncate().child(caption)),
             );
         }
-        panel = panel.child(grid);
+        panel = panel.child(grid.children(grid_fillers(RECENT)));
         panel.child(
             div()
                 .text_xs()
@@ -956,6 +957,7 @@ impl Render for MusicView {
             ))
             .when(narrow, |grid| grid.reflow(1));
         let state = self.grid.clone();
+        let bridge = Rc::clone(&self.bridge);
         // El aviso va sobre la rejilla: lo dan órdenes de varios widgets y ahí se ve desde todos.
         let notice = div()
             .flex_1()
@@ -974,6 +976,10 @@ impl Render for MusicView {
                     .label(t!("dashboard-reset-layout"))
                     .on_click(move |_, _, cx| {
                         state.update(cx, |grid, cx| grid.set_areas(default_areas(), cx));
+                        // `set_areas` no avisa: lo guardado se olvida aquí.
+                        if let Err(error) = bridge.save_widget_layout("music", Vec::new()) {
+                            log::warn!("interfaz: no se pudo restablecer la disposición: {error}");
+                        }
                     }),
             )),
         )

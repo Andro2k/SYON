@@ -653,13 +653,15 @@ impl TableDelegate for CommandsTable {
                 .into_any_element(),
             RESPONSE => text(command.response.clone()).into_any_element(),
             ALIASES => text(self.aliases(command)).into_any_element(),
+            // A toda la altura de la celda: si no, la fila de etiquetas queda pegada arriba.
             ROLE => h_flex()
+                .h_full()
                 .gap_1()
                 .overflow_hidden()
                 .children(shown_roles(command).into_iter().map(role_tag))
                 .into_any_element(),
             PLATFORM => {
-                let mut row = h_flex().gap_2();
+                let mut row = h_flex().h_full().gap_2();
                 for (slot, platform) in PLATFORMS.into_iter().enumerate() {
                     if command.platforms.is_empty() || command.platforms.contains(&platform) {
                         let (name, icon, color) = brand(platform);

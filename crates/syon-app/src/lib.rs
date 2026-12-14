@@ -33,6 +33,7 @@ mod tts;
 mod ui_settings;
 mod voice;
 mod webhooks;
+mod widget_layout;
 mod widgets;
 
 pub use avatar_directory::{
@@ -105,6 +106,7 @@ pub use webhooks::{
     WebhookLane, WebhookListError, WebhookPlatform, WebhookSecret, WebhookSendFuture,
     WebhookSender, WebhookStoreError, WebhookUrl, WebhookValue, validate_endpoints,
 };
+pub use widget_layout::{WidgetLayoutError, WidgetLayoutStore, WidgetPlacement};
 pub use widgets::{
     ChatterCount, ChatterDay, ClockError, ClockPhase, ClockState, Countdown, DeathCounter,
     EmoteBurst, EmoteCombo, EmoteRef, PollState, Score, Shoutout, Stopwatch, TopChatters, Widget,
