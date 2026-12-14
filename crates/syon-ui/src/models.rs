@@ -15,8 +15,8 @@ use std::{
 };
 use syon_app::{
     AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, EmoteImage, PlatformReward,
-    PlaylistSummary, QueueEntry, RewardMapping, Settings, TopTrack, Track, VideoId, VoiceEntry,
-    WebhookEndpoint, WebhookEventType, WebhookFormat, WebhookPlatform,
+    PlaylistSummary, QueueEntry, RewardMapping, Settings, TopTrack, Track, UpdateStatus, VideoId,
+    VoiceEntry, WebhookEndpoint, WebhookEventType, WebhookFormat, WebhookPlatform,
 };
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
 use syon_engine::Account;
@@ -1101,6 +1101,26 @@ impl SessionStats {
     }
 }
 
+/// La búsqueda de actualizaciones de «Acerca de».
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum UpdateState {
+    /// Todavía no se ha buscado.
+    #[default]
+    Idle,
+    /// Esperando a GitHub.
+    Checking,
+    /// La respuesta.
+    Done(UpdateStatus),
+    /// No se pudo saber, y por qué.
+    Failed(String),
+}
+
+impl From<Result<UpdateStatus, String>> for UpdateState {
+    fn from(result: Result<UpdateStatus, String>) -> Self {
+        result.map_or_else(Self::Failed, Self::Done)
+    }
+}
+
 /// Todo lo que dibujan las vistas.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UiState {
@@ -1124,6 +1144,8 @@ pub struct UiState {
     pub music_history: MusicHistoryData,
     /// Las voces de la síntesis.
     pub voices: VoicesModel,
+    /// La búsqueda de actualizaciones.
+    pub update: UpdateState,
     /// Carátulas de la música.
     pub covers: CoversModel,
     /// Overlays.
@@ -1156,6 +1178,7 @@ impl UiState {
             music_library: MusicLibrary::default(),
             music_history: MusicHistoryData::default(),
             voices: VoicesModel::default(),
+            update: UpdateState::default(),
             covers: CoversModel::default(),
             overlays: OverlaysModel::default(),
             bus: BusLoad::default(),
@@ -1304,6 +1327,7 @@ impl UiState {
                 true
             }
             UiMessage::VoiceError(error) => replace(&mut self.voices.error, error),
+            UiMessage::Update(update) => replace(&mut self.update, update),
             UiMessage::MusicFeedback(feedback) => {
                 self.music_library.set_feedback(feedback);
                 true

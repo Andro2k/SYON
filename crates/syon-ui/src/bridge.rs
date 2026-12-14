@@ -21,7 +21,8 @@ use crate::i18n::t;
 use crate::models::{
     AvatarImage, BusLoad, CatalogState, ChatSendReport, EmoteImageState, LoginState, MappingsState,
     MusicFeedback, MusicHistoryData, MusicLibraryData, MusicModel, OverlaysModel, PlaylistContents,
-    RewardActivity, SaveOutcome, StartState, WebhookRow, WebhookTestState, WebhooksState,
+    RewardActivity, SaveOutcome, StartState, UpdateState, WebhookRow, WebhookTestState,
+    WebhooksState,
 };
 use crate::webhook_admin::{self, EditWebhook, NewWebhook, WebhookAdminError};
 use std::{
@@ -262,6 +263,8 @@ pub enum UiMessage {
     Overlays(OverlaysModel),
     /// Resultado de un envío de chat.
     ChatSent(Vec<ChatSendReport>),
+    /// Cómo va la búsqueda de actualizaciones.
+    Update(UpdateState),
 }
 
 /// Lo que comparten los dos extremos del canal.
@@ -1229,6 +1232,20 @@ impl EngineBridge {
             };
             sender.send(UiMessage::MusicFeedback(feedback));
             sender.send(UiMessage::MusicLibrary(read_library(music, reopen)));
+        })
+    }
+
+    /// Busca una versión más nueva que `current` y avisa `Update`.
+    pub fn check_update(&self, current: &'static str) -> io::Result<()> {
+        self.spawn_task("actualizaciones", move |engine, sender| {
+            sender.send(UiMessage::Update(UpdateState::Checking));
+            let updates = engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .updates();
+            sender.send(UiMessage::Update(UpdateState::from(
+                updates.check_blocking(current),
+            )));
         })
     }
 
