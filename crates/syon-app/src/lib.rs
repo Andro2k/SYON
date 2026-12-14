@@ -31,6 +31,7 @@ mod settings;
 mod settings_store;
 mod tts;
 mod ui_settings;
+mod update;
 mod voice;
 mod webhooks;
 mod widget_layout;
@@ -99,6 +100,7 @@ pub use tts::{
     TtsEngine, TtsError,
 };
 pub use ui_settings::UiSettings;
+pub use update::{Release, UpdateError, UpdateFuture, UpdateSource, UpdateStatus, Version};
 pub use voice::{VoiceEntry, VoiceGender};
 pub use webhooks::{
     DeliveryResponse, MAX_WEBHOOK_NAME_CHARS, SUBSCRIBABLE_WEBHOOK_EVENTS, WebhookEndpoint,

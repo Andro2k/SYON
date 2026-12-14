@@ -69,3 +69,4 @@ flowchart LR
 | [018](018-gifs-de-giphy-en-el-chat.md) | Comando `!gif` con GIPHY en el chat | Transversal | Aceptado |
 | [019](019-registro-y-reportes.md) | Pantallas de Registro y Reportes | F9 | Aceptado |
 | [020](020-distribucion.md) | Distribución: instalador con Inno Setup y actualizador propio | F10 | Aceptado |
+| [021](021-overlay-de-chat.md) | Overlay de chat | F6 | Aceptado |

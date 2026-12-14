@@ -19,10 +19,19 @@ use crate::{
     settings_loading::{read_settings, recover, recover_sections},
     thumbnails,
     tts::{TtsService, is_model_installed},
+    updates::Updates,
     voices::Voices,
     webhooks::{WebhookService, WebhookStats, WebhookTestReport, load_endpoints, send_test},
 };
-use std::{error::Error, fmt, io, net::SocketAddr, path::PathBuf, sync::Arc, time::Instant};
+use std::{
+    error::Error,
+    fmt, io,
+    net::SocketAddr,
+    path::PathBuf,
+    sync::Arc,
+    sync::{Mutex, PoisonError},
+    time::Instant,
+};
 use syon_app::{
     AlertOverlay, AvatarKey, BuiltinCommand, BuiltinRule, CatalogError, ChatCommand, ChatSender,
     ChatSettings, ConnectionStatus, EmoteImage, GifConfig, ImageError, MinimumChatRole, NewReward,
@@ -51,12 +60,12 @@ const WORKER_THREADS: usize = 2;
 /// al arrancar (ADR-0010 y ADR-0011).
 pub struct Engine {
     paths: AppPaths,
-    settings: Settings,
+    pub(crate) settings: Settings,
     bus: EventBus,
     connectors: ConnectorRegistry,
     chat: SenderRegistry,
     /// Presente mientras el conector de Kick esté registrado.
-    kick_session: Option<KickSession>,
+    pub(crate) kick_session: Option<KickSession>,
     chat_settings: watch::Sender<ChatSettings>,
     tts_settings: watch::Sender<TtsSettings>,
     reward_catalogs: RewardCatalogs,
@@ -72,8 +81,10 @@ pub struct Engine {
     images: ImageService,
     gifs: Option<GifService>,
     avatars: AvatarService,
+    /// La sesión de Twitch, para saber de quién es.
+    pub(crate) twitch_tokens: Mutex<Option<Arc<twitch::TokenManager>>>,
     // Último campo: se destruye después de detener los conectores en `Drop`.
-    runtime: Runtime,
+    pub(crate) runtime: Runtime,
 }
 
 /// Arranca el trabajador de automatización de chat leyendo los ajustes vivos por `watch`.
@@ -295,6 +306,7 @@ impl Engine {
             images,
             gifs: None,
             avatars,
+            twitch_tokens: Mutex::new(None),
             runtime,
         };
         engine.link_ducking();
@@ -439,6 +451,12 @@ impl Engine {
     /// sonido ocurren en otra tarea del runtime del engine.
     pub fn tts(&self) -> Option<TtsHandle> {
         self.tts.as_ref().map(TtsService::handle)
+    }
+
+    /// La búsqueda de actualizaciones.
+    #[must_use]
+    pub fn updates(&self) -> Updates {
+        Updates::new(self.runtime_handle())
     }
 
     /// Las voces del modelo y las descargables.
@@ -1164,6 +1182,10 @@ impl Engine {
 
     /// Registra la consulta de avatares de Twitch con la sesión `tokens`.
     fn add_twitch_avatars(&self, tokens: &Arc<twitch::TokenManager>) {
+        *self
+            .twitch_tokens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(tokens));
         match twitch::TwitchAvatarDirectory::new(Arc::clone(tokens)) {
             Ok(directory) => self.avatars.add_directory(Arc::new(directory)),
             Err(error) => {

@@ -1,11 +1,14 @@
 //! Páginas de overlay incrustadas en el binario. Cada una es un HTML con su JavaScript y su CSS, sin
 //! herramientas de compilación ni dependencias de JavaScript; el CSS y las utilidades comunes
 //! (`pages/base.css` y `pages/common.js`) se insertan en el lugar de sus marcadores al armar la tabla.
+//! El chat lleva además su CSS y su JavaScript en `pages/chat.css` y `pages/chat.js`.
 
 use std::{collections::HashMap, sync::LazyLock};
 
 const BASE_CSS: &str = include_str!("pages/base.css");
 const COMMON_JS: &str = include_str!("pages/common.js");
+const CHAT_CSS: &str = include_str!("pages/chat.css");
+const CHAT_JS: &str = include_str!("pages/chat.js");
 
 /// Páginas por ruta, sin barra inicial: `rewards`, `chat`, `music` y `widgets/<slug>`.
 const SOURCES: &[(&str, &str)] = &[
@@ -49,6 +52,8 @@ static PAGES: LazyLock<HashMap<&'static str, String>> = LazyLock::new(|| {
 
 fn compose(source: &str) -> String {
     source
+        .replace("/*CHAT_CSS*/", CHAT_CSS)
+        .replace("/*CHAT_JS*/", CHAT_JS)
         .replace("/*BASE_CSS*/", BASE_CSS)
         .replace("/*COMMON_JS*/", COMMON_JS)
 }
@@ -139,6 +144,15 @@ mod tests {
     }
 
     #[test]
+    fn chat_embeds_its_files_and_has_a_demo_mode() {
+        let chat = page("chat");
+        assert!(!chat.contains("/*CHAT_CSS*/") && !chat.contains("/*CHAT_JS*/"));
+        assert!(chat.contains("O.params.get('demo') === '1'"));
+        // Versiones anteriores de OBS no admiten `color-mix()`.
+        assert!(!CHAT_CSS.contains("color-mix("));
+    }
+
+    #[test]
     fn reward_queue_is_capped_at_fifty() {
         let rewards = page("rewards");
         assert!(rewards.contains("var MAX_QUEUE = 50;"));
@@ -186,6 +200,7 @@ mod tests {
             !chat_source.contains("https://"),
             "la página de chat no arma URL por su cuenta"
         );
+        assert!(!CHAT_JS.contains("https://") && !CHAT_CSS.contains("https://"));
         // Los desplazamientos son bytes UTF-8.
         assert!(common.contains("new TextEncoder()") && common.contains("bytes.subarray"));
     }
