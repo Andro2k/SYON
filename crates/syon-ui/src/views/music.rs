@@ -7,7 +7,7 @@
 
 use crate::i18n::t;
 use crate::press::pressable;
-use crate::views::{layout::saved_grid, panel::panel, playlist::PlaylistDialog};
+use crate::views::{grid_fillers, layout::saved_grid, panel::panel, playlist::PlaylistDialog};
 use crate::{
     bridge::EngineBridge,
     models::{MusicModel, UiState},
@@ -102,8 +102,8 @@ fn card(cx: &App) -> Div {
         .rounded(cx.theme().radius)
 }
 
-/// Lado de la carátula de una pista reciente.
-const RECENT: f32 = 104.0;
+/// Alto de la carátula de una pista reciente y ancho mínimo de su columna.
+const RECENT: f32 = 112.0;
 /// Lado de la carátula de lo que suena, igual a la altura de los datos y controles de al lado.
 const NOW: f32 = 172.0;
 /// Lado de la portada de una playlist.
@@ -511,18 +511,17 @@ impl MusicView {
                     .child(t!("music-recent-empty")),
             );
         }
-        // Como mucho tres por fila: seis pistas en 3 × 2.
-        let mut grid = h_flex()
-            .gap_3()
-            .flex_wrap()
-            .max_w(px(3.0 * RECENT + 2.0 * 12.0));
+        // Caben las que dé el ancho y se reparten la fila entera.
+        let mut grid = h_flex().w_full().items_start().gap_3().flex_wrap();
         for (index, track) in recent.into_iter().take(6).enumerate() {
-            let cover = cover(&self.state, Some(&track), RECENT, cx);
+            let cover = cover(&self.state, Some(&track), RECENT, cx).w_full();
             let caption = SharedString::from(track.title.clone());
             grid = grid.child(
                 v_flex()
                     .id(("music-recent", index))
-                    .w(px(RECENT))
+                    .flex_1()
+                    .min_w(px(RECENT))
+                    .overflow_hidden()
                     .gap_1()
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -534,7 +533,7 @@ impl MusicView {
                     .child(div().text_xs().truncate().child(caption)),
             );
         }
-        panel = panel.child(grid);
+        panel = panel.child(grid.children(grid_fillers(RECENT)));
         panel.child(
             div()
                 .text_xs()
