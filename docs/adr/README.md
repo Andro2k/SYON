@@ -74,6 +74,7 @@ stateDiagram-v2
 | [0047](0047-webview-para-la-sesion-y-el-po-token-de-youtube.md) | Webview nativo de Windows (WebView2) para la sesión y el PO token de YouTube Music | Propuesta |
 | [0048](0048-una-base-sqlite-y-jerarquia-de-syon.md) | Una sola base SQLite y nueva jerarquía de `~/.SYON` | Propuesto |
 | [0049](0049-voces-descargables.md) | Voces descargables de Supertonic-3 | Propuesto |
+| [0050](0050-instalador-inno-setup-y-actualizador-propio.md) | Instalador con Inno Setup y actualizador propio | Propuesto |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el
 siguiente número libre y añadir la fila a esta tabla en el mismo commit.
