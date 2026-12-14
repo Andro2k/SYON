@@ -19,6 +19,7 @@ use crate::{
     settings_loading::{read_settings, recover, recover_sections},
     thumbnails,
     tts::{TtsService, is_model_installed},
+    updates::Updates,
     voices::Voices,
     webhooks::{WebhookService, WebhookStats, WebhookTestReport, load_endpoints, send_test},
 };
@@ -450,6 +451,12 @@ impl Engine {
     /// sonido ocurren en otra tarea del runtime del engine.
     pub fn tts(&self) -> Option<TtsHandle> {
         self.tts.as_ref().map(TtsService::handle)
+    }
+
+    /// La búsqueda de actualizaciones.
+    #[must_use]
+    pub fn updates(&self) -> Updates {
+        Updates::new(self.runtime_handle())
     }
 
     /// Las voces del modelo y las descargables.

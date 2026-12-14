@@ -35,6 +35,7 @@ mod settings_loading;
 mod subscriber;
 mod thumbnails;
 mod tts;
+mod updates;
 mod voices;
 mod webhook_events;
 mod webhooks;
@@ -65,6 +66,7 @@ pub use platforms::{
 pub use rewards::{LogOverlay, RewardObserver, RewardOutcome, RewardService};
 pub use subscriber::SubscriberStats;
 pub use tts::TtsHandle;
+pub use updates::Updates;
 pub use voices::Voices;
 pub use webhook_events::{generate_webhook_secret, new_webhook_endpoint_id, webhook_test_event};
 pub use webhooks::{WebhookStats, WebhookTestReport};

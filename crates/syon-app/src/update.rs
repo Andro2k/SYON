@@ -1,0 +1,131 @@
+//! Actualizaciones (ADR-0050): la última versión publicada y si es más nueva que la que corre.
+
+use std::{error::Error, fmt, future::Future, pin::Pin};
+
+/// Versión `mayor.menor.parche`. El orden de los campos da el orden entre versiones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Version {
+    major: u32,
+    minor: u32,
+    patch: u32,
+}
+
+impl Version {
+    /// Lee `0.10.0` o la etiqueta `v0.10.0`; cualquier otra forma es `None`.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut parts = text.strip_prefix('v').unwrap_or(text).split('.');
+        let mut next = || -> Option<u32> { parts.next()?.parse().ok() };
+        let version = Self {
+            major: next()?,
+            minor: next()?,
+            patch: next()?,
+        };
+        parts.next().is_none().then_some(version)
+    }
+}
+
+impl fmt::Display for Version {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}.{}.{}", self.major, self.minor, self.patch)
+    }
+}
+
+/// Una versión publicada.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    /// Su número.
+    pub version: Version,
+    /// La página desde la que se descarga.
+    pub page: String,
+}
+
+/// Resultado de buscar actualizaciones.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdateStatus {
+    /// No hay ninguna más nueva.
+    UpToDate,
+    /// Hay una más nueva.
+    Available(Release),
+    /// Todavía no se ha publicado ninguna versión.
+    NoReleases,
+}
+
+impl UpdateStatus {
+    /// Compara la versión que corre con la última publicada.
+    #[must_use]
+    pub fn of(current: Version, latest: Option<Release>) -> Self {
+        match latest {
+            None => Self::NoReleases,
+            Some(release) if release.version > current => Self::Available(release),
+            Some(_) => Self::UpToDate,
+        }
+    }
+}
+
+/// Por qué no se pudo saber cuál es la última versión.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdateError {
+    /// Sin red o sin respuesta.
+    Unreachable(String),
+    /// El servidor contestó con un error.
+    Rejected(u16),
+    /// La respuesta no tiene la forma esperada.
+    Unusable,
+}
+
+impl fmt::Display for UpdateError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unreachable(reason) => write!(f, "no se pudo conectar con GitHub: {reason}"),
+            Self::Rejected(status) => write!(f, "GitHub contestó {status}"),
+            Self::Unusable => write!(f, "la respuesta de GitHub no sirve"),
+        }
+    }
+}
+
+impl Error for UpdateError {}
+
+/// Futuro de [`UpdateSource::latest`].
+pub type UpdateFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<Option<Release>, UpdateError>> + Send + 'a>>;
+
+/// Dónde se publican las versiones de SYON.
+pub trait UpdateSource: Send + Sync {
+    /// La última versión publicada, o `None` si no hay ninguna.
+    fn latest(&self) -> UpdateFuture<'_>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn release(version: &str) -> Release {
+        Release {
+            version: Version::parse(version).unwrap(),
+            page: String::new(),
+        }
+    }
+
+    #[test]
+    fn lee_etiquetas_y_rechaza_otras_formas() {
+        assert_eq!(Version::parse("v0.10.0"), Version::parse("0.10.0"));
+        for text in ["", "v1", "1.2", "1.2.3.4", "1.2.x", "modelo-voz-1"] {
+            assert_eq!(Version::parse(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn compara_por_numero_y_no_por_texto() {
+        let current = Version::parse("0.9.0").unwrap();
+        assert!(matches!(
+            UpdateStatus::of(current, Some(release("0.10.0"))),
+            UpdateStatus::Available(_)
+        ));
+        assert_eq!(
+            UpdateStatus::of(current, Some(release("0.9.0"))),
+            UpdateStatus::UpToDate
+        );
+        assert_eq!(UpdateStatus::of(current, None), UpdateStatus::NoReleases);
+    }
+}

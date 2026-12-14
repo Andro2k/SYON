@@ -22,6 +22,7 @@ syon-tts-supertonic.workspace = true
 syon-tts-rodio.workspace = true
 syon-webhook-reqwest.workspace = true
 syon-assets-http.workspace = true
+syon-update-github.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 log.workspace = true
 env_logger.workspace = true
