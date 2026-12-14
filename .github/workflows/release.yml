@@ -1,0 +1,103 @@
+name: release
+
+# Construye el instalador de Windows (diseño 020). Con una etiqueta `vX.Y.Z` crea además el release en borrador;
+# en las ramas `dist/**` solo deja el instalador como artefacto, para probarlo.
+on:
+  push:
+    tags: ["v*"]
+    branches: ["dist/**"]
+    paths-ignore:
+      - "**/*.md"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # Las mismas versión y huella que usa ci.yml.
+  SHERPA_ONNX_VERSION: "2.0.4"
+  SHERPA_PLATFORM: win-x64-shared-MT-Release-lib
+  SHERPA_SHA256: 895a0160132486804490370626028fc97eac9c2fa3fcf6284b838ebbe4d15050
+
+jobs:
+  instalador:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Bibliotecas nativas de sherpa-onnx
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="sherpa-onnx-v${SHERPA_ONNX_VERSION}-${SHERPA_PLATFORM}"
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 --output "${name}.tar.bz2" \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_ONNX_VERSION}/${name}.tar.bz2"
+          echo "${SHERPA_SHA256}  ${name}.tar.bz2" | sha256sum --check -
+          if ! tar -xjf "${name}.tar.bz2"; then
+            python -c 'import sys, tarfile; tarfile.open(sys.argv[1]).extractall(".")' "${name}.tar.bz2"
+          fi
+          echo "SHERPA_ONNX_LIB_DIR=$(cygpath -m "$PWD/${name}/lib")" >> "$GITHUB_ENV"
+      - name: Runtime de Visual C++
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT" -Directory |
+            Sort-Object FullName | Select-Object -Last 1
+          if (-not $crt) { throw "no se encontró el runtime de Visual C++" }
+          "VC_REDIST=$($crt.FullName)" >> $env:GITHUB_ENV
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: v1-release
+          save-if: ${{ github.ref_type == 'branch' }}
+      - name: La etiqueta coincide con la versión
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "syon") | .version')
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::la etiqueta ${GITHUB_REF_NAME} no coincide con la versión ${version}"
+            exit 1
+          fi
+      # Solo la compilación recibe las credenciales (ADR-0018).
+      - name: Compilar
+        run: cargo build --release -p syon --locked
+        env:
+          SYON_KICK_CLIENT_ID: ${{ secrets.SYON_KICK_CLIENT_ID }}
+          SYON_KICK_CLIENT_SECRET: ${{ secrets.SYON_KICK_CLIENT_SECRET }}
+          SYON_TWITCH_CLIENT_ID: ${{ secrets.SYON_TWITCH_CLIENT_ID }}
+          SYON_TWITCH_CLIENT_SECRET: ${{ secrets.SYON_TWITCH_CLIENT_SECRET }}
+      - run: cargo xtask package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: instalador
+          path: target/dist/installer/
+          if-no-files-found: error
+
+  publicar:
+    if: github.ref_type == 'tag'
+    needs: instalador
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: instalador
+          path: dist
+      - name: Crear el release en borrador
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "SYON ${GITHUB_REF_NAME#v}" --generate-notes

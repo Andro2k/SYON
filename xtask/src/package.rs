@@ -212,6 +212,26 @@ mod tests {
         assert!(engine.contains(&format!("\"{}\"", manifest.model)));
     }
 
+    /// `sync-sherpa` actualiza `ci.yml`; el instalador tiene que llevar las mismas bibliotecas.
+    #[test]
+    fn el_release_usa_el_mismo_sherpa_que_la_ci() {
+        let read =
+            |name: &str| fs::read_to_string(root().join(".github/workflows").join(name)).unwrap();
+        let ci = read("ci.yml");
+        let release = read("release.yml");
+        let value = |key: &str| {
+            let line = release
+                .lines()
+                .find_map(|l| l.trim_start().strip_prefix(key));
+            line.unwrap().trim().to_owned()
+        };
+        assert!(ci.contains(&format!(
+            "SHERPA_ONNX_VERSION: {}",
+            value("SHERPA_ONNX_VERSION:")
+        )));
+        assert!(ci.contains(&format!("sherpa_sha256: {}", value("SHERPA_SHA256:"))));
+    }
+
     #[test]
     fn genera_una_llamada_por_archivo_del_manifiesto() {
         let manifest = read_manifest(&root().join(MANIFEST)).unwrap();
