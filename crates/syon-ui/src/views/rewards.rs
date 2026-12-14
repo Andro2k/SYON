@@ -1024,6 +1024,14 @@ impl RewardForm {
             return;
         };
         match outcome.error {
+            // La plataforma rechazó la recompensa: lo local (medio, volumen, escala) se guarda igual.
+            Some(reason) if saving.then_save => {
+                self.error = Some(match self.launch_mapping(cx) {
+                    Ok(()) => t!("rewards-saved-local", reason = reason.as_str()),
+                    Err(error) => error,
+                });
+                cx.notify();
+            }
             Some(reason) => self.error = Some(reason),
             None if saving.then_save => {
                 // La asociación se identifica por el título: con el nuevo, se renombra con ella.
@@ -1149,6 +1157,17 @@ impl RewardForm {
 
     /// Guarda la asociación y cierra el diálogo.
     fn save_mapping(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.launch_mapping(cx) {
+            Ok(()) => window.close_dialog(cx),
+            Err(error) => {
+                self.error = Some(error);
+                cx.notify();
+            }
+        }
+    }
+
+    /// Manda guardar la asociación que describen los campos.
+    fn launch_mapping(&self, cx: &mut Context<Self>) -> Result<(), String> {
         let values = self.values(cx);
         let launched = match &self.original {
             Some(original) => {
@@ -1157,15 +1176,10 @@ impl RewardForm {
             None => new_mapping(&values).map(|new| self.bridge.add_reward_mapping(new)),
         };
         match launched {
-            Ok(Ok(())) => window.close_dialog(cx),
-            Ok(Err(error)) => {
-                self.error = Some(t!("rewards-launch-failed", error = error.to_string()));
-                cx.notify();
+            Ok(result) => {
+                result.map_err(|error| t!("rewards-launch-failed", error = error.to_string()))
             }
-            Err(error) => {
-                self.error = Some(error.message());
-                cx.notify();
-            }
+            Err(error) => Err(error.message()),
         }
     }
 
