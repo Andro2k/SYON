@@ -791,6 +791,36 @@ impl MusicHandle {
             .collect()
     }
 
+    /// Quita de la cola la pista que espera en `position` (desde 1), si sigue siendo `id`.
+    pub fn remove_queued(&self, position: usize, id: &VideoId) -> Option<QueueEntry> {
+        let removed = self.core.state().queue.remove_at(position, id);
+        if removed.is_some() {
+            self.core.save();
+        }
+        removed
+    }
+
+    /// Cambia de sitio una pista que espera; las posiciones van desde 1. Devuelve si se movió.
+    pub fn move_queued(&self, from: usize, id: &VideoId, to: usize) -> bool {
+        let moved = self.core.state().queue.move_entry(from, id, to);
+        if moved {
+            self.core.save();
+        }
+        moved
+    }
+
+    /// Añade al final de la playlist una pista que ya se conoce, sin consultar la fuente.
+    pub fn add_track_to_playlist(&self, name: &str, track: Track) -> Result<(), PlaylistError> {
+        let mut playlist = self.load_playlist(name)?;
+        if playlist.tracks.len() >= MAX_PLAYLIST_TRACKS {
+            return Err(PlaylistError::Full {
+                max: MAX_PLAYLIST_TRACKS,
+            });
+        }
+        playlist.tracks.push(track);
+        Ok(self.core.store.save_playlist(&playlist)?)
+    }
+
     /// La pista que espera en esa posición, desde 1.
     pub fn entry_at(&self, position: usize) -> Option<QueueEntry> {
         self.core.state().queue.entry_at(position).cloned()
