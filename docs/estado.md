@@ -197,6 +197,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P101 | Música: arrastrar la cola, quitar o guardar en una playlist desde cada fila, playlists en mosaico y campos de texto que perdían el foco dentro de los widgets ([WT-0.9.0_74](walkthroughs/WT-0.9.0_74.md)). Ajustes tras verlo: iconos, recientes en 3 × 2 y playlist en un diálogo ([WT-0.9.0_75](walkthroughs/WT-0.9.0_75.md)); falta revisarlos en la app | Por probar | Claude-C | [Diseño 011](designs/011-musica-y-playlists.md) |
 | P102 | Interfaz: recordar la disposición de los widgets de Música y del panel entre sesiones ([WT-0.9.0_76](walkthroughs/WT-0.9.0_76.md)); falta comprobarlo en la app | Por probar | Claude-C | Archivos en `data/layouts/` |
 | P103 | Interfaz: tarjetas de Widgets y recientes de Música repartidas a todo el ancho, y etiquetas de rol centradas en Comandos ([WT-0.9.0_78](walkthroughs/WT-0.9.0_78.md)); falta verlo en la app | Por probar | Claude-C | |
+| P104 | Interfaz: las miniaturas de tema tomaban la barra lateral del tema activo ([WT-0.9.0_79](walkthroughs/WT-0.9.0_79.md)); falta verlo en la app | Por probar | Claude-C | |
 
 ## Pendiente de decidir o verificar
 
