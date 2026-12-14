@@ -3,6 +3,7 @@
 mod arch_check;
 mod docs_check;
 mod json;
+mod package;
 mod sync_sherpa;
 mod tts_bundle;
 mod verify;
@@ -15,6 +16,7 @@ fn main() -> ExitCode {
         Some("arch-check") => run_arch_check(),
         Some("bundle-tts") => run_bundle_tts(),
         Some("verify") => run_verify(),
+        Some("package") => run_package(),
         Some("sync-sherpa") => {
             let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
             sync_sherpa::run(&root)
@@ -22,7 +24,7 @@ fn main() -> ExitCode {
         Some("sweep") => run_sweep(),
         _ => {
             eprintln!(
-                "uso: cargo xtask <docs-check|arch-check|bundle-tts|verify|sync-sherpa|sweep>"
+                "uso: cargo xtask <docs-check|arch-check|bundle-tts|package|verify|sync-sherpa|sweep>"
             );
             ExitCode::from(2)
         }
@@ -74,6 +76,20 @@ fn run_bundle_tts() -> ExitCode {
         }
         Err(error) => {
             eprintln!("bundle-tts: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_package() -> ExitCode {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
+    match package::run(&root) {
+        Ok(output) => {
+            println!("package: instalador en {}", output.display());
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("package: {error}");
             ExitCode::FAILURE
         }
     }
