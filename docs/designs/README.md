@@ -71,3 +71,4 @@ flowchart LR
 | [020](020-distribucion.md) | Distribución: instalador con Inno Setup y actualizador propio | F10 | Implementado |
 | [021](021-overlay-de-chat.md) | Overlay de chat | F6 | Implementado |
 | [022](022-voces-de-windows.md) | Voces de Windows como motor ligero | F4 | Propuesto |
+| [023](023-overlay-de-musica.md) | Overlay de música | F6 | Aceptado |
