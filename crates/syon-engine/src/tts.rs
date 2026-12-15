@@ -344,6 +344,7 @@ impl TtsService {
         voices: &VoiceLibrary,
         choices: &VoiceChoices,
     ) -> Self {
+        let _guard = runtime.enter();
         let timeout = Duration::from_secs(settings.timeout_seconds);
         let engine: Arc<dyn TtsEngine> = match settings.engine {
             TtsEngineKind::Supertonic => {
