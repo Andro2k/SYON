@@ -14,7 +14,7 @@ Que lo que suena se vea bien en OBS, con el mismo criterio que el chat ([diseño
 - El fondo es la portada ampliada y desenfocada con un velo oscuro. No se leen sus píxeles porque las
   portadas vienen de otros servidores y el navegador lo impide.
 - La página se separa en `music.html`, `music.css` y `music.js`, unidos al armar la tabla de páginas.
-- `?layout=` elige el tamaño y `?demo=1` muestra una canción de ejemplo.
+- `?layout=` elige el tamaño, `?pos=` la esquina (por defecto arriba a la izquierda) y `?demo=1` muestra una canción de ejemplo.
 - Los estilos comunes siguen en `base.css`.
 
 ## Plan de parches

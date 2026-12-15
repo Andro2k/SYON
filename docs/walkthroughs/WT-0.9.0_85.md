@@ -9,6 +9,7 @@ Primer parche del [diseño 023](../designs/023-overlay-de-musica.md), pedido por
 - Adaptador (`syon-overlay-http`): música con fondo de portada desenfocada, cuatro tamaños (`?layout=`),
   estado de reproducción y modo `?demo=1`.
 - Interfaz: botón para copiar la dirección del overlay en Música y en cada tarjeta de Widgets.
+- Corrección tras verla en OBS: el cuadrado ya no corta el título, se recortan las franjas negras de las miniaturas de YouTube y `?pos=` elige la esquina (por defecto arriba a la izquierda).
 - Documentos: diseño 023 y estado.
 
 ## Parches

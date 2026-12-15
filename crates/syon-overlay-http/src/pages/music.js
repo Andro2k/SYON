@@ -4,6 +4,7 @@
   var LAYOUTS = ['wide', 'square', 'compact', 'bar'];
   var now = document.getElementById('now');
   var bg = document.getElementById('bg');
+  var cover = document.getElementById('cover');
   var thumb = document.getElementById('thumb');
   var title = document.getElementById('title');
   var artist = document.getElementById('artist');
@@ -11,6 +12,10 @@
   var fill = document.getElementById('fill');
   var state = document.getElementById('state');
   var layout = LAYOUTS.indexOf(O.params.get('layout')) < 0 ? 'wide' : O.params.get('layout');
+  // Posición en la pantalla: vertical (t, m, b) y horizontal (l, c, r); por defecto, arriba a la izquierda.
+  var pos = /^[tmb][lcr]$/.test(O.params.get('pos') || '') ? O.params.get('pos') : 'tl';
+  document.body.dataset.v = pos.charAt(0);
+  document.body.dataset.h = pos.charAt(1);
   var track = null;
   var receivedAt = 0;
   var shown = '';
@@ -25,16 +30,14 @@
 
   function picture(url) {
     var ok = url.indexOf('https://') === 0 || url.indexOf('data:image/') === 0;
-    [thumb, bg].forEach(function (image) {
-      if (ok) {
-        image.src = url;
-        image.onerror = function () { image.classList.add('hidden'); };
-        image.classList.remove('hidden');
-      } else {
-        image.removeAttribute('src');
-        image.classList.add('hidden');
-      }
-    });
+    function hide() { cover.classList.add('hidden'); bg.classList.add('hidden'); }
+    if (!ok) { thumb.removeAttribute('src'); bg.removeAttribute('src'); hide(); return; }
+    thumb.src = url;
+    bg.src = url;
+    thumb.onerror = hide;
+    cover.classList.toggle('zoom', url.indexOf('ytimg.com') >= 0);
+    cover.classList.remove('hidden');
+    bg.classList.remove('hidden');
   }
 
   function show(playing) {
