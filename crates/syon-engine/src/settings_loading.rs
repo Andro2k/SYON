@@ -180,10 +180,12 @@ impl Engine {
     /// El servidor y los widgets leen sus ajustes al arrancar: lo guardado se aplica al reiniciar SYON.
     pub fn save_overlay(&mut self, overlay: OverlaySettings) -> Result<Vec<String>, String> {
         let warnings = self.save_edited(|settings| settings.overlay = overlay)?;
-        // El chat del overlay sí cambia en vivo.
+        // El chat y la música del overlay sí cambian en vivo.
         if let Some(publisher) = self.overlay_publisher() {
             let chat = self.settings().overlay.chat.clone();
+            let music = self.settings().overlay.music;
             let _ = publisher.publish(syon_app::OverlayEvent::ChatConfig(chat));
+            let _ = publisher.publish(syon_app::OverlayEvent::MusicConfig(music));
         }
         Ok(warnings)
     }

@@ -401,6 +401,7 @@ mod tests {
             assert!(music.contains(&format!(".{layout}{{")), "{layout}");
         }
         assert!(music.contains("O.params.get('demo') === '1'"));
+        assert!(music.contains("message.type === 'music_config'"));
         // Las portadas vienen de otros servidores: no se leen sus píxeles.
         assert!(!MUSIC_JS.contains("getImageData"));
     }

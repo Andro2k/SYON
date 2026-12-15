@@ -56,6 +56,11 @@ pub(crate) fn encode(event: &OverlayEvent, media: &MediaRegistry) -> Result<Enco
             snapshot_key: None,
             json: chat(line).to_string(),
         },
+        OverlayEvent::MusicConfig(settings) => Encoded {
+            topic: Topic::Music,
+            snapshot_key: Some("music_config".to_owned()),
+            json: json!({ "type": "music_config", "layout": settings.layout.id() }).to_string(),
+        },
         OverlayEvent::ChatConfig(settings) => Encoded {
             topic: Topic::Chat,
             snapshot_key: Some("chat_config".to_owned()),

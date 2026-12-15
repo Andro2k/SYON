@@ -11,6 +11,7 @@
   var by = document.getElementById('by');
   var fill = document.getElementById('fill');
   var state = document.getElementById('state');
+  var urlLayout = O.params.has('layout');
   var layout = LAYOUTS.indexOf(O.params.get('layout')) < 0 ? 'wide' : O.params.get('layout');
   // Posición en la pantalla: vertical (t, m, b) y horizontal (l, c, r); por defecto, arriba a la izquierda.
   var pos = /^[tmb][lcr]$/.test(O.params.get('pos') || '') ? O.params.get('pos') : 'tl';
@@ -77,6 +78,14 @@
     show({ title: 'Noche lenta', artist: 'Casa de Cobre', requester: 'Mila', duration_ms: 200000, position_ms: 30000, paused: false });
   } else {
     O.connect('music', function (message) {
+      if (message.type === 'music_config') {
+        // La dirección de la página manda sobre el ajuste de la aplicación.
+        if (!urlLayout && LAYOUTS.indexOf(message.layout) >= 0) {
+          layout = message.layout;
+          if (track) now.className = layout;
+        }
+        return;
+      }
       if (message.type !== 'music') return;
       show(message.now_playing);
     });
