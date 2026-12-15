@@ -62,6 +62,8 @@
     card.appendChild(avatar);
     card.appendChild(content);
     card.dataset.id = message.id || '';
+    card.dataset.platform = message.platform;
+    card.dataset.author = author.toLowerCase();
     box.appendChild(card);
     if (duration) setTimeout(function () { card.remove(); }, duration * 1000);
     while (box.childNodes.length > MAX_LINES) box.removeChild(box.firstChild);
@@ -105,6 +107,16 @@
     card.querySelector('.content').appendChild(image);
   }
 
+  // Quita de la pantalla, y de los que esperan su GIF, lo que la moderación retiró.
+  function removeWhere(platform, matches) {
+    Array.from(box.children).forEach(function (card) {
+      if (card.dataset.platform === platform && matches(card.dataset.id, card.dataset.author)) card.remove();
+    });
+    hidden.forEach(function (message, id) {
+      if (message.platform === platform && matches(id, String(message.author || '').toLowerCase())) hidden.delete(id);
+    });
+  }
+
   function configure(config) {
     if (!urlPlatforms && Array.isArray(config.platforms)) platforms = config.platforms;
     if (!urlCommands) showCommands = config.commands === true;
@@ -120,6 +132,13 @@
     if (message.type === 'config') return configure(message);
     if (message.type === 'avatar') return setAvatar(message);
     if (message.type === 'gif') return addGif(message);
+    if (message.type === 'delete') {
+      return removeWhere(message.platform, function (id) { return id === message.id; });
+    }
+    if (message.type === 'ban') {
+      var banned = String(message.author || '').toLowerCase();
+      return removeWhere(message.platform, function (id, author) { return author === banned; });
+    }
     if (message.type !== 'chat') return;
     if (platforms.indexOf(message.platform) < 0) return;
     if (message.is_command && !showCommands) {

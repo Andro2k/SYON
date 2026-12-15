@@ -118,6 +118,20 @@ pub enum OverlayEvent {
         /// Dirección de la imagen en el CDN de la plataforma.
         url: String,
     },
+    /// Un mensaje borrado por la moderación: deja de mostrarse.
+    ChatDeleted {
+        /// Plataforma del mensaje.
+        platform: Platform,
+        /// Mensaje borrado.
+        message_id: String,
+    },
+    /// Un usuario baneado o expulsado: dejan de mostrarse sus mensajes.
+    ChatUserRemoved {
+        /// Plataforma del usuario.
+        platform: Platform,
+        /// Nombre del usuario; los eventos de sanción no traen otro dato.
+        name: String,
+    },
     /// El GIF que pidió un mensaje con `!gif`.
     ChatGif {
         /// Mensaje que lo pidió.

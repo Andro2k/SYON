@@ -89,6 +89,29 @@ pub(crate) fn encode(event: &OverlayEvent, media: &MediaRegistry) -> Result<Enco
             })
             .to_string(),
         },
+        OverlayEvent::ChatDeleted {
+            platform,
+            message_id,
+        } => Encoded {
+            topic: Topic::Chat,
+            snapshot_key: None,
+            json: json!({
+                "type": "delete",
+                "platform": match platform { Platform::Kick => "kick", Platform::Twitch => "twitch" },
+                "id": message_id,
+            })
+            .to_string(),
+        },
+        OverlayEvent::ChatUserRemoved { platform, name } => Encoded {
+            topic: Topic::Chat,
+            snapshot_key: None,
+            json: json!({
+                "type": "ban",
+                "platform": match platform { Platform::Kick => "kick", Platform::Twitch => "twitch" },
+                "author": name,
+            })
+            .to_string(),
+        },
         OverlayEvent::ChatGif { message_id, path } => {
             let id = media.register(path).ok_or_else(|| {
                 OverlayError::Failed("el GIF no está disponible".to_owned())

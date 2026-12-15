@@ -25,4 +25,5 @@ Subir la calidad visual del chat en OBS sin frameworks ni paso de compilación (
 3. Controles en la interfaz.
 4. Avatares.
 
-Después: borrados y baneos, y avisos de suscripción.
+Después: borrados y baneos (WT-0.9.0_83), y avisos de suscripción. Los baneos se emparejan por nombre,
+que es lo único que trae el evento.

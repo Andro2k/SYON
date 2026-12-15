@@ -35,6 +35,21 @@ pub(crate) fn chat_line(
     }
 }
 
+/// Lo que hay que quitar de las pantallas por una acción de moderación.
+fn removal(platform: Platform, kind: &EventKind) -> Option<OverlayEvent> {
+    match kind {
+        EventKind::ChatMessageDeleted { id } => Some(OverlayEvent::ChatDeleted {
+            platform,
+            message_id: id.as_str().to_owned(),
+        }),
+        EventKind::UserBanned { user, .. } => Some(OverlayEvent::ChatUserRemoved {
+            platform,
+            name: user.name.clone(),
+        }),
+        _ => None,
+    }
+}
+
 /// Si `text` es un comando: el prefijo seguido de algo que no sea un espacio.
 pub(crate) fn is_command(text: &str, prefix: &str) -> bool {
     !prefix.is_empty()
@@ -62,6 +77,12 @@ impl OverlayChatService {
         let handle = runtime.clone();
         let task = runtime.spawn(async move {
             while let Some(event) = receiver.recv().await {
+                if let Some(removal) = removal(event.platform, &event.kind) {
+                    if let Err(error) = publisher.publish(removal) {
+                        log::debug!("overlay: no se pudo publicar un borrado: {error}");
+                    }
+                    continue;
+                }
                 let EventKind::Chat(message) = &event.kind else {
                     continue;
                 };
@@ -102,6 +123,23 @@ impl Drop for OverlayChatService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_ban_removes_the_user_and_other_events_remove_nothing() {
+        let banned = EventKind::UserBanned {
+            user: syon_domain::User::new("Ana"),
+            by: None,
+            permanent: false,
+        };
+        assert_eq!(
+            removal(Platform::Kick, &banned),
+            Some(OverlayEvent::ChatUserRemoved {
+                platform: Platform::Kick,
+                name: "Ana".to_owned(),
+            })
+        );
+        assert_eq!(removal(Platform::Kick, &EventKind::StreamEnded), None);
+    }
     use std::{sync::Mutex, time::Duration};
     use syon_app::{EventSink, OverlayError};
     use syon_domain::{ChatEmote, ChatRoles, Event, MessageId, Timestamp, User};
