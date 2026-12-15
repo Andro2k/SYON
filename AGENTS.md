@@ -20,6 +20,8 @@ para cualquier persona o herramienta que cambie el repositorio.
   recrear el entorno.
 - [Pendientes hechos](docs/pendientes-hechos.md): historial de los pendientes cerrados; la tabla de
   `docs/estado.md` solo lleva los abiertos.
+- [Frentes hechos](docs/frentes-hechos.md): historial de los frentes cerrados; la tabla de «Frentes de trabajo» de
+  `docs/estado.md` solo lleva los abiertos y los 10 últimos cerrados.
 
 ## Disposición de crates
 
@@ -35,6 +37,8 @@ crates/
   syon-storage-sqlite/  adaptadores SQLite: asociaciones de recompensas (rewards.sqlite3) y estado de los widgets (widgets.sqlite3)
   syon-platform-kick/   adaptador de Kick: feed en tiempo real con reconexión, traducción de eventos y OAuth
   syon-platform-twitch/ adaptador de Twitch: OAuth, API de Helix y conexión a EventSub
+  syon-tts-edge/        adaptador de voz opcional: voces en línea de Microsoft Edge (ADR-0052)
+  syon-tts-windows/     adaptador de voz opcional: voces instaladas en Windows (ADR-0051)
   syon-tts-supertonic/  adaptador de voz: Supertonic-3 integrado en el proceso con sherpa-onnx (OfflineTts), sin programa externo
   syon-tts-rodio/       adaptador de reproducción: suena el WAV de la voz con rodio
   syon-music-youtube/   adaptador de la fuente de música: cliente propio de YouTube
@@ -185,7 +189,8 @@ Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `carg
 11. Una tarea está concluida cuando sus comprobaciones finales pasaron o constan como no ejecutadas, y su
     fila dice «Hecho» con el walkthrough. Una fila de «Pendientes por tomar» que pasa a «Hecho» se mueve entera a
     `docs/pendientes-hechos.md` en el mismo parche. Si queda un resto, la fila pasa a «Hecho» solo por lo hecho y el
-    resto se abre como pendiente nuevo con su Id: no se dejan filas a medias. El walkthrough termina con la firma:
+    resto se abre como pendiente nuevo con su Id: no se dejan filas a medias. Lo mismo con «Frentes de trabajo»: al
+    anotar una fila «Hecho» nueva, las que pasen de 10 se mueven enteras a `docs/frentes-hechos.md` en el mismo parche. El walkthrough termina con la firma:
 
     ```text
     ## Firma

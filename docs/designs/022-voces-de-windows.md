@@ -1,6 +1,6 @@
 # Diseño 022: voces de Windows como motor ligero
 
-- Estado: Propuesto
+- Estado: Implementado (aceptado por el autor el 2026-12-14; falta medirlo en equipos limitados)
 - Fecha: 2026-12-14
 - Fase: F4
 
@@ -20,17 +20,17 @@ quiera usarlo. Primero se mide con los pasos y el registro de la pantalla de Voz
 - Voz: selector «Motor» arriba. Con Windows se listan sus voces con «Probar» y «Usar»; se ocultan los pasos y las
   descargas.
 - Elegir Windows no exige tener el modelo de Supertonic.
+- Segundo motor alternativo: las voces en línea de Edge ([ADR-0052](../adr/0052-voces-en-linea-de-edge.md)), en el crate
+  `syon-tts-edge`, con `[tts.edge]`. Se elige igual que Windows y se avisa en la pantalla de que el texto sale del equipo.
 
 ## Por decidir
 
-- Las voces del sistema se identifican por texto y el puerto usa `u32`: o `synthesize_with_voice` pasa a un tipo propio,
-  o el adaptador numera las voces al listarlas. Se propone lo primero.
-- Si el instalador deja de descargar el modelo a quien elija Windows.
+- Decidido: `synthesize_with_voice` recibe la voz como texto; Supertonic lo interpreta como su número.
+- Abierto: si el instalador deja de descargar el modelo a quien elija Windows.
 
 ## Fuera de alcance
 
-edge-tts. Usa un servicio de Microsoft no pensado para terceros y envía el texto fuera del equipo; si se pide, irá en
-otro diseño, desactivado por defecto.
+Azure Speech con clave propia y otros motores en línea.
 
 ## Plan
 

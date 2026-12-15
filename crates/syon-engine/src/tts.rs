@@ -23,12 +23,14 @@ use std::{
     time::{Duration, Instant},
 };
 use syon_app::{
-    AudioClip, AudioPlayer, BuiltinCommand, ChatSettings, MAX_SPEECH_CHARS, PlayError, SpeechText,
-    SynthFuture, TtsEngine, TtsError, TtsSettings,
+    AudioClip, AudioPlayer, BuiltinCommand, ChatSettings, MAX_SPEECH_CHARS, PlayError,
+    SharedVoiceChoice, SpeechText, SynthFuture, TtsEngine, TtsEngineKind, TtsError, TtsSettings,
 };
 use syon_domain::{ChatEmote, Event, EventKind};
+use syon_tts_edge::EdgeEngine;
 use syon_tts_rodio::RodioPlayer;
 use syon_tts_supertonic::{SupertonicEngine, VoiceLibrary, is_model_complete};
+use syon_tts_windows::WindowsEngine;
 use tokio::{
     runtime::Handle,
     sync::{Notify, oneshot, watch},
@@ -127,11 +129,32 @@ impl Shared {
     }
 }
 
+/// Las voces elegidas de los motores que las identifican por nombre, compartidas con el servicio en marcha.
+#[derive(Debug, Clone)]
+pub(crate) struct VoiceChoices {
+    pub(crate) windows: SharedVoiceChoice,
+    pub(crate) edge: SharedVoiceChoice,
+}
+
+impl VoiceChoices {
+    pub(crate) fn new(settings: &TtsSettings) -> Self {
+        Self {
+            windows: SharedVoiceChoice::new(settings.windows.clone()),
+            edge: SharedVoiceChoice::new(settings.edge.clone()),
+        }
+    }
+
+    pub(crate) fn set(&self, settings: &TtsSettings) {
+        self.windows.set(settings.windows.clone());
+        self.edge.set(settings.edge.clone());
+    }
+}
+
 /// Frase encolada y, opcionalmente, canal que espera su resultado.
 struct QueuedSpeech {
     text: SpeechText,
     /// Voz pedida para esta frase; sin ella, la elegida.
-    voice: Option<u32>,
+    voice: Option<String>,
     completion: Option<oneshot::Sender<Result<(), TtsError>>>,
 }
 
@@ -153,11 +176,11 @@ impl TtsHandle {
     }
 
     /// Como [`Self::speak`], pero con la voz `voice`, para oírla sin guardarla.
-    pub fn preview(&self, text: &str, voice: u32) -> Result<(), TtsError> {
-        self.enqueue(text, Some(voice))
+    pub fn preview(&self, text: &str, voice: &str) -> Result<(), TtsError> {
+        self.enqueue(text, Some(voice.to_owned()))
     }
 
-    fn enqueue(&self, text: &str, voice: Option<u32>) -> Result<(), TtsError> {
+    fn enqueue(&self, text: &str, voice: Option<String>) -> Result<(), TtsError> {
         let text = SpeechText::new(text)?;
         let displaced = {
             let mut queue = self
@@ -311,27 +334,39 @@ impl TtsService {
         }
     }
 
-    /// Arranca la voz con Supertonic-3 como motor y `rodio` como reproductor, según `[tts]`. El motor
-    /// carga el modelo aquí, una sola vez; si falta o está incompleto, la voz queda como no disponible y
-    /// cada frase falla con un aviso, sin detener el engine. `rodio` no toca el dispositivo hasta
-    /// la primera frase.
+    /// Arranca la voz con el motor de `[tts] engine` y `rodio` como reproductor. Supertonic carga el
+    /// modelo aquí, una sola vez; si falta o está incompleto, la voz queda como no disponible y cada frase
+    /// falla con un aviso, sin detener el engine. `rodio` no toca el dispositivo hasta la primera frase.
     pub(crate) fn with_adapters(
         runtime: &Handle,
         settings: &TtsSettings,
         cache_dir: &Path,
         voices: &VoiceLibrary,
+        choices: &VoiceChoices,
     ) -> Self {
-        let model_dir = installed_model_dir(cache_dir);
-        let engine: Arc<dyn TtsEngine> =
-            match SupertonicEngine::new(&settings.supertonic, &model_dir, voices.clone()) {
-                Ok(engine) => {
-                    Arc::new(engine.with_timeout(Duration::from_secs(settings.timeout_seconds)))
+        let timeout = Duration::from_secs(settings.timeout_seconds);
+        let engine: Arc<dyn TtsEngine> = match settings.engine {
+            TtsEngineKind::Supertonic => {
+                let model_dir = installed_model_dir(cache_dir);
+                match SupertonicEngine::new(&settings.supertonic, &model_dir, voices.clone()) {
+                    Ok(engine) => Arc::new(engine.with_timeout(timeout)),
+                    Err(_) => {
+                        log::warn!("tts: el modelo Supertonic-3 integrado no está instalado");
+                        Arc::new(UnavailableTts)
+                    }
                 }
+            }
+            TtsEngineKind::Windows => {
+                Arc::new(WindowsEngine::new(choices.windows.clone()).with_timeout(timeout))
+            }
+            TtsEngineKind::Edge => match EdgeEngine::new(choices.edge.clone()) {
+                Ok(engine) => Arc::new(engine.with_timeout(timeout)),
                 Err(_) => {
-                    log::warn!("tts: el modelo Supertonic-3 integrado no está instalado");
+                    log::warn!("tts: no se pudo preparar la voz en línea");
                     Arc::new(UnavailableTts)
                 }
-            };
+            },
+        };
         let player = Arc::new(RodioPlayer::new(&settings.audio));
         Self::start(
             runtime,
@@ -493,7 +528,7 @@ async fn speak_one(
     phrase: &QueuedSpeech,
     out_dir: &Path,
 ) -> Result<(), Failure> {
-    let synthesize = |chunk| match phrase.voice {
+    let synthesize = |chunk| match phrase.voice.as_deref() {
         Some(voice) => engine.synthesize_with_voice(voice, chunk, out_dir),
         None => engine.synthesize(chunk, out_dir),
     };
@@ -782,11 +817,14 @@ mod tests {
 
         fn synthesize_with_voice<'a>(
             &'a self,
-            voice: u32,
+            voice: &str,
             text: &'a SpeechText,
             out_dir: &'a Path,
         ) -> SynthFuture<'a> {
-            self.voices.lock().unwrap().push(voice);
+            self.voices
+                .lock()
+                .unwrap()
+                .push(voice.parse().unwrap_or_default());
             self.synthesize(text, out_dir)
         }
     }
@@ -1465,7 +1503,7 @@ mod tests {
         let fixture = fixture("prueba-de-voz", 4);
         let handle = fixture.service.handle();
         handle.speak("normal").unwrap();
-        handle.preview("prueba", 12).unwrap();
+        handle.preview("prueba", "12").unwrap();
         fixture.eventually("suenan las dos", |f| f.played() == 2);
         assert_eq!(*fixture.engine.voices.lock().unwrap(), [12]);
     }

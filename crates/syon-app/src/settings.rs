@@ -147,6 +147,12 @@ pub struct TtsSettings {
     pub timeout_seconds: u64,
     /// Voz, velocidad y pasos de Supertonic-3 (ADR-0030).
     pub supertonic: TtsSupertonicSettings,
+    /// El motor con el que se lee.
+    pub engine: TtsEngineKind,
+    /// Voz elegida de Windows.
+    pub windows: TtsVoiceChoice,
+    /// Voz elegida de Edge.
+    pub edge: TtsVoiceChoice,
     /// Reproducción del audio.
     pub audio: TtsAudioSettings,
 }
@@ -166,7 +172,52 @@ impl Default for TtsSettings {
             queue_size: 8,
             timeout_seconds: 20,
             supertonic: TtsSupertonicSettings::default(),
+            engine: TtsEngineKind::Supertonic,
+            windows: TtsVoiceChoice::windows(),
+            edge: TtsVoiceChoice::edge(),
             audio: TtsAudioSettings::default(),
+        }
+    }
+}
+
+/// Qué motor lee en voz alta.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TtsEngineKind {
+    /// Supertonic-3, en el equipo (ADR-0030).
+    #[default]
+    Supertonic,
+    /// Las voces instaladas en Windows (ADR-0051).
+    Windows,
+    /// Las voces en línea de Microsoft Edge (ADR-0052): el texto sale del equipo.
+    Edge,
+}
+
+/// Voz y velocidad de un motor cuyas voces se identifican por nombre.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TtsVoiceChoice {
+    /// Identificador de la voz; vacío es la que el motor use por defecto.
+    pub voice: String,
+    /// Velocidad de habla, de 0.5 a 2.0; 1.0 es la normal.
+    pub speed: f32,
+}
+
+impl TtsVoiceChoice {
+    /// Voz de Edge con la que se empieza.
+    pub const DEFAULT_EDGE_VOICE: &str = "es-MX-DaliaNeural";
+
+    /// La de partida para Windows: la voz del sistema.
+    pub fn windows() -> Self {
+        Self {
+            voice: String::new(),
+            speed: 1.0,
+        }
+    }
+
+    /// La de partida para Edge.
+    pub fn edge() -> Self {
+        Self {
+            voice: Self::DEFAULT_EDGE_VOICE.to_owned(),
+            speed: 1.0,
         }
     }
 }
