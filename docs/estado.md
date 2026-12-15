@@ -208,8 +208,8 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P103 | Interfaz: tarjetas de Widgets y recientes de Música repartidas a todo el ancho, y etiquetas de rol centradas en Comandos ([WT-0.9.0_78](walkthroughs/WT-0.9.0_78.md)); falta verlo en la app | Por probar | Claude-C | |
 | P104 | Interfaz: las miniaturas de tema tomaban la barra lateral del tema activo ([WT-0.9.0_79](walkthroughs/WT-0.9.0_79.md)); falta verlo en la app | Por probar | Claude-C | |
 | P105 | Interfaz: la barra lateral se abre según el ancho y la página tiene un ancho máximo centrado ([WT-0.9.0_80](walkthroughs/WT-0.9.0_80.md)); falta verlo en la app | Por probar | Claude-C | |
-| P111 | Panel (antes P106, número repetido): repaso visual, paneles de cuenta y reproductor, y menú «Añadir panel» ([WT-0.9.0_81](walkthroughs/WT-0.9.0_81.md)); falta verlo en la app con las dos cuentas | Por probar | Claude-C | |
-| P109 | Voz: velocidad y pasos en la pantalla, con el tiempo de cada frase en el registro ([WT-0.9.0_82](walkthroughs/WT-0.9.0_82.md)); falta medirlo | Por probar | Claude-C | |
+| P111 | Panel (antes P106, número repetido): repaso visual, paneles de cuenta y reproductor, y menú «Añadir panel» ([WT-0.9.0_85](walkthroughs/WT-0.9.0_85.md)); falta verlo en la app con las dos cuentas | Por probar | Claude-C | |
+| P109 | Voz: velocidad y pasos en la pantalla, con el tiempo de cada frase en el registro ([WT-0.9.0_86](walkthroughs/WT-0.9.0_86.md)); falta medirlo | Por probar | Claude-C | |
 | P110 | Voz: voces de Windows como motor ligero; el autor revisa el diseño antes de programarlo | En diseño | Claude-C | [Diseño 022](designs/022-voces-de-windows.md), [ADR-0051](adr/0051-voces-de-windows-como-motor-ligero.md) |
 
 ## Pendiente de decidir o verificar
