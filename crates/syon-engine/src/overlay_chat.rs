@@ -4,9 +4,9 @@
 //! El bus nunca espera a este consumidor: lee de su propia cola y `publish` no bloquea. Los filtros por
 //! plataforma y por comandos los aplica la propia página (`platforms=` y `commands=show`).
 
-use crate::EventBus;
+use crate::{EventBus, avatars::AvatarService};
 use std::sync::Arc;
-use syon_app::{OverlayChatLine, OverlayEvent, OverlayPublisher};
+use syon_app::{AvatarKey, OverlayChatLine, OverlayEvent, OverlayPublisher};
 use syon_domain::{ChatMessage, EventKind, Platform};
 use tokio::{runtime::Handle, task::JoinHandle};
 
@@ -23,6 +23,8 @@ pub(crate) fn chat_line(
     prefix: &str,
 ) -> OverlayChatLine {
     OverlayChatLine {
+        message_id: message.id.as_str().to_owned(),
+        author_id: message.author_id.clone().unwrap_or_default(),
         platform,
         author: message.author.name.clone(),
         color: message.color.clone(),
@@ -54,8 +56,10 @@ impl OverlayChatService {
         bus: &EventBus,
         publisher: Arc<dyn OverlayPublisher>,
         prefix: String,
+        avatars: AvatarService,
     ) -> Self {
         let mut receiver = bus.subscribe("overlay_chat", QUEUE_CAPACITY);
+        let handle = runtime.clone();
         let task = runtime.spawn(async move {
             while let Some(event) = receiver.recv().await {
                 let EventKind::Chat(message) = &event.kind else {
@@ -65,6 +69,23 @@ impl OverlayChatService {
                 // Cero pantallas (OBS cerrado) no es un error; solo un servidor que no puede ni intentarlo.
                 if let Err(error) = publisher.publish(OverlayEvent::Chat(line)) {
                     log::debug!("overlay: no se pudo publicar una línea de chat: {error}");
+                }
+                // La línea no espera por el avatar: llega aparte cuando se resuelve.
+                let Some(author_id) = message.author_id.clone() else {
+                    continue;
+                };
+                let platform = event.platform;
+                if let Some(key) = AvatarKey::new(platform, &author_id) {
+                    let publisher = Arc::clone(&publisher);
+                    avatars.resolve(&handle, key, move |resolution| {
+                        if let Some(avatar) = resolution.avatar {
+                            let _ = publisher.publish(OverlayEvent::ChatAvatar {
+                                platform,
+                                author_id,
+                                url: avatar.source_url().to_owned(),
+                            });
+                        }
+                    });
                 }
             }
         });
@@ -199,8 +220,13 @@ mod tests {
         let runtime = Runtime::new().unwrap();
         let bus = EventBus::new();
         let recorder = Arc::new(Recorder::default());
-        let _service =
-            OverlayChatService::start(runtime.handle(), &bus, recorder.clone(), "!".to_owned());
+        let _service = OverlayChatService::start(
+            runtime.handle(),
+            &bus,
+            recorder.clone(),
+            "!".to_owned(),
+            AvatarService::start(&std::env::temp_dir(), runtime.handle()),
+        );
 
         bus.publish(Event {
             platform: Platform::Kick,
@@ -231,7 +257,13 @@ mod tests {
             fail: true,
             ..Recorder::default()
         });
-        let _service = OverlayChatService::start(runtime.handle(), &bus, broken, "!".to_owned());
+        let _service = OverlayChatService::start(
+            runtime.handle(),
+            &bus,
+            broken,
+            "!".to_owned(),
+            AvatarService::start(&std::env::temp_dir(), runtime.handle()),
+        );
         for _ in 0..10 {
             bus.publish(event(Platform::Kick, message("hola")));
         }
@@ -249,6 +281,7 @@ mod tests {
             &bus,
             Arc::new(Recorder::default()),
             "!".to_owned(),
+            AvatarService::start(&std::env::temp_dir(), runtime.handle()),
         );
         assert!(bus.stats().iter().any(|s| s.name == "overlay_chat"));
         drop(service);

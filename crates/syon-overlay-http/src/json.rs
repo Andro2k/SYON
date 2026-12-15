@@ -56,6 +56,50 @@ pub(crate) fn encode(event: &OverlayEvent, media: &MediaRegistry) -> Result<Enco
             snapshot_key: None,
             json: chat(line).to_string(),
         },
+        OverlayEvent::ChatConfig(settings) => Encoded {
+            topic: Topic::Chat,
+            snapshot_key: Some("chat_config".to_owned()),
+            json: json!({
+                "type": "config",
+                "platforms": settings.platforms.iter().map(|p| match p {
+                    Platform::Kick => "kick",
+                    Platform::Twitch => "twitch",
+                }).collect::<Vec<_>>(),
+                "commands": !settings.hide_commands,
+                "roles": settings.show_roles,
+                "platform": settings.show_platform,
+                "time": settings.show_time,
+                "duration": settings.duration_seconds,
+                "flow": settings.flow.id(),
+            })
+            .to_string(),
+        },
+        OverlayEvent::ChatAvatar {
+            platform,
+            author_id,
+            url,
+        } => Encoded {
+            topic: Topic::Chat,
+            snapshot_key: None,
+            json: json!({
+                "type": "avatar",
+                "platform": match platform { Platform::Kick => "kick", Platform::Twitch => "twitch" },
+                "author_id": author_id,
+                "url": url,
+            })
+            .to_string(),
+        },
+        OverlayEvent::ChatGif { message_id, path } => {
+            let id = media.register(path).ok_or_else(|| {
+                OverlayError::Failed("el GIF no está disponible".to_owned())
+            })?;
+            Encoded {
+                topic: Topic::Chat,
+                snapshot_key: None,
+                json: json!({ "type": "gif", "id": message_id, "media": format!("/media/{id}") })
+                    .to_string(),
+            }
+        }
         OverlayEvent::Reward(alert) => Encoded {
             topic: Topic::Rewards,
             snapshot_key: None,
@@ -85,6 +129,8 @@ pub(crate) fn encode(event: &OverlayEvent, media: &MediaRegistry) -> Result<Enco
 
 fn chat(line: &OverlayChatLine) -> Value {
     json!({
+        "id": line.message_id,
+        "author_id": line.author_id,
         "type": "chat",
         "platform": platform(line.platform),
         "author": line.author,

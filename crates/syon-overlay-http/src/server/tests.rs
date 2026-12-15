@@ -448,6 +448,8 @@ where
 
 fn chat_line(text: &str) -> OverlayEvent {
     OverlayEvent::Chat(OverlayChatLine {
+        message_id: "m".to_owned(),
+        author_id: "1".to_owned(),
         platform: syon_domain::Platform::Twitch,
         author: "Ana".to_owned(),
         color: Some("#ff4500".to_owned()),

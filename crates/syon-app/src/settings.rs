@@ -330,6 +330,40 @@ pub struct OverlayChatSettings {
     pub platforms: Vec<syon_domain::Platform>,
     /// Oculta los mensajes que son comandos.
     pub hide_commands: bool,
+    /// Muestra las etiquetas de rol.
+    pub show_roles: bool,
+    /// Muestra la marca de la plataforma.
+    pub show_platform: bool,
+    /// Muestra la hora de cada mensaje.
+    pub show_time: bool,
+    /// Segundos que un mensaje sigue en pantalla; cero es siempre.
+    pub duration_seconds: u32,
+    /// Hacia dónde avanzan los mensajes.
+    pub flow: OverlayChatFlow,
+}
+
+/// Dirección en la que avanza el chat del overlay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OverlayChatFlow {
+    /// El más nuevo abajo.
+    #[default]
+    Up,
+    /// El más nuevo arriba.
+    Down,
+    /// En fila, el más nuevo a la derecha.
+    Row,
+}
+
+impl OverlayChatFlow {
+    /// Texto con el que se guarda y se envía a la página.
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Up => "up",
+            Self::Down => "down",
+            Self::Row => "row",
+        }
+    }
 }
 
 impl Default for OverlayChatSettings {
@@ -337,6 +371,11 @@ impl Default for OverlayChatSettings {
         Self {
             platforms: vec![syon_domain::Platform::Kick, syon_domain::Platform::Twitch],
             hide_commands: true,
+            show_roles: true,
+            show_platform: true,
+            show_time: true,
+            duration_seconds: 0,
+            flow: OverlayChatFlow::Up,
         }
     }
 }

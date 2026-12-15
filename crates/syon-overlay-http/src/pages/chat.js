@@ -8,6 +8,12 @@
     .filter(Boolean);
   var showCommands = O.params.get('commands') === 'show';
   var box = document.getElementById('chat');
+  // La dirección de la página manda sobre los ajustes de la aplicación.
+  var urlPlatforms = O.params.has('platforms');
+  var urlCommands = O.params.has('commands');
+  var duration = 0;
+  var avatars = new Map();
+  var hidden = new Map();
 
   // Resalta las menciones solo en los nodos de texto; los emotes no se tocan.
   function highlightMentions(body) {
@@ -35,6 +41,8 @@
     if (color && !roles.length) card.style.setProperty('--c', color);
 
     var avatar = O.el('div', 'avatar', (Array.from(author)[0] || '?').toUpperCase());
+    avatar.dataset.user = message.platform + ':' + message.author_id;
+    paintAvatar(avatar, avatars.get(avatar.dataset.user));
     avatar.appendChild(O.el('span', 'plat ' + message.platform, message.platform.charAt(0).toUpperCase()));
 
     var head = O.el('div', 'head');
@@ -53,14 +61,72 @@
     content.appendChild(body);
     card.appendChild(avatar);
     card.appendChild(content);
+    card.dataset.id = message.id || '';
     box.appendChild(card);
+    if (duration) setTimeout(function () { card.remove(); }, duration * 1000);
     while (box.childNodes.length > MAX_LINES) box.removeChild(box.firstChild);
   }
 
+  // Sin foto, o si no carga, queda la inicial.
+  function paintAvatar(node, url) {
+    var src = O.emoteSrc(url);
+    if (!src || node.querySelector('img')) return;
+    var image = O.el('img');
+    image.src = src;
+    image.alt = '';
+    image.onerror = function () { image.remove(); };
+    node.appendChild(image);
+  }
+
+  function setAvatar(message) {
+    var key = message.platform + ':' + message.author_id;
+    avatars.set(key, message.url);
+    if (avatars.size > 500) avatars.delete(avatars.keys().next().value);
+    box.querySelectorAll('.avatar').forEach(function (node) {
+      if (node.dataset.user === key) paintAvatar(node, message.url);
+    });
+  }
+
+  function cardOf(id) {
+    return Array.from(box.children).find(function (card) { return card.dataset.id === id; });
+  }
+
+  function addGif(message) {
+    var src = O.mediaUrl(message.media);
+    if (!src) return;
+    // Con los comandos ocultos, el mensaje se muestra solo cuando llega su GIF.
+    var waiting = hidden.get(message.id);
+    if (waiting) { hidden.delete(message.id); addLine(waiting); }
+    var card = cardOf(message.id);
+    if (!card) return;
+    var image = O.el('img', 'gif');
+    image.src = src;
+    image.alt = 'GIF';
+    card.querySelector('.content').appendChild(image);
+  }
+
+  function configure(config) {
+    if (!urlPlatforms && Array.isArray(config.platforms)) platforms = config.platforms;
+    if (!urlCommands) showCommands = config.commands === true;
+    box.classList.toggle('noroles', config.roles === false);
+    box.classList.toggle('noplat', config.platform === false);
+    box.classList.toggle('notime', config.time === false);
+    box.classList.toggle('down', config.flow === 'down');
+    box.classList.toggle('row', config.flow === 'row');
+    duration = config.duration > 0 ? config.duration : 0;
+  }
+
   function handle(message) {
+    if (message.type === 'config') return configure(message);
+    if (message.type === 'avatar') return setAvatar(message);
+    if (message.type === 'gif') return addGif(message);
     if (message.type !== 'chat') return;
     if (platforms.indexOf(message.platform) < 0) return;
-    if (message.is_command && !showCommands) return;
+    if (message.is_command && !showCommands) {
+      if (message.id) hidden.set(message.id, message);
+      if (hidden.size > 20) hidden.delete(hidden.keys().next().value);
+      return;
+    }
     addLine(message);
   }
 
