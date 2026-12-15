@@ -1,6 +1,6 @@
 # Diseño 018: comando `!gif` con GIPHY en el chat
 
-- Estado: Aceptado (el autor lo aceptó el 2026-12-12 con D1 a D6)
+- Estado: Implementado (aceptado el 2026-12-12 con D1 a D6)
 - Fase: Transversal
 - Fecha: 2026-12-12
 - Origen: petición del autor: que `!gif` muestre en el chat GIF de GIPHY.

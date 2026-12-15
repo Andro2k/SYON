@@ -1,13 +1,14 @@
 name: release
 
-# Construye el instalador de Windows (diseño 020). Con una etiqueta `vX.Y.Z` crea además el release en borrador;
-# en las ramas `dist/**` solo deja el instalador como artefacto, para probarlo.
+# Construye el instalador de Windows (diseño 020).
+# Al subir la versión en `Cargo.toml` sobre `master` junto a `docs/releases/vX.Y.Z.md`, compila y
+# autopublica el release `SYON VX.Y.Z`. Con `workflow_dispatch` solo deja el instalador como artefacto.
 on:
   push:
-    tags: ["v*"]
-    branches: ["dist/**"]
-    paths-ignore:
-      - "**/*.md"
+    branches: ["master"]
+    paths:
+      - "Cargo.toml"
+      - "docs/releases/**"
   workflow_dispatch:
 
 concurrency:
@@ -26,7 +27,58 @@ env:
   SHERPA_SHA256: 895a0160132486804490370626028fc97eac9c2fa3fcf6284b838ebbe4d15050
 
 jobs:
+  validar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+      publish: ${{ steps.check.outputs.publish }}
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Comprobar versión y release notes
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^version = "\([^"]*\)"/\1/p' Cargo.toml | head -n 1)
+          if [ -z "$version" ]; then
+            echo "::error::no se encontró la versión del workspace en Cargo.toml"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          tag="v${version}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "El release ${tag} ya existe; no se vuelve a compilar."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          notes="docs/releases/${tag}.md"
+          if [ ! -s "$notes" ]; then
+            echo "::error::falta el archivo de notas ${notes} (o está vacío) para publicar ${tag}"
+            exit 1
+          fi
+
+          echo "build=true" >> "$GITHUB_OUTPUT"
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+
   instalador:
+    needs: validar
+    if: needs.validar.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -59,16 +111,6 @@ jobs:
         with:
           prefix-key: v1-release
           save-if: ${{ github.ref_type == 'branch' }}
-      - name: La etiqueta coincide con la versión
-        if: github.ref_type == 'tag'
-        shell: bash
-        run: |
-          set -euo pipefail
-          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "syon") | .version')
-          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
-            echo "::error::la etiqueta ${GITHUB_REF_NAME} no coincide con la versión ${version}"
-            exit 1
-          fi
       # Solo la compilación recibe las credenciales (ADR-0018).
       - name: Compilar
         run: cargo build --release -p syon --locked
@@ -77,6 +119,7 @@ jobs:
           SYON_KICK_CLIENT_SECRET: ${{ secrets.SYON_KICK_CLIENT_SECRET }}
           SYON_TWITCH_CLIENT_ID: ${{ secrets.SYON_TWITCH_CLIENT_ID }}
           SYON_TWITCH_CLIENT_SECRET: ${{ secrets.SYON_TWITCH_CLIENT_SECRET }}
+          SYON_GIPHY_API_KEY: ${{ secrets.SYON_GIPHY_API_KEY }}
       - run: cargo xtask package
       - uses: actions/upload-artifact@v7
         with:
@@ -85,19 +128,28 @@ jobs:
           if-no-files-found: error
 
   publicar:
-    if: github.ref_type == 'tag'
-    needs: instalador
+    needs: [validar, instalador]
+    if: needs.validar.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/releases
       - uses: actions/download-artifact@v8
         with:
           name: instalador
           path: dist
-      - name: Crear el release en borrador
+      - name: Publicar release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "SYON ${GITHUB_REF_NAME#v}" --generate-notes
+          VERSION: ${{ needs.validar.outputs.version }}
+        run: |
+          gh release create "v${VERSION}" dist/* \
+            --target "${{ github.sha }}" \
+            --title "SYON V${VERSION}" \
+            --notes-file "docs/releases/v${VERSION}.md"

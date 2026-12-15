@@ -19,10 +19,19 @@ use crate::{
     settings_loading::{read_settings, recover, recover_sections},
     thumbnails,
     tts::{TtsService, is_model_installed},
+    updates::Updates,
     voices::Voices,
     webhooks::{WebhookService, WebhookStats, WebhookTestReport, load_endpoints, send_test},
 };
-use std::{error::Error, fmt, io, net::SocketAddr, path::PathBuf, sync::Arc, time::Instant};
+use std::{
+    error::Error,
+    fmt, io,
+    net::SocketAddr,
+    path::PathBuf,
+    sync::Arc,
+    sync::{Mutex, PoisonError},
+    time::Instant,
+};
 use syon_app::{
     AlertOverlay, AvatarKey, BuiltinCommand, BuiltinRule, CatalogError, ChatCommand, ChatSender,
     ChatSettings, ConnectionStatus, EmoteImage, GifConfig, ImageError, MinimumChatRole, NewReward,
@@ -51,12 +60,12 @@ const WORKER_THREADS: usize = 2;
 /// al arrancar (ADR-0010 y ADR-0011).
 pub struct Engine {
     paths: AppPaths,
-    settings: Settings,
+    pub(crate) settings: Settings,
     bus: EventBus,
     connectors: ConnectorRegistry,
     chat: SenderRegistry,
     /// Presente mientras el conector de Kick esté registrado.
-    kick_session: Option<KickSession>,
+    pub(crate) kick_session: Option<KickSession>,
     chat_settings: watch::Sender<ChatSettings>,
     tts_settings: watch::Sender<TtsSettings>,
     reward_catalogs: RewardCatalogs,
@@ -72,8 +81,10 @@ pub struct Engine {
     images: ImageService,
     gifs: Option<GifService>,
     avatars: AvatarService,
+    /// La sesión de Twitch, para saber de quién es.
+    pub(crate) twitch_tokens: Mutex<Option<Arc<twitch::TokenManager>>>,
     // Último campo: se destruye después de detener los conectores en `Drop`.
-    runtime: Runtime,
+    pub(crate) runtime: Runtime,
 }
 
 /// Arranca el trabajador de automatización de chat leyendo los ajustes vivos por `watch`.
@@ -295,6 +306,7 @@ impl Engine {
             images,
             gifs: None,
             avatars,
+            twitch_tokens: Mutex::new(None),
             runtime,
         };
         engine.link_ducking();
@@ -439,6 +451,12 @@ impl Engine {
     /// sonido ocurren en otra tarea del runtime del engine.
     pub fn tts(&self) -> Option<TtsHandle> {
         self.tts.as_ref().map(TtsService::handle)
+    }
+
+    /// La búsqueda de actualizaciones.
+    #[must_use]
+    pub fn updates(&self) -> Updates {
+        Updates::new(self.runtime_handle())
     }
 
     /// Las voces del modelo y las descargables.
@@ -635,6 +653,47 @@ impl Engine {
         self.tts_settings.send_replace(self.settings.tts.clone());
         self.voice_library
             .select(self.settings.tts.supertonic.voice);
+        let mut link_ducking = false;
+        if self.settings.tts.enabled && self.tts.is_none() {
+            log::info!("engine: voz activada");
+            let mut service = TtsService::with_adapters(
+                self.runtime.handle(),
+                &self.settings.tts,
+                self.paths.cache_dir(),
+                &self.voice_library,
+            );
+            service.read_chat(
+                self.runtime.handle(),
+                &self.bus,
+                self.tts_settings.subscribe(),
+                self.chat_settings.subscribe(),
+                self.chat.clone(),
+            );
+            self.tts = Some(service);
+            link_ducking = true;
+        } else if !self.settings.tts.enabled && self.tts.is_some() {
+            log::info!("engine: voz desactivada");
+            self.tts = None;
+        }
+        if self.settings.music.enabled && self.music.is_none() {
+            log::info!("engine: música activada");
+            self.music = Some(spawn_music(
+                self.runtime.handle(),
+                &self.settings,
+                &self.paths,
+                &self.bus,
+                self.overlay.as_ref().map(OverlayRuntime::publisher),
+                &self.chat,
+                self.chat_settings.subscribe(),
+            ));
+            link_ducking = true;
+        } else if !self.settings.music.enabled && self.music.is_some() {
+            log::info!("engine: música desactivada");
+            self.music = None;
+        }
+        if link_ducking {
+            self.link_ducking();
+        }
         if self.chat_worker.is_none() && !self.settings.chat.commands.is_empty() {
             self.chat_worker = Some(spawn_chat_worker(
                 &self.runtime,
@@ -1164,6 +1223,10 @@ impl Engine {
 
     /// Registra la consulta de avatares de Twitch con la sesión `tokens`.
     fn add_twitch_avatars(&self, tokens: &Arc<twitch::TokenManager>) {
+        *self
+            .twitch_tokens
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(tokens));
         match twitch::TwitchAvatarDirectory::new(Arc::clone(tokens)) {
             Ok(directory) => self.avatars.add_directory(Arc::new(directory)),
             Err(error) => {

@@ -1,6 +1,6 @@
 # ADR-0048: una sola base SQLite y nueva jerarquía de `~/.SYON`
 
-- Estado: Propuesto (lo acepta el autor al integrar el [issue #16](https://github.com/Andro2k/SYON/issues/16))
+- Estado: Aceptada (integrado con el [issue #16](https://github.com/Andro2k/SYON/issues/16))
 - Fecha: 2026-12-13
 
 ## Contexto

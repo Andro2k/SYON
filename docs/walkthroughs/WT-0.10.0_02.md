@@ -2,7 +2,7 @@
 
 ## Contexto
 
-El autor aceptó la distribución (diseño 020) y SignPath no concedió la firma. Base: `bf59bf8` de `dist/installer`.
+El autor aceptó la distribución (diseño 020) y SignPath no concedió la firma. Base: `0ae9983` de `dist/installer`.
 
 ## Cambios por capa
 
@@ -34,8 +34,8 @@ genera desde el manifiesto en lugar de compararse con el guion en una prueba.
 
 ## Riesgos conocidos
 
-El guion de Inno Setup no se ha compilado nunca. No hay avisos de licencias de terceros (P104).
+El guion de Inno Setup no se ha compilado nunca. No hay avisos de licencias de terceros (P107).
 
 ## Firma
 
-Firmado: Claude-B · 2026-12-14 · base bf59bf8 · parches 0001 a 0005 · concluido
+Firmado: Claude-B · 2026-12-14 · base 0ae9983 · parches 0001 a 0005 · concluido

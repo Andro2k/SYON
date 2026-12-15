@@ -1,6 +1,6 @@
 # ADR-0050: instalador con Inno Setup y actualizador propio
 
-- Estado: Aceptado
+- Estado: Aceptada
 - Fecha: 2026-12-14
 
 ## Contexto

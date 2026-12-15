@@ -9,7 +9,7 @@ use crate::{
     assets::{SYON_MARK, brand},
     bridge::EngineBridge,
     i18n::t,
-    models::{LoginState, StartState, UiState},
+    models::{LoginState, StartState, UiState, UpdateState},
     views::{
         connect_dialog::ConnectDialog,
         connections::{Tone, login_label, platform_name, start_lines, status_label},
@@ -34,7 +34,7 @@ use std::{
     path::{Path, PathBuf},
     rc::Rc,
 };
-use syon_app::{ConnectionStatus, UiSettings};
+use syon_app::{ConnectionStatus, UiSettings, UpdateStatus};
 use syon_domain::Platform;
 use syon_engine::{AppPaths, PlatformCredentials};
 
@@ -380,8 +380,49 @@ impl SettingsView {
             }),
         )
         .description(t!("settings-quit-description"));
+        let music = SettingItem::new(
+            t!("settings-service-music-title"),
+            SettingField::switch(
+                {
+                    let state = self.state.clone();
+                    move |cx: &App| state.read(cx).settings.settings.music.enabled
+                },
+                {
+                    let bridge = Rc::clone(&self.bridge);
+                    move |value: bool, _cx: &mut App| {
+                        if let Err(error) = bridge.save_music_enabled(value) {
+                            log::warn!("interfaz: no se pudo guardar la música: {error}");
+                        }
+                    }
+                },
+            ),
+        )
+        .description(t!("settings-service-music-description"));
+        let voice = SettingItem::new(
+            t!("settings-service-voice-title"),
+            SettingField::switch(
+                {
+                    let state = self.state.clone();
+                    move |cx: &App| state.read(cx).settings.settings.tts.enabled
+                },
+                {
+                    let bridge = Rc::clone(&self.bridge);
+                    move |value: bool, _cx: &mut App| {
+                        if let Err(error) = bridge.save_tts_enabled(value) {
+                            log::warn!("interfaz: no se pudo guardar la voz: {error}");
+                        }
+                    }
+                },
+            ),
+        )
+        .description(t!("settings-service-voice-description"));
         SettingPage::new(t!("settings-page-general"))
             .icon(IconName::Settings)
+            .group(
+                SettingGroup::new()
+                    .title(t!("settings-services-group"))
+                    .items([music, voice]),
+            )
             .group(
                 SettingGroup::new()
                     .title(t!("settings-window-group"))
@@ -426,8 +467,48 @@ impl SettingsView {
         action_item(id, title, description, label, reveal(path))
     }
 
+    /// La fila que busca una versión nueva y, si la hay, abre su página de descarga. No instala nada.
+    fn update_item(&self, cx: &App) -> SettingItem {
+        let update = self.state.read(cx).update.clone();
+        let description = match &update {
+            UpdateState::Idle => t!("settings-update-idle"),
+            UpdateState::Checking => t!("settings-update-checking"),
+            UpdateState::Done(UpdateStatus::UpToDate) => t!("settings-update-current"),
+            UpdateState::Done(UpdateStatus::NoReleases) => t!("settings-update-none"),
+            UpdateState::Done(UpdateStatus::Available(release)) => t!(
+                "settings-update-available",
+                version = release.version.to_string()
+            ),
+            UpdateState::Failed(error) => t!("settings-update-failed", error = error.clone()),
+        };
+        let title = t!("settings-update-title");
+        if let UpdateState::Done(UpdateStatus::Available(release)) = update {
+            let page = release.page;
+            return action_item(
+                "settings-update-download",
+                title,
+                description,
+                t!("settings-update-download"),
+                move |cx| cx.open_url(&page),
+            );
+        }
+        let bridge = Rc::clone(&self.bridge);
+        let version = self.info.version;
+        action_item(
+            "settings-update-check",
+            title,
+            description,
+            t!("settings-update-check"),
+            move |_| {
+                if let Err(error) = bridge.check_update(version) {
+                    log::warn!("actualizaciones: no se pudo buscar: {error}");
+                }
+            },
+        )
+    }
+
     /// La versión, los enlaces del proyecto y los créditos.
-    fn about_page(&self) -> SettingPage {
+    fn about_page(&self, cx: &App) -> SettingPage {
         let header = SettingItem::render(|_, _, cx| {
             let (border, muted) = {
                 let theme = cx.theme();
@@ -470,7 +551,11 @@ impl SettingsView {
         SettingPage::new(t!("settings-page-about"))
             .icon(IconName::Info)
             .group(SettingGroup::new().item(header))
-            .group(SettingGroup::new().item(version_item))
+            .group(
+                SettingGroup::new()
+                    .item(version_item)
+                    .item(self.update_item(cx)),
+            )
             .group(
                 SettingGroup::new()
                     .title(t!("settings-about-links-group"))
@@ -790,7 +875,7 @@ impl Render for SettingsView {
                 self.general_page(),
                 self.appearance_page(),
                 self.connections_page(cx),
-                self.about_page(),
+                self.about_page(cx),
             ]))
     }
 }
