@@ -22,7 +22,7 @@ use gpui_kit::{
     Styled, Subscription, Window, div, prelude::*, px,
 };
 use std::rc::Rc;
-use syon_app::{ChatSettings, ChatUserFilter};
+use syon_app::{ChatSettings, ChatUserFilter, OverlayChatFlow, OverlayChatSettings};
 use syon_domain::Platform;
 
 /// Añade a la lista de silenciados el usuario con ese identificador y nombre. `false` si ya estaba
@@ -60,26 +60,6 @@ fn add_phrase(phrases: &mut Vec<String>, phrase: &str) -> bool {
     true
 }
 
-/// La dirección de la página de chat con las plataformas y los comandos elegidos.
-fn overlay_address(base: &str, only: Option<Platform>, commands: bool) -> String {
-    let mut params = Vec::new();
-    if let Some(platform) = only {
-        params.push(match platform {
-            Platform::Kick => "platforms=kick",
-            Platform::Twitch => "platforms=twitch",
-        });
-    }
-    if commands {
-        params.push("commands=show");
-    }
-    let mut address = base.to_owned();
-    for param in params {
-        address.push(if address.contains('?') { '&' } else { '?' });
-        address.push_str(param);
-    }
-    address
-}
-
 /// Sección abierta del panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Tab {
@@ -97,8 +77,6 @@ pub(crate) struct ChatSidePanel {
     phrase: Entity<InputState>,
     /// Ventana de repetidos, espera entre respuestas iguales e intervalo mínimo, en segundos.
     times: [Entity<InputState>; 3],
-    overlay_only: Option<Platform>,
-    overlay_commands: bool,
     copied: bool,
     error: Option<String>,
     _subscriptions: [Subscription; 3],
@@ -145,8 +123,6 @@ impl ChatSidePanel {
             user,
             phrase,
             times,
-            overlay_only: None,
-            overlay_commands: false,
             copied: false,
             error: None,
             _subscriptions: subscriptions,
@@ -330,76 +306,166 @@ impl ChatSidePanel {
             ))
     }
 
+    /// Cambia un ajuste del chat del overlay y lo guarda; la página lo aplica en vivo.
+    fn save_chat_overlay(
+        &mut self,
+        edit: impl FnOnce(&mut OverlayChatSettings),
+        cx: &mut Context<Self>,
+    ) {
+        let mut overlay = self.state.read(cx).settings.settings.overlay.clone();
+        edit(&mut overlay.chat);
+        self.error = self
+            .bridge
+            .save_overlay(overlay)
+            .err()
+            .map(|error| error.to_string());
+        cx.notify();
+    }
+
     fn overlay(&self, cx: &mut Context<Self>) -> Div {
+        let chat = self.state.read(cx).settings.settings.overlay.chat.clone();
         let overlays = &self.state.read(cx).overlays;
         let enabled = overlays.enabled;
         let connections = overlays.connections;
-        let base = overlays
+        let address = overlays
             .pages
             .iter()
             .find(|page| page.route == "chat")
-            .map(|page| page.url.clone());
-        let mut choices = h_flex().gap_1();
+            .map(|page| page.url.clone())
+            .filter(|_| enabled);
+
+        let mut platforms = h_flex().gap_1();
         let options = std::iter::once(None).chain(PLATFORMS.into_iter().map(Some));
         for (index, only) in options.enumerate() {
+            let wanted = only.map_or_else(|| PLATFORMS.to_vec(), |platform| vec![platform]);
             let label = only.map_or_else(
                 || t!("chat-both-platforms"),
                 |platform| platform_label(platform).to_owned(),
             );
-            choices = choices.child(
+            platforms = platforms.child(
                 Button::new(("chat-overlay-platform", index))
                     .small()
-                    .selected(self.overlay_only == only)
+                    .selected(
+                        chat.platforms.len() == wanted.len()
+                            && chat.platforms.starts_with(&wanted[..1]),
+                    )
                     .label(label)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.overlay_only = only;
-                        this.copied = false;
-                        cx.notify();
+                        let wanted = wanted.clone();
+                        this.save_chat_overlay(|chat| chat.platforms = wanted, cx);
                     })),
             );
         }
-        let address =
-            base.map(|base| overlay_address(&base, self.overlay_only, self.overlay_commands));
-        let ready = enabled && address.is_some();
+
+        let switches: [(
+            &'static str,
+            String,
+            bool,
+            fn(&mut OverlayChatSettings, bool),
+        ); 4] = [
+            (
+                "chat-overlay-commands",
+                t!("chat-overlay-commands"),
+                !chat.hide_commands,
+                |c, v| c.hide_commands = !v,
+            ),
+            (
+                "chat-overlay-roles",
+                t!("chat-overlay-roles"),
+                chat.show_roles,
+                |c, v| c.show_roles = v,
+            ),
+            (
+                "chat-overlay-mark",
+                t!("chat-overlay-mark"),
+                chat.show_platform,
+                |c, v| c.show_platform = v,
+            ),
+            (
+                "chat-overlay-time",
+                t!("chat-overlay-time"),
+                chat.show_time,
+                |c, v| c.show_time = v,
+            ),
+        ];
+
+        let mut durations = h_flex().gap_1();
+        for (index, seconds) in [0_u32, 10, 30, 60].into_iter().enumerate() {
+            let label = if seconds == 0 {
+                t!("chat-overlay-always")
+            } else {
+                format!("{seconds} s")
+            };
+            durations = durations.child(
+                Button::new(("chat-overlay-duration", index))
+                    .small()
+                    .selected(chat.duration_seconds == seconds)
+                    .label(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.save_chat_overlay(|chat| chat.duration_seconds = seconds, cx);
+                    })),
+            );
+        }
+
+        let mut flows = h_flex().gap_1();
+        let choices = [
+            (OverlayChatFlow::Up, t!("chat-overlay-flow-up")),
+            (OverlayChatFlow::Down, t!("chat-overlay-flow-down")),
+            (OverlayChatFlow::Row, t!("chat-overlay-flow-row")),
+        ];
+        for (index, (flow, label)) in choices.into_iter().enumerate() {
+            flows = flows.child(
+                Button::new(("chat-overlay-flow", index))
+                    .small()
+                    .selected(chat.flow == flow)
+                    .label(label)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.save_chat_overlay(|chat| chat.flow = flow, cx);
+                    })),
+            );
+        }
+
         v_flex()
             .gap_3()
             .child(Self::hint(t!("chat-overlay-explain"), cx))
-            .child(choices)
-            .child(
-                Switch::new("chat-overlay-commands")
-                    .checked(self.overlay_commands)
-                    .label(t!("chat-overlay-commands"))
-                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
-                        this.overlay_commands = *checked;
-                        this.copied = false;
-                        cx.notify();
-                    })),
-            )
-            .when_some(address.filter(|_| ready), |this, address| {
-                this.child(pressable_block(
-                    "press-chat-overlay-copy",
-                    Button::new("chat-overlay-copy")
-                        .primary()
-                        .w_full()
-                        .icon(Icon::new(CatalogIcon::Copy))
-                        .label(if self.copied {
-                            t!("chat-overlay-copied")
-                        } else {
-                            t!("chat-overlay-copy")
-                        })
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(address.clone()));
-                            this.copied = true;
-                            cx.notify();
-                        })),
-                ))
-                .child(Self::hint(
-                    t!("chat-overlay-connected", count = connections),
-                    cx,
-                ))
-            })
-            .when(!ready, |this| {
-                this.child(Self::hint(t!("chat-overlay-off"), cx))
+            .child(platforms)
+            .children(switches.into_iter().map(|(id, label, checked, set)| {
+                Switch::new(id)
+                    .checked(checked)
+                    .label(label)
+                    .on_click(cx.listener(move |this, value: &bool, _, cx| {
+                        let value = *value;
+                        this.save_chat_overlay(|chat| set(chat, value), cx);
+                    }))
+            }))
+            .child(div().text_sm().child(t!("chat-overlay-duration")))
+            .child(durations)
+            .child(div().text_sm().child(t!("chat-overlay-flow")))
+            .child(flows)
+            .map(|panel| match address {
+                Some(address) => panel
+                    .child(pressable_block(
+                        "press-chat-overlay-copy",
+                        Button::new("chat-overlay-copy")
+                            .primary()
+                            .w_full()
+                            .icon(Icon::new(CatalogIcon::Copy))
+                            .label(if self.copied {
+                                t!("chat-overlay-copied")
+                            } else {
+                                t!("chat-overlay-copy")
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.write_to_clipboard(ClipboardItem::new_string(address.clone()));
+                                this.copied = true;
+                                cx.notify();
+                            })),
+                    ))
+                    .child(Self::hint(
+                        t!("chat-overlay-connected", count = connections),
+                        cx,
+                    )),
+                None => panel.child(Self::hint(t!("chat-overlay-off"), cx)),
             })
     }
 
@@ -535,15 +601,5 @@ mod tests {
         assert!(!add_phrase(&mut phrases, "spoiler"));
         assert!(!add_phrase(&mut phrases, "   "));
         assert_eq!(phrases, ["Spoiler"]);
-    }
-
-    #[test]
-    fn la_direccion_del_overlay_lleva_los_filtros_elegidos() {
-        let base = "http://127.0.0.1:1/chat?token=a";
-        assert_eq!(overlay_address(base, None, false), base);
-        assert_eq!(
-            overlay_address(base, Some(Platform::Kick), true),
-            format!("{base}&platforms=kick&commands=show")
-        );
     }
 }

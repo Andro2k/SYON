@@ -55,6 +55,15 @@ chat-spam-explain = Limitan cada cuánto responde SYON. No borran mensajes ni sa
 
 chat-overlay-explain = Añade el chat a OBS como fuente de navegador.
 chat-overlay-commands = Mostrar también los comandos
+chat-overlay-roles = Etiquetas de rol
+chat-overlay-mark = Marca de plataforma
+chat-overlay-time = Hora
+chat-overlay-duration = Tiempo en pantalla
+chat-overlay-always = Siempre
+chat-overlay-flow = Dirección del flujo
+chat-overlay-flow-up = Arriba
+chat-overlay-flow-down = Abajo
+chat-overlay-flow-row = Horizontal
 chat-overlay-copy = Copiar dirección
 chat-overlay-copied = Dirección copiada
 chat-overlay-connected = Pantallas de overlay conectadas: { $count }
