@@ -35,9 +35,9 @@ use std::{
 use syon_app::{
     AlertOverlay, AvatarKey, BuiltinCommand, BuiltinRule, CatalogError, ChatCommand, ChatSender,
     ChatSettings, ConnectionStatus, EmoteImage, GifConfig, ImageError, MinimumChatRole, NewReward,
-    OverlayPublisher, PlatformConnector, PlatformReward, Resolution, RewardCatalog, RewardStore,
-    Settings, SettingsStore as _, TtsSettings, VideoId, WebhookEndpoint, WebhookEndpointStore,
-    WebhookStoreError,
+    OverlayEvent, OverlayPublisher, PlatformConnector, PlatformReward, Resolution, RewardCatalog,
+    RewardStore, Settings, SettingsStore as _, TtsSettings, VideoId, WebhookEndpoint,
+    WebhookEndpointStore, WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -250,6 +250,7 @@ impl Engine {
             );
             service
         });
+        let avatars = AvatarService::start(paths.cache_dir(), runtime.handle());
         let overlay = OverlayRuntime::start(
             runtime.handle(),
             &bus,
@@ -257,6 +258,7 @@ impl Engine {
             &loaded.settings,
             ChatHandle::new(chat.clone(), runtime.handle().clone()),
             chat_settings.subscribe(),
+            avatars.clone(),
         );
         // Con servidor, las alertas van a las pantallas; sin él (desactivado o con el puerto ocupado)
         // solo se registran.
@@ -284,7 +286,6 @@ impl Engine {
             )
         });
         let images = ImageService::start(paths.cache_dir());
-        let avatars = AvatarService::start(paths.cache_dir(), runtime.handle());
         let mut engine = Self {
             paths,
             settings: loaded.settings,
@@ -404,6 +405,28 @@ impl Engine {
             config,
             self.chat_settings.subscribe(),
         );
+        // Cada GIF listo va también a las pantallas del overlay.
+        let (Some(publisher), Some(mut gifs)) = (self.overlay_publisher(), self.subscribe_gifs())
+        else {
+            return;
+        };
+        self.runtime.handle().spawn(async move {
+            loop {
+                match gifs.recv().await {
+                    Ok(gif) => {
+                        let event = OverlayEvent::ChatGif {
+                            message_id: gif.message_id.as_str().to_owned(),
+                            path: gif.path,
+                        };
+                        if let Err(error) = publisher.publish(event) {
+                            log::debug!("overlay: no se pudo publicar un GIF: {error}");
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
     }
 
     /// Rol mínimo de `!gif`; `None` si el comando no está activo.

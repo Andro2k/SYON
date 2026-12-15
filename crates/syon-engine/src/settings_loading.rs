@@ -179,7 +179,13 @@ impl Engine {
     /// Guarda la sección `[overlay]` (servidor, apariencia y widgets) con las mismas garantías que [`Self::save_ui`].
     /// El servidor y los widgets leen sus ajustes al arrancar: lo guardado se aplica al reiniciar SYON.
     pub fn save_overlay(&mut self, overlay: OverlaySettings) -> Result<Vec<String>, String> {
-        self.save_edited(|settings| settings.overlay = overlay)
+        let warnings = self.save_edited(|settings| settings.overlay = overlay)?;
+        // El chat del overlay sí cambia en vivo.
+        if let Some(publisher) = self.overlay_publisher() {
+            let chat = self.settings().overlay.chat.clone();
+            let _ = publisher.publish(syon_app::OverlayEvent::ChatConfig(chat));
+        }
+        Ok(warnings)
     }
 
     /// Parte del archivo tal como está en disco, le aplica `edit`, lo valida, lo escribe y recarga. No escribe nada si

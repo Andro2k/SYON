@@ -1,5 +1,5 @@
-use crate::{OverlayError, RewardAlert, WidgetEvent};
-use std::{error::Error, fmt};
+use crate::{OverlayChatSettings, OverlayError, RewardAlert, WidgetEvent};
+use std::{error::Error, fmt, path::PathBuf};
 use syon_domain::{ChatEmote, ChatRoles, Platform};
 
 /// Longitud, en caracteres, del token de los overlays: 128 bits en hexadecimal.
@@ -56,6 +56,10 @@ impl Error for OverlayTokenError {}
 /// Línea de chat lista para el overlay: la plataforma, el autor y los emotes ya identificados.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OverlayChatLine {
+    /// Identificador del mensaje; la página lo usa para ponerle su GIF.
+    pub message_id: String,
+    /// Identificador del autor, para ponerle su avatar; vacío si no se conoce.
+    pub author_id: String,
     /// Plataforma de origen, para su marca y el filtro `platforms`.
     pub platform: Platform,
     /// Nombre que se muestra.
@@ -103,6 +107,49 @@ pub enum OverlayEvent {
     Music(Option<NowPlaying>),
     /// Estado de un widget.
     Widget(WidgetEvent),
+    /// Ajustes del chat, que se aplican sin recargar la página.
+    ChatConfig(OverlayChatSettings),
+    /// El avatar de un autor, que llega después de su mensaje.
+    ChatAvatar {
+        /// Plataforma del autor.
+        platform: Platform,
+        /// Identificador del autor.
+        author_id: String,
+        /// Dirección de la imagen en el CDN de la plataforma.
+        url: String,
+    },
+    /// Un mensaje borrado por la moderación: deja de mostrarse.
+    ChatDeleted {
+        /// Plataforma del mensaje.
+        platform: Platform,
+        /// Mensaje borrado.
+        message_id: String,
+    },
+    /// Un usuario baneado o expulsado: dejan de mostrarse sus mensajes.
+    ChatUserRemoved {
+        /// Plataforma del usuario.
+        platform: Platform,
+        /// Nombre del usuario; los eventos de sanción no traen otro dato.
+        name: String,
+    },
+    /// Una suscripción o un regalo de suscripciones, que el chat anuncia.
+    ChatNotice {
+        /// Plataforma del aviso.
+        platform: Platform,
+        /// Quien se suscribe o regala.
+        user: String,
+        /// `true` si es un regalo.
+        gift: bool,
+        /// Meses acumulados, o cantidad regalada.
+        count: u32,
+    },
+    /// El GIF que pidió un mensaje con `!gif`.
+    ChatGif {
+        /// Mensaje que lo pidió.
+        message_id: String,
+        /// Archivo del GIF en la caché.
+        path: PathBuf,
+    },
 }
 
 /// Puerto de publicación hacia las pantallas de overlay (lo implementa el servidor de F6).
@@ -133,6 +180,8 @@ mod tests {
 
     fn line() -> OverlayChatLine {
         OverlayChatLine {
+            message_id: "m".to_owned(),
+            author_id: "1".to_owned(),
             platform: Platform::Kick,
             author: "ana".to_owned(),
             color: None,

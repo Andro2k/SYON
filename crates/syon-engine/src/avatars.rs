@@ -16,6 +16,7 @@ const AVATARS_FILE: &str = "avatars.sqlite3";
 const MAX_CONCURRENT: usize = 2;
 
 /// Pide avatares a un [`AvatarResolver`] desde el runtime del engine.
+#[derive(Clone)]
 pub(crate) struct AvatarService {
     resolver: Option<Arc<AvatarResolver>>,
     permits: Arc<Semaphore>,

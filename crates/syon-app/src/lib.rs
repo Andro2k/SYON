@@ -89,7 +89,7 @@ pub use rewards::{
 };
 pub use settings::{
     ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel, LoggingSettings,
-    MinimumChatRole, MusicCommandNames, MusicSettings, OverlayAppearanceSettings,
+    MinimumChatRole, MusicCommandNames, MusicSettings, OverlayAppearanceSettings, OverlayChatFlow,
     OverlayChatSettings, OverlayChattersSettings, OverlayComboSettings, OverlayExplosionSettings,
     OverlaySettings, OverlayTheme, OverlayWidgetsSettings, SCHEMA_VERSION, Settings,
     TtsAudioSettings, TtsSettings, TtsSupertonicSettings, TwitchSettings,
