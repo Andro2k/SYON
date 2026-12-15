@@ -924,7 +924,9 @@ mod tests {
     const NEXT_DAY: i64 = 1_700_006_400_000;
 
     fn settings() -> Settings {
-        Settings::default()
+        let mut settings = Settings::default();
+        settings.overlay.widgets.enabled = Widget::ALL.to_vec();
+        settings
     }
 
     fn state_with(settings: &Settings) -> WidgetState {

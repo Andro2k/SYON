@@ -1287,11 +1287,21 @@ impl EngineBridge {
         self.save_settings("voz", move |engine| engine.save_voice(voice))
     }
 
+    /// Activa o desactiva el servicio de voz y aplica el cambio al vuelo.
+    pub fn save_tts_enabled(&self, enabled: bool) -> io::Result<()> {
+        self.save_settings("voz", move |engine| engine.save_tts_enabled(enabled))
+    }
+
     /// Guarda si la voz lee solo lo pedido con `!tts`.
     pub fn save_tts_use_command(&self, use_command: bool) -> io::Result<()> {
         self.save_settings("voz", move |engine| {
             engine.save_tts_use_command(use_command)
         })
+    }
+
+    /// Activa o desactiva el servicio de música y aplica el cambio al vuelo.
+    pub fn save_music_enabled(&self, enabled: bool) -> io::Result<()> {
+        self.save_settings("música", move |engine| engine.save_music_enabled(enabled))
     }
 
     /// Lee `text` con la voz `voice`. La primera vez carga el modelo, así que puede tardar.

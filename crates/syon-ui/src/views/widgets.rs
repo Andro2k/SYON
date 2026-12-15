@@ -345,6 +345,26 @@ fn initial_values(widget: Widget, overlay: &OverlaySettings) -> FormValues {
     }
 }
 
+/// Devuelve una copia de `overlay` con `widget` encendido o apagado, conservando el orden de `Widget::ALL`.
+fn with_widget_enabled(
+    overlay: &OverlaySettings,
+    widget: Widget,
+    enabled: bool,
+) -> OverlaySettings {
+    let mut next = overlay.clone();
+    next.widgets.enabled = Widget::ALL
+        .into_iter()
+        .filter(|other| {
+            if *other == widget {
+                enabled
+            } else {
+                overlay.widgets.is_enabled(*other)
+            }
+        })
+        .collect();
+    next
+}
+
 /// Los ajustes de los overlays tras aplicar el formulario de `widget` sobre `overlay`. Los rangos (combo de 2 a 100,
 /// tamaño de 25 a 200…) los comprueba el engine al guardar; aquí solo se entiende el texto.
 fn apply(
@@ -352,17 +372,7 @@ fn apply(
     values: &FormValues,
     overlay: &OverlaySettings,
 ) -> Result<OverlaySettings, FormError> {
-    let mut next = overlay.clone();
-    next.widgets.enabled = Widget::ALL
-        .into_iter()
-        .filter(|other| {
-            if *other == widget {
-                values.enabled
-            } else {
-                overlay.widgets.is_enabled(*other)
-            }
-        })
-        .collect();
+    let mut next = with_widget_enabled(overlay, widget, values.enabled);
     next.widgets.minimum_role = values.role;
     next.appearance.theme = values.theme;
     next.appearance.size = number(&values.size, t!("widgets-size"))?;
@@ -471,6 +481,15 @@ impl WidgetsView {
 
     fn close(&mut self, cx: &mut Context<Self>) {
         self.open = None;
+        cx.notify();
+    }
+
+    fn toggle_widget(&mut self, widget: Widget, enabled: bool, cx: &mut Context<Self>) {
+        let overlay = self.state.read(cx).settings.settings.overlay.clone();
+        let next = with_widget_enabled(&overlay, widget, enabled);
+        if let Err(error) = self.bridge.save_overlay(next) {
+            log::warn!("interfaz: no se pudo guardar el widget: {error}");
+        }
         cx.notify();
     }
 
@@ -643,15 +662,25 @@ impl WidgetsView {
                             .child(widget_description(widget)),
                     )
                     .child(
-                        h_flex().justify_end().child(pressable(
-                            ("press-widget-configure", index),
-                            Button::new(("widget-configure", index))
-                                .small()
-                                .label(t!("widgets-configure"))
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.open_widget(widget, window, cx);
-                                })),
-                        )),
+                        h_flex()
+                            .justify_between()
+                            .items_center()
+                            .child(
+                                Switch::new(("widget-toggle", index))
+                                    .checked(enabled)
+                                    .on_click(cx.listener(move |this, checked: &bool, _, cx| {
+                                        this.toggle_widget(widget, *checked, cx);
+                                    })),
+                            )
+                            .child(pressable(
+                                ("press-widget-configure", index),
+                                Button::new(("widget-configure", index))
+                                    .small()
+                                    .label(t!("widgets-configure"))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        this.open_widget(widget, window, cx);
+                                    })),
+                            )),
                     ),
             )
     }
@@ -1430,7 +1459,8 @@ mod tests {
 
     #[test]
     fn desactivar_un_widget_conserva_el_orden_de_los_demas() {
-        let overlay = OverlaySettings::default();
+        let mut overlay = OverlaySettings::default();
+        overlay.widgets.enabled = Widget::ALL.to_vec();
         let mut values = initial_values(Widget::Poll, &overlay);
         values.enabled = false;
         let next = apply(Widget::Poll, &values, &overlay).unwrap();
@@ -1439,6 +1469,17 @@ mod tests {
             .filter(|w| *w != Widget::Poll)
             .collect();
         assert_eq!(next.widgets.enabled, expected);
+    }
+
+    #[test]
+    fn encender_y_apagar_widgets_desde_vacio_conserva_el_orden() {
+        let overlay = OverlaySettings::default();
+        assert!(overlay.widgets.enabled.is_empty());
+        let next = with_widget_enabled(&overlay, Widget::Timer, true);
+        let next = with_widget_enabled(&next, Widget::Shoutout, true);
+        assert_eq!(next.widgets.enabled, vec![Widget::Shoutout, Widget::Timer]);
+        let next = with_widget_enabled(&next, Widget::Shoutout, false);
+        assert_eq!(next.widgets.enabled, vec![Widget::Timer]);
     }
 
     #[test]

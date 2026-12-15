@@ -21,6 +21,12 @@ settings-language-title = Idioma de la interfaz
 settings-language-description = Los idiomas que trae la aplicación.
 settings-language-system = Sistema
 
+settings-services-group = Servicios
+settings-service-music-title = Música
+settings-service-music-description = Activa el reproductor y los comandos de música en el chat.
+settings-service-voice-title = Voz (TTS)
+settings-service-voice-description = Activa la síntesis de voz para leer el chat o el comando !tts.
+
 settings-window-group = Ventana
 settings-background-title = Mantener en segundo plano
 settings-background-description = Al cerrar la ventana, SYON se minimiza y sigue funcionando.

@@ -249,6 +249,28 @@ impl VoiceView {
 }
 
 impl VoiceView {
+    /// Interruptor de «activar la voz en el chat», con su explicación.
+    fn enabled_switch(enabled: bool, muted: Hsla, cx: &mut Context<Self>) -> Div {
+        v_flex()
+            .gap_1()
+            .child(
+                Switch::new("voice-enabled")
+                    .label(t!("voice-enabled"))
+                    .checked(enabled)
+                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                        let result = this.bridge.save_tts_enabled(*checked);
+                        this.note(result);
+                        cx.notify();
+                    })),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(t!("voice-enabled-help")),
+            )
+    }
+
     /// Interruptor de «leer solo lo pedido con `!tts`», con su explicación.
     fn command_switch(use_command: bool, muted: Hsla, cx: &mut Context<Self>) -> Div {
         v_flex()
@@ -307,6 +329,7 @@ impl Render for VoiceView {
                     .child(t!("voice-tts-disabled")),
             );
         }
+        page = page.child(Self::enabled_switch(enabled, muted, cx));
         page = page.child(Self::command_switch(use_command, muted, cx));
         page = page.child(self.header(selected, cx));
         for error in [&self.launch_error, &voices.error, &rejected]

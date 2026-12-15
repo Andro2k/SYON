@@ -833,6 +833,7 @@ mod tests {
         overlay.chat.hide_commands = false;
         overlay.appearance.theme = OverlayTheme::Minimal;
         overlay.appearance.size = 150;
+        overlay.widgets.enabled = Widget::ALL.to_vec();
         overlay
             .widgets
             .enabled
@@ -874,10 +875,10 @@ mod tests {
         assert!(loaded.overlay.enabled);
         assert_eq!(loaded.overlay.port, 8090);
 
-        // Una sección incompleta conserva lo ausente.
+        // Una sección incompleta conserva lo ausente con sus valores por defecto.
         fs::write(
             dir.file(),
-            "[overlay]\nport = 9000\n[overlay.widgets]\nclock_enabled = false\n",
+            "[overlay]\nport = 9000\n[overlay.widgets]\ntimer_enabled = true\n",
         )
         .unwrap();
         let loaded = TomlSettingsStore::new(dir.file()).load().unwrap().settings;
