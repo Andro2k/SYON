@@ -20,6 +20,8 @@ para cualquier persona o herramienta que cambie el repositorio.
   recrear el entorno.
 - [Pendientes hechos](docs/pendientes-hechos.md): historial de los pendientes cerrados; la tabla de
   `docs/estado.md` solo lleva los abiertos.
+- [Frentes hechos](docs/frentes-hechos.md): historial de los frentes cerrados; la tabla de «Frentes de trabajo» de
+  `docs/estado.md` solo lleva los abiertos y los 10 últimos cerrados.
 
 ## Disposición de crates
 
@@ -185,7 +187,8 @@ Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `carg
 11. Una tarea está concluida cuando sus comprobaciones finales pasaron o constan como no ejecutadas, y su
     fila dice «Hecho» con el walkthrough. Una fila de «Pendientes por tomar» que pasa a «Hecho» se mueve entera a
     `docs/pendientes-hechos.md` en el mismo parche. Si queda un resto, la fila pasa a «Hecho» solo por lo hecho y el
-    resto se abre como pendiente nuevo con su Id: no se dejan filas a medias. El walkthrough termina con la firma:
+    resto se abre como pendiente nuevo con su Id: no se dejan filas a medias. Lo mismo con «Frentes de trabajo»: al
+    anotar una fila «Hecho» nueva, las que pasen de 10 se mueven enteras a `docs/frentes-hechos.md` en el mismo parche. El walkthrough termina con la firma:
 
     ```text
     ## Firma
