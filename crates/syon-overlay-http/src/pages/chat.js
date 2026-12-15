@@ -12,6 +12,7 @@
   var urlPlatforms = O.params.has('platforms');
   var urlCommands = O.params.has('commands');
   var duration = 0;
+  var showAlerts = true;
   var avatars = new Map();
   var hidden = new Map();
 
@@ -117,6 +118,23 @@
     });
   }
 
+  function addNotice(message) {
+    if (!showAlerts || platforms.indexOf(message.platform) < 0) return;
+    var count = Number(message.count) || 1;
+    var text = message.gift
+      ? (count === 1 ? ' regaló una suscripción' : ' regaló ' + count + ' suscripciones')
+      : (count > 1 ? ' renovó su suscripción x' + count : ' se suscribió');
+    var card = O.el('div', 'msg notice');
+    var content = O.el('div', 'content');
+    content.appendChild(O.el('strong', 'author', String(message.author || '')));
+    content.appendChild(document.createTextNode(text));
+    card.appendChild(O.el('div', 'avatar', message.gift ? '🎁' : '♥'));
+    card.appendChild(content);
+    box.appendChild(card);
+    while (box.childNodes.length > MAX_LINES) box.removeChild(box.firstChild);
+    if (duration) setTimeout(function () { card.remove(); }, duration * 1000);
+  }
+
   function configure(config) {
     if (!urlPlatforms && Array.isArray(config.platforms)) platforms = config.platforms;
     if (!urlCommands) showCommands = config.commands === true;
@@ -125,6 +143,7 @@
     box.classList.toggle('notime', config.time === false);
     box.classList.toggle('down', config.flow === 'down');
     box.classList.toggle('row', config.flow === 'row');
+    showAlerts = config.alerts !== false;
     duration = config.duration > 0 ? config.duration : 0;
   }
 
@@ -132,6 +151,7 @@
     if (message.type === 'config') return configure(message);
     if (message.type === 'avatar') return setAvatar(message);
     if (message.type === 'gif') return addGif(message);
+    if (message.type === 'notice') return addNotice(message);
     if (message.type === 'delete') {
       return removeWhere(message.platform, function (id) { return id === message.id; });
     }
@@ -163,6 +183,7 @@
       handle({ type: 'chat', platform: s[0], author: s[1], roles: s[2], text: s[3], is_command: s[3].charAt(0) === '!' });
     }
     samples.forEach(push);
+    handle({ type: 'notice', platform: 'twitch', author: 'Fernando', gift: false, count: 10 });
     setInterval(push, 2500);
   }
 

@@ -69,6 +69,7 @@ pub(crate) fn encode(event: &OverlayEvent, media: &MediaRegistry) -> Result<Enco
                 "roles": settings.show_roles,
                 "platform": settings.show_platform,
                 "time": settings.show_time,
+                "alerts": settings.show_alerts,
                 "duration": settings.duration_seconds,
                 "flow": settings.flow.id(),
             })
@@ -109,6 +110,23 @@ pub(crate) fn encode(event: &OverlayEvent, media: &MediaRegistry) -> Result<Enco
                 "type": "ban",
                 "platform": match platform { Platform::Kick => "kick", Platform::Twitch => "twitch" },
                 "author": name,
+            })
+            .to_string(),
+        },
+        OverlayEvent::ChatNotice {
+            platform,
+            user,
+            gift,
+            count,
+        } => Encoded {
+            topic: Topic::Chat,
+            snapshot_key: None,
+            json: json!({
+                "type": "notice",
+                "platform": match platform { Platform::Kick => "kick", Platform::Twitch => "twitch" },
+                "author": user,
+                "gift": gift,
+                "count": count,
             })
             .to_string(),
         },

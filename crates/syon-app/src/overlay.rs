@@ -132,6 +132,17 @@ pub enum OverlayEvent {
         /// Nombre del usuario; los eventos de sanción no traen otro dato.
         name: String,
     },
+    /// Una suscripción o un regalo de suscripciones, que el chat anuncia.
+    ChatNotice {
+        /// Plataforma del aviso.
+        platform: Platform,
+        /// Quien se suscribe o regala.
+        user: String,
+        /// `true` si es un regalo.
+        gift: bool,
+        /// Meses acumulados, o cantidad regalada.
+        count: u32,
+    },
     /// El GIF que pidió un mensaje con `!gif`.
     ChatGif {
         /// Mensaje que lo pidió.

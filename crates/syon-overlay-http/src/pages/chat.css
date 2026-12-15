@@ -31,3 +31,6 @@ body{display:flex;flex-direction:column;justify-content:flex-end}
 #chat.row{flex-direction:row;align-items:flex-end}
 #chat.row .msg{width:18rem}
 .noroles .badge,.noplat .plat,.notime .time{display:none}
+.notice{--c:#5cf2d0;box-shadow:0 0 .9rem rgba(92,242,208,.3)}
+.notice::before{opacity:.28}
+.notice .avatar{border-radius:50%;background:var(--c);color:#10201d;text-shadow:none}

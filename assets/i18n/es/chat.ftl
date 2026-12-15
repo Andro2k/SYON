@@ -55,6 +55,7 @@ chat-spam-explain = Limitan cada cuánto responde SYON. No borran mensajes ni sa
 
 chat-overlay-explain = Añade el chat a OBS como fuente de navegador.
 chat-overlay-commands = Mostrar también los comandos
+chat-overlay-alerts = Avisos de suscripción y regalos
 chat-overlay-roles = Etiquetas de rol
 chat-overlay-mark = Marca de plataforma
 chat-overlay-time = Hora

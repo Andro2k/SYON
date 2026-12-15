@@ -50,6 +50,21 @@ fn removal(platform: Platform, kind: &EventKind) -> Option<OverlayEvent> {
     }
 }
 
+/// El aviso que el chat muestra por una suscripción o un regalo.
+fn notice(platform: Platform, kind: &EventKind) -> Option<OverlayEvent> {
+    let (user, gift, count) = match kind {
+        EventKind::Subscription { user, months } => (user, false, *months),
+        EventKind::GiftedSubs { gifter, count } => (gifter, true, *count),
+        _ => return None,
+    };
+    Some(OverlayEvent::ChatNotice {
+        platform,
+        user: user.name.clone(),
+        gift,
+        count,
+    })
+}
+
 /// Si `text` es un comando: el prefijo seguido de algo que no sea un espacio.
 pub(crate) fn is_command(text: &str, prefix: &str) -> bool {
     !prefix.is_empty()
@@ -77,9 +92,11 @@ impl OverlayChatService {
         let handle = runtime.clone();
         let task = runtime.spawn(async move {
             while let Some(event) = receiver.recv().await {
-                if let Some(removal) = removal(event.platform, &event.kind) {
-                    if let Err(error) = publisher.publish(removal) {
-                        log::debug!("overlay: no se pudo publicar un borrado: {error}");
+                let extra = removal(event.platform, &event.kind)
+                    .or_else(|| notice(event.platform, &event.kind));
+                if let Some(extra) = extra {
+                    if let Err(error) = publisher.publish(extra) {
+                        log::debug!("overlay: no se pudo publicar un borrado o un aviso: {error}");
                     }
                     continue;
                 }
@@ -123,6 +140,24 @@ impl Drop for OverlayChatService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gifted_subscriptions_become_a_notice() {
+        let gifted = EventKind::GiftedSubs {
+            gifter: syon_domain::User::new("Ana"),
+            count: 5,
+        };
+        assert_eq!(
+            notice(Platform::Twitch, &gifted),
+            Some(OverlayEvent::ChatNotice {
+                platform: Platform::Twitch,
+                user: "Ana".to_owned(),
+                gift: true,
+                count: 5,
+            })
+        );
+        assert_eq!(notice(Platform::Twitch, &EventKind::StreamEnded), None);
+    }
 
     #[test]
     fn a_ban_removes_the_user_and_other_events_remove_nothing() {

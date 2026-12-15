@@ -336,6 +336,8 @@ pub struct OverlayChatSettings {
     pub show_platform: bool,
     /// Muestra la hora de cada mensaje.
     pub show_time: bool,
+    /// Muestra los avisos de suscripciones y regalos.
+    pub show_alerts: bool,
     /// Segundos que un mensaje sigue en pantalla; cero es siempre.
     pub duration_seconds: u32,
     /// Hacia dónde avanzan los mensajes.
@@ -374,6 +376,7 @@ impl Default for OverlayChatSettings {
             show_roles: true,
             show_platform: true,
             show_time: true,
+            show_alerts: true,
             duration_seconds: 0,
             flow: OverlayChatFlow::Up,
         }

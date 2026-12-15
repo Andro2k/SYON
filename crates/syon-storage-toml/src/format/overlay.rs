@@ -36,6 +36,7 @@ struct ChatSection {
     show_roles: bool,
     show_platform: bool,
     show_time: bool,
+    show_alerts: bool,
     duration_seconds: i64,
     flow: String,
 }
@@ -172,6 +173,7 @@ impl From<&OverlayChatSettings> for ChatSection {
             show_roles: settings.show_roles,
             show_platform: settings.show_platform,
             show_time: settings.show_time,
+            show_alerts: settings.show_alerts,
             duration_seconds: i64::from(settings.duration_seconds),
             flow: settings.flow.id().to_owned(),
         }
@@ -274,6 +276,7 @@ impl TryFrom<OverlaySection> for OverlaySettings {
                 show_roles: section.chat.show_roles,
                 show_platform: section.chat.show_platform,
                 show_time: section.chat.show_time,
+                show_alerts: section.chat.show_alerts,
                 duration_seconds: u32::try_from(section.chat.duration_seconds)
                     .ok()
                     .filter(|seconds| *seconds <= 600)

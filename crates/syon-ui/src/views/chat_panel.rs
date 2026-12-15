@@ -364,7 +364,13 @@ impl ChatSidePanel {
             );
         }
 
-        let switches: [OverlaySwitch; 4] = [
+        let switches: [OverlaySwitch; 5] = [
+            (
+                "chat-overlay-alerts",
+                t!("chat-overlay-alerts"),
+                chat.show_alerts,
+                |c, v| c.show_alerts = v,
+            ),
             (
                 "chat-overlay-commands",
                 t!("chat-overlay-commands"),
