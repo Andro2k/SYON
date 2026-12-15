@@ -8269,6 +8269,7 @@ dependencies = [
  "log",
  "rand 0.10.5",
  "regex",
+ "rustls",
  "syon-app",
  "syon-assets-http",
  "syon-domain",
