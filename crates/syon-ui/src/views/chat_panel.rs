@@ -23,7 +23,6 @@ use gpui_kit::{
 };
 use std::rc::Rc;
 use syon_app::{ChatSettings, ChatUserFilter, OverlayChatFlow, OverlayChatSettings};
-use syon_domain::Platform;
 
 /// Añade a la lista de silenciados el usuario con ese identificador y nombre. `false` si ya estaba
 /// o si no hay ninguno de los dos.
@@ -59,6 +58,14 @@ fn add_phrase(phrases: &mut Vec<String>, phrase: &str) -> bool {
     phrases.push(phrase.to_owned());
     true
 }
+
+/// Interruptor del overlay: identificador, etiqueta, valor actual y cómo cambiarlo.
+type OverlaySwitch = (
+    &'static str,
+    String,
+    bool,
+    fn(&mut OverlayChatSettings, bool),
+);
 
 /// Sección abierta del panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -357,12 +364,7 @@ impl ChatSidePanel {
             );
         }
 
-        let switches: [(
-            &'static str,
-            String,
-            bool,
-            fn(&mut OverlayChatSettings, bool),
-        ); 4] = [
+        let switches: [OverlaySwitch; 4] = [
             (
                 "chat-overlay-commands",
                 t!("chat-overlay-commands"),
