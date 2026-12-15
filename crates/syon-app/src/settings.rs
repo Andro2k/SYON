@@ -353,6 +353,8 @@ pub struct OverlaySettings {
     pub port: u16,
     /// Overlay de chat.
     pub chat: OverlayChatSettings,
+    /// Overlay de música.
+    pub music: OverlayMusicSettings,
     /// Tema y tamaño por defecto de las páginas.
     pub appearance: OverlayAppearanceSettings,
     /// Los once widgets y sus comandos.
@@ -367,9 +369,47 @@ impl Default for OverlaySettings {
             enabled: true,
             port: 8090,
             chat: OverlayChatSettings::default(),
+            music: OverlayMusicSettings::default(),
             appearance: OverlayAppearanceSettings::default(),
             widgets: OverlayWidgetsSettings::default(),
             emote_explosion: OverlayExplosionSettings::default(),
+        }
+    }
+}
+
+/// Ajustes del overlay de música.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct OverlayMusicSettings {
+    /// Tamaño de la tarjeta.
+    pub layout: OverlayMusicLayout,
+}
+
+/// Tamaño de la tarjeta de música del overlay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OverlayMusicLayout {
+    /// Portada a la izquierda y datos a la derecha.
+    #[default]
+    Wide,
+    /// Portada grande con los datos debajo.
+    Square,
+    /// Versión baja del ancho.
+    Compact,
+    /// Una sola línea.
+    Bar,
+}
+
+impl OverlayMusicLayout {
+    /// Todos los tamaños, en el orden en que se ofrecen.
+    pub const ALL: [Self; 4] = [Self::Wide, Self::Square, Self::Compact, Self::Bar];
+
+    /// Texto con el que se guarda y se envía a la página.
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Wide => "wide",
+            Self::Square => "square",
+            Self::Compact => "compact",
+            Self::Bar => "bar",
         }
     }
 }

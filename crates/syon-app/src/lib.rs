@@ -92,9 +92,9 @@ pub use settings::{
     ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel, LoggingSettings,
     MinimumChatRole, MusicCommandNames, MusicSettings, OverlayAppearanceSettings, OverlayChatFlow,
     OverlayChatSettings, OverlayChattersSettings, OverlayComboSettings, OverlayExplosionSettings,
-    OverlaySettings, OverlayTheme, OverlayWidgetsSettings, SCHEMA_VERSION, Settings,
-    TtsAudioSettings, TtsEngineKind, TtsSettings, TtsSupertonicSettings, TtsVoiceChoice,
-    TwitchSettings,
+    OverlayMusicLayout, OverlayMusicSettings, OverlaySettings, OverlayTheme,
+    OverlayWidgetsSettings, SCHEMA_VERSION, Settings, TtsAudioSettings, TtsEngineKind,
+    TtsSettings, TtsSupertonicSettings, TtsVoiceChoice, TwitchSettings,
 };
 pub use settings_store::{SettingsError, SettingsLoad, SettingsStore};
 pub use system_voice::{SharedVoiceChoice, SystemVoice};

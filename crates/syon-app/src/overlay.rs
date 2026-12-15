@@ -1,4 +1,4 @@
-use crate::{OverlayChatSettings, OverlayError, RewardAlert, WidgetEvent};
+use crate::{OverlayChatSettings, OverlayError, OverlayMusicSettings, RewardAlert, WidgetEvent};
 use std::{error::Error, fmt, path::PathBuf};
 use syon_domain::{ChatEmote, ChatRoles, Platform};
 
@@ -107,6 +107,8 @@ pub enum OverlayEvent {
     Music(Option<NowPlaying>),
     /// Estado de un widget.
     Widget(WidgetEvent),
+    /// Ajustes de la música, que se aplican sin recargar la página.
+    MusicConfig(OverlayMusicSettings),
     /// Ajustes del chat, que se aplican sin recargar la página.
     ChatConfig(OverlayChatSettings),
     /// El avatar de un autor, que llega después de su mensaje.

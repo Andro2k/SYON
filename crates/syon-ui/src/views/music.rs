@@ -19,7 +19,8 @@ use crate::{
 };
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Icon, Sizable as _, StyledExt as _, WindowExt as _,
+    ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, StyledExt as _,
+    WindowExt as _,
     button::{Button, ButtonVariants as _},
     grid_layout::{GridArea, GridLayoutState, grid_layout},
     h_flex,
@@ -32,11 +33,11 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    App, Context, Div, Entity, IntoElement, ObjectFit, ParentElement, Render, SharedString, Styled,
-    Subscription, Window, div, img, prelude::*, px,
+    App, ClipboardItem, Context, Div, Entity, IntoElement, ObjectFit, ParentElement, Render,
+    SharedString, Styled, Subscription, Window, div, img, prelude::*, px,
 };
 use std::{io, path::Path, rc::Rc, time::Duration};
-use syon_app::{QueueEntry, Track, VideoId};
+use syon_app::{OverlayMusicLayout, QueueEntry, Track, VideoId};
 
 /// Pistas de la cola de las que se pide la carátula.
 const QUEUE_COVERS: usize = 10;
@@ -97,6 +98,16 @@ fn requested_by(entry: &QueueEntry) -> String {
 }
 
 /// Marco común de las tarjetas.
+/// Nombre de un tamaño del overlay de música.
+fn layout_label(layout: OverlayMusicLayout) -> String {
+    match layout {
+        OverlayMusicLayout::Wide => t!("music-overlay-layout-wide"),
+        OverlayMusicLayout::Square => t!("music-overlay-layout-square"),
+        OverlayMusicLayout::Compact => t!("music-overlay-layout-compact"),
+        OverlayMusicLayout::Bar => t!("music-overlay-layout-bar"),
+    }
+}
+
 fn card(cx: &App) -> Div {
     v_flex()
         .w_full()
@@ -174,6 +185,8 @@ pub(crate) struct MusicView {
     pending_volume: Option<u8>,
     /// Por qué no se pudo lanzar la última orden (el hilo no arrancó).
     launch_error: Option<String>,
+    /// La dirección del overlay se acaba de copiar.
+    copied: bool,
     /// La pista que sonaba cuando se pidieron por última vez las recientes y el ranking (`None` si aún no se pidieron):
     /// cuando cambia, vuelven a pedirse.
     last_track: Option<Option<VideoId>>,
@@ -252,6 +265,7 @@ impl MusicView {
             grid,
             pending_volume: None,
             launch_error: None,
+            copied: false,
             last_track: None,
             _observe: observe,
             _volume_events: volume_events,
@@ -297,6 +311,18 @@ impl MusicView {
     /// Vacía un campo.
     fn clear(input: &Entity<InputState>, window: &mut Window, cx: &mut App) {
         input.update(cx, |input, cx| input.set_value("", window, cx));
+    }
+
+    /// Guarda el tamaño del overlay de música; la página lo aplica en vivo.
+    fn save_music_layout(&mut self, layout: OverlayMusicLayout, cx: &mut Context<Self>) {
+        let mut overlay = self.state.read(cx).settings.settings.overlay.clone();
+        overlay.music.layout = layout;
+        self.launch_error = self
+            .bridge
+            .save_overlay(overlay)
+            .err()
+            .map(|error| error.to_string());
+        cx.notify();
     }
 
     fn submit_request(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -928,6 +954,48 @@ impl Render for MusicView {
             )),
             (None, None) => None,
         };
+        let overlays = &self.state.read(cx).overlays;
+        let address = overlays
+            .pages
+            .iter()
+            .find(|page| page.route == "music")
+            .map(|page| page.url.clone())
+            .filter(|_| overlays.enabled);
+        let copied = self.copied;
+        let copy = address.map(|address| {
+            pressable(
+                "press-music-overlay-copy",
+                Button::new("music-overlay-copy")
+                    .small()
+                    .icon(Icon::new(CatalogIcon::Copy))
+                    .label(if copied {
+                        t!("music-overlay-copied")
+                    } else {
+                        t!("music-overlay-copy")
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(address.clone()));
+                        this.copied = true;
+                        cx.notify();
+                    })),
+            )
+        });
+        let layout = self.state.read(cx).settings.settings.overlay.music.layout;
+        let mut sizes = h_flex()
+            .gap_1()
+            .items_center()
+            .child(div().text_sm().child(t!("music-overlay-size")));
+        for (index, option) in OverlayMusicLayout::ALL.into_iter().enumerate() {
+            sizes = sizes.child(
+                Button::new(("music-overlay-layout", index))
+                    .small()
+                    .selected(layout == option)
+                    .label(layout_label(option))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.save_music_layout(option, cx);
+                    })),
+            );
+        }
         let request = self.request_row(cx);
         let now = self.now_playing(&music, cx);
         let recent = self.recent_card(cx);
@@ -1007,6 +1075,7 @@ impl Render for MusicView {
                 .items_center()
                 .child(toggle)
                 .child(notice)
+                .when_some(copy, |row, copy| row.child(copy))
                 .child(pressable(
                     "press-music-reset",
                     Button::new("music-reset")
@@ -1024,6 +1093,7 @@ impl Render for MusicView {
                         }),
                 )),
         )
+        .child(sizes)
         .child(grid)
         .into_any_element()
     }

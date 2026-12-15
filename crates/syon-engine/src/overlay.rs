@@ -133,6 +133,9 @@ impl OverlayRuntime {
         let _ = server
             .publisher()
             .publish(OverlayEvent::ChatConfig(settings.overlay.chat.clone()));
+        let _ = server
+            .publisher()
+            .publish(OverlayEvent::MusicConfig(settings.overlay.music));
         let widgets = WidgetService::start(
             runtime,
             bus,

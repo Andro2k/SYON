@@ -441,6 +441,8 @@ pub(crate) struct WidgetsView {
     carousel: Entity<CarouselState>,
     /// Configuración del widget abierto; `None` muestra la lista.
     open: Option<Entity<WidgetDetail>>,
+    /// Widget cuya dirección se acaba de copiar desde la lista.
+    copied: Option<Widget>,
     _observe: Subscription,
 }
 
@@ -465,6 +467,7 @@ impl WidgetsView {
             bridge,
             carousel,
             open: None,
+            copied: None,
             _observe: observe,
         }
     }
@@ -617,6 +620,25 @@ impl WidgetsView {
             .iter()
             .position(|w| *w == widget)
             .unwrap_or_default();
+        let url = page_url(self.state.read(cx), widget);
+        let copied = self.copied == Some(widget);
+        let copy = url.map(|url| {
+            pressable(
+                ("press-widget-copy-address", index),
+                Button::new(("widget-copy-address", index))
+                    .small()
+                    .icon(if copied {
+                        IconName::Check
+                    } else {
+                        IconName::Copy
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
+                        this.copied = Some(widget);
+                        cx.notify();
+                    })),
+            )
+        });
         v_flex()
             .flex_1()
             .min_w(px(CARD_WIDTH))
@@ -672,15 +694,17 @@ impl WidgetsView {
                                         this.toggle_widget(widget, *checked, cx);
                                     })),
                             )
-                            .child(pressable(
-                                ("press-widget-configure", index),
-                                Button::new(("widget-configure", index))
-                                    .small()
-                                    .label(t!("widgets-configure"))
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.open_widget(widget, window, cx);
-                                    })),
-                            )),
+                            .child(
+                                h_flex().gap_1().children(copy).child(pressable(
+                                    ("press-widget-configure", index),
+                                    Button::new(("widget-configure", index))
+                                        .small()
+                                        .label(t!("widgets-configure"))
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            this.open_widget(widget, window, cx);
+                                        })),
+                                )),
+                            ),
                     ),
             )
     }
