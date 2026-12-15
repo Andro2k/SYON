@@ -2,6 +2,11 @@
 music-enabled = Activar música
 music-overlay-copy = Copiar overlay
 music-overlay-copied = Overlay copiado
+music-overlay-size = Tamaño del overlay
+music-overlay-layout-wide = Ancho
+music-overlay-layout-square = Cuadrado
+music-overlay-layout-compact = Compacto
+music-overlay-layout-bar = Barra
 music-disabled = La música está desactivada. Actívala con el interruptor de abajo o desde Ajustes.
 music-loading = Leyendo las playlists…
 music-launch-failed = No se pudo lanzar la orden: { $error }
