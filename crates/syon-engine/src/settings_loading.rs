@@ -158,6 +158,14 @@ impl Engine {
         self.save_edited(|settings| settings.tts.enabled = enabled)
     }
 
+    /// Guarda la velocidad y los pasos de la voz. Se aplican a la frase siguiente.
+    pub fn save_tts_tuning(&mut self, speed: f32, steps: u32) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| {
+            settings.tts.supertonic.speed = speed;
+            settings.tts.supertonic.steps = steps;
+        })
+    }
+
     /// Guarda `[tts] use_command` (leer solo lo pedido con `!tts`). Se aplica al mensaje siguiente.
     pub fn save_tts_use_command(&mut self, use_command: bool) -> Result<Vec<String>, String> {
         self.save_edited(|settings| settings.tts.use_command = use_command)

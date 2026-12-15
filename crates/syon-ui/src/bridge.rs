@@ -1292,6 +1292,11 @@ impl EngineBridge {
         self.save_settings("voz", move |engine| engine.save_tts_enabled(enabled))
     }
 
+    /// Guarda la velocidad y los pasos de la voz.
+    pub fn save_tts_tuning(&self, speed: f32, steps: u32) -> io::Result<()> {
+        self.save_settings("voz", move |engine| engine.save_tts_tuning(speed, steps))
+    }
+
     /// Guarda si la voz lee solo lo pedido con `!tts`.
     pub fn save_tts_use_command(&self, use_command: bool) -> io::Result<()> {
         self.save_settings("voz", move |engine| {

@@ -28,4 +28,7 @@ voice-license = Voces de supertonic-voicelab, unos 290 KB cada una, con licencia
 voice-enabled = Activar voz
 voice-enabled-help = Enciende la síntesis de voz para leer mensajes o comandos !tts del chat.
 voice-use-command = Usar comando !tts
+voice-speed = Velocidad
+voice-steps = Pasos
+voice-steps-help = Menos pasos gastan menos y suenan algo peor. El registro anota cuánto tarda cada frase.
 voice-use-command-help = Activado, la voz lee solo lo que se pida con !tts <texto>. Apagado, lee el chat según tus ajustes.

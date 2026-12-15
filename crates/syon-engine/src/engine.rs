@@ -653,6 +653,10 @@ impl Engine {
         self.tts_settings.send_replace(self.settings.tts.clone());
         self.voice_library
             .select(self.settings.tts.supertonic.voice);
+        self.voice_library.tune(
+            self.settings.tts.supertonic.speed,
+            self.settings.tts.supertonic.steps,
+        );
         let mut link_ducking = false;
         if self.settings.tts.enabled && self.tts.is_none() {
             log::info!("engine: voz activada");
