@@ -24,7 +24,22 @@ LicenseFile={#RepoDir}\LICENSE
 InfoBeforeFile={#RepoDir}\docs\LICENSE-OpenRAIL-M.txt
 Compression=lzma2
 SolidCompression=yes
-WizardStyle=modern
+WizardStyle=modern dynamic
+DisableWelcomePage=no
+; Imágenes propias, todas opcionales: si falta una, se usa la de Inno Setup (ver images/README.md).
+#define Images RepoDir + "\packaging\windows\images\"
+#if FileExists(Images + "lateral.png")
+WizardImageFile={#Images}lateral.png
+#endif
+#if FileExists(Images + "icono.png")
+WizardSmallImageFile={#Images}icono.png
+#endif
+#if FileExists(Images + "fondo-claro.png")
+WizardBackImageFile={#Images}fondo-claro.png
+#endif
+#if FileExists(Images + "fondo-oscuro.png")
+WizardBackImageFileDynamicDark={#Images}fondo-oscuro.png
+#endif
 CloseApplications=yes
 
 [Languages]
