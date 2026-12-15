@@ -1,5 +1,7 @@
 # Pantalla de Música: lo que suena, pedir una pista, la cola y las playlists.
 music-enabled = Activar música
+music-overlay-copy = Copiar overlay
+music-overlay-copied = Overlay copiado
 music-disabled = La música está desactivada. Actívala con el interruptor de abajo o desde Ajustes.
 music-loading = Leyendo las playlists…
 music-launch-failed = No se pudo lanzar la orden: { $error }

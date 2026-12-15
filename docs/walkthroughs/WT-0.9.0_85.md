@@ -8,15 +8,16 @@ Primer parche del [diseño 023](../designs/023-overlay-de-musica.md), pedido por
 
 - Adaptador (`syon-overlay-http`): música con fondo de portada desenfocada, cuatro tamaños (`?layout=`),
   estado de reproducción y modo `?demo=1`.
+- Interfaz: botón para copiar la dirección del overlay en Música y en cada tarjeta de Widgets.
 - Documentos: diseño 023 y estado.
 
 ## Parches
 
-0001 reserva, 0002 diseño, 0003 página, 0004 este walkthrough.
+0001 reserva, 0002 diseño, 0003 página, 0004 este walkthrough, 0005 botones de copiar.
 
 ## Archivos afectados
 
-`crates/syon-overlay-http/src/pages.rs`, `pages/music.{html,css,js}`, `docs/`.
+`crates/syon-overlay-http/src/pages.rs`, `pages/music.{html,css,js}`, `syon-ui/src/views/{music,widgets}.rs`, `assets/i18n/es/music.ftl`, `docs/`.
 
 ## Verificación
 

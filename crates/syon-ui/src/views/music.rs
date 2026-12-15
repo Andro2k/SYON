@@ -32,8 +32,8 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    App, Context, Div, Entity, IntoElement, ObjectFit, ParentElement, Render, SharedString, Styled,
-    Subscription, Window, div, img, prelude::*, px,
+    App, ClipboardItem, Context, Div, Entity, IntoElement, ObjectFit, ParentElement, Render,
+    SharedString, Styled, Subscription, Window, div, img, prelude::*, px,
 };
 use std::{io, path::Path, rc::Rc, time::Duration};
 use syon_app::{QueueEntry, Track, VideoId};
@@ -174,6 +174,8 @@ pub(crate) struct MusicView {
     pending_volume: Option<u8>,
     /// Por qué no se pudo lanzar la última orden (el hilo no arrancó).
     launch_error: Option<String>,
+    /// La dirección del overlay se acaba de copiar.
+    copied: bool,
     /// La pista que sonaba cuando se pidieron por última vez las recientes y el ranking (`None` si aún no se pidieron):
     /// cuando cambia, vuelven a pedirse.
     last_track: Option<Option<VideoId>>,
@@ -252,6 +254,7 @@ impl MusicView {
             grid,
             pending_volume: None,
             launch_error: None,
+            copied: false,
             last_track: None,
             _observe: observe,
             _volume_events: volume_events,
@@ -928,6 +931,32 @@ impl Render for MusicView {
             )),
             (None, None) => None,
         };
+        let overlays = &self.state.read(cx).overlays;
+        let address = overlays
+            .pages
+            .iter()
+            .find(|page| page.route == "music")
+            .map(|page| page.url.clone())
+            .filter(|_| overlays.enabled);
+        let copied = self.copied;
+        let copy = address.map(|address| {
+            pressable(
+                "press-music-overlay-copy",
+                Button::new("music-overlay-copy")
+                    .small()
+                    .icon(Icon::new(CatalogIcon::Copy))
+                    .label(if copied {
+                        t!("music-overlay-copied")
+                    } else {
+                        t!("music-overlay-copy")
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(address.clone()));
+                        this.copied = true;
+                        cx.notify();
+                    })),
+            )
+        });
         let request = self.request_row(cx);
         let now = self.now_playing(&music, cx);
         let recent = self.recent_card(cx);
@@ -1007,6 +1036,7 @@ impl Render for MusicView {
                 .items_center()
                 .child(toggle)
                 .child(notice)
+                .when_some(copy, |row, copy| row.child(copy))
                 .child(pressable(
                     "press-music-reset",
                     Button::new("music-reset")
