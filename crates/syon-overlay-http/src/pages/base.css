@@ -9,3 +9,28 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 .emote{height:1.6em;vertical-align:middle}
 .big{font-size:2.4rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
 .label{color:var(--muted);font-size:.9rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+
+/* Widgets de tiempo: píldora con anillo de progreso y tarjeta de reloj. */
+:root{--pill-bg:#000;--pill-halo:#0a0a0d;--pill-fg:#fff;--pill-muted:#b9b9c4;--track:#3a3a40;--on-accent:#0b0b0b}
+:root[data-theme="light"]{--pill-bg:#fff;--pill-halo:#e4e4ea;--pill-fg:#17171f;--pill-muted:#555566;--track:#d4d4dc;--on-accent:#fff}
+:root[data-theme="minimal"]{--pill-bg:transparent;--pill-halo:transparent}
+.pill{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;width:14rem;height:5rem;border-radius:999px;background:var(--pill-bg);color:var(--pill-fg);box-shadow:0 0 0 .55rem var(--pill-halo);text-shadow:none}
+.pill svg{position:absolute;inset:0;width:100%;height:100%}
+.pill path{fill:none;stroke-width:9}
+.pill .track{stroke:var(--track)}
+.pill .ring{stroke:var(--accent);stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+.pill .num{position:relative;font-size:2.5rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.pill .unit{position:relative;color:var(--pill-muted);font-size:.95rem}
+.pill.done{animation:pill-blink .5s steps(2) 6}
+.pill.gone{opacity:0;transition:opacity .6s}
+@keyframes pill-blink{50%{opacity:.2}}
+.cap{margin:0 0 .9rem;text-align:center;color:var(--muted);font-size:.8rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.clockcard{display:inline-flex;align-items:center;gap:1.1rem;padding:.9rem 1.5rem 1rem 1.3rem;border-radius:1.4rem;background:var(--accent);color:var(--on-accent);text-shadow:none}
+.clockcard .ampm{font-weight:700;line-height:1.45;font-size:1rem}
+.clockcard .ampm span{display:block;opacity:.4}
+.clockcard .ampm .on{opacity:1}
+.clockcard .time{font-size:3.4rem;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1}
+.clockcard.dark{background:#000;color:#cfcfd6}
+.clockcard.dark .on{color:var(--accent)}
+:root[data-theme="minimal"] .clockcard{background:transparent;color:var(--accent)}
+@media (prefers-reduced-motion:reduce){.pill.done{animation:none}}

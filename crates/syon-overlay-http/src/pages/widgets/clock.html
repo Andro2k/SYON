@@ -6,33 +6,37 @@
 <title>SYON · reloj</title>
 <style>
 /*BASE_CSS*/
-body{padding:.5rem}
-#box{display:inline-block}
+body{padding:1rem}
 </style>
 </head>
 <body>
-<div id="root"><div id="box" class="card"><div id="time" class="big"></div></div></div>
+<div id="root"><div id="box" class="clockcard"><div id="ampm" class="ampm"><span id="am">AM</span><span id="pm">PM</span></div><div id="time" class="time"></div></div></div>
 <script>/*COMMON_JS*/</script>
 <script>
 (function () {
   'use strict';
   var O = window.Overlay;
-  // Hora local del equipo, calculada por la página: ?hours=12|24 (24 por defecto) y ?seconds=0 para ocultarlos.
+  // Hora local del equipo, calculada por la página: ?hours=12|24 (24 por defecto), ?seconds=0 para ocultarlos
+  // y ?style=dark para la tarjeta negra. El AM/PM solo se muestra con 12 horas.
   var twelve = O.params.get('hours') === '12';
   var seconds = O.params.get('seconds') !== '0';
   var label = document.getElementById('time');
+  var am = document.getElementById('am');
+  var pm = document.getElementById('pm');
+  if (O.params.get('style') === 'dark') document.getElementById('box').classList.add('dark');
+  if (!twelve) document.getElementById('ampm').classList.add('hidden');
 
   function two(n) { return (n < 10 ? '0' : '') + n; }
 
   function render() {
     var now = new Date();
     var hours = now.getHours();
-    var suffix = '';
     if (twelve) {
-      suffix = hours < 12 ? ' a. m.' : ' p. m.';
+      am.className = hours < 12 ? 'on' : '';
+      pm.className = hours >= 12 ? 'on' : '';
       hours = hours % 12 === 0 ? 12 : hours % 12;
     }
-    label.textContent = (twelve ? String(hours) : two(hours)) + ':' + two(now.getMinutes()) + (seconds ? ':' + two(now.getSeconds()) : '') + suffix;
+    label.textContent = (twelve ? String(hours) : two(hours)) + ':' + two(now.getMinutes()) + (seconds ? ':' + two(now.getSeconds()) : '');
   }
 
   // Solo atiende la visibilidad: no recibe más datos del servidor.
