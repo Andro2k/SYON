@@ -1,6 +1,6 @@
 # ADR-0051: voces de Windows como segundo motor de voz
 
-- Estado: Propuesta
+- Estado: Aceptada (por el autor, 2026-12-14)
 - Fecha: 2026-12-14
 
 ## Contexto

@@ -37,6 +37,8 @@ crates/
   syon-storage-sqlite/  adaptadores SQLite: asociaciones de recompensas (rewards.sqlite3) y estado de los widgets (widgets.sqlite3)
   syon-platform-kick/   adaptador de Kick: feed en tiempo real con reconexión, traducción de eventos y OAuth
   syon-platform-twitch/ adaptador de Twitch: OAuth, API de Helix y conexión a EventSub
+  syon-tts-edge/        adaptador de voz opcional: voces en línea de Microsoft Edge (ADR-0052)
+  syon-tts-windows/     adaptador de voz opcional: voces instaladas en Windows (ADR-0051)
   syon-tts-supertonic/  adaptador de voz: Supertonic-3 integrado en el proceso con sherpa-onnx (OfflineTts), sin programa externo
   syon-tts-rodio/       adaptador de reproducción: suena el WAV de la voz con rodio
   syon-music-youtube/   adaptador de la fuente de música: cliente propio de YouTube
