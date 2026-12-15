@@ -41,8 +41,9 @@ use std::{
 };
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit,
-    NewMapping, NewReward, OverlaySettings, RewardStore, Settings, Track, UiSettings, VideoId,
-    VoiceEntry, WebhookEndpointStore, WidgetPlacement,
+    NewMapping, NewReward, OverlaySettings, RewardStore, Settings, SystemVoice, Track,
+    TtsEngineKind, TtsVoiceChoice, UiSettings, VideoId, VoiceEntry, WebhookEndpointStore,
+    WidgetPlacement,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
@@ -212,6 +213,13 @@ pub enum UiMessage {
     VoiceDownloaded(u32),
     /// El error de la última orden de voz, o `None` si salió bien.
     VoiceError(Option<String>),
+    /// Las voces de un motor que las identifica por nombre, o por qué no se pudieron listar.
+    SystemVoices {
+        /// El motor al que pertenecen.
+        engine: TtsEngineKind,
+        /// Las voces, o por qué no se pudieron listar.
+        result: Result<Vec<SystemVoice>, String>,
+    },
     /// Los destinos de webhooks que hay guardados ahora.
     Webhooks(WebhooksState),
     /// Un alta, baja o interruptor de un destino no se pudo hacer; el texto dice por qué.
@@ -1310,13 +1318,43 @@ impl EngineBridge {
     }
 
     /// Lee `text` con la voz `voice`. La primera vez carga el modelo, así que puede tardar.
-    pub fn preview_voice(&self, voice: u32, text: String) -> io::Result<()> {
+    pub fn preview_voice(&self, voice: String, text: String) -> io::Result<()> {
         self.spawn_task("voz-prueba", move |engine, sender| {
             let result = engine
                 .write()
                 .unwrap_or_else(PoisonError::into_inner)
-                .preview_voice(voice, &text);
+                .preview_voice(&voice, &text);
             sender.send(UiMessage::VoiceError(result.err()));
+        })
+    }
+
+    /// Lista las voces de `engine`. Avisa `SystemVoices`.
+    pub fn load_system_voices(&self, engine: TtsEngineKind) -> io::Result<()> {
+        self.spawn_task("voces-sistema", move |engine_lock, sender| {
+            let sender = sender.clone();
+            engine_lock
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .list_system_voices(engine, move |result| {
+                    sender.send(UiMessage::SystemVoices { engine, result });
+                });
+        })
+    }
+
+    /// Cambia el motor de voz.
+    pub fn save_tts_engine(&self, engine: TtsEngineKind) -> io::Result<()> {
+        self.save_settings("voz", move |lock| lock.save_tts_engine(engine))
+    }
+
+    /// Guarda la voz y la velocidad de Windows o de Edge.
+    pub fn save_tts_voice_choice(
+        &self,
+        engine: TtsEngineKind,
+        voice: String,
+        speed: f32,
+    ) -> io::Result<()> {
+        self.save_settings("voz", move |lock| {
+            lock.save_tts_voice_choice(engine, TtsVoiceChoice { voice, speed })
         })
     }
 

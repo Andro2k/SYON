@@ -198,11 +198,15 @@ impl TtsEngine for SupertonicEngine {
 
     fn synthesize_with_voice<'a>(
         &'a self,
-        voice: u32,
+        voice: &str,
         text: &'a SpeechText,
         out_dir: &'a Path,
     ) -> SynthFuture<'a> {
-        Box::pin(self.speak_as(self.model.voices.usable(voice), text, out_dir))
+        let voice = voice.parse().map_or_else(
+            |_| self.model.voices.selected(),
+            |id| self.model.voices.usable(id),
+        );
+        Box::pin(self.speak_as(voice, text, out_dir))
     }
 
     fn split_for_streaming(&self, text: &SpeechText) -> Vec<SpeechText> {

@@ -21,7 +21,16 @@ use gpui_kit::{
     Subscription, Window, div, prelude::*, px,
 };
 use std::{io, rc::Rc};
-use syon_app::{VoiceEntry, VoiceGender};
+use syon_app::{SystemVoice, TtsEngineKind, TtsSettings, VoiceEntry, VoiceGender};
+
+/// La velocidad del motor puesto.
+fn engine_speed(tts: &TtsSettings) -> f32 {
+    match tts.engine {
+        TtsEngineKind::Supertonic => tts.supertonic.speed,
+        TtsEngineKind::Windows => tts.windows.speed,
+        TtsEngineKind::Edge => tts.edge.speed,
+    }
+}
 
 /// Ancho mínimo de la tarjeta de una voz; crece hasta llenar la fila.
 const TILE_WIDTH: f32 = 220.0;
@@ -86,7 +95,10 @@ pub(crate) struct VoiceView {
     bridge: Rc<EngineBridge>,
     phrase: Entity<InputState>,
     speed: Entity<SliderState>,
-    saved_tuning: (f32, u32),
+    /// Motor, velocidad y pasos que muestran los deslizadores.
+    saved_tuning: (TtsEngineKind, f32, u32),
+    /// El motor del que se pidieron las voces por última vez.
+    voices_requested: Option<TtsEngineKind>,
     steps: Entity<SliderState>,
     filter: Filter,
     /// Por qué no se pudo lanzar la última orden (el hilo no arrancó).
@@ -107,13 +119,14 @@ impl VoiceView {
         cx: &mut Context<Self>,
     ) -> Self {
         let phrase = cx.new(|cx| InputState::new(window, cx).placeholder(t!("voice-phrase-hint")));
-        let tts = state.read(cx).settings.settings.tts.supertonic.clone();
+        let settings = state.read(cx).settings.settings.tts.clone();
+        let tts = settings.supertonic.clone();
         let speed = cx.new(|_| {
             SliderState::new()
                 .min(0.5)
                 .max(2.0)
                 .step(0.05)
-                .default_value(tts.speed)
+                .default_value(engine_speed(&settings))
         });
         let steps = cx.new(|_| {
             SliderState::new()
@@ -132,24 +145,26 @@ impl VoiceView {
         });
         // Si los ajustes cambian por otro lado (el archivo editado), los deslizadores los siguen.
         let observe = cx.observe_in(&state, window, |this, state, window, cx| {
-            let tts = state.read(cx).settings.settings.tts.supertonic.clone();
-            let saved = (tts.speed, tts.steps);
+            let tts = state.read(cx).settings.settings.tts.clone();
+            let saved = (tts.engine, engine_speed(&tts), tts.supertonic.steps);
             if saved != this.saved_tuning {
                 this.saved_tuning = saved;
                 this.speed.update(cx, |slider, cx| {
-                    slider.set_value(saved.0, window, cx);
+                    slider.set_value(saved.1, window, cx);
                 });
                 this.steps.update(cx, |slider, cx| {
-                    slider.set_value(saved.1 as f32, window, cx);
+                    slider.set_value(saved.2 as f32, window, cx);
                 });
             }
+            this.ensure_voices();
             cx.notify();
         });
         let mut view = Self {
             state,
             bridge,
             phrase,
-            saved_tuning: (tts.speed, tts.steps),
+            saved_tuning: (settings.engine, engine_speed(&settings), tts.steps),
+            voices_requested: None,
             speed,
             steps,
             _sliders: sliders,
@@ -159,6 +174,7 @@ impl VoiceView {
         };
         let result = view.bridge.load_voices();
         view.note(result);
+        view.ensure_voices();
         view
     }
 
@@ -169,7 +185,22 @@ impl VoiceView {
             .map(|error| t!("voice-launch-failed", error = error.to_string()));
     }
 
-    fn preview(&mut self, voice: u32, cx: &mut Context<Self>) {
+    /// Pide las voces del motor puesto si es de los que las ofrecen por nombre y aún no se pidieron.
+    fn ensure_voices(&mut self) {
+        let engine = self.state_engine();
+        if engine == TtsEngineKind::Supertonic || self.voices_requested == Some(engine) {
+            return;
+        }
+        self.voices_requested = Some(engine);
+        let result = self.bridge.load_system_voices(engine);
+        self.note(result);
+    }
+
+    fn state_engine(&self) -> TtsEngineKind {
+        self.saved_tuning.0
+    }
+
+    fn preview(&mut self, voice: String, cx: &mut Context<Self>) {
         let typed = self.phrase.read(cx).value().trim().to_owned();
         let text = if typed.is_empty() {
             t!("voice-sample")
@@ -184,7 +215,17 @@ impl VoiceView {
     fn save_tuning(&mut self, cx: &mut Context<Self>) {
         let speed = self.speed.read(cx).value().start();
         let steps = self.steps.read(cx).value().start().round() as u32;
-        let result = self.bridge.save_tts_tuning(speed, steps);
+        let engine = self.state_engine();
+        let result = if engine == TtsEngineKind::Supertonic {
+            self.bridge.save_tts_tuning(speed, steps)
+        } else {
+            let tts = &self.state.read(cx).settings.settings.tts;
+            let voice = match engine {
+                TtsEngineKind::Windows => tts.windows.voice.clone(),
+                _ => tts.edge.voice.clone(),
+            };
+            self.bridge.save_tts_voice_choice(engine, voice, speed)
+        };
         self.note(result);
         cx.notify();
     }
@@ -204,23 +245,18 @@ impl VoiceView {
         v_flex()
             .gap_2()
             .child(row(t!("voice-speed"), &self.speed, format!("{speed:.2}×")))
-            .child(row(t!("voice-steps"), &self.steps, format!("{steps}")))
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(t!("voice-steps-help")),
-            )
+            .when(self.state_engine() == TtsEngineKind::Supertonic, |this| {
+                this.child(row(t!("voice-steps"), &self.steps, format!("{steps}")))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(t!("voice-steps-help")),
+                    )
+            })
     }
 
-    fn header(&self, selected: u32, cx: &mut Context<Self>) -> Div {
-        let model = self.state.read(cx);
-        let name = model
-            .voices
-            .entries
-            .iter()
-            .find(|entry| entry.id == selected)
-            .map_or_else(String::new, |entry| entry.name.clone());
+    fn header(&self, selected: String, name: String, cx: &mut Context<Self>) -> Div {
         card(cx)
             .child(div().child(t!("voice-current", name = name)))
             .child(
@@ -232,9 +268,9 @@ impl VoiceView {
                         Button::new("voice-test")
                             .primary()
                             .label(t!("voice-test"))
-                            .on_click(
-                                cx.listener(move |this, _, _, cx| this.preview(selected, cx)),
-                            ),
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.preview(selected.clone(), cx)
+                            })),
                     ))
                     .child(pressable(
                         "press-voice-stop",
@@ -247,6 +283,144 @@ impl VoiceView {
                             })),
                     )),
             )
+    }
+
+    /// Los botones para elegir el motor, con un aviso de lo que implica el elegido.
+    fn engine_picker(
+        &self,
+        engine: TtsEngineKind,
+        muted: Hsla,
+        warning: Hsla,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let mut options = vec![(TtsEngineKind::Supertonic, t!("voice-engine-supertonic"))];
+        if cfg!(windows) {
+            options.push((TtsEngineKind::Windows, t!("voice-engine-windows")));
+        }
+        options.push((TtsEngineKind::Edge, t!("voice-engine-edge")));
+        let mut buttons = h_flex().gap_1();
+        for (index, (kind, label)) in options.into_iter().enumerate() {
+            buttons = buttons.child(pressable(
+                ("press-voice-engine", index),
+                Button::new(("voice-engine", index))
+                    .small()
+                    .label(label)
+                    .selected(engine == kind)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if this.state_engine() != kind {
+                            let result = this.bridge.save_tts_engine(kind);
+                            this.note(result);
+                            cx.notify();
+                        }
+                    })),
+            ));
+        }
+        let (note, color) = match engine {
+            TtsEngineKind::Supertonic => (t!("voice-engine-supertonic-help"), muted),
+            TtsEngineKind::Windows => (t!("voice-engine-windows-help"), muted),
+            TtsEngineKind::Edge => (t!("voice-engine-edge-help"), warning),
+        };
+        card(cx)
+            .child(div().child(t!("voice-engine")))
+            .child(buttons)
+            .child(div().text_xs().text_color(color).child(note))
+    }
+
+    /// Las voces de Windows o de Edge, con probar y usar.
+    fn system_voices(
+        &self,
+        engine: TtsEngineKind,
+        chosen: &str,
+        system: Option<(TtsEngineKind, Result<Vec<SystemVoice>, String>)>,
+        muted: Hsla,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let danger = cx.theme().danger;
+        let Some((_, result)) = system else {
+            return div()
+                .text_sm()
+                .text_color(muted)
+                .child(t!("voice-system-loading"));
+        };
+        let list = match result {
+            Ok(list) => list,
+            Err(reason) => {
+                return v_flex()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(danger)
+                            .child(SharedString::from(reason)),
+                    )
+                    .child(pressable(
+                        "press-voice-retry",
+                        Button::new("voice-retry")
+                            .label(t!("voice-system-retry"))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.voices_requested = None;
+                                this.ensure_voices();
+                                cx.notify();
+                            })),
+                    ));
+            }
+        };
+        let mut rows = v_flex().gap_1();
+        for (index, voice) in list.into_iter().enumerate() {
+            let in_use = voice.id == chosen;
+            let (preview_id, use_id, speed_now) =
+                (voice.id.clone(), voice.id.clone(), self.speed.clone());
+            rows = rows.child(
+                h_flex()
+                    .gap_3()
+                    .items_center()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .child(SharedString::from(voice.name)),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(SharedString::from(voice.language)),
+                    )
+                    .child(pressable(
+                        ("press-voice-sys-test", index),
+                        Button::new(("voice-sys-test", index))
+                            .small()
+                            .label(t!("voice-test"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.preview(preview_id.clone(), cx);
+                            })),
+                    ))
+                    .child(pressable(
+                        ("press-voice-sys-use", index),
+                        Button::new(("voice-sys-use", index))
+                            .small()
+                            .primary()
+                            .label(if in_use {
+                                t!("voice-in-use")
+                            } else {
+                                t!("voice-use")
+                            })
+                            .disabled(in_use)
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let speed = speed_now.read(cx).value().start();
+                                let result = this.bridge.save_tts_voice_choice(
+                                    engine,
+                                    use_id.clone(),
+                                    speed,
+                                );
+                                this.note(result);
+                                cx.notify();
+                            })),
+                    )),
+            );
+        }
+        v_flex().gap_2().child(rows)
     }
 
     /// La ficha de una voz, con los botones que le tocan según esté descargada o en uso.
@@ -266,7 +440,7 @@ impl VoiceView {
                 Button::new(("voice-try", index))
                     .small()
                     .label(t!("voice-try"))
-                    .on_click(cx.listener(move |this, _, _, cx| this.preview(id, cx))),
+                    .on_click(cx.listener(move |this, _, _, cx| this.preview(id.to_string(), cx))),
             ));
             if id == selected {
                 actions = actions.child(Tag::primary().child(t!("voice-in-use")));
@@ -384,6 +558,17 @@ impl Render for VoiceView {
         let voices = model.voices.clone();
         let tts = &model.settings.settings.tts;
         let (enabled, selected) = (tts.enabled, tts.supertonic.voice);
+        let engine = tts.engine;
+        let chosen = match engine {
+            TtsEngineKind::Supertonic => String::new(),
+            TtsEngineKind::Windows => tts.windows.voice.clone(),
+            TtsEngineKind::Edge => tts.edge.voice.clone(),
+        };
+        let system = model
+            .voices
+            .system
+            .clone()
+            .filter(|(kind, _)| *kind == engine);
         let use_command = tts.use_command;
         let rejected = model.settings.reload_error.clone();
         let loaded = !voices.entries.is_empty();
@@ -395,7 +580,7 @@ impl Render for VoiceView {
             .px_4()
             .pb_4()
             .gap_4();
-        if loaded && !voices.model_installed {
+        if engine == TtsEngineKind::Supertonic && loaded && !voices.model_installed {
             page = page.child(
                 div()
                     .text_sm()
@@ -413,7 +598,23 @@ impl Render for VoiceView {
         }
         page = page.child(Self::enabled_switch(enabled, muted, cx));
         page = page.child(Self::command_switch(use_command, muted, cx));
-        page = page.child(self.header(selected, cx));
+        page = page.child(self.engine_picker(engine, muted, warning, cx));
+        let (head_voice, head_name) = if engine == TtsEngineKind::Supertonic {
+            let name = voices
+                .entries
+                .iter()
+                .find(|entry| entry.id == selected)
+                .map_or_else(String::new, |entry| entry.name.clone());
+            (selected.to_string(), name)
+        } else {
+            let name = system
+                .as_ref()
+                .and_then(|(_, result)| result.as_ref().ok())
+                .and_then(|list| list.iter().find(|voice| voice.id == chosen))
+                .map_or_else(|| t!("voice-system-default"), |voice| voice.name.clone());
+            (chosen.clone(), name)
+        };
+        page = page.child(self.header(head_voice, head_name, cx));
         page = page.child(self.tuning(muted, cx));
         for error in [&self.launch_error, &voices.error, &rejected]
             .into_iter()
@@ -427,6 +628,9 @@ impl Render for VoiceView {
             );
         }
 
+        if engine != TtsEngineKind::Supertonic {
+            return page.child(self.system_voices(engine, &chosen, system, muted, cx));
+        }
         let mut built_in = h_flex().gap_3().flex_wrap().items_start();
         for entry in voices.entries.iter().filter(|entry| entry.built_in) {
             built_in = built_in.child(self.tile(entry, selected, false, cx));

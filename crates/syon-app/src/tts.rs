@@ -41,7 +41,7 @@ impl SpeechText {
 /// motor debe borrar cuando termine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioClip {
-    /// Ruta del archivo WAV.
+    /// Ruta del archivo de audio (WAV o MP3).
     pub path: PathBuf,
 }
 
@@ -115,7 +115,7 @@ pub trait TtsEngine: Send + Sync {
     /// guardarla. Un motor con una sola voz usa la suya.
     fn synthesize_with_voice<'a>(
         &'a self,
-        voice: u32,
+        voice: &str,
         text: &'a SpeechText,
         out_dir: &'a Path,
     ) -> SynthFuture<'a> {

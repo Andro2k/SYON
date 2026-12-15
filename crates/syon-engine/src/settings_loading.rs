@@ -2,7 +2,10 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-use syon_app::{OverlaySettings, Settings, SettingsError, SettingsStore, UiSettings};
+use syon_app::{
+    OverlaySettings, Settings, SettingsError, SettingsStore, TtsEngineKind, TtsVoiceChoice,
+    UiSettings,
+};
 use syon_domain::Platform;
 
 use syon_storage_toml::TomlSettingsStore;
@@ -163,6 +166,24 @@ impl Engine {
         self.save_edited(|settings| {
             settings.tts.supertonic.speed = speed;
             settings.tts.supertonic.steps = steps;
+        })
+    }
+
+    /// Cambia el motor de voz y aplica el cambio al vuelo.
+    pub fn save_tts_engine(&mut self, engine: TtsEngineKind) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| settings.tts.engine = engine)
+    }
+
+    /// Guarda la voz y la velocidad de Windows o de Edge. Se aplican a la frase siguiente.
+    pub fn save_tts_voice_choice(
+        &mut self,
+        engine: TtsEngineKind,
+        choice: TtsVoiceChoice,
+    ) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| match engine {
+            TtsEngineKind::Windows => settings.tts.windows = choice,
+            TtsEngineKind::Edge => settings.tts.edge = choice,
+            TtsEngineKind::Supertonic => {}
         })
     }
 

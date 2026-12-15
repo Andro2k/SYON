@@ -29,6 +29,7 @@ mod reward_catalog;
 mod rewards;
 mod settings;
 mod settings_store;
+mod system_voice;
 mod tts;
 mod ui_settings;
 mod update;
@@ -92,9 +93,11 @@ pub use settings::{
     MinimumChatRole, MusicCommandNames, MusicSettings, OverlayAppearanceSettings, OverlayChatFlow,
     OverlayChatSettings, OverlayChattersSettings, OverlayComboSettings, OverlayExplosionSettings,
     OverlaySettings, OverlayTheme, OverlayWidgetsSettings, SCHEMA_VERSION, Settings,
-    TtsAudioSettings, TtsSettings, TtsSupertonicSettings, TwitchSettings,
+    TtsAudioSettings, TtsEngineKind, TtsSettings, TtsSupertonicSettings, TtsVoiceChoice,
+    TwitchSettings,
 };
 pub use settings_store::{SettingsError, SettingsLoad, SettingsStore};
+pub use system_voice::{SharedVoiceChoice, SystemVoice};
 pub use tts::{
     AudioClip, AudioPlayer, MAX_SPEECH_CHARS, PlayError, PlayFuture, SpeechText, SynthFuture,
     TtsEngine, TtsError,
