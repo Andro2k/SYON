@@ -283,9 +283,7 @@ impl TryFrom<OverlaySection> for OverlaySettings {
                     "down" => OverlayChatFlow::Down,
                     "row" => OverlayChatFlow::Row,
                     other => {
-                        return Err(
-                            format!("overlay.chat.flow: dirección desconocida {other}").into()
-                        );
+                        return Err(format!("overlay.chat.flow: dirección desconocida {other}"));
                     }
                 },
             },
