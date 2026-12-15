@@ -676,6 +676,51 @@ impl Engine {
         self.tts_settings.send_replace(self.settings.tts.clone());
         self.voice_library
             .select(self.settings.tts.supertonic.voice);
+        self.voice_library.tune(
+            self.settings.tts.supertonic.speed,
+            self.settings.tts.supertonic.steps,
+        );
+        let mut link_ducking = false;
+        if self.settings.tts.enabled && self.tts.is_none() {
+            log::info!("engine: voz activada");
+            let mut service = TtsService::with_adapters(
+                self.runtime.handle(),
+                &self.settings.tts,
+                self.paths.cache_dir(),
+                &self.voice_library,
+            );
+            service.read_chat(
+                self.runtime.handle(),
+                &self.bus,
+                self.tts_settings.subscribe(),
+                self.chat_settings.subscribe(),
+                self.chat.clone(),
+            );
+            self.tts = Some(service);
+            link_ducking = true;
+        } else if !self.settings.tts.enabled && self.tts.is_some() {
+            log::info!("engine: voz desactivada");
+            self.tts = None;
+        }
+        if self.settings.music.enabled && self.music.is_none() {
+            log::info!("engine: música activada");
+            self.music = Some(spawn_music(
+                self.runtime.handle(),
+                &self.settings,
+                &self.paths,
+                &self.bus,
+                self.overlay.as_ref().map(OverlayRuntime::publisher),
+                &self.chat,
+                self.chat_settings.subscribe(),
+            ));
+            link_ducking = true;
+        } else if !self.settings.music.enabled && self.music.is_some() {
+            log::info!("engine: música desactivada");
+            self.music = None;
+        }
+        if link_ducking {
+            self.link_ducking();
+        }
         if self.chat_worker.is_none() && !self.settings.chat.commands.is_empty() {
             self.chat_worker = Some(spawn_chat_worker(
                 &self.runtime,

@@ -380,8 +380,49 @@ impl SettingsView {
             }),
         )
         .description(t!("settings-quit-description"));
+        let music = SettingItem::new(
+            t!("settings-service-music-title"),
+            SettingField::switch(
+                {
+                    let state = self.state.clone();
+                    move |cx: &App| state.read(cx).settings.settings.music.enabled
+                },
+                {
+                    let bridge = Rc::clone(&self.bridge);
+                    move |value: bool, _cx: &mut App| {
+                        if let Err(error) = bridge.save_music_enabled(value) {
+                            log::warn!("interfaz: no se pudo guardar la música: {error}");
+                        }
+                    }
+                },
+            ),
+        )
+        .description(t!("settings-service-music-description"));
+        let voice = SettingItem::new(
+            t!("settings-service-voice-title"),
+            SettingField::switch(
+                {
+                    let state = self.state.clone();
+                    move |cx: &App| state.read(cx).settings.settings.tts.enabled
+                },
+                {
+                    let bridge = Rc::clone(&self.bridge);
+                    move |value: bool, _cx: &mut App| {
+                        if let Err(error) = bridge.save_tts_enabled(value) {
+                            log::warn!("interfaz: no se pudo guardar la voz: {error}");
+                        }
+                    }
+                },
+            ),
+        )
+        .description(t!("settings-service-voice-description"));
         SettingPage::new(t!("settings-page-general"))
             .icon(IconName::Settings)
+            .group(
+                SettingGroup::new()
+                    .title(t!("settings-services-group"))
+                    .items([music, voice]),
+            )
             .group(
                 SettingGroup::new()
                     .title(t!("settings-window-group"))

@@ -1,6 +1,6 @@
 # Diseño 011: música y playlists (F7)
 
-- Estado: Aceptado por el autor el 2026-12-03 (propuesto el 2026-12-02 y revisado el 2026-12-03)
+- Estado: Implementado (aceptado el 2026-12-03, revisado el 2026-12-03)
 - Fase: F7
 - Fecha: 2026-12-02; revisión del 2026-12-03
 - Origen: fase F7 del [roadmap](../roadmap.md). El autor eligió seguir con F7 el 2026-12-02, porque el TTS lo va a

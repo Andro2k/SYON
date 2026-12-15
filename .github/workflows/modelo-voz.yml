@@ -1,0 +1,49 @@
+name: modelo-voz
+
+# Publica una vez el modelo de voz que descarga el instalador (diseño 020, sección 3.1). Antes hay que cerrar P50.
+on:
+  push:
+    tags: ["modelo-voz-*"]
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Descargar y comprobar el modelo
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, shutil, tarfile, urllib.request
+
+          manifest = json.load(open("docs/tts-package-manifest.example.json"))
+          model = manifest["model"]
+          assert os.environ["GITHUB_REF_NAME"] == f"modelo-voz-{model}", "la etiqueta no coincide con el manifiesto"
+          name = model.replace("supertonic-3-", "sherpa-onnx-supertonic-3-tts-", 1)
+          url = f"https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/{name}.tar.bz2"
+          urllib.request.urlretrieve(url, "modelo.tar.bz2")
+          with tarfile.open("modelo.tar.bz2") as archive:
+              archive.extractall("origen", filter="data")
+          dist = pathlib.Path("dist")
+          dist.mkdir()
+          for entry in manifest["files"]:
+              path = entry["path"]
+              source = pathlib.Path("docs", path) if path.startswith("LICENSE") else pathlib.Path("origen", name, path)
+              data = source.read_bytes()
+              assert len(data) == entry["size"], f"tamaño distinto: {path}"
+              assert hashlib.sha256(data).hexdigest() == entry["sha256"], f"SHA-256 distinto: {path}"
+              shutil.copy(source, dist / path)
+          PY
+      # Preliminar, para que no cuente como la última versión de SYON.
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" dist/* --prerelease --verify-tag
+          --title "Modelo de voz ${GITHUB_REF_NAME#modelo-voz-}"
+          --notes "Supertonic-3, con la licencia OpenRAIL-M adjunta. Lo descarga el instalador de SYON."

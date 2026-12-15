@@ -67,6 +67,9 @@ impl std::error::Error for VoiceError {}
 pub struct VoiceLibrary {
     dir: PathBuf,
     selected: Arc<AtomicU32>,
+    /// Velocidad (los bits de un `f32`) y pasos, compartidos igual que la voz.
+    speed: Arc<AtomicU32>,
+    steps: Arc<AtomicU32>,
     /// Cambia al descargar o quitar una voz: el motor vuelve a cargar el banco antes de la frase siguiente.
     generation: Arc<AtomicU64>,
 }
@@ -78,8 +81,24 @@ impl VoiceLibrary {
         Self {
             dir,
             selected: Arc::new(AtomicU32::new(selected)),
+            speed: Arc::new(AtomicU32::new(1.0_f32.to_bits())),
+            steps: Arc::new(AtomicU32::new(TtsSupertonicSettings::DEFAULT_STEPS)),
             generation: Arc::new(AtomicU64::new(0)),
         }
+    }
+
+    /// Cambia la velocidad y los pasos a partir de la frase siguiente.
+    pub fn tune(&self, speed: f32, steps: u32) {
+        self.speed.store(speed.to_bits(), Ordering::Relaxed);
+        self.steps.store(steps, Ordering::Relaxed);
+    }
+
+    /// La velocidad y los pasos puestos, sin validar.
+    pub(crate) fn tuning(&self) -> (f32, u32) {
+        (
+            f32::from_bits(self.speed.load(Ordering::Relaxed)),
+            self.steps.load(Ordering::Relaxed),
+        )
     }
 
     /// Cambia la voz con la que se lee a partir de la frase siguiente.

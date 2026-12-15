@@ -1,6 +1,6 @@
 # Pantalla de Voz: probar, elegir y descargar las voces que leen el chat.
 voice-model-missing = El modelo de voz no está instalado, así que todavía no suena nada. Puedes descargar voces y elegirlas igualmente.
-voice-tts-disabled = La voz está desactivada en settings.toml ([tts] enabled): puedes probar voces, pero el chat no se lee.
+voice-tts-disabled = La voz está desactivada: puedes probar voces, pero el chat no se lee hasta activarla.
 voice-launch-failed = No se pudo lanzar la orden: { $error }
 voice-current = Voz elegida: { $name }
 voice-phrase-hint = Escribe una frase para probar (vacío usa la de ejemplo)
@@ -25,5 +25,10 @@ voice-filter-male = Masculinas
 voice-filter-installed = Descargadas
 voice-filter-empty = No hay voces con este filtro.
 voice-license = Voces de supertonic-voicelab, unos 290 KB cada una, con licencia OpenRAIL-M y sus restricciones de uso. Se evaluaron en inglés: escúchalas antes de elegir.
+voice-enabled = Activar voz
+voice-enabled-help = Enciende la síntesis de voz para leer mensajes o comandos !tts del chat.
 voice-use-command = Usar comando !tts
+voice-speed = Velocidad
+voice-steps = Pasos
+voice-steps-help = Menos pasos gastan menos y suenan algo peor. El registro anota cuánto tarda cada frase.
 voice-use-command-help = Activado, la voz lee solo lo que se pida con !tts <texto>. Apagado, lee el chat según tus ajustes.

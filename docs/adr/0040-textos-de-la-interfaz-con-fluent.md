@@ -1,6 +1,6 @@
 # ADR-0040: Textos de la interfaz con Fluent, como Sonora
 
-- Estado: Propuesta (la acepta el autor)
+- Estado: Aceptada
 - Fecha: 2026-12-08
 - Reemplaza a: [ADR-0039](0039-textos-de-la-interfaz-con-rust-i18n.md)
 

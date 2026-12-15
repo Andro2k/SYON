@@ -62,19 +62,20 @@ stateDiagram-v2
 | [0035](0035-webhooks-salientes-con-hmac-y-reqwest.md) | Webhooks salientes con firma `hmac` y entrega propia sobre `reqwest` | Aceptada |
 | [0036](0036-gpui-kit-para-la-interfaz.md) | Interfaz: GPUI Kit como distribución de GPUI, en el crate `syon-ui` | Aceptada (a validar con el spike de F9) |
 | [0037](0037-motor-de-javascript-para-el-reproductor-incrustado.md) | Motor de JavaScript (`rquickjs`) para el reproductor incrustado de YouTube | Aceptada |
-| [0038](0038-icono-del-ejecutable-en-windows.md) | Icono del ejecutable en Windows con `embed-resource` | Propuesta |
+| [0038](0038-icono-del-ejecutable-en-windows.md) | Icono del ejecutable en Windows con `embed-resource` | Aceptada |
 | [0039](0039-textos-de-la-interfaz-con-rust-i18n.md) | Textos de la interfaz con `rust-i18n`, español primero | Reemplazada por ADR-0040 |
-| [0040](0040-textos-de-la-interfaz-con-fluent.md) | Textos de la interfaz con Fluent, como Sonora | Propuesta |
+| [0040](0040-textos-de-la-interfaz-con-fluent.md) | Textos de la interfaz con Fluent, como Sonora | Aceptada |
 | [0041](0041-recursos-de-la-aplicacion-en-assets.md) | Recursos de la aplicación en `assets/`, en la raíz | Aceptada |
-| [0042](0042-imagenes-de-emotes-en-disco.md) | Imágenes de emotes descargadas a disco por un adaptador | Propuesta |
+| [0042](0042-imagenes-de-emotes-en-disco.md) | Imágenes de emotes descargadas a disco por un adaptador | Aceptada |
 | [0043](0043-avatares-de-usuarios-en-sqlite.md) | Avatares de los usuarios del chat en `avatars.sqlite3` | Aceptada |
 | [0044](0044-preferencias-de-la-interfaz-y-carpeta-de-temas.md) | Preferencias de la interfaz en `[ui]` y temas en una carpeta `themes` | Aceptada |
 | [0045](0045-conexion-por-plataforma-y-reconexion-automatica.md) | Conexión por plataforma desde Ajustes y reconexión automática | Aceptada |
 | [0046](0046-solver-de-yt-dlp-ejs.md) | Solver de yt-dlp/ejs para el script del reproductor de YouTube | Aceptada |
 | [0047](0047-webview-para-la-sesion-y-el-po-token-de-youtube.md) | Webview nativo de Windows (WebView2) para la sesión y el PO token de YouTube Music | Propuesta |
-| [0048](0048-una-base-sqlite-y-jerarquia-de-syon.md) | Una sola base SQLite y nueva jerarquía de `~/.SYON` | Propuesto |
-| [0049](0049-voces-descargables.md) | Voces descargables de Supertonic-3 | Propuesto |
-| [0050](0050-instalador-inno-setup-y-actualizador-propio.md) | Instalador con Inno Setup y actualizador propio | Propuesto |
+| [0048](0048-una-base-sqlite-y-jerarquia-de-syon.md) | Una sola base SQLite y nueva jerarquía de `~/.SYON` | Aceptada |
+| [0049](0049-voces-descargables.md) | Voces descargables de Supertonic-3 | Aceptada |
+| [0050](0050-instalador-inno-setup-y-actualizador-propio.md) | Instalador con Inno Setup y actualizador propio | Aceptada |
+| [0051](0051-voces-de-windows-como-motor-ligero.md) | Voces de Windows como segundo motor de voz | Propuesta |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el
 siguiente número libre y añadir la fila a esta tabla en el mismo commit.

@@ -1,5 +1,6 @@
 # Pantalla de Música: lo que suena, pedir una pista, la cola y las playlists.
-music-disabled = La música está desactivada. Actívala en Ajustes, en la sección de música, y reinicia SYON.
+music-enabled = Activar música
+music-disabled = La música está desactivada. Actívala con el interruptor de abajo o desde Ajustes.
 music-loading = Leyendo las playlists…
 music-launch-failed = No se pudo lanzar la orden: { $error }
 music-streamer = Streamer

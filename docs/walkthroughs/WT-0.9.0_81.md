@@ -54,4 +54,4 @@ los paneles verá los dos nuevos al marcarlos en el menú o al restablecer la di
 `cargo xtask arch-check` y `cargo xtask docs-check`. No se ejecutaron pruebas ni se abrió la interfaz; la consulta
 de la cuenta de Twitch no se probó contra Twitch.
 
-Firmado: Claude-C · 2026-12-14 · base b924082 · parches 0001 y 0002 · parcial: falta verlo en la app (P106)
+Firmado: Claude-C · 2026-12-14 · base b924082 · parches 0001 y 0002 · parcial: falta verlo en la app (P111; se anotó como P106)

@@ -153,9 +153,27 @@ impl Engine {
         self.save_edited(|settings| settings.tts.supertonic.voice = voice)
     }
 
+    /// Guarda `[tts] enabled` (activar o desactivar la lectura por voz) y aplica el cambio al vuelo.
+    pub fn save_tts_enabled(&mut self, enabled: bool) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| settings.tts.enabled = enabled)
+    }
+
+    /// Guarda la velocidad y los pasos de la voz. Se aplican a la frase siguiente.
+    pub fn save_tts_tuning(&mut self, speed: f32, steps: u32) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| {
+            settings.tts.supertonic.speed = speed;
+            settings.tts.supertonic.steps = steps;
+        })
+    }
+
     /// Guarda `[tts] use_command` (leer solo lo pedido con `!tts`). Se aplica al mensaje siguiente.
     pub fn save_tts_use_command(&mut self, use_command: bool) -> Result<Vec<String>, String> {
         self.save_edited(|settings| settings.tts.use_command = use_command)
+    }
+
+    /// Guarda `[music] enabled` (activar o desactivar el servicio de música) y aplica el cambio al vuelo.
+    pub fn save_music_enabled(&mut self, enabled: bool) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| settings.music.enabled = enabled)
     }
 
     /// Guarda la sección `[overlay]` (servidor, apariencia y widgets) con las mismas garantías que [`Self::save_ui`].

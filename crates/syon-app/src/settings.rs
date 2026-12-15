@@ -293,7 +293,7 @@ impl Default for MusicCommandNames {
 }
 
 /// Ajustes del servidor de overlays (diseño 009). Por defecto está encendido en el puerto 8090 con los
-/// once widgets activos. El token no es un ajuste: vive en su propio archivo.
+/// widgets apagados hasta que el usuario los active. El token no es un ajuste: vive en su propio archivo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OverlaySettings {
     /// Si `syon run` arranca el servidor.
@@ -452,7 +452,7 @@ impl OverlayWidgetsSettings {
 impl Default for OverlayWidgetsSettings {
     fn default() -> Self {
         Self {
-            enabled: crate::Widget::ALL.to_vec(),
+            enabled: Vec::new(),
             shoutout_command: "shoutout".into(),
             shoutout_response: "Pasen por el canal de {channel}: {link}".into(),
             combo_command: "combo".into(),
@@ -666,15 +666,15 @@ mod tests {
     }
 
     #[test]
-    fn el_overlay_esta_encendido_en_el_8090_con_los_once_widgets() {
+    fn el_overlay_esta_encendido_en_el_8090_sin_widgets_activos() {
         let overlay = Settings::default().overlay;
         assert!(overlay.enabled);
         assert_eq!(overlay.port, 8090);
-        assert_eq!(overlay.widgets.enabled.len(), 11);
+        assert!(overlay.widgets.enabled.is_empty());
         assert!(
             crate::Widget::ALL
                 .iter()
-                .all(|w| overlay.widgets.is_enabled(*w))
+                .all(|w| !overlay.widgets.is_enabled(*w))
         );
         assert_eq!(overlay.widgets.minimum_role, MinimumChatRole::Moderator);
         assert_eq!(overlay.appearance.theme, OverlayTheme::Dark);

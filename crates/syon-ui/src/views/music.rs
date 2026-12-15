@@ -27,6 +27,7 @@ use gpui_kit::component::{
     menu::{DropdownMenu as _, PopupMenuItem},
     progress::Progress,
     slider::{Slider, SliderEvent, SliderState},
+    switch::Switch,
     tag::Tag,
     v_flex,
 };
@@ -883,6 +884,7 @@ impl Render for MusicView {
         let (muted, danger, success) = (theme.muted_foreground, theme.danger, theme.success);
         let model = self.state.read(cx);
         let music = model.music.clone();
+        let music_enabled = model.settings.settings.music.enabled;
         let feedback = model.music_library.feedback().cloned();
 
         let page = v_flex()
@@ -892,10 +894,31 @@ impl Render for MusicView {
             .px_4()
             .pb_4()
             .gap_2();
+        let toggle = Switch::new("music-enabled")
+            .label(t!("music-enabled"))
+            .checked(music_enabled)
+            .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                if let Err(error) = this.bridge.save_music_enabled(*checked) {
+                    this.launch_error = Some(t!("music-launch-failed", error = error.to_string()));
+                    cx.notify();
+                } else {
+                    this.launch_error = None;
+                }
+            }));
         if !music.available {
-            return page
-                .child(card(cx).child(div().text_color(muted).child(t!("music-disabled"))))
-                .into_any_element();
+            let mut disabled = card(cx)
+                .gap_3()
+                .child(div().text_color(muted).child(t!("music-disabled")))
+                .child(toggle);
+            if let Some(error) = &self.launch_error {
+                disabled = disabled.child(
+                    div()
+                        .text_sm()
+                        .text_color(danger)
+                        .child(SharedString::from(error.clone())),
+                );
+            }
+            return page.child(disabled).into_any_element();
         }
         let line = match (&self.launch_error, &feedback) {
             (Some(error), _) => Some((error.clone(), danger)),
@@ -979,20 +1002,27 @@ impl Render for MusicView {
                 this.text_color(color).child(SharedString::from(text))
             });
         page.child(
-            h_flex().gap_2().child(notice).child(pressable(
-                "press-music-reset",
-                Button::new("music-reset")
-                    .ghost()
-                    .small()
-                    .label(t!("dashboard-reset-layout"))
-                    .on_click(move |_, _, cx| {
-                        state.update(cx, |grid, cx| grid.set_areas(default_areas(), cx));
-                        // `set_areas` no avisa: lo guardado se olvida aquí.
-                        if let Err(error) = bridge.save_widget_layout("music", Vec::new()) {
-                            log::warn!("interfaz: no se pudo restablecer la disposición: {error}");
-                        }
-                    }),
-            )),
+            h_flex()
+                .gap_3()
+                .items_center()
+                .child(toggle)
+                .child(notice)
+                .child(pressable(
+                    "press-music-reset",
+                    Button::new("music-reset")
+                        .ghost()
+                        .small()
+                        .label(t!("dashboard-reset-layout"))
+                        .on_click(move |_, _, cx| {
+                            state.update(cx, |grid, cx| grid.set_areas(default_areas(), cx));
+                            // `set_areas` no avisa: lo guardado se olvida aquí.
+                            if let Err(error) = bridge.save_widget_layout("music", Vec::new()) {
+                                log::warn!(
+                                    "interfaz: no se pudo restablecer la disposición: {error}"
+                                );
+                            }
+                        }),
+                )),
         )
         .child(grid)
         .into_any_element()

@@ -1,6 +1,6 @@
 # ADR-0038: Icono del ejecutable en Windows con `embed-resource`
 
-- Estado: Propuesta (la acepta el autor)
+- Estado: Aceptada
 - Fecha: 2026-12-07
 
 > Nota: [ADR-0041](0041-recursos-de-la-aplicacion-en-assets.md) movió los recursos a `assets/`; las rutas de este documento son las anteriores.

@@ -11,6 +11,7 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputState},
+    slider::{Slider, SliderEvent, SliderState},
     switch::Switch,
     tag::Tag,
     v_flex,
@@ -84,11 +85,19 @@ pub(crate) struct VoiceView {
     state: Entity<UiState>,
     bridge: Rc<EngineBridge>,
     phrase: Entity<InputState>,
+    speed: Entity<SliderState>,
+    saved_tuning: (f32, u32),
+    steps: Entity<SliderState>,
     filter: Filter,
     /// Por qué no se pudo lanzar la última orden (el hilo no arrancó).
     launch_error: Option<String>,
     _observe: Subscription,
+    _sliders: [Subscription; 2],
 }
+
+/// Límites de los pasos, como los del motor.
+const MIN_STEPS: u16 = 4;
+const MAX_STEPS: u16 = 16;
 
 impl VoiceView {
     pub(crate) fn new(
@@ -98,11 +107,52 @@ impl VoiceView {
         cx: &mut Context<Self>,
     ) -> Self {
         let phrase = cx.new(|cx| InputState::new(window, cx).placeholder(t!("voice-phrase-hint")));
-        let observe = cx.observe(&state, |_, _, cx| cx.notify());
+        let tts = state.read(cx).settings.settings.tts.supertonic.clone();
+        let speed = cx.new(|_| {
+            SliderState::new()
+                .min(0.5)
+                .max(2.0)
+                .step(0.05)
+                .default_value(tts.speed)
+        });
+        let steps = cx.new(|_| {
+            SliderState::new()
+                .min(f32::from(MIN_STEPS))
+                .max(f32::from(MAX_STEPS))
+                .step(1.0)
+                .default_value(tts.steps as f32)
+        });
+        let sliders = [&speed, &steps].map(|slider| {
+            cx.subscribe(slider, |this: &mut Self, _, event: &SliderEvent, cx| {
+                // Se guarda al soltar, no en cada movimiento.
+                if let SliderEvent::Release(_) = event {
+                    this.save_tuning(cx);
+                }
+            })
+        });
+        // Si los ajustes cambian por otro lado (el archivo editado), los deslizadores los siguen.
+        let observe = cx.observe_in(&state, window, |this, state, window, cx| {
+            let tts = state.read(cx).settings.settings.tts.supertonic.clone();
+            let saved = (tts.speed, tts.steps);
+            if saved != this.saved_tuning {
+                this.saved_tuning = saved;
+                this.speed.update(cx, |slider, cx| {
+                    slider.set_value(saved.0, window, cx);
+                });
+                this.steps.update(cx, |slider, cx| {
+                    slider.set_value(saved.1 as f32, window, cx);
+                });
+            }
+            cx.notify();
+        });
         let mut view = Self {
             state,
             bridge,
             phrase,
+            saved_tuning: (tts.speed, tts.steps),
+            speed,
+            steps,
+            _sliders: sliders,
             filter: Filter::All,
             launch_error: None,
             _observe: observe,
@@ -129,6 +179,38 @@ impl VoiceView {
         let result = self.bridge.preview_voice(voice, text);
         self.note(result);
         cx.notify();
+    }
+
+    fn save_tuning(&mut self, cx: &mut Context<Self>) {
+        let speed = self.speed.read(cx).value().start();
+        let steps = self.steps.read(cx).value().start().round() as u32;
+        let result = self.bridge.save_tts_tuning(speed, steps);
+        self.note(result);
+        cx.notify();
+    }
+
+    /// Velocidad y pasos, con lo que hace cada uno.
+    fn tuning(&self, muted: Hsla, cx: &App) -> Div {
+        let row = |label: String, slider: &Entity<SliderState>, value: String| {
+            h_flex()
+                .gap_3()
+                .items_center()
+                .child(div().w(px(90.0)).text_sm().child(label))
+                .child(div().w(px(220.0)).child(Slider::new(slider)))
+                .child(div().w(px(48.0)).text_sm().child(value))
+        };
+        let speed = self.speed.read(cx).value().start();
+        let steps = self.steps.read(cx).value().start().round();
+        v_flex()
+            .gap_2()
+            .child(row(t!("voice-speed"), &self.speed, format!("{speed:.2}×")))
+            .child(row(t!("voice-steps"), &self.steps, format!("{steps}")))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(t!("voice-steps-help")),
+            )
     }
 
     fn header(&self, selected: u32, cx: &mut Context<Self>) -> Div {
@@ -249,6 +331,28 @@ impl VoiceView {
 }
 
 impl VoiceView {
+    /// Interruptor de «activar la voz en el chat», con su explicación.
+    fn enabled_switch(enabled: bool, muted: Hsla, cx: &mut Context<Self>) -> Div {
+        v_flex()
+            .gap_1()
+            .child(
+                Switch::new("voice-enabled")
+                    .label(t!("voice-enabled"))
+                    .checked(enabled)
+                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
+                        let result = this.bridge.save_tts_enabled(*checked);
+                        this.note(result);
+                        cx.notify();
+                    })),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(muted)
+                    .child(t!("voice-enabled-help")),
+            )
+    }
+
     /// Interruptor de «leer solo lo pedido con `!tts`», con su explicación.
     fn command_switch(use_command: bool, muted: Hsla, cx: &mut Context<Self>) -> Div {
         v_flex()
@@ -307,8 +411,10 @@ impl Render for VoiceView {
                     .child(t!("voice-tts-disabled")),
             );
         }
+        page = page.child(Self::enabled_switch(enabled, muted, cx));
         page = page.child(Self::command_switch(use_command, muted, cx));
         page = page.child(self.header(selected, cx));
+        page = page.child(self.tuning(muted, cx));
         for error in [&self.launch_error, &voices.error, &rejected]
             .into_iter()
             .flatten()

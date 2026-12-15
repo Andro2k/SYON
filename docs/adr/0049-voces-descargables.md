@@ -1,6 +1,6 @@
 # ADR-0049: voces descargables de Supertonic-3
 
-- Estado: Propuesto
+- Estado: Aceptada
 - Fecha: 2026-12-12
 
 ## Contexto
