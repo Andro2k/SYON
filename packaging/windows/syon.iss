@@ -28,11 +28,14 @@ WizardStyle=modern dynamic
 DisableWelcomePage=no
 ; Imágenes propias, todas opcionales: si falta una, se usa la de Inno Setup (ver images/README.md).
 #define Images RepoDir + "\packaging\windows\images\"
+; Con `modern dynamic`, el modo oscuro de Windows usa las variantes DynamicDark y, si faltan, las imágenes de Inno Setup.
 #if FileExists(Images + "lateral.png")
 WizardImageFile={#Images}lateral.png
+WizardImageFileDynamicDark={#Images}lateral.png
 #endif
 #if FileExists(Images + "icono.png")
 WizardSmallImageFile={#Images}icono.png
+WizardSmallImageFileDynamicDark={#Images}icono.png
 #endif
 #if FileExists(Images + "fondo-claro.png")
 WizardBackImageFile={#Images}fondo-claro.png

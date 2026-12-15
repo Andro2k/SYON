@@ -6,6 +6,7 @@ use crate::{
     chat::SenderRegistry,
     commands::ChatAutomation,
     connectors::ConnectorRegistry,
+    crypto::install_crypto_provider,
     gif::{ChatGif, GifService},
     images::ImageService,
     init_logging,
@@ -203,6 +204,7 @@ impl Engine {
         let logging = LoggingConfig::from_env(&loaded.settings.logging, app_version);
         let mut notes = migrate_logs(&paths);
         init_logging(&paths, &logging).map_err(StartError::Logging)?;
+        install_crypto_provider();
         notes.extend(migrate_data(&paths));
         for note in notes {
             note.log();

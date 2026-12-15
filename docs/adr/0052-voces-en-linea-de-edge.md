@@ -23,3 +23,6 @@ Menos CPU y buenas voces, a cambio de depender de un servicio no pensado para ot
 sin aviso. La librería trae su propio cliente HTTP y de WebSocket, con versiones distintas a las del resto de SYON; `cargo
 deny` lo avisa como versiones duplicadas, no como error. No se ha podido probar contra el servicio real desde el entorno
 de desarrollo.
+
+La librería de Edge usa `ring` y el resto de SYON usa `aws-lc-rs`: con los dos activos `rustls` no elige proveedor solo. El
+engine instala `aws-lc-rs` al arrancar (`crypto.rs`), así que ningún conector depende de cuál se cree antes.

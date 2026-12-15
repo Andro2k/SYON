@@ -15,7 +15,7 @@ use crate::views::{
 };
 use crate::{
     bridge::EngineBridge,
-    models::{MusicModel, UiState},
+    models::{MusicFeedback, MusicModel, UiState},
 };
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
@@ -190,6 +190,10 @@ pub(crate) struct MusicView {
     /// La pista que sonaba cuando se pidieron por última vez las recientes y el ranking (`None` si aún no se pidieron):
     /// cuando cambia, vuelven a pedirse.
     last_track: Option<Option<VideoId>>,
+    /// Si la música estaba disponible la última vez que cambió el estado.
+    was_available: bool,
+    /// El aviso que había cuando la música pasó a estar disponible; deja de mostrarse.
+    stale_feedback: Option<MusicFeedback>,
     _observe: Subscription,
     _volume_events: Subscription,
     _grid_events: Subscription,
@@ -223,6 +227,7 @@ impl MusicView {
         );
         let observe = cx.observe_in(&state, window, |this, state, window, cx| {
             this.sync_volume(state.read(cx).music.volume, window, cx);
+            this.reload_when_available(cx);
             this.refresh_history(cx);
             this.request_covers(cx);
             cx.notify();
@@ -256,6 +261,7 @@ impl MusicView {
                 },
             ),
         ];
+        let was_available = state.read(cx).music.available;
         let mut view = Self {
             state,
             bridge,
@@ -267,6 +273,8 @@ impl MusicView {
             launch_error: None,
             copied: false,
             last_track: None,
+            was_available,
+            stale_feedback: None,
             _observe: observe,
             _volume_events: volume_events,
             _grid_events: grid_events,
@@ -345,6 +353,20 @@ impl MusicView {
         self.note(result);
         Self::clear(&self.new_playlist, window, cx);
         cx.notify();
+    }
+
+    /// Si la música acaba de pasar a estar disponible (se activó con SYON abierto, o tardó en arrancar), lo
+    /// que se pidió al crear la pantalla se contestó «desactivada»: se vuelve a pedir y se olvida ese aviso.
+    fn reload_when_available(&mut self, cx: &mut Context<Self>) {
+        let available = self.state.read(cx).music.available;
+        let was_available = std::mem::replace(&mut self.was_available, available);
+        if !available || was_available {
+            return;
+        }
+        self.stale_feedback = self.state.read(cx).music_library.feedback().cloned();
+        self.last_track = None;
+        let result = self.bridge.load_music_library(None);
+        self.note(result);
     }
 
     /// Vuelve a leer las pistas recientes y el ranking cuando cambia la pista que suena (y la primera vez).
@@ -911,7 +933,11 @@ impl Render for MusicView {
         let model = self.state.read(cx);
         let music = model.music.clone();
         let music_enabled = model.settings.settings.music.enabled;
-        let feedback = model.music_library.feedback().cloned();
+        let feedback = model
+            .music_library
+            .feedback()
+            .filter(|feedback| Some(*feedback) != self.stale_feedback.as_ref())
+            .cloned();
 
         let page = v_flex()
             .id("music")

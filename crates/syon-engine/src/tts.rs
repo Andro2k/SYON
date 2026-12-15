@@ -344,6 +344,7 @@ impl TtsService {
         voices: &VoiceLibrary,
         choices: &VoiceChoices,
     ) -> Self {
+        let _guard = runtime.enter();
         let timeout = Duration::from_secs(settings.timeout_seconds);
         let engine: Arc<dyn TtsEngine> = match settings.engine {
             TtsEngineKind::Supertonic => {
@@ -760,6 +761,27 @@ fn is_link(token: &str) -> bool {
 mod tests {
     use super::*;
     use std::{fs, sync::atomic::AtomicBool};
+
+    /// El hilo que arranca el engine no corre dentro del runtime, y `EdgeTtsClient::new` lo exige: sin
+    /// entrar antes en él, la aplicación entraba en pánico al abrirse con `engine = "edge"`.
+    #[test]
+    fn crear_el_servicio_de_edge_fuera_del_runtime_no_entra_en_panico() {
+        let runtime = Builder::new_multi_thread().enable_all().build().unwrap();
+        let cache = std::env::temp_dir().join(format!("syon-edge-runtime-{}", std::process::id()));
+        let settings = TtsSettings {
+            engine: TtsEngineKind::Edge,
+            ..TtsSettings::default()
+        };
+        let library = VoiceLibrary::new(cache.join("voices"), settings.supertonic.voice);
+        let service = TtsService::with_adapters(
+            runtime.handle(),
+            &settings,
+            &cache,
+            &library,
+            &VoiceChoices::new(&settings),
+        );
+        drop(service);
+    }
 
     #[test]
     fn el_modelo_cae_a_la_carpeta_cache_sin_modelo_instalado() {
