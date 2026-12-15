@@ -2,7 +2,7 @@ name: release
 
 # Construye el instalador de Windows (diseño 020).
 # Al subir la versión en `Cargo.toml` sobre `master` junto a `docs/releases/vX.Y.Z.md`, compila y
-# autopublica el release `SYON VX.Y.Z`. Con `workflow_dispatch` solo deja el instalador como artefacto.
+# deja el release `SYON VX.Y.Z` en borrador para que el autor lo revise y lo publique. Con `workflow_dispatch` solo deja el instalador como artefacto.
 on:
   push:
     branches: ["master"]
@@ -13,7 +13,8 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Cortar una publicación a medias dejaría el release incompleto.
+  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -30,6 +31,9 @@ jobs:
   validar:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # Sin escritura, `gh release view` no ve los borradores y volvería a compilarlos.
+    permissions:
+      contents: write
     outputs:
       build: ${{ steps.check.outputs.build }}
       publish: ${{ steps.check.outputs.publish }}
@@ -69,8 +73,10 @@ jobs:
 
           notes="docs/releases/${tag}.md"
           if [ ! -s "$notes" ]; then
-            echo "::error::falta el archivo de notas ${notes} (o está vacío) para publicar ${tag}"
-            exit 1
+            echo "::notice::sin ${notes} no se crea el release ${tag}"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
 
           echo "build=true" >> "$GITHUB_OUTPUT"
@@ -143,13 +149,14 @@ jobs:
         with:
           name: instalador
           path: dist
-      - name: Publicar release
+      - name: Crear el release en borrador
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.validar.outputs.version }}
         run: |
           gh release create "v${VERSION}" dist/* \
+            --draft \
             --target "${{ github.sha }}" \
             --title "SYON V${VERSION}" \
             --notes-file "docs/releases/v${VERSION}.md"
