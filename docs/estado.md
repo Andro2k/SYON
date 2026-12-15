@@ -95,6 +95,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P109 | Voz: velocidad y pasos en la pantalla, con el tiempo de cada frase en el registro ([WT-0.9.0_86](walkthroughs/WT-0.9.0_86.md)); falta medirlo | Por probar | Claude-C | |
 
 | P110 | Voz: motores de Windows y de Edge ([WT-0.9.0_88](walkthroughs/WT-0.9.0_88.md)); falta probarlos en un Windows con internet y medir el consumo frente a Supertonic | Por probar | Claude-C | [Diseño 022](designs/022-voces-de-windows.md), [ADR-0051](adr/0051-voces-de-windows-como-motor-ligero.md), [ADR-0052](adr/0052-voces-en-linea-de-edge.md) |
+| P112 | Arranque: proveedor de `rustls` para todo el proceso y música activada con SYON abierto ([WT-0.9.0_91](walkthroughs/WT-0.9.0_91.md)); falta comprobarlo arrancando con la música apagada y con solo Twitch | Por probar | Claude-C | |
 
 ## Pendiente de decidir o verificar
 
