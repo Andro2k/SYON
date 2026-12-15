@@ -185,6 +185,7 @@ impl KickConnector {
         endpoints: Endpoints,
         timing: Timing,
     ) -> Result<Self, ConnectError> {
+        ensure_crypto_provider();
         let http = Client::builder()
             .timeout(REQUEST_TIMEOUT)
             .user_agent(BROWSER_USER_AGENT)
@@ -353,7 +354,7 @@ async fn session(
     request
         .headers_mut()
         .insert("Origin", HeaderValue::from_static("https://kick.com"));
-    let (mut socket, _) = time::timeout(ctx.timing.connect_timeout, connect_async(request))
+    let mut socket = time::timeout(ctx.timing.connect_timeout, open_websocket(request))
         .await
         .map_err(|_| "se agotó el tiempo al abrir el WebSocket".to_owned())?
         .map_err(|error| format!("no se pudo abrir el WebSocket: {error}"))?;
@@ -474,6 +475,20 @@ where
         Err(_) => Err("se agotó el tiempo al escribir en el WebSocket".to_owned()),
         Ok(result) => result.map_err(|error| format!("error del WebSocket: {error}")),
     }
+}
+
+/// Instala el proveedor criptográfico por defecto de `rustls` una sola vez por proceso.
+fn ensure_crypto_provider() {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+}
+
+/// Abre el WebSocket asegurando antes que `rustls` tenga un proveedor criptográfico activo.
+async fn open_websocket<R>(request: R) -> Result<Socket, tokio_tungstenite::tungstenite::Error>
+where
+    R: IntoClientRequest + Unpin,
+{
+    ensure_crypto_provider();
+    connect_async(request).await.map(|(socket, _)| socket)
 }
 
 /// Dirección del canal: el `slug` va como un solo segmento de la ruta, codificado, para que un `/`, un `?`
@@ -1200,7 +1215,7 @@ mod tests {
             // Acepta y suelta la conexión: el cliente ya habrá preparado su configuración TLS.
             let _ = listener.accept().await;
         });
-        let result = connect_async(format!("wss://127.0.0.1:{port}")).await;
+        let result = open_websocket(format!("wss://127.0.0.1:{port}")).await;
         assert!(result.is_err());
     }
 
