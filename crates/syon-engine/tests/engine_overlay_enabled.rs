@@ -81,6 +81,9 @@ fn enabled_overlay_binds_and_starts_services() {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert_eq!(engine.overlay_connections(), 1);
+    // Al conectarse, la pantalla recibe primero los ajustes del chat.
+    let config = ws_read_text(&mut screen);
+    assert!(config.contains("\"type\":\"config\""), "{config}");
     engine.bus().publish(chat("Kappa hola"));
     let text = ws_read_text(&mut screen);
     assert!(text.contains("\"type\":\"chat\""), "{text}");
