@@ -574,7 +574,6 @@ impl EngineBridge {
         let overlay_enabled = settings.overlay.enabled;
         // Un fallo al leer el token deja la lista vacía; la pantalla de overlays lo mostrará sin direcciones.
         let pages = overlay_urls(engine.paths()).map_or_else(|_| Vec::new(), |urls| urls.pages);
-        let music = engine.music();
         let chat = engine.chat_handle();
         let gifs = engine.subscribe_gifs();
         let gif_role = engine.gif_minimum_role();
@@ -627,7 +626,6 @@ impl EngineBridge {
             move || {
                 tick(
                     &tick_engine,
-                    music.as_ref(),
                     overlay_enabled,
                     &pages,
                     &tick_sender,
@@ -1711,7 +1709,6 @@ fn reward_observer(sender: UiSender) -> syon_engine::RewardObserver {
 /// Un paso del hilo de estado: lee lo que el engine no anuncia por el bus y envía solo lo que cambió.
 fn tick(
     engine: &RwLock<Engine>,
-    music: Option<&MusicHandle>,
     overlay_enabled: bool,
     pages: &[OverlayPage],
     sender: &UiSender,
@@ -1722,6 +1719,8 @@ fn tick(
         return;
     };
     let statuses = guard.connection_status();
+    // Se pide en cada paso: la música se puede activar o apagar con SYON ya abierto.
+    let music = guard.music();
     let overlays = OverlaysModel {
         enabled: overlay_enabled,
         addr: guard.overlay_addr(),
@@ -1735,15 +1734,17 @@ fn tick(
         .find(|stats| stats.name == CONSUMER_NAME);
     drop(guard);
 
-    let music = music.map_or_else(MusicModel::default, |handle| MusicModel {
-        available: true,
-        now_playing: handle.now_playing(),
-        queue: (1..=handle.upcoming_len())
-            .filter_map(|position| handle.entry_at(position))
-            .collect(),
-        volume: handle.volume(),
-        failure: handle.last_failure(),
-    });
+    let music = music
+        .as_ref()
+        .map_or_else(MusicModel::default, |handle| MusicModel {
+            available: true,
+            now_playing: handle.now_playing(),
+            queue: (1..=handle.upcoming_len())
+                .filter_map(|position| handle.entry_at(position))
+                .collect(),
+            volume: handle.volume(),
+            failure: handle.last_failure(),
+        });
     let load = BusLoad {
         dropped_by_bus: own_stats.as_ref().map_or(0, |stats| stats.dropped),
         dropped_by_bridge: sender.dropped_events(),
