@@ -9,6 +9,8 @@ const BASE_CSS: &str = include_str!("pages/base.css");
 const COMMON_JS: &str = include_str!("pages/common.js");
 const CHAT_CSS: &str = include_str!("pages/chat.css");
 const CHAT_JS: &str = include_str!("pages/chat.js");
+const MUSIC_CSS: &str = include_str!("pages/music.css");
+const MUSIC_JS: &str = include_str!("pages/music.js");
 
 /// Páginas por ruta, sin barra inicial: `rewards`, `chat`, `music` y `widgets/<slug>`.
 const SOURCES: &[(&str, &str)] = &[
@@ -54,6 +56,8 @@ fn compose(source: &str) -> String {
     source
         .replace("/*CHAT_CSS*/", CHAT_CSS)
         .replace("/*CHAT_JS*/", CHAT_JS)
+        .replace("/*MUSIC_CSS*/", MUSIC_CSS)
+        .replace("/*MUSIC_JS*/", MUSIC_JS)
         .replace("/*BASE_CSS*/", BASE_CSS)
         .replace("/*COMMON_JS*/", COMMON_JS)
 }
@@ -387,6 +391,18 @@ mod tests {
         assert!(page("widgets/deaths").contains("O.count(data && data.count)"));
         assert!(page("widgets/score").contains("O.count(data && data.wins)"));
         assert!(page("widgets/score").contains("O.count(data && data.losses)"));
+    }
+
+    #[test]
+    fn music_has_four_layouts_and_a_demo_mode() {
+        let music = page("music");
+        assert!(!music.contains("/*MUSIC_CSS*/") && !music.contains("/*MUSIC_JS*/"));
+        for layout in ["wide", "square", "compact", "bar"] {
+            assert!(music.contains(&format!(".{layout}{{")), "{layout}");
+        }
+        assert!(music.contains("O.params.get('demo') === '1'"));
+        // Las portadas vienen de otros servidores: no se leen sus píxeles.
+        assert!(!MUSIC_JS.contains("getImageData"));
     }
 
     #[test]
