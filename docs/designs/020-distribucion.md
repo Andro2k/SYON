@@ -1,6 +1,6 @@
 # Diseño 020: distribución (instalador y actualizador)
 
-- Estado: Aceptado (el autor lo aceptó el 2026-12-14; SignPath no se concedió, ver D6)
+- Estado: Implementado (aceptado el 2026-12-14; SignPath no se concedió, ver D6)
 - Fase: F10
 - Fecha: 2026-12-14
 - Origen: petición del autor. Ya eligió Inno Setup con actualizador propio y que la persona no descargue nada aparte.

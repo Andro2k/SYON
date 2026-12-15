@@ -1,6 +1,6 @@
 # Diseño 021: Overlay de chat
 
-- Estado: Aceptado
+- Estado: Implementado
 - Fecha: 2026-12-14
 - Fase: F6
 

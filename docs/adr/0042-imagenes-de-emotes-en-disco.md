@@ -1,6 +1,6 @@
 # ADR-0042: Imágenes de emotes descargadas a disco por un adaptador
 
-- Estado: Propuesta (la acepta el autor)
+- Estado: Aceptada
 - Fecha: 2026-12-09
 
 ## Contexto
