@@ -347,6 +347,21 @@ mod tests {
     }
 
     #[test]
+    fn time_widgets_use_the_ring_pill_and_the_clock_card() {
+        for slug in ["widgets/timer", "widgets/stopwatch"] {
+            let page = page(slug);
+            assert!(page.contains("class=\"pill\""), "{slug}");
+            assert!(page.contains("O.params.get('demo') === '1'"), "{slug}");
+            // El anillo empieza en el centro superior del borde de la píldora.
+            assert!(page.contains("M112 5H184"), "{slug}");
+        }
+        let timer = page("widgets/timer");
+        assert!(timer.contains("pill done") && timer.contains("pill gone"));
+        let clock = page("widgets/clock");
+        assert!(clock.contains("O.params.get('style') === 'dark'"));
+    }
+
+    #[test]
     fn poll_shows_counts_percentages_results_and_hides_when_gone() {
         let poll = page("widgets/poll");
         assert!(poll.contains("Math.round(100 * votes / total)"));

@@ -6,19 +6,21 @@
 <title>SYON · cronómetro</title>
 <style>
 /*BASE_CSS*/
-body{padding:.5rem}
-#box{display:inline-block;text-align:center;min-width:9rem}
+body{padding:1rem}
 </style>
 </head>
 <body>
-<div id="root"><div id="box" class="card"><div id="label" class="label"></div><div id="value" class="big">00:00</div></div></div>
+<div id="root"><div id="cap" class="cap"></div><div id="box" class="pill"><svg viewBox="0 0 224 80" aria-hidden="true"><path class="track" d="M112 5H184A35 35 0 0 1 184 75H40A35 35 0 0 1 40 5Z"/><path class="ring" id="ring" d="M112 5H184A35 35 0 0 1 184 75H40A35 35 0 0 1 40 5Z" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><span id="num" class="num">00:00</span></div></div>
 <script>/*COMMON_JS*/</script>
 <script>
 (function () {
   'use strict';
   var O = window.Overlay;
-  document.getElementById('label').textContent = (O.params.get('label') || 'Cronómetro').slice(0, 40);
-  var value = document.getElementById('value');
+  var caption = document.getElementById('cap');
+  var label = (O.params.get('label') || '').slice(0, 40);
+  if (label) caption.textContent = label; else caption.classList.add('hidden');
+  var ring = document.getElementById('ring');
+  var num = document.getElementById('num');
   var state = null;
 
   function elapsed() {
@@ -28,9 +30,18 @@ body{padding:.5rem}
     return 0;
   }
 
-  function tick() { value.textContent = O.formatDuration(elapsed()); }
+  // El anillo da una vuelta por minuto.
+  function tick() {
+    var time = elapsed();
+    num.textContent = O.formatDuration(time);
+    ring.setAttribute('stroke-dashoffset', 100 - 100 * (time % 60000) / 60000);
+  }
 
-  O.widget('stopwatch', 'stopwatch', function (data) { state = data || null; tick(); });
+  if (O.params.get('demo') === '1') {
+    state = { phase: 'running', started_at_ms: Date.now() };
+  } else {
+    O.widget('stopwatch', 'stopwatch', function (data) { state = data || null; tick(); });
+  }
   setInterval(tick, 250);
 })();
 </script>

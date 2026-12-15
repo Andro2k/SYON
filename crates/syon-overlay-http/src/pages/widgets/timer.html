@@ -6,22 +6,25 @@
 <title>SYON · temporizador</title>
 <style>
 /*BASE_CSS*/
-body{padding:.5rem}
-#box{display:inline-block;text-align:center;min-width:9rem}
-.done #value{color:var(--accent)}
+body{padding:1rem}
 </style>
 </head>
 <body>
-<div id="root"><div id="box" class="card"><div id="label" class="label"></div><div id="value" class="big">00:00</div></div></div>
+<div id="root"><div id="cap" class="cap"></div><div id="box" class="pill"><svg viewBox="0 0 224 80" aria-hidden="true"><path class="track" d="M112 5H184A35 35 0 0 1 184 75H40A35 35 0 0 1 40 5Z"/><path class="ring" id="ring" d="M112 5H184A35 35 0 0 1 184 75H40A35 35 0 0 1 40 5Z" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><span id="num" class="num">0</span><span id="unit" class="unit">segundos</span></div></div>
 <script>/*COMMON_JS*/</script>
 <script>
 (function () {
   'use strict';
   var O = window.Overlay;
-  document.getElementById('label').textContent = (O.params.get('label') || 'Temporizador').slice(0, 40);
+  var caption = document.getElementById('cap');
+  var label = (O.params.get('label') || '').slice(0, 40);
+  if (label) caption.textContent = label; else caption.classList.add('hidden');
   var box = document.getElementById('box');
-  var value = document.getElementById('value');
+  var ring = document.getElementById('ring');
+  var num = document.getElementById('num');
+  var unit = document.getElementById('unit');
   var state = null;
+  var endedAt = 0;
 
   // La cuenta atrás se calcula con el reloj de la página a partir de los instantes absolutos del estado.
   function remaining() {
@@ -33,12 +36,36 @@ body{padding:.5rem}
 
   function tick() {
     var left = remaining();
-    value.textContent = O.formatDuration(left);
-    var done = !!state && (state.phase === 'finished' || (state.phase === 'running' && left === 0));
-    box.classList.toggle('done', done);
+    var total = state && state.duration_ms > 0 ? state.duration_ms : 0;
+    var finished = !!state && (state.phase === 'finished' || (state.phase === 'running' && left === 0));
+    var seconds = Math.ceil(left / 1000);
+    if (seconds >= 60) {
+      num.textContent = O.formatDuration(seconds * 1000);
+      unit.textContent = seconds >= 3600 ? '' : 'min';
+    } else {
+      num.textContent = String(seconds);
+      unit.textContent = seconds === 1 ? 'segundo' : 'segundos';
+    }
+    ring.setAttribute('stroke-dashoffset', finished ? 0 : (total ? 100 - 100 * Math.min(1, left / total) : 100));
+    if (!finished) {
+      endedAt = 0;
+      // Una cuenta nueva (o una pausa con tiempo) vuelve a mostrar la píldora.
+      if (left > 0) box.className = 'pill';
+      return;
+    }
+    // Al terminar: el anillo se llena, parpadea tres segundos y se esconde hasta la siguiente cuenta.
+    if (!endedAt) endedAt = Date.now();
+    if (Date.now() - endedAt > 3000) box.className = 'pill gone';
+    else box.className = 'pill done';
   }
 
-  O.widget('timer', 'timer', function (data) { state = data || null; tick(); });
+  if (O.params.get('demo') === '1') {
+    var begin = function () { state = { phase: 'running', duration_ms: 20000, ends_at_ms: Date.now() + 20000 }; };
+    begin();
+    setInterval(function () { if (Date.now() - state.ends_at_ms > 6000) begin(); }, 500);
+  } else {
+    O.widget('timer', 'timer', function (data) { state = data || null; tick(); });
+  }
   setInterval(tick, 250);
 })();
 </script>
