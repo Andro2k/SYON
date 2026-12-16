@@ -2,7 +2,10 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
-use syon_app::{OverlaySettings, Settings, SettingsError, SettingsStore, UiSettings};
+use syon_app::{
+    OverlaySettings, Settings, SettingsError, SettingsStore, TtsEngineKind, TtsVoiceChoice,
+    UiSettings,
+};
 use syon_domain::Platform;
 
 use syon_storage_toml::TomlSettingsStore;
@@ -158,6 +161,32 @@ impl Engine {
         self.save_edited(|settings| settings.tts.enabled = enabled)
     }
 
+    /// Guarda la velocidad y los pasos de la voz. Se aplican a la frase siguiente.
+    pub fn save_tts_tuning(&mut self, speed: f32, steps: u32) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| {
+            settings.tts.supertonic.speed = speed;
+            settings.tts.supertonic.steps = steps;
+        })
+    }
+
+    /// Cambia el motor de voz y aplica el cambio al vuelo.
+    pub fn save_tts_engine(&mut self, engine: TtsEngineKind) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| settings.tts.engine = engine)
+    }
+
+    /// Guarda la voz y la velocidad de Windows o de Edge. Se aplican a la frase siguiente.
+    pub fn save_tts_voice_choice(
+        &mut self,
+        engine: TtsEngineKind,
+        choice: TtsVoiceChoice,
+    ) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| match engine {
+            TtsEngineKind::Windows => settings.tts.windows = choice,
+            TtsEngineKind::Edge => settings.tts.edge = choice,
+            TtsEngineKind::Supertonic => {}
+        })
+    }
+
     /// Guarda `[tts] use_command` (leer solo lo pedido con `!tts`). Se aplica al mensaje siguiente.
     pub fn save_tts_use_command(&mut self, use_command: bool) -> Result<Vec<String>, String> {
         self.save_edited(|settings| settings.tts.use_command = use_command)
@@ -171,7 +200,15 @@ impl Engine {
     /// Guarda la sección `[overlay]` (servidor, apariencia y widgets) con las mismas garantías que [`Self::save_ui`].
     /// El servidor y los widgets leen sus ajustes al arrancar: lo guardado se aplica al reiniciar SYON.
     pub fn save_overlay(&mut self, overlay: OverlaySettings) -> Result<Vec<String>, String> {
-        self.save_edited(|settings| settings.overlay = overlay)
+        let warnings = self.save_edited(|settings| settings.overlay = overlay)?;
+        // El chat y la música del overlay sí cambian en vivo.
+        if let Some(publisher) = self.overlay_publisher() {
+            let chat = self.settings().overlay.chat.clone();
+            let music = self.settings().overlay.music;
+            let _ = publisher.publish(syon_app::OverlayEvent::ChatConfig(chat));
+            let _ = publisher.publish(syon_app::OverlayEvent::MusicConfig(music));
+        }
+        Ok(warnings)
     }
 
     /// Parte del archivo tal como está en disco, le aplica `edit`, lo valida, lo escribe y recarga. No escribe nada si

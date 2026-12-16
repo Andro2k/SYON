@@ -18,11 +18,14 @@ syon-music-rodio.workspace = true
 syon-music-youtube.workspace = true
 syon-storage-sqlite.workspace = true
 syon-overlay-http.workspace = true
+syon-tts-edge.workspace = true
 syon-tts-supertonic.workspace = true
+syon-tts-windows.workspace = true
 syon-tts-rodio.workspace = true
 syon-webhook-reqwest.workspace = true
 syon-assets-http.workspace = true
 syon-update-github.workspace = true
+rustls = { workspace = true, features = ["aws_lc_rs"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 log.workspace = true
 env_logger.workspace = true

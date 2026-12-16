@@ -9,3 +9,45 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 .emote{height:1.6em;vertical-align:middle}
 .big{font-size:2.4rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
 .label{color:var(--muted);font-size:.9rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+
+/* Widgets de tiempo: píldora con anillo de progreso y tarjeta de reloj. */
+:root{--pill-bg:#000;--pill-halo:#0a0a0d;--pill-fg:#fff;--pill-muted:#b9b9c4;--track:#3a3a40;--on-accent:#0b0b0b}
+:root[data-theme="light"]{--pill-bg:#fff;--pill-halo:#e4e4ea;--pill-fg:#17171f;--pill-muted:#555566;--track:#d4d4dc;--on-accent:#fff}
+:root[data-theme="minimal"]{--pill-bg:transparent;--pill-halo:transparent}
+.pill{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;width:14rem;height:5rem;border-radius:999px;background:var(--pill-bg);color:var(--pill-fg);box-shadow:0 0 0 .55rem var(--pill-halo);text-shadow:none}
+.pill svg{position:absolute;inset:0;width:100%;height:100%}
+.pill path{fill:none;stroke-width:9}
+.pill .track{stroke:var(--track)}
+.pill .ring{stroke:var(--accent);stroke-linecap:round;transition:stroke-dashoffset .25s linear}
+.pill .num{position:relative;font-size:2.5rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+.pill .unit{position:relative;color:var(--pill-muted);font-size:.95rem}
+.pill.done{animation:pill-blink .5s steps(2) 6}
+.pill.gone{opacity:0;transition:opacity .6s}
+@keyframes pill-blink{50%{opacity:.2}}
+.cap{margin:0 0 .9rem;text-align:center;color:var(--muted);font-size:.8rem;font-weight:700;letter-spacing:.12em;text-transform:uppercase}
+.clockcard{display:inline-flex;align-items:center;gap:1.1rem;padding:.9rem 1.5rem 1rem 1.3rem;border-radius:1.4rem;background:var(--accent);color:var(--on-accent);text-shadow:none}
+.clockcard .ampm{font-weight:700;line-height:1.45;font-size:1rem}
+.clockcard .ampm span{display:block;opacity:.4}
+.clockcard .ampm .on{opacity:1}
+.clockcard .time{font-size:3.4rem;font-weight:500;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1}
+.clockcard.dark{background:#000;color:#cfcfd6}
+.clockcard.dark .on{color:var(--accent)}
+:root[data-theme="minimal"] .clockcard{background:transparent;color:var(--accent)}
+@media (prefers-reduced-motion:reduce){.pill.done{animation:none}}
+
+/* Widgets de datos: tarjeta formal de color sólido (como el reloj) y cajas de pixel art. */
+:root{--fmut:rgba(11,11,11,.55);--ftrk:rgba(11,11,11,.14)}
+:root[data-theme="light"]{--fmut:rgba(255,255,255,.75);--ftrk:rgba(255,255,255,.25)}
+.fcard{--ffil:var(--on-accent);border-radius:1.4rem;padding:1.1rem 1.5rem 1.3rem;background:var(--accent);color:var(--on-accent);text-shadow:none;box-shadow:0 .5rem 1.4rem rgba(0,0,0,.4)}
+.fcard.dark{--fmut:rgba(207,207,214,.55);--ftrk:rgba(255,255,255,.14);--ffil:var(--accent);background:#000;color:#cfcfd6}
+:root[data-theme="minimal"] .fcard{--fmut:var(--muted);--ftrk:rgba(255,255,255,.2);--ffil:var(--accent);background:transparent;color:var(--fg);box-shadow:none}
+.fcard .label{color:var(--fmut);font-size:.72rem;font-weight:800;letter-spacing:.14em}
+.fcard .chip{padding:.12rem .6rem;border-radius:999px;background:var(--ftrk);font-size:.78rem;font-weight:700;font-variant-numeric:tabular-nums}
+.px{--p:4px;--bg:#5b1426;--edge:#2a0711;display:inline-flex;align-items:center;gap:1rem;padding:.7rem 1.4rem .7rem .8rem;background:var(--bg);color:#fff;text-shadow:none;font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-weight:700;text-transform:uppercase;border:var(--p) solid var(--edge);box-shadow:inset 0 calc(var(--p) * -1) 0 rgba(0,0,0,.28),inset 0 var(--p) 0 rgba(255,255,255,.14);clip-path:polygon(0 var(--p),var(--p) var(--p),var(--p) 0,calc(100% - var(--p)) 0,calc(100% - var(--p)) var(--p),100% var(--p),100% calc(100% - var(--p)),calc(100% - var(--p)) calc(100% - var(--p)),calc(100% - var(--p)) 100%,var(--p) 100%,var(--p) calc(100% - var(--p)),0 calc(100% - var(--p)))}
+.px.blue{--bg:#1c3466;--edge:#0a1530}
+.px .ico{padding:.4rem;background:rgba(0,0,0,.25);border:var(--p) solid rgba(0,0,0,.2)}
+.px .txt{font-size:1.2rem;letter-spacing:.04em}
+.px .sep{opacity:.5;font-size:2rem}
+.px .num.pop{animation:px-pop .3s steps(3)}
+@keyframes px-pop{50%{transform:translateY(-.4rem)}}
+@media (prefers-reduced-motion:reduce){.px .num.pop{animation:none}}

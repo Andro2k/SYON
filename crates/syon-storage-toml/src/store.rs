@@ -131,7 +131,8 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
     use syon_app::{
-        ChatCommand, ChatUserFilter, KickSettings, LogLevel, MinimumChatRole, TwitchSettings,
+        ChatCommand, ChatUserFilter, KickSettings, LogLevel, MinimumChatRole, TtsEngineKind,
+        TwitchSettings,
     };
     use syon_domain::Platform;
 
@@ -745,6 +746,36 @@ mod tests {
     }
 
     #[test]
+    fn tts_elige_motor_y_voz_con_valores_de_partida_y_se_guarda_de_vuelta() {
+        let dir = TempDir::new();
+        let store = TomlSettingsStore::new(dir.file());
+        fs::write(dir.file(), "[tts]\nenabled = true\n").unwrap();
+        let tts = store.load().unwrap().settings.tts;
+        assert_eq!(tts.engine, TtsEngineKind::Supertonic);
+        assert_eq!(tts.windows.voice, "");
+        assert_eq!(tts.edge.voice, "es-MX-DaliaNeural");
+
+        fs::write(
+            dir.file(),
+            "[tts]\nengine = \"edge\"\n[tts.edge]\nvoice = \"es-ES-ElviraNeural\"\nspeed = 1.25\n",
+        )
+        .unwrap();
+        let mut settings = store.load().unwrap().settings;
+        assert_eq!(settings.tts.engine, TtsEngineKind::Edge);
+        assert_eq!(settings.tts.edge.voice, "es-ES-ElviraNeural");
+        assert_eq!(settings.tts.edge.speed, 1.25);
+
+        settings.tts.engine = TtsEngineKind::Windows;
+        store.save(&settings).unwrap();
+        let text = fs::read_to_string(dir.file()).unwrap();
+        assert!(text.contains("engine = \"windows\""), "{text}");
+        assert_eq!(
+            store.load().unwrap().settings.tts.engine,
+            TtsEngineKind::Windows
+        );
+    }
+
+    #[test]
     fn valida_tts_y_no_modifica_el_archivo_invalido() {
         for (content, expected) in [
             ("[tts]\nmax_chars = 0\n", "tts.max_chars"),
@@ -758,6 +789,9 @@ mod tests {
             ("[tts.supertonic]\nspeed = nan\n", "tts.supertonic.speed"),
             ("[tts.supertonic]\nsteps = 3\n", "tts.supertonic.steps"),
             ("[tts.supertonic]\nsteps = 17\n", "tts.supertonic.steps"),
+            ("[tts]\nengine = \"otro\"\n", "tts.engine"),
+            ("[tts.edge]\nspeed = 3\n", "tts.edge.speed"),
+            ("[tts.windows]\nspeed = 0.1\n", "tts.windows.speed"),
             ("[tts.audio]\nvolume = 1.5\n", "tts.audio.volume"),
             ("[tts.audio]\nvolume = -0.1\n", "tts.audio.volume"),
             ("[tts]\nmin_role = \"owner\"\n", "tts.min_role"),

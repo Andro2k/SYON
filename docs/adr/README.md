@@ -75,6 +75,8 @@ stateDiagram-v2
 | [0048](0048-una-base-sqlite-y-jerarquia-de-syon.md) | Una sola base SQLite y nueva jerarquía de `~/.SYON` | Aceptada |
 | [0049](0049-voces-descargables.md) | Voces descargables de Supertonic-3 | Aceptada |
 | [0050](0050-instalador-inno-setup-y-actualizador-propio.md) | Instalador con Inno Setup y actualizador propio | Aceptada |
+| [0051](0051-voces-de-windows-como-motor-ligero.md) | Voces de Windows como segundo motor de voz | Aceptada |
+| [0052](0052-voces-en-linea-de-edge.md) | Voces en línea de Edge como motor opcional | Aceptada |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el
 siguiente número libre y añadir la fila a esta tabla en el mismo commit.

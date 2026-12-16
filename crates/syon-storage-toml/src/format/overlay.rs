@@ -3,9 +3,9 @@
 use super::{UserFilterSection, parse_role, platform_name, role_name};
 use serde::{Deserialize, Serialize};
 use syon_app::{
-    ChatUserFilter, OverlayAppearanceSettings, OverlayChatSettings, OverlayChattersSettings,
-    OverlayComboSettings, OverlayExplosionSettings, OverlaySettings, OverlayTheme,
-    OverlayWidgetsSettings, Widget,
+    ChatUserFilter, OverlayAppearanceSettings, OverlayChatFlow, OverlayChatSettings,
+    OverlayChattersSettings, OverlayComboSettings, OverlayExplosionSettings, OverlayMusicLayout,
+    OverlayMusicSettings, OverlaySettings, OverlayTheme, OverlayWidgetsSettings, Widget,
 };
 use syon_domain::Platform;
 
@@ -17,6 +17,7 @@ pub(super) struct OverlaySection {
     enabled: bool,
     port: i64,
     chat: ChatSection,
+    music: MusicSection,
     appearance: AppearanceSection,
     /// Sin el `widgets` del valor por defecto del contenedor, que ya traería la explosión y taparía el sitio
     /// anterior cuando no hay tabla `[overlay.widgets]`.
@@ -33,6 +34,33 @@ pub(super) struct OverlaySection {
 struct ChatSection {
     platforms: Vec<String>,
     hide_commands: bool,
+    show_roles: bool,
+    show_platform: bool,
+    show_time: bool,
+    show_alerts: bool,
+    duration_seconds: i64,
+    flow: String,
+}
+
+/// Subsección `[overlay.music]`.
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct MusicSection {
+    layout: String,
+}
+
+impl Default for MusicSection {
+    fn default() -> Self {
+        Self::from(&OverlayMusicSettings::default())
+    }
+}
+
+impl From<&OverlayMusicSettings> for MusicSection {
+    fn from(settings: &OverlayMusicSettings) -> Self {
+        Self {
+            layout: settings.layout.id().to_owned(),
+        }
+    }
 }
 
 /// Subsección `[overlay.appearance]`.
@@ -149,6 +177,7 @@ impl From<&OverlaySettings> for OverlaySection {
             enabled: settings.enabled,
             port: i64::from(settings.port),
             chat: ChatSection::from(&settings.chat),
+            music: MusicSection::from(&settings.music),
             appearance: AppearanceSection::from(&settings.appearance),
             widgets: WidgetsSection {
                 emote_explosion: Some(ExplosionSection::from(&settings.emote_explosion)),
@@ -164,6 +193,12 @@ impl From<&OverlayChatSettings> for ChatSection {
         Self {
             platforms: settings.platforms.iter().map(platform_name).collect(),
             hide_commands: settings.hide_commands,
+            show_roles: settings.show_roles,
+            show_platform: settings.show_platform,
+            show_time: settings.show_time,
+            show_alerts: settings.show_alerts,
+            duration_seconds: i64::from(settings.duration_seconds),
+            flow: settings.flow.id().to_owned(),
         }
     }
 }
@@ -261,6 +296,33 @@ impl TryFrom<OverlaySection> for OverlaySettings {
             chat: OverlayChatSettings {
                 platforms: platforms(&section.chat.platforms, "overlay.chat.platforms")?,
                 hide_commands: section.chat.hide_commands,
+                show_roles: section.chat.show_roles,
+                show_platform: section.chat.show_platform,
+                show_time: section.chat.show_time,
+                show_alerts: section.chat.show_alerts,
+                duration_seconds: u32::try_from(section.chat.duration_seconds)
+                    .ok()
+                    .filter(|seconds| *seconds <= 600)
+                    .ok_or("overlay.chat.duration_seconds: debe estar entre 0 y 600")?,
+                flow: match section.chat.flow.as_str() {
+                    "up" => OverlayChatFlow::Up,
+                    "down" => OverlayChatFlow::Down,
+                    "row" => OverlayChatFlow::Row,
+                    other => {
+                        return Err(format!("overlay.chat.flow: dirección desconocida {other}"));
+                    }
+                },
+            },
+            music: OverlayMusicSettings {
+                layout: OverlayMusicLayout::ALL
+                    .into_iter()
+                    .find(|layout| layout.id() == section.music.layout)
+                    .ok_or_else(|| {
+                        format!(
+                            "overlay.music.layout: tamaño desconocido {}",
+                            section.music.layout
+                        )
+                    })?,
             },
             appearance: OverlayAppearanceSettings {
                 theme: parse_theme(&section.appearance.theme).ok_or_else(|| {

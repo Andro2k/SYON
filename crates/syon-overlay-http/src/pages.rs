@@ -9,6 +9,8 @@ const BASE_CSS: &str = include_str!("pages/base.css");
 const COMMON_JS: &str = include_str!("pages/common.js");
 const CHAT_CSS: &str = include_str!("pages/chat.css");
 const CHAT_JS: &str = include_str!("pages/chat.js");
+const MUSIC_CSS: &str = include_str!("pages/music.css");
+const MUSIC_JS: &str = include_str!("pages/music.js");
 
 /// Páginas por ruta, sin barra inicial: `rewards`, `chat`, `music` y `widgets/<slug>`.
 const SOURCES: &[(&str, &str)] = &[
@@ -54,6 +56,8 @@ fn compose(source: &str) -> String {
     source
         .replace("/*CHAT_CSS*/", CHAT_CSS)
         .replace("/*CHAT_JS*/", CHAT_JS)
+        .replace("/*MUSIC_CSS*/", MUSIC_CSS)
+        .replace("/*MUSIC_JS*/", MUSIC_JS)
         .replace("/*BASE_CSS*/", BASE_CSS)
         .replace("/*COMMON_JS*/", COMMON_JS)
 }
@@ -343,6 +347,39 @@ mod tests {
     }
 
     #[test]
+    fn data_widgets_use_the_formal_card_and_pixel_art() {
+        for slug in ["widgets/poll", "widgets/chatters"] {
+            assert!(page(slug).contains("class=\"fcard"), "{slug}");
+            assert!(
+                page(slug).contains("O.params.get('style') === 'dark'"),
+                "{slug}"
+            );
+        }
+        for slug in ["widgets/score", "widgets/deaths"] {
+            let page = page(slug);
+            assert!(page.contains("class=\"px"), "{slug}");
+            // Las cifras se dibujan con cuadrados SVG: no hace falta una fuente de píxeles.
+            assert!(page.contains("O.pixelNumber("), "{slug}");
+        }
+        assert!(!page("widgets/deaths").contains("@font-face"));
+    }
+
+    #[test]
+    fn time_widgets_use_the_ring_pill_and_the_clock_card() {
+        for slug in ["widgets/timer", "widgets/stopwatch"] {
+            let page = page(slug);
+            assert!(page.contains("class=\"pill\""), "{slug}");
+            assert!(page.contains("O.params.get('demo') === '1'"), "{slug}");
+            // El anillo empieza en el centro superior del borde de la píldora.
+            assert!(page.contains("M112 5H184"), "{slug}");
+        }
+        let timer = page("widgets/timer");
+        assert!(timer.contains("pill done") && timer.contains("pill gone"));
+        let clock = page("widgets/clock");
+        assert!(clock.contains("O.params.get('style') === 'dark'"));
+    }
+
+    #[test]
     fn poll_shows_counts_percentages_results_and_hides_when_gone() {
         let poll = page("widgets/poll");
         assert!(poll.contains("Math.round(100 * votes / total)"));
@@ -387,6 +424,19 @@ mod tests {
         assert!(page("widgets/deaths").contains("O.count(data && data.count)"));
         assert!(page("widgets/score").contains("O.count(data && data.wins)"));
         assert!(page("widgets/score").contains("O.count(data && data.losses)"));
+    }
+
+    #[test]
+    fn music_has_four_layouts_and_a_demo_mode() {
+        let music = page("music");
+        assert!(!music.contains("/*MUSIC_CSS*/") && !music.contains("/*MUSIC_JS*/"));
+        for layout in ["wide", "square", "compact", "bar"] {
+            assert!(music.contains(&format!(".{layout}{{")), "{layout}");
+        }
+        assert!(music.contains("O.params.get('demo') === '1'"));
+        assert!(music.contains("message.type === 'music_config'"));
+        // Las portadas vienen de otros servidores: no se leen sus píxeles.
+        assert!(!MUSIC_JS.contains("getImageData"));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # Diseño 020: distribución (instalador y actualizador)
 
-- Estado: Implementado (aceptado el 2026-12-14; SignPath no se concedió, ver D6)
+- Estado: Aceptado (aceptado el 2026-12-14; SignPath no se concedió, ver D6)
 - Fase: F10
 - Fecha: 2026-12-14
 - Origen: petición del autor. Ya eligió Inno Setup con actualizador propio y que la persona no descargue nada aparte.
@@ -49,10 +49,10 @@ instalador la completa.
 
 El workflow `release.yml` corre en un ejecutor de Windows de GitHub:
 
-1. Con una etiqueta `vX.Y.Z`, comprueba que coincide con la versión del workspace.
+1. En `master`, comprueba que la versión del workspace aún no tiene release y que existen sus notas en `docs/releases/`.
 2. Compila con las credenciales de las plataformas, que solo recibe este trabajo ([ADR-0018](../adr/0018-credenciales-de-aplicacion-incrustadas.md)).
 3. Ejecuta `cargo xtask package` y obtiene el instalador y `SHA256SUMS`.
-4. Con una etiqueta, crea el release en borrador; con un `push` a `dist/**`, solo deja el instalador como artefacto.
+4. Crea el release en borrador; lanzado a mano (`workflow_dispatch`), solo deja el instalador como artefacto.
 5. El autor firma `SHA256SUMS` en su equipo (D4, con el actualizador), adjunta la firma y publica.
 
 ## 5. Actualizador

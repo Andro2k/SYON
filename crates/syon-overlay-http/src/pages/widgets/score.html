@@ -7,12 +7,10 @@
 <style>
 /*BASE_CSS*/
 body{padding:.5rem}
-#box{display:inline-flex;gap:1.2rem;align-items:center}
-.side{text-align:center;min-width:5rem}
 </style>
 </head>
 <body>
-<div id="root"><div id="box" class="card"><div class="side"><div id="wins-label" class="label"></div><div id="wins" class="big">0</div></div><div class="big">–</div><div class="side"><div id="losses-label" class="label"></div><div id="losses" class="big">0</div></div></div></div>
+<div id="root"><div id="box" class="px blue"><div id="icon" class="ico"></div><span id="wins-label" class="txt"></span><span id="wins" class="num"></span><span class="sep">/</span><span id="losses-label" class="txt"></span><span id="losses" class="num"></span></div></div>
 <script>/*COMMON_JS*/</script>
 <script>
 (function () {
@@ -20,9 +18,24 @@ body{padding:.5rem}
   var O = window.Overlay;
   document.getElementById('wins-label').textContent = (O.params.get('wins') || 'Victorias').slice(0, 40);
   document.getElementById('losses-label').textContent = (O.params.get('losses') || 'Derrotas').slice(0, 40);
+  O.pixelIcon(document.getElementById('icon'), 'trophy');
+
+  function show(id, value) {
+    var target = document.getElementById(id);
+    if (target.getAttribute('aria-label') === value) return;
+    var first = !target.hasAttribute('aria-label');
+    O.pixelNumber(target, value);
+    // La cifra rebota al cambiar, salvo la primera vez.
+    if (!first) {
+      target.classList.remove('pop');
+      void target.offsetWidth;
+      target.classList.add('pop');
+    }
+  }
+
   O.widget('score', 'score', function (data) {
-    document.getElementById('wins').textContent = O.count(data && data.wins);
-    document.getElementById('losses').textContent = O.count(data && data.losses);
+    show('wins', O.count(data && data.wins));
+    show('losses', O.count(data && data.losses));
   });
 })();
 </script>

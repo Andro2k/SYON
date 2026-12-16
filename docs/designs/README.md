@@ -68,5 +68,10 @@ flowchart LR
 | [017](017-sesion-y-po-token-de-youtube.md) | Sesión de YouTube Music y PO token con un webview de Windows (solo en papel, por si el registro de P66 lo pide) | F7 | Propuesta |
 | [018](018-gifs-de-giphy-en-el-chat.md) | Comando `!gif` con GIPHY en el chat | Transversal | Implementado |
 | [019](019-registro-y-reportes.md) | Pantallas de Registro y Reportes | F9 | Aceptado |
-| [020](020-distribucion.md) | Distribución: instalador con Inno Setup y actualizador propio | F10 | Implementado |
+| [020](020-distribucion.md) | Distribución: instalador con Inno Setup y actualizador propio | F10 | Aceptado |
 | [021](021-overlay-de-chat.md) | Overlay de chat | F6 | Implementado |
+| [023](023-overlay-de-musica.md) | Overlay de música | F6 | Aceptado |
+| [022](022-voces-de-windows.md) | Voces de Windows y de Edge como motores alternativos | F4 | Implementado |
+| [024](024-widgets-de-tiempo.md) | Widgets de tiempo | F6 | Aceptado |
+| [025](025-widgets-de-datos.md) | Widgets de datos | F6 | Aceptado |
+| [025](025-pantalla-de-voz.md) | Pantalla de Voz | F9 | Aceptado |

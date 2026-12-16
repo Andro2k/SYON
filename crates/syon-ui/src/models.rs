@@ -15,8 +15,9 @@ use std::{
 };
 use syon_app::{
     AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, EmoteImage, PlatformReward,
-    PlaylistSummary, QueueEntry, RewardMapping, Settings, TopTrack, Track, UpdateStatus, VideoId,
-    VoiceEntry, WebhookEndpoint, WebhookEventType, WebhookFormat, WebhookPlatform,
+    PlaylistSummary, QueueEntry, RewardMapping, Settings, SystemVoice, TopTrack, Track,
+    TtsEngineKind, UpdateStatus, VideoId, VoiceEntry, WebhookEndpoint, WebhookEventType,
+    WebhookFormat, WebhookPlatform,
 };
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
 use syon_engine::Account;
@@ -727,6 +728,8 @@ pub struct VoicesModel {
     pub downloading: Vec<u32>,
     /// Por qué falló la última orden.
     pub error: Option<String>,
+    /// Las voces del motor por nombre pedido en último lugar, o por qué no se pudieron listar.
+    pub system: Option<(TtsEngineKind, Result<Vec<SystemVoice>, String>)>,
 }
 
 /// Las pistas recientes y las más oídas, para las listas de la pantalla de música.
@@ -1162,12 +1165,15 @@ pub struct UiState {
     pub accounts: Vec<Account>,
     /// Avisos de eventos que la ventana aún no mostró.
     pub toasts: ToastQueue,
+    /// Pide traer la ventana al frente: acaba de completarse un inicio de sesión en el navegador.
+    pub raise_window: bool,
 }
 
 impl UiState {
     /// Estado inicial con los ajustes con los que arrancó el engine.
     pub fn new(settings: Settings) -> Self {
         Self {
+            raise_window: false,
             chat: ChatModel::new(CHAT_CAPACITY),
             session: SessionStats::default(),
             connections: ConnectionsModel::default(),
@@ -1218,6 +1224,10 @@ impl UiState {
                 self.connections != before
             }
             UiMessage::Login { platform, state } => {
+                // Solo tras pasar por el navegador: restaurar o renovar al arrancar no roba el foco.
+                if matches!(state, LoginState::Done(LoginOutcome::NewLogin)) {
+                    self.raise_window = true;
+                }
                 self.connections.set_login(platform, state);
                 true
             }
@@ -1324,6 +1334,10 @@ impl UiState {
             }
             UiMessage::VoiceDownloaded(voice) => {
                 self.voices.downloading.retain(|id| *id != voice);
+                true
+            }
+            UiMessage::SystemVoices { engine, result } => {
+                self.voices.system = Some((engine, result));
                 true
             }
             UiMessage::VoiceError(error) => replace(&mut self.voices.error, error),

@@ -123,7 +123,8 @@ impl Default for ChatSettings {
 pub struct TtsSettings {
     /// Enciende la voz.
     pub enabled: bool,
-    /// Lee en voz alta el chat que pase el filtro.
+    /// Sin efecto desde WT-0.9.0_95: el chat se lee con la voz activada. Se conserva para no invalidar
+    /// los `settings.toml` existentes.
     pub read_chat: bool,
     /// Lee solo lo que se pida con `!tts <texto>`, en lugar de todo el chat.
     pub use_command: bool,
@@ -147,6 +148,12 @@ pub struct TtsSettings {
     pub timeout_seconds: u64,
     /// Voz, velocidad y pasos de Supertonic-3 (ADR-0030).
     pub supertonic: TtsSupertonicSettings,
+    /// El motor con el que se lee.
+    pub engine: TtsEngineKind,
+    /// Voz elegida de Windows.
+    pub windows: TtsVoiceChoice,
+    /// Voz elegida de Edge.
+    pub edge: TtsVoiceChoice,
     /// Reproducción del audio.
     pub audio: TtsAudioSettings,
 }
@@ -166,7 +173,52 @@ impl Default for TtsSettings {
             queue_size: 8,
             timeout_seconds: 20,
             supertonic: TtsSupertonicSettings::default(),
+            engine: TtsEngineKind::Supertonic,
+            windows: TtsVoiceChoice::windows(),
+            edge: TtsVoiceChoice::edge(),
             audio: TtsAudioSettings::default(),
+        }
+    }
+}
+
+/// Qué motor lee en voz alta.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum TtsEngineKind {
+    /// Supertonic-3, en el equipo (ADR-0030).
+    #[default]
+    Supertonic,
+    /// Las voces instaladas en Windows (ADR-0051).
+    Windows,
+    /// Las voces en línea de Microsoft Edge (ADR-0052): el texto sale del equipo.
+    Edge,
+}
+
+/// Voz y velocidad de un motor cuyas voces se identifican por nombre.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TtsVoiceChoice {
+    /// Identificador de la voz; vacío es la que el motor use por defecto.
+    pub voice: String,
+    /// Velocidad de habla, de 0.5 a 2.0; 1.0 es la normal.
+    pub speed: f32,
+}
+
+impl TtsVoiceChoice {
+    /// Voz de Edge con la que se empieza.
+    pub const DEFAULT_EDGE_VOICE: &str = "es-MX-DaliaNeural";
+
+    /// La de partida para Windows: la voz del sistema.
+    pub fn windows() -> Self {
+        Self {
+            voice: String::new(),
+            speed: 1.0,
+        }
+    }
+
+    /// La de partida para Edge.
+    pub fn edge() -> Self {
+        Self {
+            voice: Self::DEFAULT_EDGE_VOICE.to_owned(),
+            speed: 1.0,
         }
     }
 }
@@ -302,6 +354,8 @@ pub struct OverlaySettings {
     pub port: u16,
     /// Overlay de chat.
     pub chat: OverlayChatSettings,
+    /// Overlay de música.
+    pub music: OverlayMusicSettings,
     /// Tema y tamaño por defecto de las páginas.
     pub appearance: OverlayAppearanceSettings,
     /// Los once widgets y sus comandos.
@@ -316,9 +370,47 @@ impl Default for OverlaySettings {
             enabled: true,
             port: 8090,
             chat: OverlayChatSettings::default(),
+            music: OverlayMusicSettings::default(),
             appearance: OverlayAppearanceSettings::default(),
             widgets: OverlayWidgetsSettings::default(),
             emote_explosion: OverlayExplosionSettings::default(),
+        }
+    }
+}
+
+/// Ajustes del overlay de música.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct OverlayMusicSettings {
+    /// Tamaño de la tarjeta.
+    pub layout: OverlayMusicLayout,
+}
+
+/// Tamaño de la tarjeta de música del overlay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OverlayMusicLayout {
+    /// Portada a la izquierda y datos a la derecha.
+    #[default]
+    Wide,
+    /// Portada grande con los datos debajo.
+    Square,
+    /// Versión baja del ancho.
+    Compact,
+    /// Una sola línea.
+    Bar,
+}
+
+impl OverlayMusicLayout {
+    /// Todos los tamaños, en el orden en que se ofrecen.
+    pub const ALL: [Self; 4] = [Self::Wide, Self::Square, Self::Compact, Self::Bar];
+
+    /// Texto con el que se guarda y se envía a la página.
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Wide => "wide",
+            Self::Square => "square",
+            Self::Compact => "compact",
+            Self::Bar => "bar",
         }
     }
 }
@@ -330,6 +422,42 @@ pub struct OverlayChatSettings {
     pub platforms: Vec<syon_domain::Platform>,
     /// Oculta los mensajes que son comandos.
     pub hide_commands: bool,
+    /// Muestra las etiquetas de rol.
+    pub show_roles: bool,
+    /// Muestra la marca de la plataforma.
+    pub show_platform: bool,
+    /// Muestra la hora de cada mensaje.
+    pub show_time: bool,
+    /// Muestra los avisos de suscripciones y regalos.
+    pub show_alerts: bool,
+    /// Segundos que un mensaje sigue en pantalla; cero es siempre.
+    pub duration_seconds: u32,
+    /// Hacia dónde avanzan los mensajes.
+    pub flow: OverlayChatFlow,
+}
+
+/// Dirección en la que avanza el chat del overlay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OverlayChatFlow {
+    /// El más nuevo abajo.
+    #[default]
+    Up,
+    /// El más nuevo arriba.
+    Down,
+    /// En fila, el más nuevo a la derecha.
+    Row,
+}
+
+impl OverlayChatFlow {
+    /// Texto con el que se guarda y se envía a la página.
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Up => "up",
+            Self::Down => "down",
+            Self::Row => "row",
+        }
+    }
 }
 
 impl Default for OverlayChatSettings {
@@ -337,6 +465,12 @@ impl Default for OverlayChatSettings {
         Self {
             platforms: vec![syon_domain::Platform::Kick, syon_domain::Platform::Twitch],
             hide_commands: true,
+            show_roles: true,
+            show_platform: true,
+            show_time: true,
+            show_alerts: true,
+            duration_seconds: 0,
+            flow: OverlayChatFlow::Up,
         }
     }
 }

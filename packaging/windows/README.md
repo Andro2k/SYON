@@ -4,8 +4,9 @@ Diseño: [020](../../docs/designs/020-distribucion.md).
 
 ## Desde GitHub Actions
 
-- **Probar:** un `push` a una rama `dist/**` deja el instalador como artefacto de la ejecución `release`.
-- **Publicar:** una etiqueta `vX.Y.Z`, igual a la versión del workspace, crea el release en borrador.
+- **Probar:** *Actions → release → Run workflow* deja el instalador como artefacto.
+- **Publicar:** subir a `master` la versión de `Cargo.toml` con sus [notas](../../docs/releases/README.md) crea el release
+  en borrador; se publica a mano.
 - **Modelo de voz (una sola vez):** la etiqueta `modelo-voz-supertonic-3-int8-2026-05-11` publica sus archivos.
   Antes hay que cerrar P50. Mientras ese release no exista, el instalador instala SYON sin voz.
 

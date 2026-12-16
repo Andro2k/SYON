@@ -4,9 +4,9 @@
 //! El bus nunca espera a este consumidor: lee de su propia cola y `publish` no bloquea. Los filtros por
 //! plataforma y por comandos los aplica la propia página (`platforms=` y `commands=show`).
 
-use crate::EventBus;
+use crate::{EventBus, avatars::AvatarService};
 use std::sync::Arc;
-use syon_app::{OverlayChatLine, OverlayEvent, OverlayPublisher};
+use syon_app::{AvatarKey, OverlayChatLine, OverlayEvent, OverlayPublisher};
 use syon_domain::{ChatMessage, EventKind, Platform};
 use tokio::{runtime::Handle, task::JoinHandle};
 
@@ -23,6 +23,8 @@ pub(crate) fn chat_line(
     prefix: &str,
 ) -> OverlayChatLine {
     OverlayChatLine {
+        message_id: message.id.as_str().to_owned(),
+        author_id: message.author_id.clone().unwrap_or_default(),
         platform,
         author: message.author.name.clone(),
         color: message.color.clone(),
@@ -31,6 +33,36 @@ pub(crate) fn chat_line(
         emotes: message.emotes.clone(),
         is_command: is_command(&message.text, prefix),
     }
+}
+
+/// Lo que hay que quitar de las pantallas por una acción de moderación.
+fn removal(platform: Platform, kind: &EventKind) -> Option<OverlayEvent> {
+    match kind {
+        EventKind::ChatMessageDeleted { id } => Some(OverlayEvent::ChatDeleted {
+            platform,
+            message_id: id.as_str().to_owned(),
+        }),
+        EventKind::UserBanned { user, .. } => Some(OverlayEvent::ChatUserRemoved {
+            platform,
+            name: user.name.clone(),
+        }),
+        _ => None,
+    }
+}
+
+/// El aviso que el chat muestra por una suscripción o un regalo.
+fn notice(platform: Platform, kind: &EventKind) -> Option<OverlayEvent> {
+    let (user, gift, count) = match kind {
+        EventKind::Subscription { user, months } => (user, false, *months),
+        EventKind::GiftedSubs { gifter, count } => (gifter, true, *count),
+        _ => return None,
+    };
+    Some(OverlayEvent::ChatNotice {
+        platform,
+        user: user.name.clone(),
+        gift,
+        count,
+    })
 }
 
 /// Si `text` es un comando: el prefijo seguido de algo que no sea un espacio.
@@ -54,10 +86,20 @@ impl OverlayChatService {
         bus: &EventBus,
         publisher: Arc<dyn OverlayPublisher>,
         prefix: String,
+        avatars: AvatarService,
     ) -> Self {
         let mut receiver = bus.subscribe("overlay_chat", QUEUE_CAPACITY);
+        let handle = runtime.clone();
         let task = runtime.spawn(async move {
             while let Some(event) = receiver.recv().await {
+                let extra = removal(event.platform, &event.kind)
+                    .or_else(|| notice(event.platform, &event.kind));
+                if let Some(extra) = extra {
+                    if let Err(error) = publisher.publish(extra) {
+                        log::debug!("overlay: no se pudo publicar un borrado o un aviso: {error}");
+                    }
+                    continue;
+                }
                 let EventKind::Chat(message) = &event.kind else {
                     continue;
                 };
@@ -65,6 +107,23 @@ impl OverlayChatService {
                 // Cero pantallas (OBS cerrado) no es un error; solo un servidor que no puede ni intentarlo.
                 if let Err(error) = publisher.publish(OverlayEvent::Chat(line)) {
                     log::debug!("overlay: no se pudo publicar una línea de chat: {error}");
+                }
+                // La línea no espera por el avatar: llega aparte cuando se resuelve.
+                let Some(author_id) = message.author_id.clone() else {
+                    continue;
+                };
+                let platform = event.platform;
+                if let Some(key) = AvatarKey::new(platform, &author_id) {
+                    let publisher = Arc::clone(&publisher);
+                    avatars.resolve(&handle, key, move |resolution| {
+                        if let Some(avatar) = resolution.avatar {
+                            let _ = publisher.publish(OverlayEvent::ChatAvatar {
+                                platform,
+                                author_id,
+                                url: avatar.source_url().to_owned(),
+                            });
+                        }
+                    });
                 }
             }
         });
@@ -81,6 +140,41 @@ impl Drop for OverlayChatService {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gifted_subscriptions_become_a_notice() {
+        let gifted = EventKind::GiftedSubs {
+            gifter: syon_domain::User::new("Ana"),
+            count: 5,
+        };
+        assert_eq!(
+            notice(Platform::Twitch, &gifted),
+            Some(OverlayEvent::ChatNotice {
+                platform: Platform::Twitch,
+                user: "Ana".to_owned(),
+                gift: true,
+                count: 5,
+            })
+        );
+        assert_eq!(notice(Platform::Twitch, &EventKind::StreamEnded), None);
+    }
+
+    #[test]
+    fn a_ban_removes_the_user_and_other_events_remove_nothing() {
+        let banned = EventKind::UserBanned {
+            user: syon_domain::User::new("Ana"),
+            by: None,
+            permanent: false,
+        };
+        assert_eq!(
+            removal(Platform::Kick, &banned),
+            Some(OverlayEvent::ChatUserRemoved {
+                platform: Platform::Kick,
+                name: "Ana".to_owned(),
+            })
+        );
+        assert_eq!(removal(Platform::Kick, &EventKind::StreamEnded), None);
+    }
     use std::{sync::Mutex, time::Duration};
     use syon_app::{EventSink, OverlayError};
     use syon_domain::{ChatEmote, ChatRoles, Event, MessageId, Timestamp, User};
@@ -199,8 +293,13 @@ mod tests {
         let runtime = Runtime::new().unwrap();
         let bus = EventBus::new();
         let recorder = Arc::new(Recorder::default());
-        let _service =
-            OverlayChatService::start(runtime.handle(), &bus, recorder.clone(), "!".to_owned());
+        let _service = OverlayChatService::start(
+            runtime.handle(),
+            &bus,
+            recorder.clone(),
+            "!".to_owned(),
+            AvatarService::start(&std::env::temp_dir(), runtime.handle()),
+        );
 
         bus.publish(Event {
             platform: Platform::Kick,
@@ -231,7 +330,13 @@ mod tests {
             fail: true,
             ..Recorder::default()
         });
-        let _service = OverlayChatService::start(runtime.handle(), &bus, broken, "!".to_owned());
+        let _service = OverlayChatService::start(
+            runtime.handle(),
+            &bus,
+            broken,
+            "!".to_owned(),
+            AvatarService::start(&std::env::temp_dir(), runtime.handle()),
+        );
         for _ in 0..10 {
             bus.publish(event(Platform::Kick, message("hola")));
         }
@@ -249,6 +354,7 @@ mod tests {
             &bus,
             Arc::new(Recorder::default()),
             "!".to_owned(),
+            AvatarService::start(&std::env::temp_dir(), runtime.handle()),
         );
         assert!(bus.stats().iter().any(|s| s.name == "overlay_chat"));
         drop(service);

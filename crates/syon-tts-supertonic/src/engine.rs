@@ -45,8 +45,6 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(20);
 /// rutas descubiertas en `PATH`.
 pub struct SupertonicEngine {
     model: Arc<Model>,
-    speed: f32,
-    steps: i32,
     timeout: Duration,
 }
 
@@ -126,15 +124,13 @@ impl SupertonicEngine {
         }
         let generation = voices.generation();
         let tts = load(model_dir, &voices)?;
-        let (speed, steps) = sanitize(settings);
+        voices.tune(settings.speed, settings.steps);
         Ok(Self {
             model: Arc::new(Model {
                 dir: model_dir.to_path_buf(),
                 voices,
                 loaded: Mutex::new((generation, Arc::new(tts))),
             }),
-            speed,
-            steps,
             timeout: DEFAULT_TIMEOUT,
         })
     }
@@ -163,11 +159,14 @@ impl SupertonicEngine {
         let tts = tokio::task::spawn_blocking(move || model.current())
             .await
             .map_err(|_| TtsError::Failed("la carga de la voz terminó sin respuesta".into()))??;
+        let (speed, steps) = self.model.voices.tuning();
+        let (speed, steps) = sanitize(speed, steps);
         let params = Params {
             voice: i32::try_from(voice).unwrap_or(0),
-            speed: self.speed,
-            steps: self.steps,
+            speed,
+            steps,
         };
+        let (characters, started) = (text.chars().count(), Instant::now());
         let deadline = Instant::now() + self.timeout;
         let cancel = Arc::new(AtomicBool::new(false));
         // Si este future se suelta o vence el plazo, la tarea nativa se detiene antes de la
@@ -177,9 +176,16 @@ impl SupertonicEngine {
             render(&tts, &text, &out_dir, params, deadline, &cancel)
         });
         match tokio::time::timeout(self.timeout, task).await {
-            Ok(joined) => joined.map_err(|_| {
-                TtsError::Failed("la tarea de síntesis terminó sin respuesta".into())
-            })?,
+            Ok(joined) => {
+                // Para medir en cada equipo cuánto cuesta la voz con estos ajustes; sin el texto.
+                log::info!(
+                    "tts: {characters} caracteres en {} ms con {steps} pasos",
+                    started.elapsed().as_millis()
+                );
+                joined.map_err(|_| {
+                    TtsError::Failed("la tarea de síntesis terminó sin respuesta".into())
+                })?
+            }
             Err(_) => Err(TtsError::Timeout),
         }
     }
@@ -192,11 +198,15 @@ impl TtsEngine for SupertonicEngine {
 
     fn synthesize_with_voice<'a>(
         &'a self,
-        voice: u32,
+        voice: &str,
         text: &'a SpeechText,
         out_dir: &'a Path,
     ) -> SynthFuture<'a> {
-        Box::pin(self.speak_as(self.model.voices.usable(voice), text, out_dir))
+        let voice = voice.parse().map_or_else(
+            |_| self.model.voices.selected(),
+            |id| self.model.voices.usable(id),
+        );
+        Box::pin(self.speak_as(voice, text, out_dir))
     }
 
     fn split_for_streaming(&self, text: &SpeechText) -> Vec<SpeechText> {
@@ -224,19 +234,18 @@ struct Params {
 
 /// Velocidad y pasos validados: lo que esté fuera de rango vuelve a su valor por defecto. `syon-storage-toml` ya lo
 /// rechaza al leer el archivo; esto protege a quien construya el motor con otros ajustes.
-fn sanitize(settings: &TtsSupertonicSettings) -> (f32, i32) {
-    let speed = if settings.speed.is_finite() && (0.5..=2.0).contains(&settings.speed) {
-        settings.speed
+fn sanitize(speed: f32, steps: u32) -> (f32, i32) {
+    let speed = if speed.is_finite() && (0.5..=2.0).contains(&speed) {
+        speed
     } else {
         NORMAL_SPEED
     };
-    let steps = if (TtsSupertonicSettings::MIN_STEPS..=TtsSupertonicSettings::MAX_STEPS)
-        .contains(&settings.steps)
-    {
-        settings.steps
-    } else {
-        TtsSupertonicSettings::DEFAULT_STEPS
-    };
+    let steps =
+        if (TtsSupertonicSettings::MIN_STEPS..=TtsSupertonicSettings::MAX_STEPS).contains(&steps) {
+            steps
+        } else {
+            TtsSupertonicSettings::DEFAULT_STEPS
+        };
     (speed, i32::try_from(steps).unwrap_or(8))
 }
 
@@ -417,17 +426,12 @@ mod tests {
 
     #[test]
     fn ajustes_fuera_de_rango_vuelven_a_su_valor_por_defecto() {
-        let settings = |speed, steps| TtsSupertonicSettings {
-            voice: 5,
-            speed,
-            steps,
-        };
-        assert_eq!(sanitize(&settings(2.0, 16)), (2.0, 16));
-        assert_eq!(sanitize(&settings(0.5, 4)), (0.5, 4));
-        assert_eq!(sanitize(&settings(0.4, 3)), (1.0, 8));
-        assert_eq!(sanitize(&settings(2.1, 17)), (1.0, 8));
-        assert_eq!(sanitize(&settings(f32::NAN, 8)).0, 1.0);
-        assert_eq!(sanitize(&settings(f32::INFINITY, 8)).0, 1.0);
+        assert_eq!(sanitize(2.0, 16), (2.0, 16));
+        assert_eq!(sanitize(0.5, 4), (0.5, 4));
+        assert_eq!(sanitize(0.4, 3), (1.0, 8));
+        assert_eq!(sanitize(2.1, 17), (1.0, 8));
+        assert_eq!(sanitize(f32::NAN, 8).0, 1.0);
+        assert_eq!(sanitize(f32::INFINITY, 8).0, 1.0);
     }
 
     #[test]

@@ -2,8 +2,9 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use syon_app::{
     BuiltinCommand, BuiltinRule, ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel,
     LoggingSettings, MAX_COMMAND_COOLDOWN_SECONDS, MAX_SPEECH_CHARS, MinimumChatRole,
-    MusicSettings, OverlaySettings, Settings, SettingsLoad, TtsAudioSettings, TtsSettings,
-    TtsSupertonicSettings, TwitchSettings, UiSettings, check_command, resolve_command_names,
+    MusicSettings, OverlaySettings, Settings, SettingsLoad, TtsAudioSettings, TtsEngineKind,
+    TtsSettings, TtsSupertonicSettings, TtsVoiceChoice, TwitchSettings, UiSettings, check_command,
+    resolve_command_names,
 };
 use syon_domain::Platform;
 use toml::{Table, Value};
@@ -453,6 +454,22 @@ struct TtsSection {
     timeout_seconds: u64,
     supertonic: SupertonicSection,
     audio: AudioSection,
+    engine: String,
+    windows: Option<VoiceChoiceSection>,
+    edge: Option<VoiceChoiceSection>,
+}
+
+/// Subsecciones `[tts.windows]` y `[tts.edge]`.
+#[derive(Serialize, Deserialize)]
+struct VoiceChoiceSection {
+    #[serde(default)]
+    voice: String,
+    #[serde(default = "normal_speed")]
+    speed: f64,
+}
+
+fn normal_speed() -> f64 {
+    1.0
 }
 
 /// Subsección `[tts.supertonic]`.
@@ -512,6 +529,9 @@ impl From<&TtsSettings> for TtsSection {
             timeout_seconds: settings.timeout_seconds,
             supertonic: SupertonicSection::from(&settings.supertonic),
             audio: AudioSection::from(&settings.audio),
+            engine: engine_name(settings.engine).to_owned(),
+            windows: Some(VoiceChoiceSection::from(&settings.windows)),
+            edge: Some(VoiceChoiceSection::from(&settings.edge)),
         }
     }
 }
@@ -524,6 +544,39 @@ impl From<&TtsSupertonicSettings> for SupertonicSection {
             steps: settings.steps,
         }
     }
+}
+
+impl From<&TtsVoiceChoice> for VoiceChoiceSection {
+    fn from(choice: &TtsVoiceChoice) -> Self {
+        Self {
+            voice: choice.voice.clone(),
+            speed: f32_to_f64(choice.speed),
+        }
+    }
+}
+
+fn engine_name(engine: TtsEngineKind) -> &'static str {
+    match engine {
+        TtsEngineKind::Supertonic => "supertonic",
+        TtsEngineKind::Windows => "windows",
+        TtsEngineKind::Edge => "edge",
+    }
+}
+
+fn voice_choice(
+    section: Option<VoiceChoiceSection>,
+    default: TtsVoiceChoice,
+    name: &str,
+) -> Result<TtsVoiceChoice, String> {
+    let Some(section) = section else {
+        return Ok(default);
+    };
+    let speed = f64_to_f32(section.speed, 0.5, 2.0)
+        .ok_or_else(|| format!("tts.{name}.speed: debe estar entre 0.5 y 2.0"))?;
+    Ok(TtsVoiceChoice {
+        voice: section.voice,
+        speed,
+    })
 }
 
 impl From<&TtsAudioSettings> for AudioSection {
@@ -578,6 +631,14 @@ impl TryFrom<TtsSection> for TtsSettings {
                 _ => Err(format!("tts.platforms: plataforma desconocida {platform}")),
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let engine = match section.engine.as_str() {
+            "supertonic" => TtsEngineKind::Supertonic,
+            "windows" => TtsEngineKind::Windows,
+            "edge" => TtsEngineKind::Edge,
+            other => return Err(format!("tts.engine: motor desconocido {other}")),
+        };
+        let windows = voice_choice(section.windows, TtsVoiceChoice::windows(), "windows")?;
+        let edge = voice_choice(section.edge, TtsVoiceChoice::edge(), "edge")?;
         let mut unique = Vec::new();
         for platform in platforms {
             if !unique.contains(&platform) {
@@ -616,6 +677,9 @@ impl TryFrom<TtsSection> for TtsSettings {
                 steps: section.supertonic.steps,
             },
             audio: TtsAudioSettings { volume },
+            engine,
+            windows,
+            edge,
         })
     }
 }

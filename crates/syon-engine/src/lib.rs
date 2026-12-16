@@ -11,6 +11,7 @@ mod chat;
 mod commands;
 mod connectors;
 mod credentials;
+mod crypto;
 mod engine;
 mod event_bus;
 mod gif;

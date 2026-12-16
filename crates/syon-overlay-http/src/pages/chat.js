@@ -8,6 +8,13 @@
     .filter(Boolean);
   var showCommands = O.params.get('commands') === 'show';
   var box = document.getElementById('chat');
+  // La dirección de la página manda sobre los ajustes de la aplicación.
+  var urlPlatforms = O.params.has('platforms');
+  var urlCommands = O.params.has('commands');
+  var duration = 0;
+  var showAlerts = true;
+  var avatars = new Map();
+  var hidden = new Map();
 
   // Resalta las menciones solo en los nodos de texto; los emotes no se tocan.
   function highlightMentions(body) {
@@ -35,6 +42,8 @@
     if (color && !roles.length) card.style.setProperty('--c', color);
 
     var avatar = O.el('div', 'avatar', (Array.from(author)[0] || '?').toUpperCase());
+    avatar.dataset.user = message.platform + ':' + message.author_id;
+    paintAvatar(avatar, avatars.get(avatar.dataset.user));
     avatar.appendChild(O.el('span', 'plat ' + message.platform, message.platform.charAt(0).toUpperCase()));
 
     var head = O.el('div', 'head');
@@ -53,14 +62,110 @@
     content.appendChild(body);
     card.appendChild(avatar);
     card.appendChild(content);
+    card.dataset.id = message.id || '';
+    card.dataset.platform = message.platform;
+    card.dataset.author = author.toLowerCase();
     box.appendChild(card);
+    if (duration) setTimeout(function () { card.remove(); }, duration * 1000);
     while (box.childNodes.length > MAX_LINES) box.removeChild(box.firstChild);
   }
 
+  // Sin foto, o si no carga, queda la inicial.
+  function paintAvatar(node, url) {
+    var src = O.emoteSrc(url);
+    if (!src || node.querySelector('img')) return;
+    var image = O.el('img');
+    image.src = src;
+    image.alt = '';
+    image.onerror = function () { image.remove(); };
+    node.appendChild(image);
+  }
+
+  function setAvatar(message) {
+    var key = message.platform + ':' + message.author_id;
+    avatars.set(key, message.url);
+    if (avatars.size > 500) avatars.delete(avatars.keys().next().value);
+    box.querySelectorAll('.avatar').forEach(function (node) {
+      if (node.dataset.user === key) paintAvatar(node, message.url);
+    });
+  }
+
+  function cardOf(id) {
+    return Array.from(box.children).find(function (card) { return card.dataset.id === id; });
+  }
+
+  function addGif(message) {
+    var src = O.mediaUrl(message.media);
+    if (!src) return;
+    // Con los comandos ocultos, el mensaje se muestra solo cuando llega su GIF.
+    var waiting = hidden.get(message.id);
+    if (waiting) { hidden.delete(message.id); addLine(waiting); }
+    var card = cardOf(message.id);
+    if (!card) return;
+    var image = O.el('img', 'gif');
+    image.src = src;
+    image.alt = 'GIF';
+    card.querySelector('.content').appendChild(image);
+  }
+
+  // Quita de la pantalla, y de los que esperan su GIF, lo que la moderación retiró.
+  function removeWhere(platform, matches) {
+    Array.from(box.children).forEach(function (card) {
+      if (card.dataset.platform === platform && matches(card.dataset.id, card.dataset.author)) card.remove();
+    });
+    hidden.forEach(function (message, id) {
+      if (message.platform === platform && matches(id, String(message.author || '').toLowerCase())) hidden.delete(id);
+    });
+  }
+
+  function addNotice(message) {
+    if (!showAlerts || platforms.indexOf(message.platform) < 0) return;
+    var count = Number(message.count) || 1;
+    var text = message.gift
+      ? (count === 1 ? ' regaló una suscripción' : ' regaló ' + count + ' suscripciones')
+      : (count > 1 ? ' renovó su suscripción x' + count : ' se suscribió');
+    var card = O.el('div', 'msg notice');
+    var content = O.el('div', 'content');
+    content.appendChild(O.el('strong', 'author', String(message.author || '')));
+    content.appendChild(document.createTextNode(text));
+    card.appendChild(O.el('div', 'avatar', message.gift ? '🎁' : '♥'));
+    card.appendChild(content);
+    box.appendChild(card);
+    while (box.childNodes.length > MAX_LINES) box.removeChild(box.firstChild);
+    if (duration) setTimeout(function () { card.remove(); }, duration * 1000);
+  }
+
+  function configure(config) {
+    if (!urlPlatforms && Array.isArray(config.platforms)) platforms = config.platforms;
+    if (!urlCommands) showCommands = config.commands === true;
+    box.classList.toggle('noroles', config.roles === false);
+    box.classList.toggle('noplat', config.platform === false);
+    box.classList.toggle('notime', config.time === false);
+    box.classList.toggle('down', config.flow === 'down');
+    box.classList.toggle('row', config.flow === 'row');
+    showAlerts = config.alerts !== false;
+    duration = config.duration > 0 ? config.duration : 0;
+  }
+
   function handle(message) {
+    if (message.type === 'config') return configure(message);
+    if (message.type === 'avatar') return setAvatar(message);
+    if (message.type === 'gif') return addGif(message);
+    if (message.type === 'notice') return addNotice(message);
+    if (message.type === 'delete') {
+      return removeWhere(message.platform, function (id) { return id === message.id; });
+    }
+    if (message.type === 'ban') {
+      var banned = String(message.author || '').toLowerCase();
+      return removeWhere(message.platform, function (id, author) { return author === banned; });
+    }
     if (message.type !== 'chat') return;
     if (platforms.indexOf(message.platform) < 0) return;
-    if (message.is_command && !showCommands) return;
+    if (message.is_command && !showCommands) {
+      if (message.id) hidden.set(message.id, message);
+      if (hidden.size > 20) hidden.delete(hidden.keys().next().value);
+      return;
+    }
     addLine(message);
   }
 
@@ -78,6 +183,7 @@
       handle({ type: 'chat', platform: s[0], author: s[1], roles: s[2], text: s[3], is_command: s[3].charAt(0) === '!' });
     }
     samples.forEach(push);
+    handle({ type: 'notice', platform: 'twitch', author: 'Fernando', gift: false, count: 10 });
     setInterval(push, 2500);
   }
 

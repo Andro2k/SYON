@@ -6,6 +6,7 @@ use crate::{
     chat::SenderRegistry,
     commands::ChatAutomation,
     connectors::ConnectorRegistry,
+    crypto::install_crypto_provider,
     gif::{ChatGif, GifService},
     images::ImageService,
     init_logging,
@@ -18,6 +19,7 @@ use crate::{
     rewards::{LogOverlay, RewardObserver, RewardService, load_book},
     settings_loading::{read_settings, recover, recover_sections},
     thumbnails,
+    tts::VoiceChoices,
     tts::{TtsService, is_model_installed},
     updates::Updates,
     voices::Voices,
@@ -35,9 +37,9 @@ use std::{
 use syon_app::{
     AlertOverlay, AvatarKey, BuiltinCommand, BuiltinRule, CatalogError, ChatCommand, ChatSender,
     ChatSettings, ConnectionStatus, EmoteImage, GifConfig, ImageError, MinimumChatRole, NewReward,
-    OverlayPublisher, PlatformConnector, PlatformReward, Resolution, RewardCatalog, RewardStore,
-    Settings, SettingsStore as _, TtsSettings, VideoId, WebhookEndpoint, WebhookEndpointStore,
-    WebhookStoreError,
+    OverlayEvent, OverlayPublisher, PlatformConnector, PlatformReward, Resolution, RewardCatalog,
+    RewardStore, Settings, SettingsStore as _, SystemVoice, TtsEngineKind, TtsError, TtsSettings,
+    VideoId, WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -74,6 +76,9 @@ pub struct Engine {
     /// Voz que solo sirve para las pruebas cuando `[tts] enabled` está apagado: no lee el chat.
     preview_tts: Option<TtsService>,
     voice_library: VoiceLibrary,
+    voice_choices: VoiceChoices,
+    /// El motor con el que se crearon los servicios de voz.
+    tts_engine: TtsEngineKind,
     rewards: RewardService,
     music: Option<MusicService>,
     overlay: Option<OverlayRuntime>,
@@ -199,6 +204,7 @@ impl Engine {
         let logging = LoggingConfig::from_env(&loaded.settings.logging, app_version);
         let mut notes = migrate_logs(&paths);
         init_logging(&paths, &logging).map_err(StartError::Logging)?;
+        install_crypto_provider();
         notes.extend(migrate_data(&paths));
         for note in notes {
             note.log();
@@ -228,6 +234,8 @@ impl Engine {
         let (tts_settings, _) = watch::channel(loaded.settings.tts.clone());
         let chat_worker = (!loaded.settings.chat.commands.is_empty())
             .then(|| spawn_chat_worker(&runtime, &bus, &chat, chat_settings.subscribe()));
+        let voice_choices = VoiceChoices::new(&loaded.settings.tts);
+        let tts_engine = loaded.settings.tts.engine;
         let voice_library = VoiceLibrary::new(
             paths.cache_dir().join("tts").join("voices"),
             loaded.settings.tts.supertonic.voice,
@@ -239,6 +247,7 @@ impl Engine {
                 &loaded.settings.tts,
                 paths.cache_dir(),
                 &voice_library,
+                &voice_choices,
             );
             // Siempre suscrita: la lectura se enciende y se apaga en caliente desde la interfaz.
             service.read_chat(
@@ -250,6 +259,7 @@ impl Engine {
             );
             service
         });
+        let avatars = AvatarService::start(paths.cache_dir(), runtime.handle());
         let overlay = OverlayRuntime::start(
             runtime.handle(),
             &bus,
@@ -257,6 +267,7 @@ impl Engine {
             &loaded.settings,
             ChatHandle::new(chat.clone(), runtime.handle().clone()),
             chat_settings.subscribe(),
+            avatars.clone(),
         );
         // Con servidor, las alertas van a las pantallas; sin él (desactivado o con el puerto ocupado)
         // solo se registran.
@@ -284,7 +295,6 @@ impl Engine {
             )
         });
         let images = ImageService::start(paths.cache_dir());
-        let avatars = AvatarService::start(paths.cache_dir(), runtime.handle());
         let mut engine = Self {
             paths,
             settings: loaded.settings,
@@ -299,6 +309,8 @@ impl Engine {
             tts,
             preview_tts: None,
             voice_library,
+            voice_choices,
+            tts_engine,
             rewards,
             music,
             overlay,
@@ -404,6 +416,28 @@ impl Engine {
             config,
             self.chat_settings.subscribe(),
         );
+        // Cada GIF listo va también a las pantallas del overlay.
+        let (Some(publisher), Some(mut gifs)) = (self.overlay_publisher(), self.subscribe_gifs())
+        else {
+            return;
+        };
+        self.runtime.handle().spawn(async move {
+            loop {
+                match gifs.recv().await {
+                    Ok(gif) => {
+                        let event = OverlayEvent::ChatGif {
+                            message_id: gif.message_id.as_str().to_owned(),
+                            path: gif.path,
+                        };
+                        if let Err(error) = publisher.publish(event) {
+                            log::debug!("overlay: no se pudo publicar un GIF: {error}");
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
     }
 
     /// Rol mínimo de `!gif`; `None` si el comando no está activo.
@@ -473,8 +507,8 @@ impl Engine {
 
     /// Lee `text` con la voz `voice` sin guardarla. Con `[tts] enabled` apagado usa una voz aparte que no lee el
     /// chat. La primera vez carga el modelo en el hilo que la llama.
-    pub fn preview_voice(&mut self, voice: u32, text: &str) -> Result<(), String> {
-        if !self.tts_model_installed() {
+    pub fn preview_voice(&mut self, voice: &str, text: &str) -> Result<(), String> {
+        if self.settings.tts.engine == TtsEngineKind::Supertonic && !self.tts_model_installed() {
             return Err("el modelo de voz no está instalado".to_owned());
         }
         let handle = if let Some(handle) = self.tts() {
@@ -487,6 +521,7 @@ impl Engine {
                         &self.settings.tts,
                         self.paths.cache_dir(),
                         &self.voice_library,
+                        &self.voice_choices,
                     )
                 })
                 .handle()
@@ -494,6 +529,28 @@ impl Engine {
         handle
             .preview(text, voice)
             .map_err(|error| error.to_string())
+    }
+
+    /// Entrega a `done`, desde el runtime del engine, las voces que ofrece un motor que las identifica por
+    /// nombre.
+    pub fn list_system_voices(
+        &self,
+        kind: TtsEngineKind,
+        done: impl FnOnce(Result<Vec<SystemVoice>, String>) + Send + 'static,
+    ) {
+        self.runtime.spawn(async move {
+            let voices = match kind {
+                TtsEngineKind::Supertonic => Ok(Vec::new()),
+                TtsEngineKind::Windows => tokio::task::spawn_blocking(syon_tts_windows::voices)
+                    .await
+                    .unwrap_or(Err(TtsError::NotAvailable)),
+                TtsEngineKind::Edge => syon_tts_edge::voices().await,
+            };
+            done(voices.map_err(|error| match error {
+                TtsError::NotAvailable => "este motor no está disponible en este equipo".to_owned(),
+                other => other.to_string(),
+            }));
+        });
     }
 
     /// Corta lo que suene y vacía la cola de la voz.
@@ -517,16 +574,15 @@ impl Engine {
             &self.settings.tts,
             self.paths.cache_dir(),
             &self.voice_library,
+            &self.voice_choices,
         );
-        if self.settings.tts.read_chat || self.settings.tts.use_command {
-            service.read_chat(
-                self.runtime.handle(),
-                &self.bus,
-                self.tts_settings.subscribe(),
-                self.chat_settings.subscribe(),
-                self.chat.clone(),
-            );
-        }
+        service.read_chat(
+            self.runtime.handle(),
+            &self.bus,
+            self.tts_settings.subscribe(),
+            self.chat_settings.subscribe(),
+            self.chat.clone(),
+        );
         let handle = service.handle();
         self.tts = Some(service);
         self.link_ducking();
@@ -653,7 +709,18 @@ impl Engine {
         self.tts_settings.send_replace(self.settings.tts.clone());
         self.voice_library
             .select(self.settings.tts.supertonic.voice);
+        self.voice_library.tune(
+            self.settings.tts.supertonic.speed,
+            self.settings.tts.supertonic.steps,
+        );
         let mut link_ducking = false;
+        self.voice_choices.set(&self.settings.tts);
+        if self.settings.tts.engine != self.tts_engine {
+            // Otro motor: los servicios se crean de nuevo, el encendido ahora mismo y el de prueba al usarlo.
+            self.tts_engine = self.settings.tts.engine;
+            self.tts = None;
+            self.preview_tts = None;
+        }
         if self.settings.tts.enabled && self.tts.is_none() {
             log::info!("engine: voz activada");
             let mut service = TtsService::with_adapters(
@@ -661,6 +728,7 @@ impl Engine {
                 &self.settings.tts,
                 self.paths.cache_dir(),
                 &self.voice_library,
+                &self.voice_choices,
             );
             service.read_chat(
                 self.runtime.handle(),

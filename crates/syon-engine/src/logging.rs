@@ -141,12 +141,15 @@ impl DualLogger {
         let mut console_builder = Builder::new();
         console_builder
             .filter_level(CONSOLE_LEVEL)
+            .filter_module("gpui::text_system", LevelFilter::Error)
             .format(redacted_format(Arc::clone(redactor)))
             .target(console);
         let mut file_builder = Builder::new();
         match &config.filter_override {
             Some(spec) => file_builder.parse_filters(spec),
-            None => file_builder.filter_level(level_filter(config.level)),
+            None => file_builder
+                .filter_level(level_filter(config.level))
+                .filter_module("gpui::text_system", LevelFilter::Error),
         };
         // La marca de cada arranque se escribe siempre, aunque el filtro sea más estricto.
         file_builder
