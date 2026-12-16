@@ -8,17 +8,20 @@
 /*BASE_CSS*/
 body{padding:.5rem}
 #box{width:24rem;max-width:100%}
-#title{font-size:1.3rem;font-weight:800;overflow-wrap:anywhere}
-#time{color:var(--muted);font-size:.9rem;margin-bottom:.4rem}
-.option{margin:.35rem 0}
-.row{display:flex;justify-content:space-between;gap:.5rem;font-size:1rem;overflow-wrap:anywhere}
-.track{height:.5rem;background:var(--line);border-radius:.25rem;overflow:hidden}
-.fill{height:100%;background:var(--accent)}
-.winner .row{font-weight:800}
+.head{display:flex;justify-content:space-between;align-items:center;gap:.8rem}
+#title{font-size:1.6rem;font-weight:500;letter-spacing:-.01em;margin:.3rem 0 .8rem;overflow-wrap:anywhere}
+.option{margin:.55rem 0}
+.row{display:flex;justify-content:space-between;gap:.6rem;font-weight:700;overflow-wrap:anywhere}
+.row span+span{font-weight:500;opacity:.65;font-variant-numeric:tabular-nums}
+.track{height:.5rem;margin-top:.25rem;border-radius:.3rem;background:var(--ftrk);overflow:hidden}
+.fill{height:100%;background:var(--ffil);border-radius:.3rem;transition:width .5s}
+.finished .option{opacity:.55}
+.finished .option.winner{opacity:1}
+@media (prefers-reduced-motion:reduce){.fill{transition:none}}
 </style>
 </head>
 <body>
-<div id="root"><div id="box" class="card hidden"><div id="title"></div><div id="time"></div><div id="options"></div></div></div>
+<div id="root"><div id="box" class="fcard hidden"><div class="head"><span class="label">Encuesta</span><span id="time" class="chip"></span></div><div id="title"></div><div id="options"></div></div></div>
 <script>/*COMMON_JS*/</script>
 <script>
 (function () {
@@ -28,6 +31,7 @@ body{padding:.5rem}
   var box = document.getElementById('box');
   var options = document.getElementById('options');
   var timeLabel = document.getElementById('time');
+  if (O.params.get('style') === 'dark') box.classList.add('dark');
   var current = null;
   var hideTimer = null;
 
@@ -44,6 +48,7 @@ body{padding:.5rem}
   }
 
   function draw() {
+    box.classList.toggle('finished', !!current.finished);
     document.getElementById('title').textContent = String(current.title || '');
     options.textContent = '';
     var list = Array.isArray(current.options) ? current.options : [];

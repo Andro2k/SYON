@@ -102,6 +102,67 @@
     return typeof value === 'number' && isFinite(value) ? String(Math.max(0, Math.floor(value))) : '0';
   }
 
+  // Pixel art: iconos y cifras dibujados con cuadrados SVG, sin imágenes ni fuentes.
+  var SVG_NS = 'http://www.w3.org/2000/svg';
+  var ICONS = {
+    skull: ['#fff', '.xxxxxx.|xxxxxxxx|xooxxoox|xooxxoox|xxxooxxx|.xxxxxx.|.x.xx.x.|.xxxxxx.'],
+    trophy: ['#ffd23f', 'xxxxxxxx|x.xxxx.x|x.xxxx.x|.xxxxxx.|..xxxx..|...xx...|..xxxx..|.xxxxxx.'],
+    heart: ['#ff6b81', '.xx.xx.|xxxxxxx|xxxxxxx|.xxxxx.|..xxx..|...x...']
+  };
+  var DIGITS = {
+    '0': 'xxx|x.x|x.x|x.x|xxx', '1': '.x.|xx.|.x.|.x.|xxx', '2': 'xxx|..x|xxx|x..|xxx',
+    '3': 'xxx|..x|xxx|..x|xxx', '4': 'x.x|x.x|xxx|..x|..x', '5': 'xxx|x..|xxx|..x|xxx',
+    '6': 'xxx|x..|xxx|x.x|xxx', '7': 'xxx|..x|..x|..x|..x', '8': 'xxx|x.x|xxx|x.x|xxx',
+    '9': 'xxx|x.x|xxx|..x|xxx'
+  };
+
+  // Dibuja las filas de una rejilla (x = relleno) en un SVG de celdas cuadradas de `cell` rem.
+  function pixelSvg(parts, color, cell) {
+    var width = 0;
+    var height = 0;
+    var svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.shapeRendering = 'crispEdges';
+    parts.forEach(function (part) {
+      var rows = part.rows.split('|');
+      rows.forEach(function (row, y) {
+        for (var x = 0; x < row.length; x++) {
+          if (row.charAt(x) !== 'x') continue;
+          var rect = document.createElementNS(SVG_NS, 'rect');
+          rect.setAttribute('x', String(width + x));
+          rect.setAttribute('y', String(y));
+          rect.setAttribute('width', '1');
+          rect.setAttribute('height', '1');
+          rect.setAttribute('fill', color);
+          svg.appendChild(rect);
+        }
+      });
+      width += rows[0].length + 1;
+      height = Math.max(height, rows.length);
+    });
+    width -= 1;
+    svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
+    svg.style.width = (width * cell) + 'rem';
+    svg.style.height = (height * cell) + 'rem';
+    svg.style.display = 'block';
+    return svg;
+  }
+
+  function pixelIcon(target, name) {
+    var icon = ICONS[name];
+    target.textContent = '';
+    if (icon) target.appendChild(pixelSvg([{ rows: icon[1] }], icon[0], 0.25));
+  }
+
+  // Cifras en pixel art; el texto queda en `aria-label` para los lectores de pantalla.
+  function pixelNumber(target, text) {
+    var parts = String(text).split('').filter(function (ch) { return DIGITS.hasOwnProperty(ch); })
+      .map(function (ch) { return { rows: DIGITS[ch] }; });
+    target.textContent = '';
+    target.setAttribute('aria-label', String(text));
+    if (parts.length) target.appendChild(pixelSvg(parts, '#fff', 0.45));
+  }
+
   // Parámetro numérico de la URL dentro de un intervalo; si no, el valor por defecto.
   function numberParam(name, low, high, fallback) {
     var value = parseFloat(query.get(name));
@@ -129,6 +190,7 @@
     params: query, token: token, size: size, theme: theme,
     el: el, safeColor: safeColor, emoteSrc: emoteSrc, renderMessage: renderMessage,
     mediaUrl: mediaUrl, connect: connect,
-    formatDuration: formatDuration, count: count, numberParam: numberParam, widget: widget
+    formatDuration: formatDuration, count: count, numberParam: numberParam, widget: widget,
+    pixelIcon: pixelIcon, pixelNumber: pixelNumber
   };
 })();

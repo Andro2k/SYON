@@ -34,3 +34,20 @@ html,body{height:100%;overflow:hidden;background:transparent;color:var(--fg);fon
 .clockcard.dark .on{color:var(--accent)}
 :root[data-theme="minimal"] .clockcard{background:transparent;color:var(--accent)}
 @media (prefers-reduced-motion:reduce){.pill.done{animation:none}}
+
+/* Widgets de datos: tarjeta formal de color sólido (como el reloj) y cajas de pixel art. */
+:root{--fmut:rgba(11,11,11,.55);--ftrk:rgba(11,11,11,.14)}
+:root[data-theme="light"]{--fmut:rgba(255,255,255,.75);--ftrk:rgba(255,255,255,.25)}
+.fcard{--ffil:var(--on-accent);border-radius:1.4rem;padding:1.1rem 1.5rem 1.3rem;background:var(--accent);color:var(--on-accent);text-shadow:none;box-shadow:0 .5rem 1.4rem rgba(0,0,0,.4)}
+.fcard.dark{--fmut:rgba(207,207,214,.55);--ftrk:rgba(255,255,255,.14);--ffil:var(--accent);background:#000;color:#cfcfd6}
+:root[data-theme="minimal"] .fcard{--fmut:var(--muted);--ftrk:rgba(255,255,255,.2);--ffil:var(--accent);background:transparent;color:var(--fg);box-shadow:none}
+.fcard .label{color:var(--fmut);font-size:.72rem;font-weight:800;letter-spacing:.14em}
+.fcard .chip{padding:.12rem .6rem;border-radius:999px;background:var(--ftrk);font-size:.78rem;font-weight:700;font-variant-numeric:tabular-nums}
+.px{--p:4px;--bg:#5b1426;--edge:#2a0711;display:inline-flex;align-items:center;gap:1rem;padding:.7rem 1.4rem .7rem .8rem;background:var(--bg);color:#fff;text-shadow:none;font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;font-weight:700;text-transform:uppercase;border:var(--p) solid var(--edge);box-shadow:inset 0 calc(var(--p) * -1) 0 rgba(0,0,0,.28),inset 0 var(--p) 0 rgba(255,255,255,.14);clip-path:polygon(0 var(--p),var(--p) var(--p),var(--p) 0,calc(100% - var(--p)) 0,calc(100% - var(--p)) var(--p),100% var(--p),100% calc(100% - var(--p)),calc(100% - var(--p)) calc(100% - var(--p)),calc(100% - var(--p)) 100%,var(--p) 100%,var(--p) calc(100% - var(--p)),0 calc(100% - var(--p)))}
+.px.blue{--bg:#1c3466;--edge:#0a1530}
+.px .ico{padding:.4rem;background:rgba(0,0,0,.25);border:var(--p) solid rgba(0,0,0,.2)}
+.px .txt{font-size:1.2rem;letter-spacing:.04em}
+.px .sep{opacity:.5;font-size:2rem}
+.px .num.pop{animation:px-pop .3s steps(3)}
+@keyframes px-pop{50%{transform:translateY(-.4rem)}}
+@media (prefers-reduced-motion:reduce){.px .num.pop{animation:none}}
