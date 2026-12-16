@@ -98,6 +98,19 @@ impl KickSession {
     }
 }
 
+impl Drop for KickSession {
+    /// La identificación en curso tiene los tokens de la cuenta: no debe sobrevivir a la sesión.
+    fn drop(&mut self) {
+        let resolution = self
+            .resolution
+            .get_mut()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(task) = resolution.take() {
+            task.abort();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

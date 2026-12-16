@@ -796,8 +796,13 @@ impl EngineBridge {
         self.spawn_task("desconexión", move |engine, sender| {
             let mut guard = engine.write().unwrap_or_else(PoisonError::into_inner);
             guard.stop_platform(platform);
-            let saved = guard.save_platform(platform, false, None);
+            let forgotten = guard.forget_session(platform);
+            let saved = forgotten.and(guard.save_platform(platform, false, None));
             let message = reloaded_message(saved, &guard);
+            let accounts = sender.clone();
+            guard.fetch_accounts(move |list| {
+                accounts.send(UiMessage::Accounts(list));
+            });
             drop(guard);
             sender.send(UiMessage::Started {
                 platform,

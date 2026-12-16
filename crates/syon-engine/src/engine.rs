@@ -901,6 +901,24 @@ impl Engine {
         stopped
     }
 
+    /// Olvida la cuenta de `platform`: borra sus credenciales guardadas y suelta lo que aún tenía sus
+    /// tokens (emisor de chat y catálogo de recompensas), para que el próximo inicio de sesión pase
+    /// por el navegador. Se llama después de [`Engine::stop_platform`].
+    pub fn forget_session(&mut self, platform: Platform) -> Result<(), String> {
+        use syon_app::CredentialStore as _;
+        if platform == Platform::Twitch {
+            *self
+                .twitch_tokens
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = None;
+        }
+        self.chat.clear_sender(platform);
+        self.reward_catalogs.remove(platform);
+        TomlCredentialStore::new(self.paths.credentials_file())
+            .clear(platform)
+            .map_err(|error| error.to_string())
+    }
+
     /// Si los ajustes piden arrancar `platform` con las demás.
     const fn is_enabled(&self, platform: Platform) -> bool {
         match platform {
