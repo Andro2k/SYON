@@ -1,6 +1,6 @@
 # Diseño 027: Widgets de mensajes y emotes
 
-- Estado: Aceptado
+- Estado: Implementado
 - Fecha: 2026-12-16
 - Fase: F6
 

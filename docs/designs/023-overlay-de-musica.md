@@ -1,6 +1,6 @@
 # Diseño 023: Overlay de música
 
-- Estado: Aceptado
+- Estado: Implementado
 - Fecha: 2026-12-15
 - Fase: F6
 

@@ -70,9 +70,9 @@ flowchart LR
 | [019](019-registro-y-reportes.md) | Pantallas de Registro y Reportes | F9 | Aceptado |
 | [020](020-distribucion.md) | Distribución: instalador con Inno Setup y actualizador propio | F10 | Aceptado |
 | [021](021-overlay-de-chat.md) | Overlay de chat | F6 | Implementado |
-| [023](023-overlay-de-musica.md) | Overlay de música | F6 | Aceptado |
+| [023](023-overlay-de-musica.md) | Overlay de música | F6 | Implementado |
 | [022](022-voces-de-windows.md) | Voces de Windows y de Edge como motores alternativos | F4 | Implementado |
-| [024](024-widgets-de-tiempo.md) | Widgets de tiempo | F6 | Aceptado |
+| [024](024-widgets-de-tiempo.md) | Widgets de tiempo | F6 | Implementado |
 | [025](025-pantalla-de-voz.md) | Pantalla de Voz | F9 | Aceptado |
-| [026](026-widgets-de-datos.md) | Widgets de datos | F6 | Aceptado |
-| [027](027-widgets-de-mensajes.md) | Widgets de mensajes y emotes | F6 | Aceptado |
+| [026](026-widgets-de-datos.md) | Widgets de datos | F6 | Implementado |
+| [027](027-widgets-de-mensajes.md) | Widgets de mensajes y emotes | F6 | Implementado |
