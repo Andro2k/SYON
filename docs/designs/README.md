@@ -75,3 +75,4 @@ flowchart LR
 | [024](024-widgets-de-tiempo.md) | Widgets de tiempo | F6 | Aceptado |
 | [025](025-pantalla-de-voz.md) | Pantalla de Voz | F9 | Aceptado |
 | [026](026-widgets-de-datos.md) | Widgets de datos | F6 | Aceptado |
+| [027](027-widgets-de-mensajes.md) | Widgets de mensajes y emotes | F6 | Aceptado |
