@@ -35,7 +35,7 @@ crates/
   syon-app/             puertos (traits) y casos de uso
   syon-storage-toml/    adaptador de ajustes sobre TOML (settings.toml, escritura atómica)
   syon-storage-credentials/  adaptador de tokens OAuth (credentials.toml) y de destinos de webhooks (webhooks.toml) sobre TOML, permisos 0600
-  syon-storage-sqlite/  adaptadores SQLite: asociaciones de recompensas (rewards.sqlite3) y estado de los widgets (widgets.sqlite3)
+  syon-storage-sqlite/  adaptadores SQLite: asociaciones de recompensas, música, widgets y avatares (syon.sqlite3)
   syon-platform-kick/   adaptador de Kick: feed en tiempo real con reconexión, traducción de eventos y OAuth
   syon-platform-twitch/ adaptador de Twitch: OAuth, API de Helix y conexión a EventSub
   syon-tts-edge/        adaptador de voz opcional: voces en línea de Microsoft Edge (ADR-0052)

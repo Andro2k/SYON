@@ -70,8 +70,8 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 - Conserva `[chat]` con prefijo, comandos, alias, plataformas de origen y destinos, rol mínimo,
   exclusiones de usuario, frases y límites. La sección es opcional al leer archivos anteriores;
   valores inválidos devuelven `SettingsError::Invalid` sin modificar el original.
-- Conserva `[tts]` (con `[tts.kokoro]` y `[tts.audio]`): lectura del chat, filtros, límites, programa y
-  modelo de Kokoro, voz, velocidad y volumen. Ausente, deja la voz apagada. Los rangos (`max_chars`,
+- Conserva `[tts]` (con `[tts.supertonic]`, `[tts.audio]` y, opcionales, `[tts.windows]` y `[tts.edge]`): motor,
+  filtros, límites, voz, velocidad y volumen. Ausente, deja la voz apagada. Los rangos (`max_chars`,
   `queue_size`, `timeout_seconds`, `speed`, `volume`), el rol y las plataformas se validan como en `[chat]`:
   un valor inválido devuelve `Invalid` con la clave.
 - Conserva `[music]` (con `[music.commands]`): encendido, volumen, límites de la cola, duración y tamaño máximos

@@ -78,7 +78,7 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
   `is_command` si empieza por el prefijo de `[chat]`). Un puerto ocupado o un token ilegible se avisan en el
   registro y el engine sigue sin overlay, con las plataformas funcionando. El registro dice la dirección
   (`http://127.0.0.1:<puerto>`) pero nunca el token. Al soltar el engine se detienen el servidor y sus conexiones.
-  `Engine::overlay_publisher()` entrega el publicador (lo usará F7 para la música), `overlay_addr()` la dirección y
+  `Engine::overlay_publisher()` entrega el publicador (lo usa la música), `overlay_addr()` la dirección y
   `overlay_connections()` las pantallas conectadas.
 - Música ([diseño 011](../../docs/designs/011-musica-y-playlists.md)): si `[music] enabled` es verdadero,
   `Engine::start` crea el `MusicService` con el cliente de YouTube
@@ -106,7 +106,7 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
   crea el bus. Un archivo de ajustes inválido se aparta como `settings.toml.invalid` y se usan los valores
   por defecto; nunca se guarda nada encima.
 
-Todavía no hay binario que llame a `Engine::start`; el crate `syon` se crea con su fase.
+Lo arrancan el binario `syon` y, a través de él, la interfaz `syon-ui`.
 
 ## Qué no hace
 
@@ -119,9 +119,6 @@ Todavía no hay binario que llame a `Engine::start`; el crate `syon` se crea con
 - El redactor es una red de seguridad: reconoce secretos por el nombre de su clave y no detecta un valor
   suelto. La regla sigue siendo no registrar secretos.
 - No contiene lógica de negocio ni conoce el formato de ninguna plataforma.
-- El overlay aún no tiene el servicio de widgets (comandos, contadores, chatters, relojes y encuestas llegan en la
-  siguiente entrega de F6): hoy solo lleva el chat y las alertas de recompensas.
-
 ## API pública
 
 | Elemento | Para qué sirve |

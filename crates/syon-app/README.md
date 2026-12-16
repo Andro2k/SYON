@@ -30,7 +30,7 @@ flowchart LR
     TConn["TwitchConnector<br/>syon-platform-twitch"]:::adp -.->|"implementa"| PlatformConnector
     KSend["KickChatSender<br/>syon-platform-kick"]:::adp -.->|"implementa"| ChatSender
     TSend["TwitchChatSender<br/>syon-platform-twitch"]:::adp -.->|"implementa"| ChatSender
-    Kokoro["KokoroEngine<br/>syon-tts-kokoro"]:::adp -.->|"implementa"| TtsEngine
+    Voz["SupertonicEngine<br/>syon-tts-supertonic"]:::adp -.->|"implementa"| TtsEngine
     Rodio["RodioPlayer<br/>syon-tts-rodio"]:::adp -.->|"implementa"| AudioPlayer
 
     classDef dom fill:#e9d8fd,stroke:#6b46c1,color:#1a202c
@@ -46,6 +46,9 @@ flowchart LR
 
 Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores · naranja, engine · gris, binario · rojo, sistemas externos. Línea discontinua: relación que aún no existe o que solo implementa un puerto.
 
+
+El diagrama muestra los puertos de plataforma y voz; hay además puertos para recompensas, música, overlays, webhooks,
+imágenes, widgets y actualizaciones, todos en `src/`.
 
 ## Qué hace
 

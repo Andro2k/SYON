@@ -43,41 +43,22 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    bin["syon<br/>binario"]:::bin
-    engine["syon-engine"]:::eng
-    kick["syon-platform-kick"]:::adp
-    twitch["syon-platform-twitch"]:::adp
-    toml["syon-storage-toml"]:::adp
-    cred["syon-storage-credentials"]:::adp
-    kokoro["syon-tts-kokoro"]:::adp
-    rodio["syon-tts-rodio"]:::adp
-    app["syon-app<br/>puertos"]:::app
-    domain["syon-domain"]:::dom
-    bin --> engine
-    engine --> kick
-    engine --> twitch
-    engine --> toml
-    engine --> cred
-    engine -.->|"aún no: llega con el trabajador del TTS"| kokoro
-    engine -.-> rodio
-    kick --> app
-    twitch --> app
-    toml --> app
-    cred --> app
-    kokoro --> app
-    rodio --> app
-    app --> domain
+    bin["syon<br/>binario"]:::bin --> ui["syon-ui"]:::bin
+    bin --> engine["syon-engine"]:::eng
+    ui --> engine
+    engine --> adaptadores["adaptadores<br/>plataformas, almacenamiento, voz, música, overlays..."]:::adp
+    adaptadores --> app["syon-app<br/>puertos"]:::app
+    app --> domain["syon-domain"]:::dom
 
     classDef dom fill:#e9d8fd,stroke:#6b46c1,color:#1a202c
     classDef app fill:#bee3f8,stroke:#2b6cb0,color:#1a202c
     classDef adp fill:#c6f6d5,stroke:#2f855a,color:#1a202c
     classDef eng fill:#feebc8,stroke:#c05621,color:#1a202c
     classDef bin fill:#e2e8f0,stroke:#4a5568,color:#1a202c
-    classDef ext fill:#fed7d7,stroke:#c53030,color:#1a202c
-    classDef todo fill:#f7fafc,stroke:#718096,color:#1a202c,stroke-dasharray:5 5
 ```
 
-Se omiten las flechas hacia `syon-domain` de los demás crates: el binario, el engine y los adaptadores de plataforma y almacenamiento también lo usan; solo los dos de TTS dependen únicamente de `syon-app`. La dirección de las flechas la hace cumplir `cargo xtask arch-check`.
+El binario y la interfaz también usan `syon-app` y `syon-domain`. La dirección la hace cumplir
+`cargo xtask arch-check`.
 
 Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores · naranja, engine · gris, binario · rojo, sistemas externos. Línea discontinua: relación que aún no existe o que solo implementa un puerto.
 
