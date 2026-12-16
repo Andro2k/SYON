@@ -347,6 +347,24 @@ mod tests {
     }
 
     #[test]
+    fn data_widgets_use_the_formal_card_and_pixel_art() {
+        for slug in ["widgets/poll", "widgets/chatters"] {
+            assert!(page(slug).contains("class=\"fcard"), "{slug}");
+            assert!(
+                page(slug).contains("O.params.get('style') === 'dark'"),
+                "{slug}"
+            );
+        }
+        for slug in ["widgets/score", "widgets/deaths"] {
+            let page = page(slug);
+            assert!(page.contains("class=\"px"), "{slug}");
+            // Las cifras se dibujan con cuadrados SVG: no hace falta una fuente de píxeles.
+            assert!(page.contains("O.pixelNumber("), "{slug}");
+        }
+        assert!(!page("widgets/deaths").contains("@font-face"));
+    }
+
+    #[test]
     fn time_widgets_use_the_ring_pill_and_the_clock_card() {
         for slug in ["widgets/timer", "widgets/stopwatch"] {
             let page = page(slug);
