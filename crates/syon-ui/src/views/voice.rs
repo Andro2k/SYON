@@ -6,14 +6,14 @@ use crate::i18n::t;
 use crate::press::pressable;
 use crate::views::grid_fillers;
 use crate::{bridge::EngineBridge, models::UiState};
+use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _,
+    ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputState},
     slider::{Slider, SliderEvent, SliderState},
     switch::Switch,
-    tag::Tag,
     v_flex,
 };
 use gpui_kit::{
@@ -75,6 +75,92 @@ fn description(entry: &VoiceEntry) -> String {
         (true, None) => t!("voice-female"),
         (false, None) => t!("voice-male"),
     }
+}
+
+/// La parte numérica del nombre corto de una voz del modelo: `F1` es `1`.
+fn model_number(name: &str) -> &str {
+    name.trim_start_matches(|c: char| !c.is_ascii_digit())
+}
+
+/// El nombre con que se muestra una voz del modelo.
+fn title(entry: &VoiceEntry) -> String {
+    let number = model_number(&entry.name).to_owned();
+    match (entry.built_in, entry.gender) {
+        (true, VoiceGender::Female) => t!("voice-title-female", n = number),
+        (true, VoiceGender::Male) => t!("voice-title-male", n = number),
+        (false, _) => t!("voice-title-extra", name = entry.name.clone()),
+    }
+}
+
+/// Qué hace «Usar» con una voz.
+#[derive(Clone)]
+enum Pick {
+    /// Una voz del modelo, por su número.
+    Model(u32),
+    /// Una voz de Windows o de Edge, por su identificador.
+    System(String),
+}
+
+/// Qué se puede hacer con una voz.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Availability {
+    /// Se puede usar ya y no se quita.
+    Ready,
+    /// Descargada: se puede usar y quitar.
+    Removable(u32),
+    /// Falta descargarla.
+    Missing(u32, bool),
+}
+
+/// Una voz lista para dibujar. Las de los tres motores se ven igual.
+struct VoiceTile {
+    /// Distinto para cada voz de la pantalla.
+    index: usize,
+    title: String,
+    subtitle: String,
+    /// Lo que recibe la prueba de voz.
+    preview: String,
+    pick: Pick,
+    selected: bool,
+    availability: Availability,
+}
+
+fn model_tile(entry: &VoiceEntry, selected: u32, downloading: bool) -> VoiceTile {
+    let availability = match (entry.installed, entry.built_in) {
+        (false, _) => Availability::Missing(entry.id, downloading),
+        (true, true) => Availability::Ready,
+        (true, false) => Availability::Removable(entry.id),
+    };
+    VoiceTile {
+        index: entry.id as usize,
+        title: title(entry),
+        subtitle: description(entry),
+        preview: entry.id.to_string(),
+        pick: Pick::Model(entry.id),
+        selected: entry.id == selected,
+        availability,
+    }
+}
+
+fn system_tile(index: usize, voice: SystemVoice, chosen: &str) -> VoiceTile {
+    VoiceTile {
+        index,
+        title: voice.name,
+        subtitle: voice.language,
+        preview: voice.id.clone(),
+        selected: voice.id == chosen,
+        pick: Pick::System(voice.id),
+        availability: Availability::Ready,
+    }
+}
+
+/// Botón de solo icono, con su texto como ayuda y para los lectores de pantalla.
+fn icon_button(id: &'static str, index: usize, icon: CatalogIcon, label: String) -> Button {
+    Button::new((id, index))
+        .small()
+        .icon(icon)
+        .accessibility_label(label.clone())
+        .tooltip(label)
 }
 
 /// Marco común de las tarjetas.
@@ -285,27 +371,59 @@ impl VoiceView {
             )
     }
 
-    /// Los botones para elegir el motor, con un aviso de lo que implica el elegido.
-    fn engine_picker(
-        &self,
-        engine: TtsEngineKind,
-        muted: Hsla,
-        warning: Hsla,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let mut options = vec![(TtsEngineKind::Supertonic, t!("voice-engine-supertonic"))];
+    /// Una tarjeta grande por motor, con su nombre y lo que ofrece.
+    fn engine_picker(&self, engine: TtsEngineKind, muted: Hsla, cx: &mut Context<Self>) -> Div {
+        let mut options = vec![(
+            TtsEngineKind::Supertonic,
+            t!("voice-engine-supertonic"),
+            t!("voice-engine-supertonic-help"),
+        )];
         if cfg!(windows) {
-            options.push((TtsEngineKind::Windows, t!("voice-engine-windows")));
+            options.push((
+                TtsEngineKind::Windows,
+                t!("voice-engine-windows"),
+                t!("voice-engine-windows-help"),
+            ));
         }
-        options.push((TtsEngineKind::Edge, t!("voice-engine-edge")));
-        let mut buttons = h_flex().gap_1();
-        for (index, (kind, label)) in options.into_iter().enumerate() {
-            buttons = buttons.child(pressable(
-                ("press-voice-engine", index),
-                Button::new(("voice-engine", index))
-                    .small()
-                    .label(label)
-                    .selected(engine == kind)
+        options.push((
+            TtsEngineKind::Edge,
+            t!("voice-engine-edge"),
+            t!("voice-engine-edge-help"),
+        ));
+        let theme = cx.theme();
+        let (primary, border, hover, radius) =
+            (theme.primary, theme.border, theme.secondary, theme.radius);
+        let mut row = h_flex().gap_3().items_stretch();
+        for (index, (kind, name, help)) in options.into_iter().enumerate() {
+            let chosen = engine == kind;
+            let mut option = v_flex()
+                .id(("voice-engine", index))
+                .flex_1()
+                .min_w(px(0.0))
+                .gap_1()
+                .p_3()
+                .border_1()
+                .border_color(border)
+                .rounded(radius)
+                .cursor_pointer()
+                .hover(move |style| style.bg(hover));
+            if chosen {
+                option = option.border_color(primary).bg(primary.opacity(0.1));
+            }
+            row = row.child(
+                option
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap_2()
+                            .child(div().flex_1().font_semibold().child(name))
+                            .when(chosen, |this| {
+                                this.child(
+                                    Icon::new(CatalogIcon::Check).size_4().text_color(primary),
+                                )
+                            }),
+                    )
+                    .child(div().text_xs().text_color(muted).child(help))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if this.state_engine() != kind {
                             let result = this.bridge.save_tts_engine(kind);
@@ -313,23 +431,44 @@ impl VoiceView {
                             cx.notify();
                         }
                     })),
-            ));
+            );
         }
-        let (note, color) = match engine {
-            TtsEngineKind::Supertonic => (t!("voice-engine-supertonic-help"), muted),
-            TtsEngineKind::Windows => (t!("voice-engine-windows-help"), muted),
-            TtsEngineKind::Edge => (t!("voice-engine-edge-help"), warning),
-        };
-        card(cx)
+        v_flex()
+            .gap_2()
             .child(div().child(t!("voice-engine")))
-            .child(buttons)
-            .child(div().text_xs().text_color(color).child(note))
+            .child(row)
     }
 
-    /// Las voces de Windows o de Edge, con probar y usar.
+    /// El único aviso de la pantalla: lo más importante del motor puesto.
+    fn notice(engine: TtsEngineKind, model_missing: bool, enabled: bool, cx: &App) -> Option<Div> {
+        let theme = cx.theme();
+        let (text, color) = if engine == TtsEngineKind::Supertonic && model_missing {
+            (t!("voice-model-missing"), theme.warning)
+        } else if engine == TtsEngineKind::Edge {
+            (t!("voice-engine-edge-warning"), theme.warning)
+        } else if !enabled {
+            (t!("voice-tts-disabled"), theme.muted_foreground)
+        } else {
+            return None;
+        };
+        Some(
+            div()
+                .w_full()
+                .px_3()
+                .py_2()
+                .rounded(theme.radius)
+                .border_1()
+                .border_color(color)
+                .bg(color.opacity(0.1))
+                .text_sm()
+                .text_color(color)
+                .child(text),
+        )
+    }
+
+    /// Las voces de Windows o de Edge, con las mismas tarjetas que las del modelo.
     fn system_voices(
         &self,
-        engine: TtsEngineKind,
         chosen: &str,
         system: Option<(TtsEngineKind, Result<Vec<SystemVoice>, String>)>,
         muted: Hsla,
@@ -365,123 +504,50 @@ impl VoiceView {
                     ));
             }
         };
-        let mut rows = v_flex().gap_1();
-        for (index, voice) in list.into_iter().enumerate() {
-            let in_use = voice.id == chosen;
-            let (preview_id, use_id, speed_now) =
-                (voice.id.clone(), voice.id.clone(), self.speed.clone());
-            rows = rows.child(
-                h_flex()
-                    .gap_3()
-                    .items_center()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .truncate()
-                            .child(SharedString::from(voice.name)),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(SharedString::from(voice.language)),
-                    )
-                    .child(pressable(
-                        ("press-voice-sys-test", index),
-                        Button::new(("voice-sys-test", index))
-                            .small()
-                            .label(t!("voice-test"))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.preview(preview_id.clone(), cx);
-                            })),
-                    ))
-                    .child(pressable(
-                        ("press-voice-sys-use", index),
-                        Button::new(("voice-sys-use", index))
-                            .small()
-                            .primary()
-                            .label(if in_use {
-                                t!("voice-in-use")
-                            } else {
-                                t!("voice-use")
-                            })
-                            .disabled(in_use)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                let speed = speed_now.read(cx).value().start();
-                                let result = this.bridge.save_tts_voice_choice(
-                                    engine,
-                                    use_id.clone(),
-                                    speed,
-                                );
-                                this.note(result);
-                                cx.notify();
-                            })),
-                    )),
-            );
-        }
-        v_flex().gap_2().child(rows)
+        let tiles = list
+            .into_iter()
+            .enumerate()
+            .map(|(index, voice)| system_tile(index, voice, chosen))
+            .collect();
+        v_flex()
+            .gap_3()
+            .child(div().child(t!("voice-available")))
+            .child(self.grid(tiles, cx))
     }
 
-    /// La ficha de una voz, con los botones que le tocan según esté descargada o en uso.
-    fn tile(
-        &self,
-        entry: &VoiceEntry,
-        selected: u32,
-        downloading: bool,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let id = entry.id;
-        let index = id as usize;
+    /// Las tarjetas de voz, en filas que se reparten el ancho.
+    fn grid(&self, tiles: Vec<VoiceTile>, cx: &mut Context<Self>) -> Div {
+        let any = !tiles.is_empty();
+        let mut grid = h_flex().gap_3().flex_wrap().items_start();
+        for tile in tiles {
+            grid = grid.child(self.voice_tile(tile, cx));
+        }
+        if any {
+            grid = grid.children(grid_fillers(TILE_WIDTH));
+        }
+        grid
+    }
+
+    /// La tarjeta de una voz: su nombre, cómo suena y botones de solo icono. La elegida lleva marca.
+    fn voice_tile(&self, tile: VoiceTile, cx: &mut Context<Self>) -> Div {
+        let theme = cx.theme();
+        let (primary, muted) = (theme.primary, theme.muted_foreground);
+        let (index, engine) = (tile.index, self.state_engine());
+        let mut frame = card(cx).flex_1().min_w(px(TILE_WIDTH));
+        if tile.selected {
+            frame = frame.border_color(primary).bg(primary.opacity(0.1));
+        }
         let mut actions = h_flex().gap_1().items_center();
-        if entry.installed {
-            actions = actions.child(pressable(
-                ("press-voice-try", index),
-                Button::new(("voice-try", index))
-                    .small()
-                    .label(t!("voice-try"))
-                    .on_click(cx.listener(move |this, _, _, cx| this.preview(id.to_string(), cx))),
-            ));
-            if id == selected {
-                actions = actions.child(Tag::primary().child(t!("voice-in-use")));
+        if let Availability::Missing(id, downloading) = tile.availability {
+            let label = if downloading {
+                t!("voice-downloading")
             } else {
-                actions = actions.child(pressable(
-                    ("press-voice-use", index),
-                    Button::new(("voice-use", index))
-                        .small()
-                        .primary()
-                        .label(t!("voice-use"))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            let result = this.bridge.save_voice(id);
-                            this.note(result);
-                            cx.notify();
-                        })),
-                ));
-                if !entry.built_in {
-                    actions = actions.child(pressable(
-                        ("press-voice-remove", index),
-                        Button::new(("voice-remove", index))
-                            .small()
-                            .ghost()
-                            .label(t!("voice-remove"))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                let result = this.bridge.remove_voice(id);
-                                this.note(result);
-                                cx.notify();
-                            })),
-                    ));
-                }
-            }
-        } else {
+                t!("voice-download")
+            };
             actions = actions.child(pressable(
                 ("press-voice-download", index),
-                Button::new(("voice-download", index))
-                    .small()
-                    .label(if downloading {
-                        t!("voice-downloading")
-                    } else {
-                        t!("voice-download")
-                    })
+                icon_button("voice-download", index, CatalogIcon::Download, label)
+                    .ghost()
                     .disabled(downloading)
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let result = this.bridge.download_voice(id);
@@ -489,16 +555,76 @@ impl VoiceView {
                         cx.notify();
                     })),
             ));
+        } else {
+            let preview = tile.preview.clone();
+            actions = actions.child(pressable(
+                ("press-voice-try", index),
+                icon_button("voice-try", index, CatalogIcon::Play, t!("voice-try"))
+                    .ghost()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.preview(preview.clone(), cx);
+                    })),
+            ));
+            if !tile.selected {
+                let pick = tile.pick.clone();
+                actions = actions.child(pressable(
+                    ("press-voice-use", index),
+                    icon_button("voice-use", index, CatalogIcon::Check, t!("voice-use"))
+                        .primary()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let result = match &pick {
+                                Pick::Model(id) => this.bridge.save_voice(*id),
+                                Pick::System(voice) => {
+                                    let speed = this.speed.read(cx).value().start();
+                                    this.bridge
+                                        .save_tts_voice_choice(engine, voice.clone(), speed)
+                                }
+                            };
+                            this.note(result);
+                            cx.notify();
+                        })),
+                ));
+                if let Availability::Removable(id) = tile.availability {
+                    actions = actions.child(pressable(
+                        ("press-voice-remove", index),
+                        icon_button(
+                            "voice-remove",
+                            index,
+                            CatalogIcon::Trash,
+                            t!("voice-remove"),
+                        )
+                        .ghost()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            let result = this.bridge.remove_voice(id);
+                            this.note(result);
+                            cx.notify();
+                        })),
+                    ));
+                }
+            }
         }
-        card(cx)
-            .flex_1()
-            .min_w(px(TILE_WIDTH))
-            .child(div().child(SharedString::from(entry.name.clone())))
+        frame
+            .child(
+                h_flex()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .font_semibold()
+                            .child(SharedString::from(tile.title)),
+                    )
+                    .when(tile.selected, |this| {
+                        this.child(Icon::new(CatalogIcon::Check).size_4().text_color(primary))
+                    }),
+            )
             .child(
                 div()
                     .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(description(entry)),
+                    .text_color(muted)
+                    .child(SharedString::from(tile.subtitle)),
             )
             .child(actions)
     }
@@ -508,6 +634,8 @@ impl VoiceView {
     /// Interruptor de «activar la voz en el chat», con su explicación.
     fn enabled_switch(enabled: bool, muted: Hsla, cx: &mut Context<Self>) -> Div {
         v_flex()
+            .flex_1()
+            .min_w(px(0.0))
             .gap_1()
             .child(
                 Switch::new("voice-enabled")
@@ -530,6 +658,8 @@ impl VoiceView {
     /// Interruptor de «leer solo lo pedido con `!tts`», con su explicación.
     fn command_switch(use_command: bool, muted: Hsla, cx: &mut Context<Self>) -> Div {
         v_flex()
+            .flex_1()
+            .min_w(px(0.0))
             .gap_1()
             .child(
                 Switch::new("voice-use-command")
@@ -553,7 +683,7 @@ impl VoiceView {
 impl Render for VoiceView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        let (muted, danger, warning) = (theme.muted_foreground, theme.danger, theme.warning);
+        let (muted, danger) = (theme.muted_foreground, theme.danger);
         let model = self.state.read(cx);
         let voices = model.voices.clone();
         let tts = &model.settings.settings.tts;
@@ -580,31 +710,25 @@ impl Render for VoiceView {
             .px_4()
             .pb_4()
             .gap_4();
-        if engine == TtsEngineKind::Supertonic && loaded && !voices.model_installed {
-            page = page.child(
-                div()
-                    .text_sm()
-                    .text_color(warning)
-                    .child(t!("voice-model-missing")),
-            );
+        page = page.child(
+            card(cx).child(
+                h_flex()
+                    .gap_6()
+                    .items_start()
+                    .child(Self::enabled_switch(enabled, muted, cx))
+                    .child(Self::command_switch(use_command, muted, cx)),
+            ),
+        );
+        page = page.child(self.engine_picker(engine, muted, cx));
+        if let Some(notice) = Self::notice(engine, loaded && !voices.model_installed, enabled, cx) {
+            page = page.child(notice);
         }
-        if !enabled {
-            page = page.child(
-                div()
-                    .text_sm()
-                    .text_color(muted)
-                    .child(t!("voice-tts-disabled")),
-            );
-        }
-        page = page.child(Self::enabled_switch(enabled, muted, cx));
-        page = page.child(Self::command_switch(use_command, muted, cx));
-        page = page.child(self.engine_picker(engine, muted, warning, cx));
         let (head_voice, head_name) = if engine == TtsEngineKind::Supertonic {
             let name = voices
                 .entries
                 .iter()
                 .find(|entry| entry.id == selected)
-                .map_or_else(String::new, |entry| entry.name.clone());
+                .map_or_else(String::new, title);
             (selected.to_string(), name)
         } else {
             let name = system
@@ -629,11 +753,30 @@ impl Render for VoiceView {
         }
 
         if engine != TtsEngineKind::Supertonic {
-            return page.child(self.system_voices(engine, &chosen, system, muted, cx));
+            return page.child(self.system_voices(&chosen, system, muted, cx));
         }
-        let mut built_in = h_flex().gap_3().flex_wrap().items_start();
-        for entry in voices.entries.iter().filter(|entry| entry.built_in) {
-            built_in = built_in.child(self.tile(entry, selected, false, cx));
+        let built_in: Vec<VoiceTile> = voices
+            .entries
+            .iter()
+            .filter(|entry| entry.built_in)
+            .map(|entry| model_tile(entry, selected, false))
+            .collect();
+        let extra: Vec<VoiceTile> = voices
+            .entries
+            .iter()
+            .filter(|entry| !entry.built_in && self.filter.shows(entry))
+            .map(|entry| model_tile(entry, selected, voices.downloading.contains(&entry.id)))
+            .collect();
+        let shown = extra.len();
+        let built_in = self.grid(built_in, cx);
+        let mut extra = self.grid(extra, cx);
+        if loaded && shown == 0 {
+            extra = extra.child(
+                div()
+                    .text_sm()
+                    .text_color(muted)
+                    .child(t!("voice-filter-empty")),
+            );
         }
 
         let mut filters = h_flex().gap_1();
@@ -650,30 +793,6 @@ impl Render for VoiceView {
                         cx.notify();
                     })),
             ));
-        }
-        let mut extra = h_flex().gap_3().flex_wrap().items_start();
-        let mut shown = 0;
-        for entry in voices
-            .entries
-            .iter()
-            .filter(|entry| !entry.built_in && self.filter.shows(entry))
-        {
-            let downloading = voices.downloading.contains(&entry.id);
-            extra = extra.child(self.tile(entry, selected, downloading, cx));
-            shown += 1;
-        }
-        if loaded && shown == 0 {
-            extra = extra.child(
-                div()
-                    .text_sm()
-                    .text_color(muted)
-                    .child(t!("voice-filter-empty")),
-            );
-        }
-
-        built_in = built_in.children(grid_fillers(TILE_WIDTH));
-        if shown > 0 {
-            extra = extra.children(grid_fillers(TILE_WIDTH));
         }
 
         page.child(div().child(t!("voice-built-in")))
@@ -698,6 +817,13 @@ mod tests {
             built_in: false,
             installed,
         }
+    }
+
+    #[test]
+    fn el_numero_de_una_voz_del_modelo_sale_de_su_nombre() {
+        assert_eq!(model_number("F1"), "1");
+        assert_eq!(model_number("M5"), "5");
+        assert_eq!(model_number("P07"), "07");
     }
 
     #[test]
