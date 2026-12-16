@@ -5,7 +5,7 @@ use crate::i18n::t;
 use crate::press::pressable;
 use crate::views::chat::image_format;
 use crate::views::layout::{Missing, placements, saved_grid};
-use crate::views::music::cover;
+use crate::views::music::{clock as track_clock, cover, requested_by};
 use crate::{
     assets::brand,
     bridge::EngineBridge,
@@ -21,7 +21,7 @@ use gpui_kit::Image;
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme, Icon, Sizable as _, StyledExt,
+    ActiveTheme, ElementExt as _, Icon, Sizable as _, StyledExt,
     button::{Button, ButtonVariants as _},
     chart::AreaChart,
     grid_layout::{GridArea, GridLayoutState, grid_layout},
@@ -33,12 +33,15 @@ use gpui_kit::component::{
     avatar::Avatar,
     menu::{DropdownMenu as _, PopupMenuItem},
     progress::Progress,
+    slider::{Slider, SliderEvent, SliderState},
 };
 use gpui_kit::{
-    AnyElement, App, Context, Entity, Hsla, IntoElement, ParentElement, Render, SharedString,
-    Styled, Subscription, WeakEntity, Window, div, prelude::*, px, relative, rgb,
+    AnyElement, App, Context, Entity, Hsla, IntoElement, ParentElement, Pixels, Render,
+    SharedString, Size, Styled, Subscription, WeakEntity, Window, div, prelude::*, px, relative,
+    rgb,
 };
 use jiff::tz::TimeZone;
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use syon_app::AvatarKey;
@@ -49,6 +52,20 @@ const TOP: usize = 5;
 
 /// Por debajo de este ancho de ventana, los widgets se apilan en una columna.
 const NARROW: f32 = 960.0;
+
+/// Alto por debajo del cual una cifra del resumen pasa a su forma compacta.
+const COMPACT_FIGURE: f32 = 72.0;
+
+/// Columnas del resumen: las cuatro cifras en fila si caben, si no en dos filas o apiladas.
+fn summary_columns(width: f32) -> usize {
+    if width >= 440.0 {
+        4
+    } else if width >= 220.0 {
+        2
+    } else {
+        1
+    }
+}
 
 /// Porcentaje entero de `part` sobre `total`; 0 si no hay nada.
 fn percent(part: u64, total: u64) -> u64 {
@@ -173,6 +190,12 @@ pub(crate) struct DashboardView {
     zone: TimeZone,
     /// Las plataformas conectadas la última vez que se pidieron las cuentas.
     accounts_for: Vec<Platform>,
+    /// Hueco de cada panel en el último dibujo, para adaptar su contenido.
+    sizes: HashMap<&'static str, Size<Pixels>>,
+    volume: Entity<SliderState>,
+    /// Volumen recién soltado que el engine aún no confirmó.
+    pending_volume: Option<u8>,
+    _volume_events: Subscription,
     _grid_events: Subscription,
     _state: Subscription,
 }
@@ -182,9 +205,29 @@ impl DashboardView {
         state: Entity<UiState>,
         shell: WeakEntity<Shell>,
         bridge: Rc<EngineBridge>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let observe = cx.observe(&state, |this: &mut Self, _, cx| {
+        let current = state.read(cx).music.volume;
+        let volume = cx.new(|_| {
+            SliderState::new()
+                .min(0.0)
+                .max(100.0)
+                .step(1.0)
+                .default_value(f32::from(current))
+        });
+        let volume_events = cx.subscribe(&volume, |this: &mut Self, _, event: &SliderEvent, cx| {
+            if let SliderEvent::Release(value) = event {
+                let volume = value.end().round().clamp(0.0, 100.0) as u8;
+                this.pending_volume = Some(volume);
+                if let Err(error) = this.bridge.music_set_volume(volume) {
+                    log::warn!("interfaz: no se pudo cambiar el volumen: {error}");
+                }
+                cx.notify();
+            }
+        });
+        let observe = cx.observe_in(&state, window, |this: &mut Self, state, window, cx| {
+            this.sync_volume(state.read(cx).music.volume, window, cx);
             this.refresh_accounts(cx);
             cx.notify();
         });
@@ -204,7 +247,52 @@ impl DashboardView {
             accounts_for: Vec::new(),
             zone: TimeZone::system(),
             _state: observe,
+            sizes: HashMap::new(),
+            volume,
+            pending_volume: None,
+            _volume_events: volume_events,
         }
+    }
+
+    /// Pone el control en el volumen del engine, salvo que la persona acabe de cambiarlo.
+    fn sync_volume(&mut self, volume: u8, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(pending) = self.pending_volume {
+            if pending != volume {
+                return;
+            }
+            self.pending_volume = None;
+        }
+        if self.volume.read(cx).value().end().round() as i64 != i64::from(volume) {
+            self.volume.update(cx, |slider, cx| {
+                slider.set_value(f32::from(volume), window, cx)
+            });
+        }
+    }
+
+    /// Ancho y alto del hueco del panel `id`; antes del primer dibujo, uno holgado.
+    fn room(&self, id: &str) -> (f32, f32) {
+        self.sizes.get(id).map_or((640.0, 240.0), |size| {
+            (f32::from(size.width), f32::from(size.height))
+        })
+    }
+
+    /// Envuelve el contenido del panel `id` para medir su hueco.
+    fn measured(id: &'static str, content: AnyElement, cx: &Context<Self>) -> AnyElement {
+        let view = cx.entity().downgrade();
+        div()
+            .size_full()
+            .min_h(px(0.0))
+            .child(content)
+            .on_prepaint(move |bounds, _, cx| {
+                view.update(cx, |this, cx| {
+                    if this.sizes.get(id) != Some(&bounds.size) {
+                        this.sizes.insert(id, bounds.size);
+                        cx.notify();
+                    }
+                })
+                .ok();
+            })
+            .into_any_element()
     }
 
     /// Las cuatro cifras de la sesión, separadas por una línea.
@@ -242,41 +330,64 @@ impl DashboardView {
                 active.to_string(),
             ),
         ];
-        h_flex()
-            .size_full()
-            .items_center()
-            .flex_wrap()
-            .gap_3()
-            .children(figures.into_iter().map(|(icon, title, value)| {
+        let (width, height) = self.room("summary");
+        let columns = summary_columns(width);
+        let rows = figures.len().div_ceil(columns);
+        let compact = height / (rows as f32) < COMPACT_FIGURE;
+        let show_icon = width / columns as f32 >= 130.0;
+        let mut grid = v_flex().size_full().gap_2();
+        for row in figures.chunks(columns) {
+            grid = grid.child(
                 h_flex()
                     .flex_1()
-                    .min_w(px(150.0))
-                    .gap_3()
-                    .p_3()
-                    .items_center()
-                    .rounded(theme.radius)
-                    .bg(theme.muted.opacity(0.5))
-                    .child(
-                        div()
-                            .p_2()
-                            .rounded(theme.radius)
-                            .bg(theme.primary.opacity(0.15))
-                            .child(Icon::new(icon).size_5().text_color(theme.primary)),
-                    )
-                    .child(
-                        v_flex()
+                    .min_h(px(0.0))
+                    .gap_2()
+                    .children(row.iter().map(|(icon, title, value)| {
+                        let title = div()
+                            .truncate()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(title.clone());
+                        let value = div().font_semibold().child(value.clone());
+                        let text = if compact {
+                            h_flex()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .gap_2()
+                                .items_center()
+                                .child(value.text_lg())
+                                .child(title.flex_1().min_w(px(0.0)))
+                        } else {
+                            v_flex()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .child(title)
+                                .child(value.text_2xl())
+                        };
+                        h_flex()
+                            .flex_1()
+                            .h_full()
                             .min_w(px(0.0))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_xs()
-                                    .text_color(theme.muted_foreground)
-                                    .child(title),
-                            )
-                            .child(div().text_2xl().font_semibold().child(value)),
-                    )
-            }))
-            .into_any_element()
+                            .overflow_hidden()
+                            .items_center()
+                            .gap_2()
+                            .px_2()
+                            .rounded(theme.radius)
+                            .bg(theme.muted.opacity(0.5))
+                            .when(show_icon, |cell| {
+                                cell.child(
+                                    div()
+                                        .when_else(compact, |d| d.p_1(), |d| d.p_2())
+                                        .rounded(theme.radius)
+                                        .bg(theme.primary.opacity(0.15))
+                                        .child(Icon::new(*icon).size_4().text_color(theme.primary)),
+                                )
+                            })
+                            .child(text)
+                    })),
+            );
+        }
+        grid.into_any_element()
     }
 
     /// Mensajes por minuto de cada plataforma.
@@ -326,14 +437,34 @@ impl DashboardView {
 
     /// Estado de cada plataforma y su parte de los mensajes.
     fn platforms(&self, cx: &mut Context<Self>) -> AnyElement {
-        let mut list = v_flex().size_full().gap_4();
+        let (width, height) = self.room("platforms");
+        let count = PLATFORMS.len() as f32;
+        // Bajo y ancho: las plataformas van lado a lado.
+        let side_by_side = height < 76.0 * count && width >= 200.0 * count;
+        let row_height = if side_by_side { height } else { height / count };
+        let mut list = if side_by_side {
+            h_flex().size_full().items_center().gap_4()
+        } else {
+            v_flex().size_full().justify_center().gap_2()
+        };
         for platform in PLATFORMS {
-            list = list.child(self.platform_row(platform, cx));
+            let row = self.platform_row(platform, row_height, cx);
+            list = list.child(
+                div()
+                    .when(side_by_side, |cell| cell.flex_1())
+                    .min_w(px(0.0))
+                    .child(row),
+            );
         }
         list.into_any_element()
     }
 
-    fn platform_row(&self, platform: Platform, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn platform_row(
+        &self,
+        platform: Platform,
+        height: f32,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
         let state = self.state.read(cx);
         let (count, total) = (
             state.session.messages(platform),
@@ -364,8 +495,10 @@ impl DashboardView {
                     .child(div().flex_1().font_semibold().child(name))
                     .children(tag),
             )
-            .child(bar(share as f32 / 100.0, rgb(color).into(), cx))
-            .child(
+            .when(height >= 36.0, |row| {
+                row.child(bar(share as f32 / 100.0, rgb(color).into(), cx))
+            })
+            .children((height >= 64.0).then(|| {
                 h_flex()
                     .gap_2()
                     .items_center()
@@ -391,8 +524,8 @@ impl DashboardView {
                                     .update(cx, |shell, cx| shell.select(Destination::Settings, cx))
                                     .ok();
                             })),
-                    )),
-            )
+                    ))
+            }))
     }
 
     /// Pide las cuentas cuando cambian las plataformas conectadas, y los avatares que falten.
@@ -440,49 +573,64 @@ impl DashboardView {
         if state.accounts.is_empty() {
             return empty(IconName::Users, t!("dashboard-no-account"), cx);
         }
-        v_flex()
-            .size_full()
-            .justify_center()
-            .gap_3()
-            .children(state.accounts.iter().map(|account| {
-                let (brand_name, icon, color) = brand(account.platform);
-                let name = SharedString::from(account.name.clone());
-                let mut avatar = Avatar::new().name(name.clone()).size_12();
-                let image = account
-                    .user_id
-                    .as_deref()
-                    .and_then(|id| AvatarKey::new(account.platform, id))
-                    .and_then(|key| state.avatars.image(&key));
-                if let Some(image) = image {
-                    avatar = avatar.src(Arc::new(Image::from_bytes(
-                        image_format(image.format),
-                        image.bytes.to_vec(),
-                    )));
-                }
-                h_flex().gap_3().items_center().child(avatar).child(
-                    v_flex()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .child(div().text_lg().font_semibold().truncate().child(name))
-                        .child(
-                            h_flex()
-                                .gap_1()
-                                .items_center()
-                                .child(Icon::default().path(icon).size_3().text_color(rgb(color)))
-                                .child(div().text_xs().text_color(muted).child(brand_name)),
-                        ),
+        let (width, height) = self.room("account");
+        let count = state.accounts.len() as f32;
+        let side_by_side = height < 52.0 * count && width >= 170.0 * count;
+        let row_height = if side_by_side { height } else { height / count };
+        let avatar_size = (row_height - 8.0).clamp(20.0, 72.0);
+        let two_lines = row_height >= 40.0;
+        let list = if side_by_side {
+            h_flex().size_full().items_center().gap_3()
+        } else {
+            v_flex().size_full().justify_center().gap_2()
+        };
+        list.children(state.accounts.iter().map(|account| {
+            let (brand_name, icon, color) = brand(account.platform);
+            let name = SharedString::from(account.name.clone());
+            let mut avatar = Avatar::new().name(name.clone()).with_size(px(avatar_size));
+            let image = account
+                .user_id
+                .as_deref()
+                .and_then(|id| AvatarKey::new(account.platform, id))
+                .and_then(|key| state.avatars.image(&key));
+            if let Some(image) = image {
+                avatar = avatar.src(Arc::new(Image::from_bytes(
+                    image_format(image.format),
+                    image.bytes.to_vec(),
+                )));
+            }
+            let mark = Icon::default().path(icon).size_3().text_color(rgb(color));
+            let title = div().font_semibold().truncate().child(name);
+            let text = if two_lines {
+                v_flex().child(title.text_lg()).child(
+                    h_flex()
+                        .gap_1()
+                        .items_center()
+                        .child(mark)
+                        .child(div().text_xs().text_color(muted).child(brand_name)),
                 )
-            }))
-            .into_any_element()
+            } else {
+                h_flex().gap_1().items_center().child(mark).child(title)
+            };
+            h_flex()
+                .when(side_by_side, |row| row.flex_1())
+                .min_w(px(0.0))
+                .gap_2()
+                .items_center()
+                .child(avatar)
+                .child(text.flex_1().min_w(px(0.0)))
+        }))
+        .into_any_element()
     }
 
-    /// El reproductor en pequeño: lo que suena, con pausar y saltar.
+    /// El reproductor: como «Sonando ahora», con la carátula y los controles según el hueco.
     fn player(&self, cx: &App) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let music = &self.state.read(cx).music;
         let Some(playing) = music.now_playing.as_ref() else {
             return empty(IconName::Play, t!("music-nothing-playing"), cx);
         };
+        let (width, height) = self.room("player");
         let track = &playing.entry.track;
         let paused = playing.paused;
         let elapsed = playing.position.unwrap_or_default();
@@ -496,40 +644,53 @@ impl DashboardView {
         } else {
             (CatalogIcon::Pause, t!("music-pause"))
         };
+        let volume = self.pending_volume.unwrap_or(music.volume);
+        let art = height.min(width * 0.4).clamp(48.0, 280.0);
+        let info_width = width - art - 16.0;
         let (pause, skip) = (Rc::clone(&self.bridge), Rc::clone(&self.bridge));
-        v_flex()
-            .size_full()
+        let info = v_flex()
+            .flex_1()
+            .min_w(px(0.0))
+            .h_full()
             .justify_center()
-            .gap_3()
+            .gap_1()
             .child(
-                h_flex()
-                    .gap_3()
-                    .items_center()
-                    .child(cover(&self.state, Some(track), 72.0, cx))
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .child(
-                                div()
-                                    .truncate()
-                                    .font_semibold()
-                                    .child(SharedString::from(track.title.clone())),
-                            )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_sm()
-                                    .text_color(muted)
-                                    .child(SharedString::from(track.artist.clone())),
-                            ),
-                    ),
+                div()
+                    .truncate()
+                    .font_semibold()
+                    .when(height >= 150.0, |title| title.text_2xl())
+                    .child(SharedString::from(track.title.clone())),
             )
-            .child(Progress::new("dashboard-progress").value(percent))
+            .child(
+                div()
+                    .truncate()
+                    .text_sm()
+                    .text_color(muted)
+                    .child(SharedString::from(track.artist.clone())),
+            )
+            .when(height >= 170.0, |info| {
+                info.child(div().truncate().text_sm().text_color(muted).child(t!(
+                    "music-requested-by",
+                    name = requested_by(&playing.entry)
+                )))
+            })
+            .when(height >= 90.0, |info| {
+                info.child(Progress::new("dashboard-progress").value(percent))
+            })
+            .when(height >= 130.0, |info| {
+                info.child(
+                    h_flex()
+                        .justify_between()
+                        .text_xs()
+                        .text_color(muted)
+                        .child(track_clock(elapsed))
+                        .child(track_clock(track.duration)),
+                )
+            })
             .child(
                 h_flex()
-                    .justify_center()
                     .gap_2()
+                    .items_center()
                     .child(pressable(
                         "press-dashboard-pause",
                         Button::new("dashboard-pause")
@@ -555,8 +716,33 @@ impl DashboardView {
                                     log::warn!("interfaz: no se pudo saltar: {error}");
                                 }
                             }),
-                    )),
-            )
+                    ))
+                    .when(info_width >= 240.0, |controls| {
+                        controls
+                            .child(
+                                Icon::new(if volume == 0 {
+                                    CatalogIcon::VolumeX
+                                } else {
+                                    CatalogIcon::Volume2
+                                })
+                                .size_4()
+                                .text_color(muted),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .child(Slider::new(&self.volume)),
+                            )
+                            .child(div().w(px(40.0)).text_sm().child(format!("{volume}%")))
+                    }),
+            );
+        h_flex()
+            .size_full()
+            .gap_4()
+            .items_center()
+            .child(cover(&self.state, Some(track), art, cx))
+            .child(info)
             .into_any_element()
     }
 
@@ -678,7 +864,6 @@ impl Render for DashboardView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let mut platforms = Some(self.platforms(cx));
         let menu = self.panels_menu(cx);
-        let cx: &App = cx;
         let narrow = window.viewport_size().width < px(NARROW);
         let mut grid = grid_layout("dashboard-grid", &self.grid, cx)
             .accessibility_label(t!("nav-dashboard"))
@@ -702,6 +887,7 @@ impl Render for DashboardView {
                 _ => self.top_commands(cx),
             };
             let (icon, title) = panel_kind(id);
+            let content = Self::measured(id, content, cx);
             grid = grid.item(panel(&self.grid, id, icon, title, content, cx));
         }
         let grid = grid.when(narrow, |grid| grid.reflow(1));
@@ -738,6 +924,13 @@ impl Render for DashboardView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn el_resumen_reduce_columnas_al_estrecharse() {
+        assert_eq!(summary_columns(800.0), 4);
+        assert_eq!(summary_columns(300.0), 2);
+        assert_eq!(summary_columns(150.0), 1);
+    }
 
     #[test]
     fn el_porcentaje_no_divide_por_cero() {

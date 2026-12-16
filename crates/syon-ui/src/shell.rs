@@ -240,7 +240,7 @@ impl Shell {
         let dashboard = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             let shell = cx.weak_entity();
-            cx.new(|cx| DashboardView::new(state, shell, bridge, cx))
+            cx.new(|cx| DashboardView::new(state, shell, bridge, window, cx))
         };
         let logs = {
             let path = info.paths.log_file();
