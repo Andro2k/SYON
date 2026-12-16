@@ -2,14 +2,14 @@
 
 ## Contexto
 
-Segundo grupo del [diseño 025](../designs/025-widgets-de-datos.md), pedido por el autor con dos imágenes de referencia.
+Segundo grupo del [diseño 026](../designs/026-widgets-de-datos.md), pedido por el autor con dos imágenes de referencia.
 
 ## Cambios por capa
 
 - Adaptador (`syon-overlay-http`): tarjeta formal `fcard` y cajas `px` en `base.css`; funciones de pixel art en
   `common.js`; encuesta y chatters con la tarjeta formal (`?style=dark` la pone negra); marcador y muertes con caja de
   pixel art, icono de trofeo o calavera y cifras de cuadrados SVG que rebotan al cambiar.
-- Documentos: diseño 025 y estado.
+- Documentos: diseño 026 y estado.
 
 ## Parches
 
