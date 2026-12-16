@@ -6,7 +6,7 @@ probar**, a petición del autor, y lo verifica él.
 ## Contexto
 
 Al aplicar los parches de P76 (riel de iconos), `cargo run -p syon ui` falló con E0432 (`crate::shell::Wiring`) y E0308 (`SpikeView::new` pedía
-`Option<String>` y recibía `Engine`): P76 sustituyó `shell.rs` por una versión anterior a la pantalla de conexiones (WT-0.9.0_09). Después, el
+`Option<String>` y recibía `Engine`): P76 sustituyó `shell.rs` por una versión anterior a la pantalla de conexiones (WT-0.9.0_100). Después, el
 autor pidió pasar todos los textos de la interfaz por `rust-i18n` (D5 del [diseño 016](../designs/016-interfaz-gpui-kit.md)). Entre medias el
 autor cambió el chat (WT-0.9.0_12) y la barra lateral, así que el i18n se rehízo sobre ese código.
 
