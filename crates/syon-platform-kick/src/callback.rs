@@ -2,6 +2,8 @@ use crate::{error::OAuthError, frames::KickChannelIds};
 use reqwest::Url;
 use serde_json::{Value, json};
 use std::{collections::HashMap, time::Duration};
+use syon_app::{AuthPage, auth_page};
+use syon_domain::Platform;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -48,29 +50,17 @@ pub(crate) fn parse_callback(request: &str, expected_path: &str, expected_state:
     }
 }
 
-const CHANNEL_SYNC_HTML: &str = r#"<!doctype html>
-<meta charset="utf-8">
-<title>SYON · Kick</title>
-<style>
-  body { font-family: system-ui, sans-serif; max-width: 520px; margin: 48px auto; padding: 0 16px; color: #e5e7eb; background: #111827; }
-  a { color: #53fc18; }
-  textarea { width: 100%; height: 96px; margin: 8px 0; background: #1f2937; color: #f9fafb; border: 1px solid #374151; border-radius: 6px; padding: 8px; }
-  button { padding: 8px 14px; border-radius: 6px; border: 0; cursor: pointer; font-weight: 600; margin-right: 8px; }
-  #save { background: #53fc18; color: #0b0e0f; }
-  #skip { background: #374151; color: #e5e7eb; }
-</style>
-<p id="status">Autorización recibida. Completando configuración del canal de Kick...</p>
-<div id="fallback" hidden>
-  <p>Tu navegador bloqueó la lectura directa por CORS. Abre <a id="api-link" target="_blank" rel="noopener">este enlace de Kick</a>, copia todo el texto y pégalo aquí:</p>
-  <textarea id="raw" placeholder='{"id":...,"chatroom":{"id":...}}'></textarea>
-  <div>
-    <button id="save" type="button">Guardar</button>
-    <button id="skip" type="button">Omitir</button>
-  </div>
-</div>
-<script>
+/// Script que la página de autorización ejecuta para leer el canal desde el navegador.
+const CHANNEL_SYNC_SCRIPT: &str = r#"<script>
 (async () => {
-  const status = document.getElementById('status');
+  const el = (id) => document.getElementById(id);
+  const show = (title, detail, status, note) => {
+    el('t').textContent = title;
+    el('d').textContent = detail;
+    el('st').textContent = status;
+    el('n').textContent = note;
+  };
+  const done = () => show('Autorización completada', 'Ya puedes volver a SYON.', 'Autorizada', 'Puedes cerrar esta pestaña');
   const sendIds = async (payload) => {
     await fetch('/auth/channel-ids', {
       method: 'POST',
@@ -90,7 +80,7 @@ const CHANNEL_SYNC_HTML: &str = r#"<!doctype html>
     await new Promise(r => setTimeout(r, 150));
   }
   if (!slug) {
-    status.textContent = 'Listo, ya puedes cerrar esta pestaña.';
+    done();
     return;
   }
   const url = 'https://kick.com/api/v2/channels/' + encodeURIComponent(slug);
@@ -102,42 +92,42 @@ const CHANNEL_SYNC_HTML: &str = r#"<!doctype html>
     const chatroomId = Number(data && data.chatroom && data.chatroom.id);
     if (channelId > 0 && chatroomId > 0) {
       await sendIds({ channel_id: channelId, chatroom_id: chatroomId });
-      status.textContent = '¡Listo! Canal configurado en SYON. Ya puedes cerrar esta pestaña.';
+      done();
       setTimeout(() => window.close(), 600);
       return;
     }
     throw new Error('JSON incompleto');
   } catch (_) {
     document.getElementById('api-link').href = url;
-    document.getElementById('fallback').hidden = false;
-    status.textContent = 'Falta un último paso para registrar el chat de Kick:';
+    document.getElementById('manual').hidden = false;
+    show('Falta un paso', 'Copia el texto del enlace y pégalo aquí.', 'Pendiente', '');
     document.getElementById('save').onclick = async () => {
       try {
         const parsed = JSON.parse(document.getElementById('raw').value);
         const channelId = Number(parsed && parsed.id);
         const chatroomId = Number(parsed && parsed.chatroom && parsed.chatroom.id);
         if (!(channelId > 0 && chatroomId > 0)) {
-          status.textContent = 'El JSON no contiene id y chatroom.id válidos.';
+          el('d').textContent = 'El JSON no contiene id y chatroom.id válidos.';
           return;
         }
         await sendIds({ channel_id: channelId, chatroom_id: chatroomId });
-        document.getElementById('fallback').hidden = true;
-        status.textContent = '¡Listo! Canal configurado en SYON. Ya puedes cerrar esta pestaña.';
+        document.getElementById('manual').hidden = true;
+        done();
         setTimeout(() => window.close(), 600);
       } catch (e) {
-        status.textContent = 'JSON inválido: ' + e.message;
+        el('d').textContent = 'JSON inválido: ' + e.message;
       }
     };
     document.getElementById('skip').onclick = async () => {
       await sendIds({});
-      document.getElementById('fallback').hidden = true;
-      status.textContent = 'Listo, ya puedes cerrar esta pestaña.';
+      document.getElementById('manual').hidden = true;
+      done();
     };
   }
 })();
 </script>"#;
 
-/// Atiende conexiones en `listener` hasta recibir el `code`. Responde una página mínima al
+/// Atiende conexiones en `listener` hasta recibir el `code`. Responde la página de autorización al
 /// navegador y sigue esperando ante peticiones ajenas.
 pub(crate) async fn wait_for_code(
     listener: &TcpListener,
@@ -169,24 +159,22 @@ async fn wait_for_code_inner(
         let (status, body, outcome) = match parse_callback(&request, path, state) {
             Callback::Code(code) => {
                 let html = if sync_channel {
-                    CHANNEL_SYNC_HTML.to_owned()
+                    auth_page(
+                        Platform::Kick,
+                        AuthPage::SyncingChannel,
+                        CHANNEL_SYNC_SCRIPT,
+                    )
                 } else {
-                    "<!doctype html><meta charset=utf-8><p>Listo, ya puedes cerrar esta pestaña.</p>"
-                        .to_owned()
+                    auth_page(Platform::Kick, AuthPage::Received, "")
                 };
                 ("200 OK", html, Some(Ok(code)))
             }
             Callback::Failed(reason) => (
                 "400 Bad Request",
-                "<!doctype html><meta charset=utf-8><p>No se pudo autorizar. Revisa SYON.</p>"
-                    .to_owned(),
+                auth_page(Platform::Kick, AuthPage::Rejected, ""),
                 Some(Err(reason)),
             ),
-            Callback::Unrelated => (
-                "404 Not Found",
-                "<!doctype html><meta charset=utf-8><p>No encontrado.</p>".to_owned(),
-                None,
-            ),
+            Callback::Unrelated => ("404 Not Found", "No encontrado.".to_owned(), None),
         };
         write_http_reply(&mut stream, status, "text/html; charset=utf-8", &body).await;
         match outcome {
