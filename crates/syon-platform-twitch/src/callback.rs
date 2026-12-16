@@ -1,6 +1,8 @@
 use crate::error::OAuthError;
 use reqwest::Url;
 use std::collections::HashMap;
+use syon_app::{AuthPage, auth_page};
+use syon_domain::Platform;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::TcpListener,
@@ -46,7 +48,7 @@ pub(crate) fn parse_callback(request: &str, expected_path: &str, expected_state:
     }
 }
 
-/// Atiende conexiones en `listener` hasta recibir el `code`. Responde una página mínima al
+/// Atiende conexiones en `listener` hasta recibir el `code`. Responde la página de autorización al
 /// navegador y sigue esperando ante peticiones ajenas.
 pub(crate) async fn wait_for_code(
     listener: &TcpListener,
@@ -60,21 +62,20 @@ pub(crate) async fn wait_for_code(
             .read(&mut buffer)
             .await
             .map_err(OAuthError::Callback)?;
-        let (status, message, outcome) =
+        let (status, body, outcome) =
             match parse_callback(&String::from_utf8_lossy(&buffer[..read]), path, state) {
                 Callback::Code(code) => (
                     "200 OK",
-                    "Listo, ya puedes cerrar esta pestaña.",
+                    auth_page(Platform::Twitch, AuthPage::Received, ""),
                     Some(Ok(code)),
                 ),
                 Callback::Failed(reason) => (
                     "400 Bad Request",
-                    "No se pudo autorizar. Revisa SYON.",
+                    auth_page(Platform::Twitch, AuthPage::Rejected, ""),
                     Some(Err(reason)),
                 ),
-                Callback::Unrelated => ("404 Not Found", "No encontrado.", None),
+                Callback::Unrelated => ("404 Not Found", "No encontrado.".to_owned(), None),
             };
-        let body = format!("<!doctype html><meta charset=utf-8><p>{message}</p>");
         let reply = format!(
             "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()

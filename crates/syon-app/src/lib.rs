@@ -3,6 +3,7 @@
 
 #![warn(missing_docs)]
 
+mod auth_page;
 mod avatar_directory;
 mod avatar_fetcher;
 mod avatar_resolver;
@@ -38,6 +39,7 @@ mod webhooks;
 mod widget_layout;
 mod widgets;
 
+pub use auth_page::{AuthPage, auth_page};
 pub use avatar_directory::{
     AvatarDirectory, AvatarLookupError, AvatarLookupFuture, AvatarUrl, MAX_LOOKUP_BATCH,
     is_trusted_avatar_url,

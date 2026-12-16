@@ -280,6 +280,11 @@ impl Shell {
             appearance::apply(&ui, Some(window), cx);
             self.applied_ui = ui;
         }
+        if state.read(cx).raise_window {
+            state.update(cx, |state, _| state.raise_window = false);
+            cx.activate(true);
+            window.activate_window();
+        }
     }
 
     /// Recoge los avisos que dejó el modelo y los muestra como notificaciones de la ventana. Se llama cada vez que el
