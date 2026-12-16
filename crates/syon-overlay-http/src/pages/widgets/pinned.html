@@ -7,25 +7,34 @@
 <style>
 /*BASE_CSS*/
 body{padding:.5rem}
-#box{max-width:32rem}
-#author{font-weight:800;margin-bottom:.2rem}
-#text{overflow-wrap:anywhere;line-height:1.35}
+#box{max-width:32rem;animation:enter .45s cubic-bezier(.2,.9,.3,1.1)}
+.label{display:flex;align-items:center;gap:.4rem;text-transform:uppercase}
+.pin{width:.9rem;height:.9rem;fill:currentColor}
+#author{margin:.35rem 0 .15rem;font-size:1.05rem;font-weight:800}
+#text{font-size:1.45rem;font-weight:500;letter-spacing:-.01em;line-height:1.25;overflow-wrap:anywhere}
+@keyframes enter{from{opacity:0;transform:translateY(1rem) scale(.97)}}
+@media (prefers-reduced-motion:reduce){#box{animation:none}}
 </style>
 </head>
 <body>
-<div id="root"><div id="box" class="card hidden"><div class="label">Mensaje fijado</div><div id="author"></div><div id="text"></div></div></div>
+<div id="root"><div id="box" class="fcard hidden"><div class="label"><svg class="pin" viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 1 15 6.5l-1.4.9-2.3 2.3.4 3.1-1 1-3.2-3.2L3 14.2 1.8 13l3.6-3.6L2.2 6.2l1-1 3.1.4 2.3-2.3z"/></svg>Mensaje fijado</div><div id="author"></div><div id="text"></div></div></div>
 <script>/*COMMON_JS*/</script>
 <script>
 (function () {
   'use strict';
   var O = window.Overlay;
   var box = document.getElementById('box');
+  if (O.params.get('style') === 'dark') box.classList.add('dark');
   O.widget('pinned', 'pinned', function (pinned) {
     // `null` es el evento de retirada: el widget se oculta.
     if (!pinned) { box.classList.add('hidden'); return; }
     document.getElementById('author').textContent = String(pinned.author || '');
     document.getElementById('text').textContent = String(pinned.text || '');
+    // La animación de entrada se repite con cada mensaje nuevo.
+    box.style.animation = 'none';
     box.classList.remove('hidden');
+    void box.offsetWidth;
+    box.style.animation = '';
   });
 })();
 </script>

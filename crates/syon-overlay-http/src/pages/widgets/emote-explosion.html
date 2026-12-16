@@ -7,8 +7,9 @@
 <style>
 /*BASE_CSS*/
 #stage{position:fixed;inset:0;overflow:hidden;pointer-events:none}
-.particle{position:absolute;left:50%;bottom:0;height:3rem;animation:burst var(--ms) ease-out forwards}
-@keyframes burst{0%{transform:translate(-50%,0) scale(.4);opacity:1}100%{transform:translate(calc(-50% + var(--dx)),var(--dy)) scale(1.1) rotate(var(--rot));opacity:0}}
+.particle{position:absolute;left:50%;bottom:-2rem;height:var(--h);opacity:0;animation:burst var(--ms) cubic-bezier(.15,.7,.3,1) var(--d) both}
+@keyframes burst{0%{transform:translate(-50%,0) scale(.3) rotate(0);opacity:0}10%{opacity:1}70%{opacity:1}100%{transform:translate(calc(-50% + var(--dx)),var(--dy)) scale(var(--s)) rotate(var(--rot));opacity:0}}
+@media (prefers-reduced-motion:reduce){.particle{animation-duration:1ms;animation-delay:0s}}
 </style>
 </head>
 <body>
@@ -20,7 +21,10 @@
   var O = window.Overlay;
   var MAX_PARTICLES = 100;
   var LIFETIME_MS = 2200;
+  var MAX_DELAY_MS = 250;
   var stage = document.getElementById('stage');
+
+  function between(min, max) { return min + Math.random() * (max - min); }
 
   O.widget('emote-explosion', 'emote_burst', function (data) {
     if (!data || !Array.isArray(data.emotes)) return;
@@ -29,17 +33,23 @@
     var particles = Math.min(MAX_PARTICLES, Math.max(0, Math.floor(Number(data.particles) || 0)));
     for (var i = 0; i < particles; i++) {
       var image = O.el('img', 'particle');
+      var ms = Math.round(LIFETIME_MS + between(0, 700));
+      var delay = Math.round(between(0, MAX_DELAY_MS));
       image.src = sources[i % sources.length];
       image.alt = '';
+      // Cada partícula sale con su tamaño, retardo, giro y alcance.
+      image.style.setProperty('--h', between(2, 4.5).toFixed(1) + 'rem');
       image.style.setProperty('--dx', Math.round((Math.random() - 0.5) * window.innerWidth * 0.8) + 'px');
-      image.style.setProperty('--dy', '-' + Math.round(window.innerHeight * (0.3 + Math.random() * 0.6)) + 'px');
-      image.style.setProperty('--rot', Math.round((Math.random() - 0.5) * 360) + 'deg');
-      image.style.setProperty('--ms', LIFETIME_MS + 'ms');
+      image.style.setProperty('--dy', '-' + Math.round(window.innerHeight * between(0.35, 0.9)) + 'px');
+      image.style.setProperty('--rot', Math.round((Math.random() - 0.5) * 540) + 'deg');
+      image.style.setProperty('--s', between(0.9, 1.8).toFixed(2));
+      image.style.setProperty('--ms', ms + 'ms');
+      image.style.setProperty('--d', delay + 'ms');
       stage.appendChild(image);
       // Cada partícula se retira sola al terminar su animación.
-      (function (node) {
-        setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, LIFETIME_MS + 100);
-      })(image);
+      (function (node, life) {
+        setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, life);
+      })(image, ms + delay + 100);
     }
   });
 })();

@@ -409,6 +409,21 @@ mod tests {
     }
 
     #[test]
+    fn message_widgets_use_the_formal_card_the_lower_third_and_the_pill() {
+        let pinned = page("widgets/pinned");
+        assert!(pinned.contains("class=\"fcard hidden\""));
+        assert!(pinned.contains("O.params.get('style') === 'dark'"));
+        let shoutout = page("widgets/shoutout");
+        // La salida recorre la entrada al revés y solo se aceptan avatares por https.
+        assert!(shoutout.contains("@keyframes wipe-out"));
+        assert!(shoutout.contains("box.className = 'l3 out'"));
+        assert!(shoutout.contains("url.indexOf('https://') === 0"));
+        let combo = page("widgets/emote-combo");
+        assert!(combo.contains("class=\"pill hidden\""));
+        assert!(combo.contains("box.className = 'pill gone'"));
+    }
+
+    #[test]
     fn emote_explosion_is_bounded_and_only_uses_cdn_images() {
         let explosion = page("widgets/emote-explosion");
         assert!(explosion.contains("var MAX_PARTICLES = 100;"));
