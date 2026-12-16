@@ -41,6 +41,7 @@ anotar una fila «Hecho» nueva, las más antiguas pasan enteras, con su orden, 
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Overlays: mensaje fijado, shoutout y emotes (diseño 027), a petición del autor | En curso (rama ui/design-system; reserva WT-0.9.0_102) | `syon-overlay-http` (`pages/widgets/{pinned,shoutout,emote-combo,emote-explosion}.html`, `pages.rs`), diseño 027, WT-0.9.0_102 | Claude-D |
 | Documentación: separar documentos con número repetido y evitar que vuelva a pasar, a petición del autor | Hecho ([WT-0.9.0_101](walkthroughs/WT-0.9.0_101.md)) | `docs/`, `AGENTS.md`, `xtask/src/docs_check.rs`, WT-0.9.0_101 | Claude-B |
 | Overlays: widgets de datos ([diseño 026](designs/026-widgets-de-datos.md)), a petición del autor | Pausado (Claude-D) ([WT-0.9.0_99](walkthroughs/WT-0.9.0_99.md)): encuesta, marcador, muertes y chatters hechos; faltan mensaje fijado, shoutout y los dos de emotes | `syon-overlay-http` (`pages/{base.css,common.js}`, `pages/widgets/{poll,score,deaths,chatters}.html`, `pages.rs`), diseño 026, WT-0.9.0_99 | Claude-D |
 | Voz: pantalla de Voz con tarjetas iguales en los tres motores y un solo aviso ([diseño 025](designs/025-pantalla-de-voz.md)), a petición del autor | Hecho ([WT-0.9.0_93](walkthroughs/WT-0.9.0_93.md)); falta compilar y probar | `crates/syon-ui/src/views/voice.rs`, `crates/syon-ui/src/assets.rs`, `assets/i18n/es/voice.ftl` | Claude-B |
