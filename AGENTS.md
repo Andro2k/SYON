@@ -9,6 +9,7 @@ para cualquier persona o herramienta que cambie el repositorio.
 
 ## Dónde está cada cosa
 
+- [Guía de desarrollo](docs/desarrollo.md): entorno, herramientas, pruebas y despliegue.
 - [Visión](docs/00-vision.md), [roadmap](docs/roadmap.md) y
   [paridad con MiniKick](docs/requirements/paridad.md): qué se construye y en qué orden.
 - [ADR](docs/adr/README.md): decisiones ya tomadas. No se contradicen sin otro ADR.
