@@ -41,6 +41,7 @@ anotar una fila «Hecho» nueva, las más antiguas pasan enteras, con su orden, 
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Widgets: aplicar sus ajustes en vivo (activar, comandos y explosión), a petición del autor | En curso (rama ui/design-system; reserva WT-0.9.0_106) | `syon-engine` (`widgets.rs`, `overlay.rs`, `engine.rs`, `settings_loading.rs`), `syon-ui` (`bridge.rs`, `views/widgets.rs`), `assets/i18n/es/widgets.ftl`, WT-0.9.0_106 | Claude-D |
 | Documentación: actualizar los README y escribir la guía de desarrollo, a petición del autor | Hecho ([WT-0.9.0_105](walkthroughs/WT-0.9.0_105.md)) | `README.md`, `crates/*/README.md`, `docs/desarrollo.md`, `docs/deps.md`, `AGENTS.md`, WT-0.9.0_105 | Claude-B |
 | Overlays: mensaje fijado, shoutout y emotes ([diseño 027](designs/027-widgets-de-mensajes.md)), a petición del autor | Hecho ([WT-0.9.0_102](walkthroughs/WT-0.9.0_102.md)); falta compilar y probar | `syon-overlay-http` (`pages/widgets/{pinned,shoutout,emote-combo,emote-explosion}.html`, `pages.rs`), diseño 027, WT-0.9.0_102 | Claude-D |
 | Documentación: separar documentos con número repetido y evitar que vuelva a pasar, a petición del autor | Hecho ([WT-0.9.0_101](walkthroughs/WT-0.9.0_101.md)) | `docs/`, `AGENTS.md`, `xtask/src/docs_check.rs`, WT-0.9.0_101 | Claude-B |
