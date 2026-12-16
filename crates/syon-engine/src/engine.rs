@@ -576,15 +576,13 @@ impl Engine {
             &self.voice_library,
             &self.voice_choices,
         );
-        if self.settings.tts.read_chat || self.settings.tts.use_command {
-            service.read_chat(
-                self.runtime.handle(),
-                &self.bus,
-                self.tts_settings.subscribe(),
-                self.chat_settings.subscribe(),
-                self.chat.clone(),
-            );
-        }
+        service.read_chat(
+            self.runtime.handle(),
+            &self.bus,
+            self.tts_settings.subscribe(),
+            self.chat_settings.subscribe(),
+            self.chat.clone(),
+        );
         let handle = service.handle();
         self.tts = Some(service);
         self.link_ducking();

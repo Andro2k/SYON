@@ -395,7 +395,8 @@ impl TtsService {
             while let Some(event) = receiver.recv().await {
                 let text = {
                     let tts = tts.borrow();
-                    if !tts.read_chat && !tts.use_command {
+                    // `[tts] enabled` decide si se lee; `use_command`, qué se lee.
+                    if !tts.enabled {
                         continue;
                     }
                     let chat = chat.borrow();
@@ -1277,7 +1278,7 @@ mod tests {
     fn el_consumidor_lee_solo_el_chat_que_pasa_el_filtro() {
         let mut f = fixture("chat", 8);
         let bus = EventBus::new();
-        let tts = watch::channel(tts_with(|t| t.read_chat = true)).1;
+        let tts = watch::channel(tts_with(|t| t.enabled = true)).1;
         let chat = watch::channel(ChatSettings::default()).1;
         f.service.read_chat(
             f.runtime.handle(),
@@ -1362,7 +1363,7 @@ mod tests {
         let mut f = fixture("propios", 8);
         let bus = EventBus::new();
         let tts = watch::channel(tts_with(|t| {
-            t.read_chat = true;
+            t.enabled = true;
             t.read_own_messages = true;
         }))
         .1;

@@ -123,7 +123,8 @@ impl Default for ChatSettings {
 pub struct TtsSettings {
     /// Enciende la voz.
     pub enabled: bool,
-    /// Lee en voz alta el chat que pase el filtro.
+    /// Sin efecto desde WT-0.9.0_95: el chat se lee con la voz activada. Se conserva para no invalidar
+    /// los `settings.toml` existentes.
     pub read_chat: bool,
     /// Lee solo lo que se pida con `!tts <texto>`, en lugar de todo el chat.
     pub use_command: bool,
