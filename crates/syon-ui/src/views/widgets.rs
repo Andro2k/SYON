@@ -2,8 +2,8 @@
 //! pantalla con su configuración y una vista previa dibujada con componentes nativos (D4 del diseño 016).
 //!
 //! La vista solo convierte el texto de los campos en `OverlaySettings` y se lo entrega al engine, que valida los rangos y
-//! guarda `settings.toml`. Esa conversión, la lista de sugerencias y los valores iniciales se prueban sin GPUI. El
-//! servidor de overlays y los widgets leen sus ajustes al arrancar: lo guardado se aplica al reiniciar SYON.
+//! guarda `settings.toml`. Esa conversión, la lista de sugerencias y los valores iniciales se prueban sin GPUI. Los
+//! widgets se aplican en vivo al guardar; el servidor de overlays lee su puerto y su token al arrancar.
 
 use crate::i18n::t;
 use crate::press::pressable;

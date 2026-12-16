@@ -24,6 +24,7 @@ use crate::{
     updates::Updates,
     voices::Voices,
     webhooks::{WebhookService, WebhookStats, WebhookTestReport, load_endpoints, send_test},
+    widgets::WidgetLive,
 };
 use std::{
     error::Error,
@@ -69,6 +70,8 @@ pub struct Engine {
     /// Presente mientras el conector de Kick esté registrado.
     pub(crate) kick_session: Option<KickSession>,
     chat_settings: watch::Sender<ChatSettings>,
+    /// Ajustes de widgets que se aplican en vivo al guardar `[overlay]`.
+    pub(crate) widget_settings: watch::Sender<WidgetLive>,
     tts_settings: watch::Sender<TtsSettings>,
     reward_catalogs: RewardCatalogs,
     chat_worker: Option<tokio::task::JoinHandle<()>>,
@@ -232,6 +235,10 @@ impl Engine {
         let chat = SenderRegistry::default();
         let (chat_settings, _) = watch::channel(loaded.settings.chat.clone());
         let (tts_settings, _) = watch::channel(loaded.settings.tts.clone());
+        let (widget_settings, _) = watch::channel::<WidgetLive>((
+            loaded.settings.overlay.widgets.clone(),
+            loaded.settings.overlay.emote_explosion.clone(),
+        ));
         let chat_worker = (!loaded.settings.chat.commands.is_empty())
             .then(|| spawn_chat_worker(&runtime, &bus, &chat, chat_settings.subscribe()));
         let voice_choices = VoiceChoices::new(&loaded.settings.tts);
@@ -268,6 +275,7 @@ impl Engine {
             ChatHandle::new(chat.clone(), runtime.handle().clone()),
             chat_settings.subscribe(),
             avatars.clone(),
+            widget_settings.subscribe(),
         );
         // Con servidor, las alertas van a las pantallas; sin él (desactivado o con el puerto ocupado)
         // solo se registran.
@@ -303,6 +311,7 @@ impl Engine {
             chat,
             kick_session: None,
             chat_settings,
+            widget_settings,
             tts_settings,
             reward_catalogs: RewardCatalogs::default(),
             chat_worker,

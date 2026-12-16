@@ -78,7 +78,23 @@ pub(crate) struct WidgetState {
     builtin_cooldowns: BuiltinCooldowns,
 }
 
+/// Ajustes de widgets que se pueden cambiar con SYON abierto: los activos, sus comandos y la explosión.
+pub(crate) type WidgetLive = (OverlayWidgetsSettings, OverlayExplosionSettings);
+
 impl WidgetState {
+    /// Aplica ajustes nuevos sin tocar los contadores, el cronómetro ni el temporizador. Devuelve la
+    /// visibilidad de cada widget, para que las pantallas abiertas se enteren de cuáles están activos.
+    pub(crate) fn reconfigure(&mut self, live: WidgetLive) -> Vec<WidgetEvent> {
+        (self.widgets, self.explosion) = live;
+        Widget::ALL
+            .iter()
+            .map(|&widget| WidgetEvent::Visibility {
+                widget,
+                visible: self.widgets.is_enabled(widget),
+            })
+            .collect()
+    }
+
     /// Crea el estado con lo que había guardado.
     pub(crate) fn new(settings: &Settings, persistent: WidgetPersistentState, now_ms: i64) -> Self {
         Self {
@@ -818,6 +834,7 @@ impl WidgetService {
         chat: ChatHandle,
         settings: &Settings,
         rules: watch::Receiver<ChatSettings>,
+        mut live: watch::Receiver<WidgetLive>,
     ) -> Self {
         let (persistent, persist) = match store.load() {
             Ok(state) => (state, true),
@@ -839,6 +856,7 @@ impl WidgetService {
             let mut tick = tokio::time::interval(FLUSH_INTERVAL);
             tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
             let mut save_failing = false;
+            let mut live_open = true;
             loop {
                 tokio::select! {
                     event = receiver.recv() => {
@@ -863,6 +881,17 @@ impl WidgetService {
                         }
                         if reaction.save && persist {
                             save(store.as_ref(), &state, &mut save_failing);
+                        }
+                    }
+                    changed = live.changed(), if live_open => {
+                        // Con el emisor cerrado no habrá más cambios; el bus se sigue atendiendo.
+                        if changed.is_err() {
+                            live_open = false;
+                            continue;
+                        }
+                        let settings = live.borrow_and_update().clone();
+                        for event in state.reconfigure(settings) {
+                            publish(publisher.as_ref(), event);
                         }
                     }
                     _ = tick.tick() => {
@@ -1739,6 +1768,13 @@ mod tests {
         fn count(&self) -> usize {
             self.seen.lock().unwrap().len()
         }
+
+        fn saw_visibility(&self, widget: Widget, visible: bool) -> bool {
+            self.seen.lock().unwrap().iter().any(|event| {
+                matches!(event, WidgetEvent::Visibility { widget: w, visible: v }
+                    if *w == widget && *v == visible)
+            })
+        }
     }
 
     /// Almacén en memoria **solo de prueba** que cuenta los guardados.
@@ -1795,6 +1831,7 @@ mod tests {
         recorder: Arc<Recorder>,
         store: Arc<MemoryStore>,
         sent: Arc<Mutex<Vec<String>>>,
+        live: watch::Sender<WidgetLive>,
         _service: WidgetService,
     }
 
@@ -1806,6 +1843,7 @@ mod tests {
         let sent = Arc::new(Mutex::new(Vec::new()));
         let registry = SenderRegistry::default();
         registry.add_sender(Arc::new(FakeSender { sent: sent.clone() }));
+        let live = watch::channel(live_settings(&settings())).0;
         let service = WidgetService::start(
             runtime.handle(),
             &bus,
@@ -1814,6 +1852,7 @@ mod tests {
             ChatHandle::new(registry, runtime.handle().clone()),
             &settings(),
             watch::channel(ChatSettings::default()).1,
+            live.subscribe(),
         );
         Harness {
             _runtime: runtime,
@@ -1821,8 +1860,44 @@ mod tests {
             recorder,
             store,
             sent,
+            live,
             _service: service,
         }
+    }
+
+    fn live_settings(settings: &Settings) -> WidgetLive {
+        (
+            settings.overlay.widgets.clone(),
+            settings.overlay.emote_explosion.clone(),
+        )
+    }
+
+    #[test]
+    fn reconfigure_reports_the_visibility_of_every_widget() {
+        let mut state = state();
+        let mut live = live_settings(&settings());
+        live.0.enabled = vec![Widget::Poll];
+        let events = state.reconfigure(live);
+        assert_eq!(events.len(), Widget::ALL.len());
+        for event in events {
+            let WidgetEvent::Visibility { widget, visible } = event else {
+                panic!("solo debe informar de la visibilidad");
+            };
+            assert_eq!(visible, widget == Widget::Poll, "{widget:?}");
+        }
+    }
+
+    #[test]
+    fn saved_widget_settings_reach_the_running_service() {
+        let h = harness(MemoryStore::default());
+        let mut live = live_settings(&settings());
+        live.0.enabled = vec![Widget::Poll];
+        h.live.send_replace(live);
+        wait_until(
+            || h.recorder.saw_visibility(Widget::Stopwatch, false),
+            "el widget desactivado deja de verse",
+        );
+        assert!(h.recorder.saw_visibility(Widget::Poll, true));
     }
 
     fn live_command(text: &str) -> Event {

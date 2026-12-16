@@ -2,9 +2,12 @@
 //! consumidor del chat, y puentea las alertas de recompensas hacia él (diseño 009, secciones 5 y 8).
 
 use crate::{
-    AppPaths, ChatHandle, EventBus, OverlayTokenFileError, avatars::AvatarService,
-    load_or_create_overlay_token, overlay_chat::OverlayChatService,
-    settings_loading::read_settings, widgets::WidgetService,
+    AppPaths, ChatHandle, EventBus, OverlayTokenFileError,
+    avatars::AvatarService,
+    load_or_create_overlay_token,
+    overlay_chat::OverlayChatService,
+    settings_loading::read_settings,
+    widgets::{WidgetLive, WidgetService},
 };
 use std::{net::SocketAddr, sync::Arc};
 use syon_app::{
@@ -98,6 +101,7 @@ impl OverlayRuntime {
         chat_handle: ChatHandle,
         rules: watch::Receiver<ChatSettings>,
         avatars: AvatarService,
+        widgets_live: watch::Receiver<WidgetLive>,
     ) -> Option<Self> {
         if !settings.overlay.enabled {
             log::info!("engine: overlay desactivado en los ajustes");
@@ -147,6 +151,7 @@ impl OverlayRuntime {
             chat_handle,
             settings,
             rules,
+            widgets_live,
         );
         Some(Self {
             _chat: chat,

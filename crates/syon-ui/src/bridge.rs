@@ -874,8 +874,8 @@ impl EngineBridge {
         self.save_settings("interfaz", |engine| engine.save_ui(ui))
     }
 
-    /// Guarda la sección `[overlay]` (widgets y apariencia) y avisa igual que [`Self::save_commands`]. El servidor y los
-    /// widgets la leen al arrancar: lo guardado se aplica al reiniciar SYON.
+    /// Guarda la sección `[overlay]` (widgets y apariencia) y avisa igual que [`Self::save_commands`]. Los widgets, el
+    /// chat y la música se aplican en vivo; el servidor la lee al arrancar.
     pub fn save_overlay(&self, overlay: OverlaySettings) -> io::Result<()> {
         self.save_settings("overlays", |engine| engine.save_overlay(overlay))
     }
