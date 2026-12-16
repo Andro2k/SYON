@@ -201,6 +201,23 @@ Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `carg
     El último campo es `concluido` o `parcial: <qué falta y dónde está anotado>`. Si el encargo dice que otra
     persona integra el walkthrough, la firma va en el mensaje final.
 
+## Numeración y documentos únicos
+
+Valen para walkthroughs, diseños, ADR y pendientes (`P#`).
+
+1. **Antes de tomar un número**, `git fetch --all --prune` y busca el mayor en **todas** las ramas remotas, no solo en
+   la tuya, y en las reservas de `docs/estado.md`. Toma el siguiente.
+2. **Un documento nuevo es un archivo nuevo.** Si la ruta ya existe, el número está ocupado: no la sobrescribas ni
+   escribas debajo, aunque el archivo parezca incompleto u obsoleto.
+3. **Si `git am`, `merge` o `rebase` chocan** porque dos ramas crearon el mismo número, conserva el que ya está en
+   `origin/master`, renumera el tuyo y corrige sus enlaces. Nunca resuelvas pegando los dos contenidos ni quedándote
+   con uno solo.
+4. **Un archivo, un documento, un título `# `.**
+5. **Una fila por frente y por pendiente** en `docs/estado.md`: antes de añadirla, busca la que ya exista y edítala.
+6. `cargo xtask docs-check` comprueba las reglas 4 y 5 para los `P#`, y que no se repita el número de un diseño o ADR.
+   No detecta un documento sobrescrito: revisa `git diff --stat` y confirma que un walkthrough nuevo sale como archivo
+   creado, no modificado.
+
 ## Referencias externas
 
 [Sonora](https://github.com/sonorahq/sonora) se usa como referencia de diseño. Su
