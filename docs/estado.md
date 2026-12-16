@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 2026-12-14. Se actualiza en el mismo parche que completa un paso del
+Última actualización: 2026-12-16. Se actualiza en el mismo parche que completa un paso del
 plan (regla 7 de [AGENTS.md](../AGENTS.md)), para que cualquier persona o IA pueda retomar
 el trabajo sin depender de una conversación.
 
@@ -52,7 +52,6 @@ anotar una fila «Hecho» nueva, las más antiguas pasan enteras, con su orden, 
 | Distribución (F10): versión única, instalador de Windows y workflows de release, a petición del autor | Hecho ([WT-0.10.0_02](walkthroughs/WT-0.10.0_02.md)); falta probarlo en Windows | `Cargo.toml` de la raíz y de los crates (solo la versión), `Cargo.lock`, `xtask/`, `packaging/`, `.github/workflows/release.yml` y `modelo-voz.yml`, `README.md` y la documentación de F10 | Claude-B |
 | Distribución (F10): diseño 020 y ADR-0050 (instalador con Inno Setup y actualizador propio), a petición del autor | Hecho ([WT-0.10.0_01](walkthroughs/WT-0.10.0_01.md)): solo documentos; aceptado por el autor | `docs/designs/020-distribucion.md`, `docs/adr/0050-instalador-inno-setup-y-actualizador-propio.md`, sus índices, `docs/estado.md` (solo mis filas y la de F10) y `docs/walkthroughs/WT-0.10.0_01.md` | Claude-B |
 | Distribución (F10): buscar actualizaciones desde Ajustes, a petición del autor | Hecho ([WT-0.10.0_03](walkthroughs/WT-0.10.0_03.md)); falta compilar y probar | `syon-app` (`update.rs`), `syon-update-github`, `syon-engine` (`updates.rs`), `syon-ui` (Ajustes), `xtask` (`arch_check.rs`) | Claude-B |
-| Distribución (F10): diseño 019 y ADR-0050 (instalador con Inno Setup y actualizador propio), a petición del autor | Hecho ([WT-0.10.0_01](walkthroughs/WT-0.10.0_01.md)): solo documentos; el autor decide D1 a D8 (P102) | `docs/designs/019-distribucion.md`, `docs/adr/0050-instalador-inno-setup-y-actualizador-propio.md`, sus índices, `docs/estado.md` (solo mis filas y la de F10) y `docs/walkthroughs/WT-0.10.0_01.md` | Claude-B |
 | Interfaz (F9): pantalla de Registro (diseño 019, parches 1 y 2), a petición del autor | Hecho ([WT-0.9.0_77](walkthroughs/WT-0.9.0_77.md)); falta compilar y probar la interfaz | `syon-engine` (`log_reader.rs`), `syon-ui` (vista, barra lateral, textos), `docs/designs/019` | Claude-D |
 | Interfaz (F9), parche 7 del diseño 016, parte del engine de P11 (P71): volver a resolver la identidad de Kick cuando se inicia sesión con otra cuenta con la aplicación en marcha, y pasar con ella el emisor de chat y el catálogo de recompensas a la sesión nueva | En curso | `crates/syon-engine/src/` (`kick_session.rs` nuevo, `engine.rs`, `chat.rs`, `lib.rs`) y sus pruebas, `crates/syon-platform-kick/src/identity.rs` (la celda `OwnUserId` y `resolve_own_user_id`) y su README si hace falta, `docs/designs/007-identidad-propia-de-kick.md` (solo una nota), `docs/estado.md` (solo mis filas, P11 y P71), `docs/pendientes-hechos.md` (solo la fila de P71) y `docs/walkthroughs/WT-0.9.0_07.md` (reservado); no toca `crates/syon-ui/` ni el binario | Claude-D |
 | Comandos, filtros y antispam (F3, parte 2) | Implementado en 5 parches de código; límites corregidos para aplicarse por destino. Confirmado en vivo el 2026-11-28: `!p` responde en Kick y en Twitch una vez por mensaje; sin ver en vivo los roles por insignia | `syon-domain`, `syon-app`, `syon-platform-kick`, `syon-platform-twitch`, `syon-storage-toml`, `syon-engine` | Codex |
@@ -96,7 +95,6 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P105 | Interfaz: la barra lateral se abre según el ancho y la página tiene un ancho máximo centrado ([WT-0.9.0_80](walkthroughs/WT-0.9.0_80.md)); falta verlo en la app | Por probar | Claude-C | |
 | P111 | Panel (antes P106, número repetido): repaso visual, paneles de cuenta y reproductor, y menú «Añadir panel» ([WT-0.9.0_85](walkthroughs/WT-0.9.0_85.md)); falta verlo en la app con las dos cuentas | Por probar | Claude-C | |
 | P109 | Voz: velocidad y pasos en la pantalla, con el tiempo de cada frase en el registro ([WT-0.9.0_86](walkthroughs/WT-0.9.0_86.md)); falta medirlo | Por probar | Claude-C | |
-
 | P110 | Voz: motores de Windows y de Edge ([WT-0.9.0_88](walkthroughs/WT-0.9.0_88.md)); falta probarlos en un Windows con internet y medir el consumo frente a Supertonic | Por probar | Claude-C | [Diseño 022](designs/022-voces-de-windows.md), [ADR-0051](adr/0051-voces-de-windows-como-motor-ligero.md), [ADR-0052](adr/0052-voces-en-linea-de-edge.md) |
 | P112 | Arranque: proveedor de `rustls` para todo el proceso y música activada con SYON abierto ([WT-0.9.0_91](walkthroughs/WT-0.9.0_91.md)); falta comprobarlo arrancando con la música apagada y con solo Twitch | Por probar | Claude-C | |
 
