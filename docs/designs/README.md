@@ -74,3 +74,4 @@ flowchart LR
 | [023](023-overlay-de-musica.md) | Overlay de música | F6 | Aceptado |
 | [022](022-voces-de-windows.md) | Voces de Windows y de Edge como motores alternativos | F4 | Implementado |
 | [024](024-widgets-de-tiempo.md) | Widgets de tiempo | F6 | Aceptado |
+| [025](025-widgets-de-datos.md) | Widgets de datos | F6 | Aceptado |
