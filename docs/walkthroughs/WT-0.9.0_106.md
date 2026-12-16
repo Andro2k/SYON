@@ -18,7 +18,8 @@ WT-0.9.0_82 y WT-0.9.0_86.
 
 ## Parches
 
-0001 reserva, 0002 corrección, 0003 este walkthrough.
+0001 reserva, 0002 corrección, 0003 este walkthrough, 0004 agrupa los canales de ajustes para que clippy acepte
+el número de argumentos.
 
 ## Archivos afectados
 

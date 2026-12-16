@@ -81,6 +81,14 @@ pub(crate) struct WidgetState {
 /// Ajustes de widgets que se pueden cambiar con SYON abierto: los activos, sus comandos y la explosión.
 pub(crate) type WidgetLive = (OverlayWidgetsSettings, OverlayExplosionSettings);
 
+/// Los canales por los que el servicio de widgets se entera de ajustes nuevos con SYON abierto.
+pub(crate) struct WidgetChannels {
+    /// Reglas del chat, de las que solo se leen los comandos integrados.
+    pub(crate) rules: watch::Receiver<ChatSettings>,
+    /// Widgets activos, sus comandos y la explosión.
+    pub(crate) live: watch::Receiver<WidgetLive>,
+}
+
 impl WidgetState {
     /// Aplica ajustes nuevos sin tocar los contadores, el cronómetro ni el temporizador. Devuelve la
     /// visibilidad de cada widget, para que las pantallas abiertas se enteren de cuáles están activos.
@@ -833,9 +841,9 @@ impl WidgetService {
         store: Arc<dyn WidgetStateStore>,
         chat: ChatHandle,
         settings: &Settings,
-        rules: watch::Receiver<ChatSettings>,
-        mut live: watch::Receiver<WidgetLive>,
+        channels: WidgetChannels,
     ) -> Self {
+        let WidgetChannels { rules, mut live } = channels;
         let (persistent, persist) = match store.load() {
             Ok(state) => (state, true),
             Err(error) => {
@@ -1851,8 +1859,10 @@ mod tests {
             store.clone(),
             ChatHandle::new(registry, runtime.handle().clone()),
             &settings(),
-            watch::channel(ChatSettings::default()).1,
-            live.subscribe(),
+            WidgetChannels {
+                rules: watch::channel(ChatSettings::default()).1,
+                live: live.subscribe(),
+            },
         );
         Harness {
             _runtime: runtime,

@@ -24,7 +24,7 @@ use crate::{
     updates::Updates,
     voices::Voices,
     webhooks::{WebhookService, WebhookStats, WebhookTestReport, load_endpoints, send_test},
-    widgets::WidgetLive,
+    widgets::{WidgetChannels, WidgetLive},
 };
 use std::{
     error::Error,
@@ -273,9 +273,11 @@ impl Engine {
             &paths,
             &loaded.settings,
             ChatHandle::new(chat.clone(), runtime.handle().clone()),
-            chat_settings.subscribe(),
+            WidgetChannels {
+                rules: chat_settings.subscribe(),
+                live: widget_settings.subscribe(),
+            },
             avatars.clone(),
-            widget_settings.subscribe(),
         );
         // Con servidor, las alertas van a las pantallas; sin él (desactivado o con el puerto ocupado)
         // solo se registran.
