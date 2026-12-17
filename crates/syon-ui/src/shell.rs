@@ -1,5 +1,5 @@
-//! El armazón de la ventana: una barra de estado arriba, con el botón que despliega la barra lateral y la miga de
-//! pan; debajo, un riel de iconos a la izquierda y el contenido dentro de un marco. Cada destino tiene su vista.
+//! El armazón de la ventana: una barra arriba, con el botón que despliega la barra lateral y la miga de pan, y una
+//! barra de estado abajo; entre ambas, un riel de iconos a la izquierda y el contenido dentro de un marco. Cada destino tiene su vista.
 
 use crate::i18n::t;
 use crate::press::{pressable, pressable_block};
@@ -428,7 +428,6 @@ impl Shell {
                     .child(separator())
                     .child(div().text_color(foreground).child(destination.title())),
             )
-            .right(self.status.clone())
     }
 }
 
@@ -436,6 +435,8 @@ impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let border = cx.theme().border;
         let width = f32::from(window.viewport_size().width);
+        // La barra inferior reparte todo el ancho, menos su relleno.
+        let width_px = px((width - 24.0).max(0.0));
         self.collapsed = self.sidebar_mode.collapsed(width);
         let destination = self.history.current();
         let content = match destination {
@@ -520,6 +521,13 @@ impl Render for Shell {
             .when(client_decorated, |this| this.child(title_bar()))
             .child(self.status_bar(cx))
             .child(div().flex_1().min_h(px(0.0)).child(body))
+            .child(
+                StatusBar::new()
+                    .px_3()
+                    .py_1()
+                    .text_sm()
+                    .left(div().w(width_px).child(self.status.clone())),
+            )
     }
 }
 

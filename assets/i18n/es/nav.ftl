@@ -18,3 +18,5 @@ shell-collapse-sidebar = Plegar la barra lateral
 status-platform = { $platform }: { $state }
 shell-back = Volver a la pantalla anterior
 shell-forward = Ir a la pantalla siguiente
+status-music-paused = En pausa: { $track }
+status-music-idle = No suena nada
