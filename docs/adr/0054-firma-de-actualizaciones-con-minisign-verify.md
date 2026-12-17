@@ -11,7 +11,8 @@ instalador descargado lo publicó el autor.
 ## Decisión
 
 `syon-update-github` usa `minisign-verify` (`=0.3.0`), que solo verifica. La clave privada la guarda el autor y la
-pública se le entrega al adaptador al construirlo. No se admiten firmas del formato antiguo.
+pública se le entrega al adaptador al construirlo. No se admiten firmas del formato antiguo. La clave es Ed25519 (`-E`): `minisign` 2 genera por defecto claves
+SLH-DSA, que esta versión de `minisign-verify` no lee.
 
 ## Alternativas consideradas
 
@@ -20,5 +21,5 @@ pública se le entrega al adaptador al construirlo. No se admiten firmas del for
 
 ## Consecuencias
 
-- Publicar requiere un paso manual: `minisign -S -m SHA256SUMS` y adjuntar `SHA256SUMS.minisig` al borrador.
+- Publicar requiere un paso manual: `minisign -S -E -m SHA256SUMS` y adjuntar `SHA256SUMS.minisig` al borrador.
 - Perder la clave privada obliga a publicar una versión con otra clave, que habrá que instalar a mano.

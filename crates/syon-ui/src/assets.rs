@@ -53,7 +53,8 @@ icon_assets!(
         Copy,
         ListPlus,
         Trash,
-        Download
+        Download,
+        Music
     ]
 );
 
@@ -139,6 +140,7 @@ mod tests {
             "icons/list-plus.svg",
             "icons/trash.svg",
             "icons/download.svg",
+            "icons/music.svg",
         ] {
             let bytes = AppAssets.load(path).expect("la carga no falla");
             assert!(bytes.is_some_and(|bytes| !bytes.is_empty()), "{path}");
