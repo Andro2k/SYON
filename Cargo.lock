@@ -8274,7 +8274,7 @@ dependencies = [
 
 [[package]]
 name = "syon"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "crossterm",
  "embed-resource",
@@ -8291,14 +8291,14 @@ dependencies = [
 
 [[package]]
 name = "syon-app"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "syon-domain",
 ]
 
 [[package]]
 name = "syon-assets-http"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "reqwest 0.13.5",
  "serde_json",
@@ -8309,11 +8309,11 @@ dependencies = [
 
 [[package]]
 name = "syon-domain"
-version = "0.10.0"
+version = "0.10.1"
 
 [[package]]
 name = "syon-engine"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "env_logger",
  "jiff 1.1.1",
@@ -8343,7 +8343,7 @@ dependencies = [
 
 [[package]]
 name = "syon-music-rodio"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "rodio",
  "syon-app",
@@ -8352,7 +8352,7 @@ dependencies = [
 
 [[package]]
 name = "syon-music-youtube"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "log",
  "reqwest 0.13.5",
@@ -8364,7 +8364,7 @@ dependencies = [
 
 [[package]]
 name = "syon-overlay-http"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "axum",
  "futures-util",
@@ -8381,7 +8381,7 @@ dependencies = [
 
 [[package]]
 name = "syon-platform-kick"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -8400,7 +8400,7 @@ dependencies = [
 
 [[package]]
 name = "syon-platform-twitch"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "base64 0.23.1",
  "futures-util",
@@ -8417,7 +8417,7 @@ dependencies = [
 
 [[package]]
 name = "syon-storage-credentials"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "serde",
  "syon-app",
@@ -8427,7 +8427,7 @@ dependencies = [
 
 [[package]]
 name = "syon-storage-sqlite"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "rusqlite",
  "syon-app",
@@ -8436,7 +8436,7 @@ dependencies = [
 
 [[package]]
 name = "syon-storage-toml"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "serde",
  "syon-app",
@@ -8446,7 +8446,7 @@ dependencies = [
 
 [[package]]
 name = "syon-tts-edge"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "edge-tts-rust",
  "log",
@@ -8456,7 +8456,7 @@ dependencies = [
 
 [[package]]
 name = "syon-tts-rodio"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "rodio",
  "syon-app",
@@ -8465,7 +8465,7 @@ dependencies = [
 
 [[package]]
 name = "syon-tts-supertonic"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "log",
  "reqwest 0.13.5",
@@ -8478,7 +8478,7 @@ dependencies = [
 
 [[package]]
 name = "syon-tts-windows"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "log",
  "syon-app",
@@ -8488,7 +8488,7 @@ dependencies = [
 
 [[package]]
 name = "syon-ui"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "fluent-bundle",
  "gpui-kit",
@@ -8503,7 +8503,7 @@ dependencies = [
 
 [[package]]
 name = "syon-update-github"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "minisign-verify",
  "reqwest 0.13.5",
@@ -8514,7 +8514,7 @@ dependencies = [
 
 [[package]]
 name = "syon-webhook-reqwest"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "hmac 0.13.0",
  "reqwest 0.13.5",
@@ -10784,7 +10784,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "serde",
  "serde_json",
