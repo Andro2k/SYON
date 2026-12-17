@@ -7,6 +7,9 @@ solo el nombre de la IA y no se reescriben.
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Overlays: widgets de datos ([diseño 026](designs/026-widgets-de-datos.md)), a petición del autor | Cerrado ([WT-0.9.0_99](walkthroughs/WT-0.9.0_99.md)); falta compilar y probar; los demás widgets, en el [diseño 027](designs/027-widgets-de-mensajes.md) | `syon-overlay-http` (`pages/{base.css,common.js}`, `pages/widgets/{poll,score,deaths,chatters}.html`, `pages.rs`), diseño 026, WT-0.9.0_99 | Claude-D |
+| Comandos, filtros y antispam (F3, parte 2) | Cerrado; confirmado en vivo el 2026-11-28 | `syon-domain`, `syon-app`, `syon-platform-kick`, `syon-platform-twitch`, `syon-storage-toml`, `syon-engine` | Codex |
+| Contraste en vivo de Kick y Twitch (F2) | Cerrado; el autor indicó el 2026-12-17 que no hace falta ver el resto | Nada de código; con la aplicación real | Autor |
 | Voz: pantalla de Voz con tarjetas iguales en los tres motores y un solo aviso ([diseño 025](designs/025-pantalla-de-voz.md)), a petición del autor | Cerrado ([WT-0.9.0_93](walkthroughs/WT-0.9.0_93.md)); falta compilar y probar | `crates/syon-ui/src/views/voice.rs`, `crates/syon-ui/src/assets.rs`, `assets/i18n/es/voice.ftl` | Claude-B |
 | Overlays: widgets de tiempo ([diseño 024](designs/024-widgets-de-tiempo.md)), a petición del autor | Cerrado ([WT-0.9.0_89](walkthroughs/WT-0.9.0_89.md)); falta compilar y probar; los demás widgets, en el [diseño 027](designs/027-widgets-de-mensajes.md) | `syon-overlay-http` (`pages/base.css`, `pages/widgets/{timer,stopwatch,clock}.html`, `pages.rs`), diseño 024, WT-0.9.0_89 | Claude-D |
 | Voz: auditar la creación del motor de Edge fuera del runtime y fijarla con una prueba, a petición del autor | Cerrado ([WT-0.9.0_92](walkthroughs/WT-0.9.0_92.md)); falta compilar y probar | `crates/syon-engine/src/tts.rs` (solo una prueba) | Claude-B |
