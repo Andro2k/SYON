@@ -76,3 +76,4 @@ flowchart LR
 | [025](025-pantalla-de-voz.md) | Pantalla de Voz | F9 | Aceptado |
 | [026](026-widgets-de-datos.md) | Widgets de datos | F6 | Implementado |
 | [027](027-widgets-de-mensajes.md) | Widgets de mensajes y emotes | F6 | Implementado |
+| [028](028-twitch-como-cliente-publico.md) | Twitch como cliente público con PKCE | F10 | Propuesto |
