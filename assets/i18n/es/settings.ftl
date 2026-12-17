@@ -64,3 +64,11 @@ settings-about-ui-title = Interfaz
 settings-about-ui-description = Dibujada con GPUI y los componentes de GPUI Kit.
 settings-about-themes-title = Temas incluidos
 settings-about-themes-description = Catppuccin, Gruvbox y Tokyo Night, tomados de gpui-kit.
+settings-log-group = Registro
+settings-log-description = Cuánto se guarda para poder enviar un informe. Se aplica al reiniciar SYON.
+settings-log-days-title = Conservar
+settings-log-days-option = { $days ->
+    [one] { $days } día
+   *[other] { $days } días
+}
+settings-log-size-title = Tamaño máximo

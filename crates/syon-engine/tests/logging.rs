@@ -25,6 +25,8 @@ fn el_registro_escribe_la_marca_redacta_conserva_cinco_ejecuciones_y_registra_el
         level: LogLevel::Info,
         filter_override: None,
         app_version: "9.9.9".to_owned(),
+        keep_days: 7,
+        max_size_mb: 32,
     };
     init_logging(&paths, &config).unwrap();
     log::info!("kick: access_token=abc123 recibido");

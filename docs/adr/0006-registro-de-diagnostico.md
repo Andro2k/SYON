@@ -16,8 +16,9 @@ escritor de archivo propio.
 
 1. Todos los crates registran con las macros de `log`; solo `syon-engine` inicializa el registro.
 2. Implementación en `syon-engine`: `env_logger` más un escritor propio con un único
-   `syon.log` de 16 MB, que al llenarse pasa a `syon.log.1`; se conservan las últimas 5
-   ejecuciones y cada arranque escribe una línea de marca. Son valores iniciales.
+   `syon.log` que al llenarse pasa a `syon.log.1`; se conservan las ejecuciones de los últimos
+   días y cada arranque escribe una línea de marca. Los días (`[logging].keep_days`, 7) y el tope de los
+   dos archivos juntos (`[logging].max_size_mb`, 32) se pueden cambiar.
 3. Dos filtros: la consola muestra `warn`; el archivo usa `[logging].level` y la variable
    `SYON_LOG` lo reemplaza.
    Excepción: la consola omite un ruido conocido y exacto de GPUI en Windows (ver
@@ -42,9 +43,11 @@ Precisiones tomadas al escribir el parche 6; no cambian la decisión.
   empieza en la columna cero y un texto de chat no puede imitar una marca de arranque.
 - **Marca de arranque:** `logging: syon <versión> iniciado`, con el destino `syon::arranque` y nivel
   `info`. Se escribe siempre, aunque el filtro del archivo sea más estricto, y delimita las ejecuciones.
-- **Ejecuciones:** al abrir el archivo se conservan las 4 ejecuciones anteriores más recientes entre
-  `syon.log.1` y `syon.log` (con la que arranca, 5). Lo que haya antes de la primera marca es el resto de
-  una ejecución cuya marca ya se descartó y cuenta como una. La rotación por tamaño ocurre en la escritura:
+- **Ejecuciones:** al abrir el archivo se descartan las que arrancaron antes del primer día que se
+  conserva, contando hoy. Lo que haya antes de la primera marca es el resto de una ejecución cuya marca
+  ya se descartó y cuenta como una, con la fecha de su primera línea. Cada archivo ocupa como mucho la
+  mitad del tope; los dos ajustes se aplican al arrancar.
+  La rotación por tamaño ocurre en la escritura:
   si el sistema no deja renombrar, se sigue escribiendo en `syon.log` en lugar de perder líneas.
 - **Consola:** siempre `warn`, a `stderr`; `SYON_LOG` solo afecta al archivo.
 - **Redacción:** `redact` oculta con `[REDACTADO]` el valor de las claves cuyo nombre termina en `token`,

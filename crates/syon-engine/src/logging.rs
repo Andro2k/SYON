@@ -23,10 +23,6 @@ use syon_app::{LogLevel, LoggingSettings};
 static INIT_STARTED: AtomicBool = AtomicBool::new(false);
 /// Variable de entorno que reemplaza el filtro del archivo (`SYON_LOG=debug,bus=trace`).
 const FILTER_ENV: &str = "SYON_LOG";
-/// Tamaño a partir del cual `syon.log` pasa a `syon.log.1` (valor inicial, ADR-0006).
-const MAX_LOG_BYTES: u64 = 16 * 1024 * 1024;
-/// Ejecuciones que se conservan, contando la que arranca (valor inicial, ADR-0006).
-const KEPT_RUNS: usize = 5;
 /// Nivel mínimo de la consola.
 const CONSOLE_LEVEL: LevelFilter = LevelFilter::Warn;
 /// Sangría de las líneas de un mensaje de varias líneas: así solo la primera de cada registro
@@ -42,6 +38,10 @@ pub struct LoggingConfig {
     pub filter_override: Option<String>,
     /// Versión de SYON que se anota en la línea de marca de cada arranque.
     pub app_version: String,
+    /// Días de ejecuciones que se conservan, contando el de hoy.
+    pub keep_days: u32,
+    /// Tope en MB de los dos archivos de registro juntos.
+    pub max_size_mb: u32,
 }
 
 impl LoggingConfig {
@@ -51,6 +51,8 @@ impl LoggingConfig {
             level: settings.level,
             filter_override: non_blank(env::var(FILTER_ENV).ok()),
             app_version: app_version.into(),
+            keep_days: settings.keep_days,
+            max_size_mb: settings.max_size_mb,
         }
     }
 }
@@ -109,7 +111,15 @@ pub fn init(paths: &AppPaths, config: &LoggingConfig) -> Result<(), LoggingError
 
 fn install(paths: &AppPaths, config: &LoggingConfig) -> Result<(), LoggingError> {
     let log_file = paths.log_file();
-    let file = RotatingFile::open(&log_file, MAX_LOG_BYTES, KEPT_RUNS - 1).map_err(|source| {
+    // Cada uno de los dos archivos ocupa como mucho la mitad del tope.
+    let max_bytes = u64::from(config.max_size_mb) * 1024 * 1024 / 2;
+    let earlier_days = i64::from(config.keep_days.saturating_sub(1));
+    let today = jiff::ZonedDateTime::now().date();
+    let oldest_day = today
+        .checked_sub(jiff::Span::new().days(earlier_days))
+        .unwrap_or(today)
+        .to_string();
+    let file = RotatingFile::open(&log_file, max_bytes, &oldest_day).map_err(|source| {
         LoggingError::File {
             path: log_file,
             source,
@@ -310,6 +320,8 @@ mod tests {
             level,
             filter_override: filter_override.map(str::to_owned),
             app_version: "0.1.0".to_owned(),
+            keep_days: 7,
+            max_size_mb: 32,
         };
         let redactor = Arc::new(Redactor::new(home.map(Path::new)));
         let logger = DualLogger::new(

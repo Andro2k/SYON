@@ -197,6 +197,14 @@ impl Engine {
         self.save_edited(|settings| settings.music.enabled = enabled)
     }
 
+    /// Guarda la sección `[logging]`. Los días y el tamaño se aplican en el próximo arranque.
+    pub fn save_logging(
+        &mut self,
+        logging: syon_app::LoggingSettings,
+    ) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| settings.logging = logging)
+    }
+
     /// Guarda la sección `[overlay]` (servidor, apariencia y widgets) con las mismas garantías que [`Self::save_ui`].
     /// Los widgets, el chat y la música se aplican en vivo; el servidor (puerto, token) lee sus ajustes al
     /// arrancar y lo guardado se aplica al reiniciar SYON.

@@ -34,6 +34,7 @@ use std::{
     path::{Path, PathBuf},
     rc::Rc,
 };
+use syon_app::LoggingSettings;
 use syon_app::{ConnectionStatus, UiSettings, UpdateStatus};
 use syon_domain::Platform;
 use syon_engine::{AppPaths, PlatformCredentials};
@@ -380,12 +381,34 @@ impl SettingsView {
             }),
         )
         .description(t!("settings-quit-description"));
+        let keep_days = self.logging_item(
+            t!("settings-log-days-title"),
+            [1, 3, 7, 14, 30]
+                .map(|days| (days, t!("settings-log-days-option", days = days)))
+                .to_vec(),
+            |logging| logging.keep_days,
+            |logging, value| logging.keep_days = value,
+        );
+        let max_size = self.logging_item(
+            t!("settings-log-size-title"),
+            [16, 32, 64, 128]
+                .map(|size| (size, format!("{size} MB")))
+                .to_vec(),
+            |logging| logging.max_size_mb,
+            |logging, value| logging.max_size_mb = value,
+        );
         SettingPage::new(t!("settings-page-general"))
             .icon(IconName::Settings)
             .group(
                 SettingGroup::new()
                     .title(t!("settings-window-group"))
                     .items([background, quit]),
+            )
+            .group(
+                SettingGroup::new()
+                    .title(t!("settings-log-group"))
+                    .description(t!("settings-log-description"))
+                    .items([keep_days, max_size]),
             )
             .group(
                 SettingGroup::new()
@@ -412,6 +435,44 @@ impl SettingsView {
                         ),
                     ]),
             )
+    }
+
+    /// Un desplegable sobre un número de `[logging]`.
+    fn logging_item(
+        &self,
+        title: String,
+        options: Vec<(u32, String)>,
+        read: fn(&LoggingSettings) -> u32,
+        write: fn(&mut LoggingSettings, u32),
+    ) -> SettingItem {
+        let choices = options
+            .into_iter()
+            .map(|(value, label)| (value.to_string().into(), label.into()))
+            .collect();
+        let (current, state, bridge) = (
+            self.state.clone(),
+            self.state.clone(),
+            Rc::clone(&self.bridge),
+        );
+        SettingItem::new(
+            title,
+            SettingField::dropdown(
+                choices,
+                move |cx: &App| {
+                    SharedString::from(
+                        read(&current.read(cx).settings.settings.logging).to_string(),
+                    )
+                },
+                move |value: SharedString, cx: &mut App| {
+                    let Ok(value) = value.parse() else { return };
+                    let mut logging = state.read(cx).settings.settings.logging;
+                    write(&mut logging, value);
+                    if let Err(error) = bridge.save_logging(logging) {
+                        log::warn!("ajustes: no se pudo guardar el registro: {error}");
+                    }
+                },
+            ),
+        )
     }
 
     /// Una fila con la ruta de un archivo o carpeta de la aplicación y un botón que la muestra en el explorador.

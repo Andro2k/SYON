@@ -37,6 +37,8 @@ struct SettingsFile {
 #[derive(Serialize)]
 struct LoggingSection {
     level: LevelName,
+    keep_days: u32,
+    max_size_mb: u32,
 }
 
 /// Sección `[twitch]`: solo indica si la plataforma está activada.
@@ -745,6 +747,8 @@ pub(crate) fn render(settings: &Settings) -> Result<String, toml::ser::Error> {
         schema_version: settings.schema_version,
         logging: LoggingSection {
             level: settings.logging.level.into(),
+            keep_days: settings.logging.keep_days,
+            max_size_mb: settings.logging.max_size_mb,
         },
         kick: KickSection {
             enabled: settings.kick.enabled,
@@ -830,6 +834,20 @@ fn logging_section(table: &Table) -> Result<LoggingSettings, String> {
     let mut logging = LoggingSettings::default();
     if let Some(level) = read::<LevelName>(table, &["logging", "level"])? {
         logging.level = level.into();
+    }
+    if let Some(days) = read::<u32>(table, &["logging", "keep_days"])? {
+        if !(1..=365).contains(&days) {
+            return Err(format!("logging.keep_days: {days} está fuera de 1 a 365"));
+        }
+        logging.keep_days = days;
+    }
+    if let Some(size) = read::<u32>(table, &["logging", "max_size_mb"])? {
+        if !(4..=1024).contains(&size) {
+            return Err(format!(
+                "logging.max_size_mb: {size} está fuera de 4 a 1024"
+            ));
+        }
+        logging.max_size_mb = size;
     }
     Ok(logging)
 }
