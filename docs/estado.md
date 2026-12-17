@@ -41,6 +41,7 @@ anotar una fila «Hecho» nueva, las más antiguas pasan enteras, con su orden, 
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Documentación: unificar los estados en «Cerrado» y ordenar las tablas, a petición del autor | En curso | `AGENTS.md`, `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.10.0_07 (reservado) | Claude-C |
 | Documentación: aviso legal, diseño 028 y cierre de P7, P35 y P55, a petición del autor | Hecho ([WT-0.10.0_06](walkthroughs/WT-0.10.0_06.md)) | `docs/aviso-legal.md`, `docs/designs/028-twitch-como-cliente-publico.md`, `docs/designs/README.md`, `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, `README.md`, WT-0.10.0_06 | Claude-C |
 | Distribución (F10): conectar el actualizador (P114), a petición del autor | Hecho ([WT-0.10.0_05](walkthroughs/WT-0.10.0_05.md)); falta compilar y probar | `syon-update-github`, `syon-engine`, `syon-ui`, `packaging/` | Claude-B |
 | Interfaz (F9): barra inferior de estado (P113), a petición del autor | Hecho ([WT-0.10.0_04](walkthroughs/WT-0.10.0_04.md)); falta compilar y probar | `syon-ui` (`shell.rs`, `status.rs`), `assets/i18n` | Claude-B |
