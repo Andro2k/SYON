@@ -7,6 +7,7 @@ solo el nombre de la IA y no se reescriben.
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Overlays: rediseño de música ([diseño 023](designs/023-overlay-de-musica.md)), a petición del autor | Hecho ([WT-0.9.0_98](walkthroughs/WT-0.9.0_98.md)): falta que el autor verifique el selector de tamaño | `syon-overlay-http` (`pages/music.*`, `pages.rs`), diseño 023, WT-0.9.0_97 | Claude-D |
 | Documentación: ordenar `docs/` (frentes cerrados a `frentes-hechos.md`, walkthroughs 81 y 82 separados), a petición del autor | Hecho ([WT-0.9.0_87](walkthroughs/WT-0.9.0_87.md)) | `AGENTS.md`, `docs/estado.md`, `docs/frentes-hechos.md`, `docs/designs/020-distribucion.md`, `docs/designs/README.md`, `docs/walkthroughs/` | Claude-B |
 | Overlays: rediseño del chat ([diseño 021](designs/021-overlay-de-chat.md)), a petición del autor | Hecho ([WT-0.9.0_84](walkthroughs/WT-0.9.0_84.md)): el autor confirma hasta los borrados; falta que verifique los avisos | `syon-app`, `syon-storage-toml`, `syon-overlay-http`, `syon-engine`, `syon-ui`, `assets/i18n` | Claude-D |
 | Distribución (F10): versión única, instalador de Windows y workflows de release, a petición del autor | Hecho ([WT-0.10.0_02](walkthroughs/WT-0.10.0_02.md)); falta probarlo en Windows | `Cargo.toml` de la raíz y de los crates (solo la versión), `Cargo.lock`, `xtask/`, `packaging/`, `.github/workflows/release.yml` y `modelo-voz.yml`, `README.md` y la documentación de F10 | Claude-B |
