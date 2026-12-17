@@ -130,6 +130,11 @@ Los binarios oficiales para Windows estarán disponibles en [GitHub Releases](ht
 El instalador no está firmado, así que Windows puede mostrar un aviso de SmartScreen («Más información» → «Ejecutar de todas formas»).
 
 
+## Aviso
+
+SYON no está afiliado a ninguna plataforma. Antes de usarlo, lee el [aviso sobre las plataformas y los
+datos](docs/aviso-legal.md).
+
 ## Licencia
 
 SYON es software libre bajo la [GNU GPL v3.0 o posterior](LICENSE) ([ADR-0033](docs/adr/0033-licencia-gpl-3-0-or-later.md)).
