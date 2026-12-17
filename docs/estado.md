@@ -41,6 +41,7 @@ anotar una fila «Hecho» nueva, las más antiguas pasan enteras, con su orden, 
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Widgets: encuesta y mensaje fijado de Kick (P24) y top chatters, a petición del autor | En curso (rama ui/design-system; reserva WT-0.9.0_110) | `syon-platform-kick` (`events.rs`), `syon-overlay-http` (`pages/widgets/chatters.html`), WT-0.9.0_110 | Claude-D |
 | Interfaz y distribución: P80, P107, P74 y P106, a petición del autor | Hecho ([WT-0.9.0_109](walkthroughs/WT-0.9.0_109.md)); falta compilar y probar | `syon-ui`, `syon-app`, `syon-update-github`, `syon-engine`, `xtask`, `packaging/`, `assets/i18n`, WT-0.9.0_109 | Claude-B |
 | Widgets: aplicar sus ajustes en vivo (activar, comandos y explosión), a petición del autor | Hecho ([WT-0.9.0_106](walkthroughs/WT-0.9.0_106.md)); falta compilar y probar | `syon-engine` (`widgets.rs`, `overlay.rs`, `engine.rs`, `settings_loading.rs`), `syon-ui` (`bridge.rs`, `views/widgets.rs`), `assets/i18n/es/widgets.ftl`, WT-0.9.0_106 | Claude-D |
 | Documentación: actualizar los README y escribir la guía de desarrollo, a petición del autor | Hecho ([WT-0.9.0_105](walkthroughs/WT-0.9.0_105.md)) | `README.md`, `crates/*/README.md`, `docs/desarrollo.md`, `docs/deps.md`, `AGENTS.md`, WT-0.9.0_105 | Claude-B |
