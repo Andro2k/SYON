@@ -887,6 +887,11 @@ impl Render for WidgetsView {
     }
 }
 
+/// Encabezado de sección en el formulario y el manual del widget.
+fn section(title: String) -> impl IntoElement {
+    div().text_sm().font_semibold().child(title)
+}
+
 /// Segunda pantalla: la configuración de un widget, a la izquierda, y su vista previa, a la derecha.
 struct WidgetDetail {
     widget: Widget,
@@ -1109,7 +1114,6 @@ impl WidgetDetail {
             .sent
             .as_ref()
             .and(self.state.read(cx).settings.reload_error.clone());
-        let section = |title: String| div().text_sm().font_semibold().child(title);
         let rows = self.inputs.iter().map(|(field, input)| {
             v_flex()
                 .gap_1()
