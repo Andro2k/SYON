@@ -1,0 +1,19 @@
+[
+    {
+        "label": "xtask verify",
+        "command": "cargo",
+        "args": ["xtask", "verify"],
+    },
+    {
+        "label": "run syon (.env + time)",
+        "command": "&",
+        "args": [
+            "\"C:/Program Files/Git/usr/bin/bash.exe\"",
+            "-lc",
+            "\"set -a && source .env && set +a && time cargo run -p syon\"",
+        ],
+        "use_new_terminal": false,
+        "allow_concurrent_runs": false,
+        "reveal": "always",
+    },
+]
