@@ -138,6 +138,9 @@ impl OverlayRuntime {
         let _ = server
             .publisher()
             .publish(OverlayEvent::MusicConfig(settings.overlay.music));
+        let _ = server
+            .publisher()
+            .publish(OverlayEvent::WidgetLook(settings.overlay.appearance));
         let widgets = WidgetService::start(
             runtime,
             bus,

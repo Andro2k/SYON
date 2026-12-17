@@ -3,9 +3,10 @@
 use super::{UserFilterSection, parse_role, platform_name, role_name};
 use serde::{Deserialize, Serialize};
 use syon_app::{
-    ChatUserFilter, OverlayAppearanceSettings, OverlayChatFlow, OverlayChatSettings,
+    ChatUserFilter, OverlayAccent, OverlayAppearanceSettings, OverlayChatFlow, OverlayChatSettings,
     OverlayChattersSettings, OverlayComboSettings, OverlayExplosionSettings, OverlayMusicLayout,
-    OverlayMusicSettings, OverlaySettings, OverlayTheme, OverlayWidgetsSettings, Widget,
+    OverlayMusicSettings, OverlaySettings, OverlayTheme, OverlayWidgetStyle,
+    OverlayWidgetsSettings, Widget,
 };
 use syon_domain::Platform;
 
@@ -69,6 +70,8 @@ impl From<&OverlayMusicSettings> for MusicSection {
 struct AppearanceSection {
     theme: String,
     size: i64,
+    widget_style: String,
+    accent: String,
 }
 
 /// Subsección `[overlay.widgets]`.
@@ -208,6 +211,8 @@ impl From<&OverlayAppearanceSettings> for AppearanceSection {
         Self {
             theme: theme_name(settings.theme).into(),
             size: i64::from(settings.size),
+            widget_style: settings.widget_style.id().into(),
+            accent: settings.accent.id().into(),
         }
     }
 }
@@ -332,6 +337,24 @@ impl TryFrom<OverlaySection> for OverlaySettings {
                     )
                 })?,
                 size: bounded(section.appearance.size, 25, 200, "overlay.appearance.size")?,
+                widget_style: OverlayWidgetStyle::ALL
+                    .into_iter()
+                    .find(|style| style.id() == section.appearance.widget_style)
+                    .ok_or_else(|| {
+                        format!(
+                            "overlay.appearance.widget_style: estilo desconocido {}",
+                            section.appearance.widget_style
+                        )
+                    })?,
+                accent: OverlayAccent::ALL
+                    .into_iter()
+                    .find(|accent| accent.id() == section.appearance.accent)
+                    .ok_or_else(|| {
+                        format!(
+                            "overlay.appearance.accent: color desconocido {}",
+                            section.appearance.accent
+                        )
+                    })?,
             },
             widgets: section.widgets.try_into()?,
             emote_explosion: OverlayExplosionSettings {

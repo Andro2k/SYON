@@ -56,6 +56,16 @@ pub(crate) fn encode(event: &OverlayEvent, media: &MediaRegistry) -> Result<Enco
             snapshot_key: None,
             json: chat(line).to_string(),
         },
+        OverlayEvent::WidgetLook(look) => Encoded {
+            topic: Topic::Widgets,
+            snapshot_key: Some("look".to_owned()),
+            json: json!({
+                "type": "widget",
+                "widget": "look",
+                "data": { "style": look.widget_style.id(), "accent": look.accent.hex() },
+            })
+            .to_string(),
+        },
         OverlayEvent::MusicConfig(settings) => Encoded {
             topic: Topic::Music,
             snapshot_key: Some("music_config".to_owned()),
