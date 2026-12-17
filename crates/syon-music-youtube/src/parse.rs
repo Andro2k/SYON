@@ -14,6 +14,15 @@ const PREFERRED_MAX_BITRATE: u64 = 192_000;
 /// Caracteres máximos del motivo que YouTube da cuando no deja reproducir.
 const MAX_REASON_CHARS: usize = 80;
 
+/// El nombre del artista sin el « - Topic» que YouTube añade a los canales que genera por su cuenta.
+fn artist_name(name: &str) -> String {
+    let name = name.trim();
+    match name.strip_suffix(" - Topic") {
+        Some(artist) if !artist.trim().is_empty() => artist.trim_end().to_owned(),
+        _ => name.to_owned(),
+    }
+}
+
 /// La dirección de la miniatura de un vídeo.
 pub(crate) fn thumbnail_url(id: &VideoId) -> String {
     format!("{THUMBNAIL_BASE}/{id}/hqdefault.jpg")
@@ -60,6 +69,7 @@ fn track_from_renderer(renderer: &Value) -> Option<Track> {
     let artist = text_of(&renderer["ownerText"])
         .or_else(|| text_of(&renderer["longBylineText"]))
         .and_then(|text| clean(&text))
+        .map(|text| artist_name(&text))
         .unwrap_or_default();
     Some(Track {
         thumbnail: Some(thumbnail_url(&id)),
@@ -169,6 +179,7 @@ pub(crate) fn parse_player(
     let artist = details["author"]
         .as_str()
         .and_then(clean)
+        .map(|text| artist_name(&text))
         .unwrap_or_default();
     let stream = choose_audio(&response["streamingData"]["adaptiveFormats"], allow_cipher)?;
     Ok(PlayerInfo {
@@ -385,6 +396,17 @@ mod tests {
         json!({ "contents": { "twoColumnSearchResultsRenderer": { "primaryContents": {
             "sectionListRenderer": { "contents": [{ "itemSectionRenderer": { "contents": items } }] }
         } } } })
+    }
+
+    #[test]
+    fn el_artista_pierde_el_sufijo_topic_de_youtube() {
+        assert_eq!(
+            artist_name("Breaking Benjamin - Topic"),
+            "Breaking Benjamin"
+        );
+        assert_eq!(artist_name("Canal"), "Canal");
+        assert_eq!(artist_name("Los - Topic Boys"), "Los - Topic Boys");
+        assert_eq!(artist_name(" - Topic"), "- Topic");
     }
 
     #[test]
