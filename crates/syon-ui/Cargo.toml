@@ -17,5 +17,8 @@ unic-langid.workspace = true
 log.workspace = true
 jiff.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+tray-icon.workspace = true
+
 [lints]
 workspace = true

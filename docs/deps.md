@@ -42,6 +42,7 @@ dependencia.
 | ratatui 0.30 | Interfaz interactiva de terminal (paneles, barra de estado y menú `/` de comandos) exclusivamente en el binario `syon` ([ADR-0032](adr/0032-tui-interactiva-con-ratatui-y-crossterm.md)) | REPL plano sobre `stdin`/`stdout`; `rustyline` | Pre-1.0; licencia MIT, solo en el binario |
 | crossterm 0.29 | Backend de terminal multiplataforma (modo raw, eventos de teclado y pantalla alternativa) para `ratatui`, exclusivamente en `syon` ([ADR-0032](adr/0032-tui-interactiva-con-ratatui-y-crossterm.md)) | `termion` (solo Unix) | Pre-1.0; licencia MIT, solo en el binario |
 | embed-resource `=3.0.12` (solo Windows, como dependencia de compilación de `syon`) | Incrustar `assets/icons/syon.ico` como recurso 1 del ejecutable, que es el que GPUI usa para el icono de la ventana y de la barra de tareas ([ADR-0038](adr/0038-icono-del-ejecutable-en-windows.md)); ya entraba por `gpui-kit` | Un archivo `.rc` compilado a mano con `rc.exe` o `windres` desde `build.rs`; el crate `winresource` | Bajo; licencia MIT. Pide `rc.exe` (MSVC) o `windres` (MinGW) al compilar en Windows; si no hay ninguno, el icono no se incrusta y la compilación sigue |
+| tray-icon 0.27 (solo Windows) | Icono en la bandeja del sistema, solo en `syon-ui` ([ADR-0053](adr/0053-icono-de-bandeja.md)). |
 
 ### Archivos de terceros que no son crates
 

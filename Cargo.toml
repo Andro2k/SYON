@@ -86,6 +86,8 @@ gpui-kit = "=0.13.0"
 # Textos de la interfaz con Fluent (ADR-0040): solo en syon-ui.
 fluent-bundle = "0.16"
 unic-langid = "0.9"
+# Icono en la bandeja de Windows (ADR-0053): solo en syon-ui. Sin sus funciones por defecto, que son de Linux.
+tray-icon = { version = "0.27", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
