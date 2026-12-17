@@ -16,3 +16,5 @@ group-app = Aplicación
 shell-expand-sidebar = Desplegar la barra lateral
 shell-collapse-sidebar = Plegar la barra lateral
 status-platform = { $platform }: { $state }
+shell-back = Volver a la pantalla anterior
+shell-forward = Ir a la pantalla siguiente

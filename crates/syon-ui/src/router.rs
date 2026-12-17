@@ -64,6 +64,61 @@ impl Destination {
     }
 }
 
+/// Pantallas visitadas, para ir atrás y adelante. Visitar una nueva descarta las de adelante.
+#[derive(Debug)]
+pub(crate) struct History {
+    visited: Vec<Destination>,
+    position: usize,
+}
+
+/// Cuántas pantallas se recuerdan como máximo.
+const HISTORY_LIMIT: usize = 50;
+
+impl History {
+    pub(crate) fn new(start: Destination) -> Self {
+        Self {
+            visited: vec![start],
+            position: 0,
+        }
+    }
+
+    /// La pantalla que se está viendo.
+    pub(crate) fn current(&self) -> Destination {
+        self.visited[self.position]
+    }
+
+    /// Va a `destination`; repetir la actual no añade nada.
+    pub(crate) fn visit(&mut self, destination: Destination) {
+        if destination == self.current() {
+            return;
+        }
+        self.visited.truncate(self.position + 1);
+        self.visited.push(destination);
+        if self.visited.len() > HISTORY_LIMIT {
+            self.visited.remove(0);
+        }
+        self.position = self.visited.len() - 1;
+    }
+
+    pub(crate) fn can_go_back(&self) -> bool {
+        self.position > 0
+    }
+
+    pub(crate) fn can_go_forward(&self) -> bool {
+        self.position + 1 < self.visited.len()
+    }
+
+    pub(crate) fn back(&mut self) {
+        self.position = self.position.saturating_sub(1);
+    }
+
+    pub(crate) fn forward(&mut self) {
+        if self.can_go_forward() {
+            self.position += 1;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -77,6 +132,26 @@ mod tests {
             .chain(Destination::CONTENT)
             .chain(APP)
             .collect()
+    }
+
+    #[test]
+    fn el_historial_va_atras_y_adelante_y_una_visita_nueva_corta_lo_de_delante() {
+        let mut history = History::new(Destination::Dashboard);
+        history.visit(Destination::Chat);
+        history.visit(Destination::Chat);
+        history.visit(Destination::Music);
+        history.back();
+        assert_eq!(history.current(), Destination::Chat);
+        assert!(history.can_go_forward());
+        history.visit(Destination::Voice);
+        assert!(!history.can_go_forward());
+        history.back();
+        history.back();
+        history.back();
+        assert_eq!(history.current(), Destination::Dashboard);
+        assert!(!history.can_go_back());
+        history.forward();
+        assert_eq!(history.current(), Destination::Chat);
     }
 
     #[test]

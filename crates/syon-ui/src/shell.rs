@@ -9,7 +9,7 @@ use crate::{
     assets::SYON_MARK,
     bridge::EngineBridge,
     models::UiState,
-    router::Destination,
+    router::{Destination, History},
     status::StatusInfo,
     toasts::{Toast, ToastLevel},
     views::{
@@ -25,7 +25,10 @@ use crate::{
     },
 };
 use gpui_kit::component::{
-    ActiveTheme, Collapsible, Icon, IconName, StyledExt, TitleBar, WindowExt as _, h_flex,
+    ActiveTheme, Collapsible, Disableable as _, Icon, IconName, Sizable as _, StyledExt, TitleBar,
+    WindowExt as _,
+    button::{Button, ButtonVariants as _},
+    h_flex,
     notification::{Notification, NotificationType},
     sidebar::{Sidebar, SidebarGroup, SidebarItem, SidebarMenuItem, SidebarToggleButton},
     status_bar::StatusBar,
@@ -169,7 +172,7 @@ impl SidebarMode {
 
 /// Vista raíz: barra lateral y página.
 pub(crate) struct Shell {
-    destination: Destination,
+    history: History,
     dashboard: Entity<DashboardView>,
     /// Barra lateral plegada a solo iconos en este dibujo.
     collapsed: bool,
@@ -251,7 +254,7 @@ impl Shell {
             cx.new(|cx| SettingsView::new(state, bridge, credentials, info, cx))
         };
         Self {
-            destination: Destination::Dashboard,
+            history: History::new(Destination::Dashboard),
             dashboard,
             collapsed: true,
             sidebar_mode: SidebarMode::default(),
@@ -300,17 +303,22 @@ impl Shell {
     }
 
     pub(crate) fn select(&mut self, destination: Destination, cx: &mut Context<Self>) {
-        self.destination = destination;
-        self.logs.update(cx, |logs, cx| {
-            logs.set_active(destination == Destination::Logs, cx);
-        });
+        self.history.visit(destination);
+        self.show_current(cx);
+    }
+
+    /// Avisa a las vistas de cuál se ve y vuelve a dibujar.
+    fn show_current(&mut self, cx: &mut Context<Self>) {
+        let visible = self.history.current() == Destination::Logs;
+        self.logs
+            .update(cx, |logs, cx| logs.set_active(visible, cx));
         cx.notify();
     }
 
     fn item(&self, destination: Destination, cx: &mut Context<Self>) -> SidebarMenuItem {
         SidebarMenuItem::new(destination.title())
             .icon(icon(destination))
-            .active(self.destination == destination)
+            .active(self.history.current() == destination)
             .on_click(cx.listener(move |this, _, _, cx| this.select(destination, cx)))
     }
 
@@ -350,7 +358,7 @@ impl Shell {
     fn status_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
         let (muted, border, foreground) = (theme.muted_foreground, theme.border, theme.foreground);
-        let destination = self.destination;
+        let destination = self.history.current();
         let collapsed = self.collapsed;
         let separator = || Icon::new(IconName::ChevronRight).size_3().text_color(muted);
         StatusBar::new()
@@ -373,6 +381,34 @@ impl Shell {
                         cx.notify();
                     })),
             ))
+            .left(
+                h_flex()
+                    .gap_1()
+                    .child(
+                        Button::new("history-back")
+                            .ghost()
+                            .small()
+                            .icon(IconName::ArrowLeft)
+                            .accessibility_label(t!("shell-back"))
+                            .disabled(!self.history.can_go_back())
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.history.back();
+                                this.show_current(cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("history-forward")
+                            .ghost()
+                            .small()
+                            .icon(IconName::ArrowRight)
+                            .accessibility_label(t!("shell-forward"))
+                            .disabled(!self.history.can_go_forward())
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.history.forward();
+                                this.show_current(cx);
+                            })),
+                    ),
+            )
             .left(div().w(px(1.0)).h(px(16.0)).bg(border))
             .left(
                 h_flex()
@@ -401,7 +437,8 @@ impl Render for Shell {
         let border = cx.theme().border;
         let width = f32::from(window.viewport_size().width);
         self.collapsed = self.sidebar_mode.collapsed(width);
-        let content = match self.destination {
+        let destination = self.history.current();
+        let content = match destination {
             Destination::Dashboard => div()
                 .size_full()
                 .child(self.dashboard.clone())
@@ -440,7 +477,7 @@ impl Render for Shell {
                 .into_any_element(),
         };
         // Chat y Ajustes reparten ellos su ancho; el resto se centra con un máximo.
-        let content = if matches!(self.destination, Destination::Settings | Destination::Chat) {
+        let content = if matches!(destination, Destination::Settings | Destination::Chat) {
             content
         } else {
             h_flex()
@@ -469,10 +506,7 @@ impl Render for Shell {
                             .flex_1()
                             .min_h(px(0.0))
                             .when(
-                                !matches!(
-                                    self.destination,
-                                    Destination::Settings | Destination::Chat
-                                ),
+                                !matches!(destination, Destination::Settings | Destination::Chat),
                                 |this| this.pt_3(),
                             )
                             .child(content),
