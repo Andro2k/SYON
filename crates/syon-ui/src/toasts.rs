@@ -115,6 +115,13 @@ pub enum Toast {
         /// La versión nueva.
         version: String,
     },
+    /// Se pulsó «Actualizar»: se está bajando el instalador.
+    Updating,
+    /// La actualización falló antes de abrir el instalador.
+    UpdateFailed {
+        /// Por qué.
+        error: String,
+    },
     /// Se creó, editó o eliminó la asociación de una recompensa con su medio.
     RewardChanged {
         /// Plataforma de la recompensa.
@@ -166,9 +173,11 @@ impl Toast {
     /// Tono del aviso.
     pub const fn level(&self) -> ToastLevel {
         match self {
-            Self::Followed { .. } | Self::StreamEnded { .. } | Self::UpdateAvailable { .. } => {
-                ToastLevel::Info
-            }
+            Self::Followed { .. }
+            | Self::StreamEnded { .. }
+            | Self::UpdateAvailable { .. }
+            | Self::Updating => ToastLevel::Info,
+            Self::UpdateFailed { .. } => ToastLevel::Warning,
             Self::Subscription { .. }
             | Self::GiftedSubs { .. }
             | Self::RewardRedeemed { .. }
@@ -191,6 +200,8 @@ impl Toast {
             Self::StreamEnded { .. } => t!("toast-stream-ended-title"),
             Self::PlatformConnected { .. } => t!("toast-connected-title"),
             Self::UpdateAvailable { .. } => t!("toast-update-title"),
+            Self::Updating => t!("toast-updating-title"),
+            Self::UpdateFailed { .. } => t!("toast-update-failed-title"),
             Self::CommandChanged { change, .. } => match change {
                 Change::Created => t!("toast-command-created-title"),
                 Change::Edited => t!("toast-command-edited-title"),
@@ -275,6 +286,8 @@ impl Toast {
                 )
             }
             Self::UpdateAvailable { version } => t!("toast-update-message", version = version),
+            Self::Updating => t!("toast-updating-message"),
+            Self::UpdateFailed { error } => t!("toast-update-failed-message", error = error),
             Self::CommandChanged { name, change } => match change {
                 Change::Created => t!("toast-command-created-message", name = name),
                 Change::Edited => t!("toast-command-edited-message", name = name),

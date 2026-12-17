@@ -20,3 +20,5 @@ shell-back = Volver a la pantalla anterior
 shell-forward = Ir a la pantalla siguiente
 status-music-paused = En pausa: { $track }
 status-music-idle = No suena nada
+update-button = Actualizar a { $version }
+update-working = Actualizando…

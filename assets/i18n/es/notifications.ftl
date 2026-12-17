@@ -47,3 +47,7 @@ toast-mapping-deleted-message = Se quitó la asociación de «{ $title }» en { 
 
 toast-update-title = Hay una versión nueva
 toast-update-message = SYON { $version } está disponible. Instálala desde Ajustes → Acerca de.
+toast-updating-title = Actualizando SYON
+toast-updating-message = Descargando la nueva versión. SYON se cerrará y volverá a abrirse al terminar.
+toast-update-failed-title = No se pudo actualizar
+toast-update-failed-message = { $error }

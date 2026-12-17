@@ -12,6 +12,7 @@ use crate::{
     router::{Destination, History},
     status::StatusInfo,
     toasts::{Toast, ToastLevel},
+    update_button::UpdateButton,
     views::{
         chat::ChatView,
         commands::CommandsView,
@@ -184,6 +185,7 @@ pub(crate) struct Shell {
     voice: Entity<VoiceView>,
     widgets: Entity<WidgetsView>,
     status: Entity<StatusInfo>,
+    update_button: Entity<UpdateButton>,
     settings: Entity<SettingsView>,
     logs: Entity<LogsView>,
     /// Los ajustes de la interfaz que ya se aplicaron (tema, idioma y segundo plano).
@@ -236,6 +238,10 @@ impl Shell {
             let state = state.clone();
             cx.new(|cx| StatusInfo::new(state, cx))
         };
+        let update_button = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| UpdateButton::new(state, bridge, cx))
+        };
         // El tema, el idioma y el segundo plano se aplican cuando los ajustes de la interfaz cambian, vengan de la
         // pantalla de ajustes o de recargar `settings.toml`.
         let ui = cx.observe_in(&state, window, Self::apply_ui);
@@ -265,6 +271,7 @@ impl Shell {
             voice,
             widgets,
             status,
+            update_button,
             _bridge: bridge,
             _pump: pump,
             settings,
@@ -431,6 +438,8 @@ impl Shell {
                     .child(separator())
                     .child(div().text_color(foreground).child(destination.title())),
             )
+            // La esquina derecha queda para el aviso de una versión nueva.
+            .right(self.update_button.clone())
     }
 }
 

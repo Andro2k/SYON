@@ -1345,7 +1345,19 @@ impl UiState {
                 true
             }
             UiMessage::VoiceError(error) => replace(&mut self.voices.error, error),
-            UiMessage::Update(update) => replace(&mut self.update, update),
+            UiMessage::Update(update) => {
+                let was_downloading = self.update == UpdateState::Downloading;
+                match &update {
+                    UpdateState::Downloading => self.toasts.push(Toast::Updating),
+                    UpdateState::Failed(error) if was_downloading => {
+                        self.toasts.push(Toast::UpdateFailed {
+                            error: error.clone(),
+                        });
+                    }
+                    _ => {}
+                }
+                replace(&mut self.update, update)
+            }
             UiMessage::UpdateAnnounced(version) => {
                 self.toasts.push(Toast::UpdateAvailable { version });
                 true
@@ -1589,6 +1601,23 @@ mod tests {
         let text = format!("{overlays:?}");
         assert!(!text.contains("SECRETO"), "{text}");
         assert!(!format!("{:?}", UiState::new(Settings::default()).overlays).contains("token"));
+    }
+
+    #[test]
+    fn actualizar_avisa_al_empezar_y_si_falla_pero_buscar_no_avisa() {
+        let mut state = UiState::new(Settings::default());
+        state.apply(UiMessage::Update(UpdateState::Checking));
+        state.apply(UiMessage::Update(UpdateState::Failed("sin red".into())));
+        assert!(state.toasts.is_empty(), "una búsqueda fallida no molesta");
+        state.apply(UiMessage::Update(UpdateState::Downloading));
+        assert_eq!(state.toasts.take(), vec![Toast::Updating]);
+        state.apply(UiMessage::Update(UpdateState::Failed("firma".into())));
+        assert_eq!(
+            state.toasts.take(),
+            vec![Toast::UpdateFailed {
+                error: "firma".into()
+            }]
+        );
     }
 
     #[test]

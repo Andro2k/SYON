@@ -20,6 +20,7 @@ mod shell;
 mod status;
 pub mod toasts;
 mod tray;
+mod update_button;
 mod views;
 pub mod webhook_admin;
 
