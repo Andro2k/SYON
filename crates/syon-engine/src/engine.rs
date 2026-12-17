@@ -918,8 +918,18 @@ impl Engine {
     /// Olvida la cuenta de `platform`: borra sus credenciales guardadas y suelta lo que aún tenía sus
     /// tokens (emisor de chat y catálogo de recompensas), para que el próximo inicio de sesión pase
     /// por el navegador. Se llama después de [`Engine::stop_platform`].
-    pub fn forget_session(&mut self, platform: Platform) -> Result<(), String> {
+    ///
+    /// En Kick, si se conoce `app`, pide además a Kick que revoque la sesión (`/oauth/revoke`), en segundo plano
+    /// y sin esperar: la sesión local se borra aunque la revocación falle.
+    pub fn forget_session(
+        &mut self,
+        platform: Platform,
+        app: Option<&AppCredentials>,
+    ) -> Result<(), String> {
         use syon_app::CredentialStore as _;
+        if platform == Platform::Kick {
+            self.revoke_kick_session(app);
+        }
         if platform == Platform::Twitch {
             *self
                 .twitch_tokens
@@ -931,6 +941,27 @@ impl Engine {
         TomlCredentialStore::new(self.paths.credentials_file())
             .clear(platform)
             .map_err(|error| error.to_string())
+    }
+
+    /// Pide a Kick, en segundo plano, que revoque la sesión guardada. Sin aplicación o sin sesión no hace nada.
+    fn revoke_kick_session(&self, app: Option<&AppCredentials>) {
+        use syon_app::CredentialStore as _;
+        let Some(app) = app else {
+            return;
+        };
+        let store = TomlCredentialStore::new(self.paths.credentials_file());
+        let Ok(Some(credentials)) = store.load(Platform::Kick) else {
+            return;
+        };
+        let config = kick::KickAppConfig::new(&app.client_id, &app.client_secret);
+        let Ok(oauth) = kick::OAuthClient::new(config) else {
+            return;
+        };
+        self.runtime.spawn(async move {
+            if let Err(error) = oauth.revoke(&credentials).await {
+                log::warn!("engine: Kick no revocó la sesión: {error}");
+            }
+        });
     }
 
     /// Si los ajustes piden arrancar `platform` con las demás.

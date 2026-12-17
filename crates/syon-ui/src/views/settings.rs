@@ -125,11 +125,12 @@ fn platform_card(card: &PlatformCard, actions: &ConnectionActions, cx: &App) -> 
             })
     } else {
         let bridge = Rc::clone(&actions.bridge);
+        let credentials = actions.credentials.clone();
         Button::new(("settings-disconnect", platform as usize))
             .small()
             .label(t!("settings-connections-disconnect"))
             .on_click(move |_, _, _| {
-                if let Err(error) = bridge.disconnect_platform(platform) {
+                if let Err(error) = bridge.disconnect_platform(platform, credentials.clone()) {
                     log::warn!("conexiones: no se pudo desconectar: {error}");
                 }
             })

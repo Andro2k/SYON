@@ -794,11 +794,21 @@ impl EngineBridge {
 
     /// Desconecta solo `platform`, en un hilo propio: detiene su conector, lo quita del registro y guarda
     /// `enabled = false`, para que no se reconecte sola al abrir (ADR-0045).
-    pub fn disconnect_platform(&self, platform: Platform) -> io::Result<()> {
+    ///
+    /// En Kick pide además que se revoque la sesión con `credentials` (la aplicación de Kick).
+    pub fn disconnect_platform(
+        &self,
+        platform: Platform,
+        credentials: PlatformCredentials,
+    ) -> io::Result<()> {
         self.spawn_task("desconexión", move |engine, sender| {
             let mut guard = engine.write().unwrap_or_else(PoisonError::into_inner);
             guard.stop_platform(platform);
-            let forgotten = guard.forget_session(platform);
+            let app = match platform {
+                Platform::Kick => credentials.kick.as_ref(),
+                Platform::Twitch => credentials.twitch.as_ref(),
+            };
+            let forgotten = guard.forget_session(platform, app);
             let saved = forgotten.and(guard.save_platform(platform, false, None));
             let message = reloaded_message(saved, &guard);
             let accounts = sender.clone();
