@@ -132,12 +132,16 @@ SYON se distribuye como instalador de Windows ([diseño 020](designs/020-distrib
 2. Sube `version` en `Cargo.toml` y actualiza `Cargo.lock` con `cargo check --workspace`.
 3. Escribe las notas en `docs/releases/vX.Y.Z.md`.
 4. Integra en `master`. `release.yml` compila y deja el release `SYON VX.Y.Z` en borrador.
-5. Firma la lista de huellas. Descarga `SHA256SUMS` del borrador, fírmalo con tu clave Ed25519 y adjunta
-   `SHA256SUMS.minisig`:
+5. Firma la lista de huellas. Descarga `SHA256SUMS` del borrador en una carpeta vacía (o con `--clobber`, para no
+   firmar uno viejo), fírmalo con tu clave Ed25519 y adjunta `SHA256SUMS.minisig`:
 
    ```powershell
-   minisign -S -E -s $HOME\.minisign\minisign.key -m SHA256SUMS
+   gh release download vX.Y.Z -p SHA256SUMS --clobber
+   minisign -S -s $HOME\.minisign\minisign.key -m SHA256SUMS
+   gh release upload vX.Y.Z SHA256SUMS.minisig
    ```
+
+   No uses `-E` junto con `-s`: `minisign` 2 lo rechaza. `-E` solo vale al crear la clave (`-G -E`).
 
    Sin ese archivo, SYON rechaza la actualización.
 6. Prueba el instalador en un Windows limpio y pulsa **Publish release**.

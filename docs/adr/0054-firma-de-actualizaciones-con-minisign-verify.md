@@ -21,5 +21,5 @@ SLH-DSA, que esta versión de `minisign-verify` no lee.
 
 ## Consecuencias
 
-- Publicar requiere un paso manual: `minisign -S -E -m SHA256SUMS` y adjuntar `SHA256SUMS.minisig` al borrador.
+- Publicar requiere un paso manual: `minisign -S -s <clave> -m SHA256SUMS` (sin `-E`: con `-s` la clave ya indica el formato) y adjuntar `SHA256SUMS.minisig` al borrador.
 - Perder la clave privada obliga a publicar una versión con otra clave, que habrá que instalar a mano.
