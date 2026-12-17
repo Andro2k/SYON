@@ -7,6 +7,7 @@ solo el nombre de la IA y no se reescriben.
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Voz: auditar la creación del motor de Edge fuera del runtime y fijarla con una prueba, a petición del autor | Hecho ([WT-0.9.0_92](walkthroughs/WT-0.9.0_92.md)); falta compilar y probar | `crates/syon-engine/src/tts.rs` (solo una prueba) | Claude-B |
 | Overlays: rediseño de música ([diseño 023](designs/023-overlay-de-musica.md)), a petición del autor | Hecho ([WT-0.9.0_98](walkthroughs/WT-0.9.0_98.md)): falta que el autor verifique el selector de tamaño | `syon-overlay-http` (`pages/music.*`, `pages.rs`), diseño 023, WT-0.9.0_97 | Claude-D |
 | Documentación: ordenar `docs/` (frentes cerrados a `frentes-hechos.md`, walkthroughs 81 y 82 separados), a petición del autor | Hecho ([WT-0.9.0_87](walkthroughs/WT-0.9.0_87.md)) | `AGENTS.md`, `docs/estado.md`, `docs/frentes-hechos.md`, `docs/designs/020-distribucion.md`, `docs/designs/README.md`, `docs/walkthroughs/` | Claude-B |
 | Overlays: rediseño del chat ([diseño 021](designs/021-overlay-de-chat.md)), a petición del autor | Hecho ([WT-0.9.0_84](walkthroughs/WT-0.9.0_84.md)): el autor confirma hasta los borrados; falta que verifique los avisos | `syon-app`, `syon-storage-toml`, `syon-overlay-http`, `syon-engine`, `syon-ui`, `assets/i18n` | Claude-D |
