@@ -449,7 +449,19 @@ mod tests {
     }
 
     #[test]
+    fn la_busqueda_de_actualizaciones_se_lee_y_por_defecto_esta_activa() {
+        let dir = TempDir::new();
+        fs::write(dir.file(), "[ui]\ncheck_updates = false\n").unwrap();
+        let load = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert!(!load.settings.ui.check_updates);
+        fs::write(dir.file(), "[ui]\ntheme = \"system\"\n").unwrap();
+        let load = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert!(load.settings.ui.check_updates);
+    }
+
+    #[test]
     fn un_valor_invalido_descarta_solo_la_seccion_ui() {
+        assert_section_discarded("[ui]\ncheck_updates = 3\n", "ui", "check_updates");
         assert_section_discarded("[ui]\ntheme = 5\n", "ui", "ui.theme");
         assert_section_discarded(
             "[ui]\nkeep_in_background = \"si\"\n",

@@ -44,3 +44,6 @@ toast-mapping-edited-title = Recompensa editada
 toast-mapping-edited-message = Se guardaron los cambios de «{ $title }» en { $platform }.
 toast-mapping-deleted-title = Recompensa eliminada
 toast-mapping-deleted-message = Se quitó la asociación de «{ $title }» en { $platform }.
+
+toast-update-title = Hay una versión nueva
+toast-update-message = SYON { $version } está disponible. Instálala desde Ajustes → Acerca de.

@@ -370,6 +370,22 @@ impl SettingsView {
             ),
         )
         .description(t!("settings-background-description"));
+        let check_updates = SettingItem::new(
+            t!("settings-check-updates-title"),
+            SettingField::switch(
+                {
+                    let state = self.state.clone();
+                    move |cx: &App| ui_of(&state, cx).check_updates
+                },
+                {
+                    let (state, bridge) = (self.state.clone(), Rc::clone(&self.bridge));
+                    move |value: bool, cx: &mut App| {
+                        save(&state, &bridge, cx, |ui| ui.check_updates = value);
+                    }
+                },
+            ),
+        )
+        .description(t!("settings-check-updates-description"));
         let quit = SettingItem::new(
             t!("settings-quit-title"),
             SettingField::render(|_, _, _| {
@@ -402,7 +418,7 @@ impl SettingsView {
             .group(
                 SettingGroup::new()
                     .title(t!("settings-window-group"))
-                    .items([background, quit]),
+                    .items([background, check_updates, quit]),
             )
             .group(
                 SettingGroup::new()

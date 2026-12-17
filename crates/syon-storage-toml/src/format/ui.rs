@@ -1,4 +1,5 @@
-//! Sección `[ui]` de `settings.toml`: tema, idioma y segundo plano de la interfaz (ADR-0044).
+//! Sección `[ui]` de `settings.toml`: tema, idioma, segundo plano y búsqueda de actualizaciones de la interfaz
+//! (ADR-0044).
 
 use serde::Serialize;
 use syon_app::UiSettings;
@@ -11,6 +12,7 @@ pub(super) struct UiSection {
     theme: String,
     language: String,
     keep_in_background: bool,
+    check_updates: bool,
 }
 
 impl UiSection {
@@ -24,6 +26,9 @@ impl UiSection {
         }
         if let Some(keep) = super::read::<bool>(table, &["ui", "keep_in_background"])? {
             section.keep_in_background = keep;
+        }
+        if let Some(check) = super::read::<bool>(table, &["ui", "check_updates"])? {
+            section.check_updates = check;
         }
         UiSettings::try_from(section)
     }
@@ -41,6 +46,7 @@ impl From<&UiSettings> for UiSection {
             theme: settings.theme.clone(),
             language: settings.language.clone(),
             keep_in_background: settings.keep_in_background,
+            check_updates: settings.check_updates,
         }
     }
 }
@@ -67,6 +73,7 @@ impl TryFrom<UiSection> for UiSettings {
             theme: theme.to_owned(),
             language: language.to_owned(),
             keep_in_background: section.keep_in_background,
+            check_updates: section.check_updates,
         })
     }
 }

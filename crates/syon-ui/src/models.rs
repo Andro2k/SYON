@@ -1346,6 +1346,10 @@ impl UiState {
             }
             UiMessage::VoiceError(error) => replace(&mut self.voices.error, error),
             UiMessage::Update(update) => replace(&mut self.update, update),
+            UiMessage::UpdateAnnounced(version) => {
+                self.toasts.push(Toast::UpdateAvailable { version });
+                true
+            }
             UiMessage::MusicFeedback(feedback) => {
                 self.music_library.set_feedback(feedback);
                 true

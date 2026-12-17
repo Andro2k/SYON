@@ -184,6 +184,24 @@ mod tests {
         assert!(hash_of(LIST, "SYON-9.9.9-setup.exe").is_err());
     }
 
+    /// Firma real de `v0.10.0`, hecha en Windows (saltos de línea `\r\n`) con la clave de publicación.
+    #[test]
+    fn acepta_la_firma_publicada_de_la_version_0_10_0() {
+        let key = PublicKey::from_base64(PUBLIC_KEY).unwrap();
+        let list = "89ee54d3a07334ba02079c0ac172741471664596b369274de244e1d7530e0fb4  SYON-0.10.0-setup.exe\n";
+        let signature = "untrusted comment: signature from minisign secret key\r\nRUS50zAJNSu2ab7VZdmCaGnUkIYnsKedTD/ZYE8lm/Mo8JeCp+R+GAhkG5CxXrIOaxopHro9PT2yOaNcxyUEf6Om4n9zU18kNAk=\r\ntrusted comment: timestamp:1797539655	file:SHA256SUMS	hashed\r\n29daX31NID2oHG+bLI8fg/c1GxywaXz0j5jgUN0gWk+fOXhGJWtBLmERgJChAWj93o16MZ90e4iXy8LAPfM4Aw==\r\n";
+        let hash = signed_hash(
+            &key,
+            list.as_bytes(),
+            signature.as_bytes(),
+            "SYON-0.10.0-setup.exe",
+        );
+        assert_eq!(
+            hash.unwrap(),
+            "89ee54d3a07334ba02079c0ac172741471664596b369274de244e1d7530e0fb4"
+        );
+    }
+
     #[test]
     fn la_clave_de_publicacion_se_puede_leer() {
         assert!(PublicKey::from_base64(PUBLIC_KEY).is_ok());
