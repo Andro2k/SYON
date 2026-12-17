@@ -10,6 +10,8 @@ use std::{
     process::Command,
 };
 
+/// Archivo de avisos de terceros que se instala junto a la licencia.
+const NOTICES: &str = "LICENCIAS-DE-TERCEROS.txt";
 /// Manifiesto del modelo de voz: la única fuente de sus nombres y huellas.
 const MANIFEST: &str = "docs/tts-package-manifest.example.json";
 /// Donde Inno Setup 6 deja su compilador; la variable `ISCC` lo sustituye.
@@ -59,6 +61,10 @@ pub fn run(root: &Path) -> Result<PathBuf, String> {
         redist.as_deref(),
         &stage,
     )?;
+
+    let third_party = stage.join(NOTICES);
+    fs::write(&third_party, crate::notices::generate(root)?)
+        .map_err(|e| format!("no se pudo escribir {}: {e}", third_party.display()))?;
 
     let manifest = read_manifest(&root.join(MANIFEST))?;
     let script = dist.join("modelo.iss");

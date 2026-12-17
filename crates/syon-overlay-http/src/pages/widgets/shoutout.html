@@ -7,14 +7,46 @@
 <style>
 /*BASE_CSS*/
 body{padding:.5rem}
-#box{display:flex;gap:.8rem;align-items:center;max-width:30rem}
-#avatar{width:4rem;height:4rem;border-radius:50%;object-fit:cover}
-#channel{font-size:1.5rem;font-weight:800;overflow-wrap:anywhere}
-#link{color:var(--muted);font-size:.9rem;overflow-wrap:anywhere}
+/* Cartel de tercio inferior: paralelogramos de 45° hechos con clip-path. */
+.l3{position:relative;width:34rem;height:5.4rem;max-width:100%;filter:drop-shadow(0 .5rem .6rem rgba(0,0,0,.45))}
+.p{position:absolute;display:flex}
+.bar{left:5.2rem;top:.5rem;height:3.4rem;padding:0 3.6rem 0 4.4rem;flex-direction:column;justify-content:center;background:#fff;color:#14141c;z-index:1;--s:3.4rem}
+.bar::after{content:"";position:absolute;left:0;top:0;bottom:0;width:8rem;background:linear-gradient(90deg,rgba(0,0,0,.12),transparent)}
+.lbl{font-size:.68rem;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:rgba(20,20,28,.55)}
+#channel{font-size:1.55rem;font-weight:800;letter-spacing:-.02em;line-height:1.1;white-space:nowrap}
+.sub{left:9.4rem;top:3.5rem;height:1.7rem;padding:0 2.2rem 0 2.6rem;align-items:center;background:#262626;color:#fff;font-size:.85rem;white-space:nowrap;z-index:0;--s:1.7rem}
+.blk,.shade{left:0;top:0;width:9.4rem;height:4.4rem;background:var(--accent);--s:4.4rem}
+.blk{z-index:3;align-items:center;justify-content:center}
+.shade{z-index:2;filter:brightness(.55);transform:translate(-.45rem,.45rem)}
+.bar,.sub,.blk,.shade{clip-path:polygon(var(--s) 0,100% 0,calc(100% - var(--s)) 100%,0 100%)}
+#avatar{position:relative;overflow:hidden;width:3.3rem;height:3.3rem;border-radius:50%;display:grid;place-items:center;background:#fff;color:#14141c;font-size:1.5rem;font-weight:800;box-shadow:0 0 0 .2rem rgba(255,255,255,.35)}
+#avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* Entrada: la barra se despliega, llega el bloque y baja la barra oscura. Salida: lo mismo al revés. */
+.l3 .bar,.l3 .sub{clip-path:polygon(0 0,0 0,0 100%,0 100%)}
+.l3 .blk,.l3 .shade,.l3 .bar>*,.l3 .sub>*{opacity:0}
+.l3.in .bar{animation:wipe .55s cubic-bezier(.3,.7,.2,1) .1s forwards}
+.l3.in .sub{animation:wipe .45s cubic-bezier(.3,.7,.2,1) .45s forwards}
+.l3.in .blk{animation:drop .45s cubic-bezier(.2,.9,.3,1.2) forwards}
+.l3.in .shade{animation:drop-shade .45s cubic-bezier(.2,.9,.3,1.2) forwards}
+.l3.in .bar>*,.l3.in .sub>*{animation:fade .3s ease-out .65s forwards}
+.l3.out .bar>*,.l3.out .sub>*{animation:fade-off .2s ease-in both}
+.l3.out .sub{animation:wipe-out .35s cubic-bezier(.6,0,.7,.3) .1s both}
+.l3.out .bar{animation:wipe-out .45s cubic-bezier(.6,0,.7,.3) .25s both}
+.l3.out .blk{animation:lift .4s cubic-bezier(.6,0,.7,.3) .5s both}
+.l3.out .shade{animation:lift-shade .4s cubic-bezier(.6,0,.7,.3) .5s both}
+@keyframes wipe{from{clip-path:polygon(0 0,0 0,0 100%,0 100%)}to{clip-path:polygon(var(--s) 0,100% 0,calc(100% - var(--s)) 100%,0 100%)}}
+@keyframes wipe-out{from{clip-path:polygon(var(--s) 0,100% 0,calc(100% - var(--s)) 100%,0 100%)}to{clip-path:polygon(0 0,0 0,0 100%,0 100%)}}
+@keyframes drop{from{opacity:0;transform:translateX(-3rem)}to{opacity:1}}
+@keyframes drop-shade{from{opacity:0;transform:translate(-3.45rem,.45rem)}to{opacity:1;transform:translate(-.45rem,.45rem)}}
+@keyframes lift{from{opacity:1}to{opacity:0;transform:translateX(-3rem)}}
+@keyframes lift-shade{from{opacity:1;transform:translate(-.45rem,.45rem)}to{opacity:0;transform:translate(-3.45rem,.45rem)}}
+@keyframes fade{to{opacity:1}}
+@keyframes fade-off{from{opacity:1}to{opacity:0}}
+@media (prefers-reduced-motion:reduce){.l3 *{animation-duration:1ms!important;animation-delay:0s!important}}
 </style>
 </head>
 <body>
-<div id="root"><div id="box" class="card hidden"><img id="avatar" class="hidden" alt=""><div><div class="label">Visita el canal de</div><div id="channel"></div><div id="link"></div></div></div></div>
+<div id="root"><div id="box" class="l3 hidden"><div class="p shade"></div><div class="p blk"><div id="avatar"></div></div><div class="p bar"><span class="lbl">Visita el canal de</span><span id="channel"></span></div><div class="p sub"><span id="link"></span></div></div></div>
 <script>/*COMMON_JS*/</script>
 <script>
 (function () {
@@ -23,23 +55,33 @@ body{padding:.5rem}
   var box = document.getElementById('box');
   var avatar = document.getElementById('avatar');
   var showMs = O.numberParam('duration', 1, 60, 8) * 1000;
+  var OUT_MS = 950;
   var timer = null;
 
   O.widget('shoutout', 'shoutout', function (data) {
     if (!data) return;
-    document.getElementById('channel').textContent = String(data.channel || '');
+    var channel = String(data.channel || '');
+    document.getElementById('channel').textContent = channel;
     document.getElementById('link').textContent = String(data.link || '');
+    // Sin foto, o si no carga, queda la inicial del canal.
+    avatar.textContent = (Array.from(channel)[0] || '?').toUpperCase();
     var url = typeof data.avatar === 'string' ? data.avatar : '';
     if (url.indexOf('https://') === 0) {
-      avatar.src = url;
-      avatar.classList.remove('hidden');
-    } else {
-      avatar.removeAttribute('src');
-      avatar.classList.add('hidden');
+      var image = O.el('img');
+      image.src = url;
+      image.alt = '';
+      image.onerror = function () { image.remove(); };
+      avatar.appendChild(image);
     }
-    box.classList.remove('hidden');
     clearTimeout(timer);
-    timer = setTimeout(function () { box.classList.add('hidden'); }, showMs);
+    // La animación de entrada se reinicia con cada shoutout.
+    box.className = 'l3';
+    void box.offsetWidth;
+    box.className = 'l3 in';
+    timer = setTimeout(function () {
+      box.className = 'l3 out';
+      timer = setTimeout(function () { box.className = 'l3 hidden'; }, OUT_MS);
+    }, showMs);
   });
 })();
 </script>

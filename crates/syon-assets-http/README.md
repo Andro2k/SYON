@@ -35,7 +35,7 @@ flowchart LR
 - **Solo pide direcciones de `EmoteImage`**, que salen de `static-cdn.jtvnw.net` y `files.kick.com` con un identificador
   validado (letras, cifras, guion y guion bajo, hasta 64 caracteres). Nada que escriba un espectador llega a ser una URL
   ni una ruta.
-- **Guarda en `<caché>/images/<plataforma>/<id>.<extensión>`**; la extensión sale de los primeros bytes (PNG, GIF, WebP o
+- **Guarda en `<caché>/emotes/<plataforma>/<id>.<extensión>`**; la extensión sale de los primeros bytes (PNG, GIF, WebP o
   JPEG), no de la cabecera `Content-Type`. Lo que no es una imagen se rechaza y no se guarda.
 - **Limita el tamaño** a `MAX_IMAGE_BYTES` (2 MiB), tanto si el servidor anuncia la longitud como si no.
 - **Sin redirecciones**, con plazo de conexión de 3 s y total de 10 s, y `User-Agent: SYON-Assets/1`.

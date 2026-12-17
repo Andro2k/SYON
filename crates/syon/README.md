@@ -40,7 +40,7 @@ flowchart TB
     classDef todo fill:#f7fafc,stroke:#718096,color:#1a202c,stroke-dasharray:5 5
 ```
 
-`syon` depende de `syon-domain`, `syon-app`, `syon-engine` y, solo para `syon rewards` y `syon webhooks`, de los adaptadores `syon-storage-sqlite` (`syon.sqlite3`), `syon-storage-credentials` (`webhooks.toml`) y `syon-webhook-reqwest` (el envío de prueba): esos comandos editan sus archivos sin arrancar el engine.
+`syon` depende de `syon-domain`, `syon-app`, `syon-engine`, `syon-ui` (para `syon ui`) y, solo para `syon rewards` y `syon webhooks`, de los adaptadores `syon-storage-sqlite` (`syon.sqlite3`), `syon-storage-credentials` (`webhooks.toml`) y `syon-webhook-reqwest` (el envío de prueba): esos comandos editan sus archivos sin arrancar el engine.
 
 Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores · naranja, engine · gris, binario · rojo, sistemas externos. Línea discontinua: relación que aún no existe o que solo implementa un puerto.
 
@@ -50,6 +50,12 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 | Comando | Qué hace |
 |---------|----------|
 | `syon` o `syon run` | Conecta las plataformas activadas (`[kick]` y `[twitch]` en `settings.toml`) y muestra los eventos; sale con Ctrl+C. Twitch deja antes lista la sesión: si no hay una válida imprime el enlace y espera a que autorices |
+| `syon ui` | Abre la interfaz gráfica ([`syon-ui`](../syon-ui/README.md)) |
+| `syon tts <texto>` | Sintetiza y reproduce una frase de prueba |
+| `syon overlay urls` | Muestra las direcciones de las 14 páginas de overlay, con su token |
+| `syon overlay token --regenerate` | Crea un token nuevo; las direcciones pegadas en OBS dejan de servir |
+| `syon rewards available [kick\|twitch]` | Lista las recompensas de puntos que ya tiene el canal |
+| `syon rewards edit <kick\|twitch> "<título>" [opciones]` | Cambia solo lo indicado de una asociación que ya existe (ver `--help`) |
 | `syon login <kick\|twitch>` | Deja lista la sesión: imprime el enlace de autorización si hace falta y guarda los tokens |
 | `syon music play <canción o enlace de YouTube>` | Pide la pista como el streamer, la reproduce con la música del engine y espera a que termine; sale con error si no se pudo abrir o reproducir. Funciona aunque `[music] enabled` esté apagado ([diseño 011](../../docs/designs/011-musica-y-playlists.md)) |
 | `syon music playlist list ["<nombre>"]` | Muestra las playlists o, con nombre, sus pistas numeradas |
@@ -85,4 +91,4 @@ error. Los mensajes nombran las variables, nunca su valor.
 
 `<hora UTC> <plataforma> <resumen>`, una línea por evento, a `stdout`. El texto lo escribe cualquiera,
 así que se eliminan los caracteres de control y los de formato bidireccional antes de imprimirlo. El
-formato no es una API estable: la interfaz de F9 lo sustituye.
+formato no es una API estable.

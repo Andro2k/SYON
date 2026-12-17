@@ -7,15 +7,15 @@
 <style>
 /*BASE_CSS*/
 body{padding:.5rem}
-#box{min-width:18rem;max-width:26rem}
-.entry{display:flex;align-items:center;gap:.7rem;padding:.3rem 0;overflow-wrap:anywhere}
+#box{min-width:20rem;max-width:28rem}
+.entry{display:flex;align-items:center;gap:.7rem;padding:.3rem 0}
 .rank{width:1.4rem;color:var(--fmut);font-weight:500;font-variant-numeric:tabular-nums}
-.initial{flex:none;display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:var(--ftrk);font-size:.8rem;font-weight:800}
-.name{flex:1;font-weight:500}
-.count{font-weight:700;font-variant-numeric:tabular-nums}
-.entry .badge{margin:0;border:0;background:var(--ftrk);color:inherit}
-.first{font-size:1.5rem}.first .initial{width:2.6rem;height:2.6rem;font-size:1rem}
-.second{font-size:1.2rem}.third{font-size:1.05rem}
+.rank,.initial{flex:none}
+.initial{display:grid;place-items:center;width:2rem;height:2rem;border-radius:50%;background:var(--ftrk);font-size:.8rem;font-weight:800}
+.name{flex:1;min-width:0;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.count{flex:none;font-weight:700;font-variant-numeric:tabular-nums}
+.first{font-size:1.3rem}.first .initial{width:2.4rem;height:2.4rem;font-size:1rem}
+.second{font-size:1.1rem}.third{font-size:1rem}
 #total{display:flex;justify-content:space-between;margin-top:.7rem;padding-top:.7rem;border-top:1px solid var(--ftrk);color:var(--fmut);font-size:.8rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
 #total b{color:inherit;font-weight:800}
 </style>
@@ -40,10 +40,9 @@ body{padding:.5rem}
     list.forEach(function (entry, index) {
       var row = O.el('div', 'entry' + (index < 3 ? ' ' + PLACES[index] : ''));
       row.appendChild(O.el('span', 'rank', index + 1));
-      row.appendChild(O.el('span', 'initial', (Array.from(String(entry.name || ''))[0] || '?').toUpperCase()));
-      (Array.isArray(entry.roles) ? entry.roles : []).forEach(function (role) {
-        row.appendChild(O.el('span', 'badge', role));
-      });
+      // La inicial es la primera letra o cifra del nombre, sin el @ de las menciones.
+      var letter = String(entry.name || '').match(/[\p{L}\p{N}]/u);
+      row.appendChild(O.el('span', 'initial', letter ? letter[0].toUpperCase() : '?'));
       row.appendChild(O.el('span', 'name', entry.name));
       row.appendChild(O.el('span', 'count', O.count(entry.count)));
       entries.appendChild(row);

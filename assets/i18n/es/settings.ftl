@@ -48,7 +48,7 @@ settings-update-idle = Comprueba si hay una versión más nueva de SYON.
 settings-update-checking = Buscando…
 settings-update-current = Tienes la última versión.
 settings-update-none = Todavía no se ha publicado ninguna versión.
-settings-update-available = Está disponible la versión { $version }. Descárgala y ejecuta el instalador.
+settings-update-available = Está disponible la versión { $version }.
 settings-update-failed = No se pudo comprobar: { $error }
 settings-update-check = Buscar
 settings-update-download = Descargar
@@ -64,3 +64,14 @@ settings-about-ui-title = Interfaz
 settings-about-ui-description = Dibujada con GPUI y los componentes de GPUI Kit.
 settings-about-themes-title = Temas incluidos
 settings-about-themes-description = Catppuccin, Gruvbox y Tokyo Night, tomados de gpui-kit.
+settings-log-group = Registro
+settings-log-description = Cuánto se guarda para poder enviar un informe. Se aplica al reiniciar SYON.
+settings-log-days-title = Conservar
+settings-log-days-option = { $days ->
+    [one] { $days } día
+   *[other] { $days } días
+}
+settings-log-size-title = Tamaño máximo
+settings-update-install = Actualizar
+settings-update-downloading = Descargando y comprobando…
+settings-update-installing = Abriendo el instalador…

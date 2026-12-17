@@ -1,6 +1,6 @@
-# Diseño 025: Widgets de datos
+# Diseño 026: Widgets de datos
 
-- Estado: Aceptado
+- Estado: Implementado
 - Fecha: 2026-12-15
 - Fase: F6
 

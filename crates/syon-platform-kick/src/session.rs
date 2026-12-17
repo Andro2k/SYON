@@ -162,7 +162,10 @@ impl TokenManager {
 
     async fn renew(&self, current: &Credentials) -> Result<Credentials, OAuthError> {
         let renewed = self.oauth.refresh(current).await?;
-        self.store.save(Platform::Kick, &renewed)?;
+        // Si se desconectó la cuenta mientras tanto, la renovación no debe resucitar sus credenciales.
+        if self.store.load(Platform::Kick)?.is_some() {
+            self.store.save(Platform::Kick, &renewed)?;
+        }
         Ok(renewed)
     }
 }

@@ -2,9 +2,11 @@
 //! segundo plano y solo mientras está abierta.
 
 use crate::i18n::t;
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme, IconName, Selectable as _, Sizable as _,
+    ActiveTheme, Icon, Selectable as _, Side, Sizable as _,
     button::{Button, ButtonVariants as _},
+    date_picker::{DatePicker, DatePickerEvent, DatePickerState},
     h_flex,
     input::{Input, InputEvent, InputState},
     menu::{DropdownMenu as _, PopupMenuItem},
@@ -14,6 +16,7 @@ use gpui_kit::{
     AnyElement, ClipboardItem, Context, Entity, IntoElement, ParentElement, Render, ScrollStrategy,
     Styled, Subscription, Task, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
 };
+use jiff::civil::Date;
 use log::{Level, LevelFilter};
 use std::{
     collections::BTreeSet,
@@ -32,6 +35,23 @@ const ROW_HEIGHT: f32 = 24.0;
 /// Tamaño y fecha del archivo actual, para releer solo cuando cambia.
 type Stamp = Option<(u64, SystemTime)>;
 
+/// Centraliza los iconos de la vista usando únicamente assets verificados en el binario.
+struct LogsIcons;
+
+impl LogsIcons {
+    const RUN: IconName = IconName::Clock;
+    const LEVEL_ALL: IconName = IconName::Search;
+    const LEVEL_INFO: IconName = IconName::Info;
+    const LEVEL_WARN: IconName = IconName::TriangleAlert;
+    const LEVEL_ERROR: IconName = IconName::CircleX;
+    const ORIGIN_ALL: IconName = IconName::FolderOpen;
+    const ORIGIN_ITEM: IconName = IconName::Info;
+    const SEARCH: IconName = IconName::Search;
+    const FOLLOW: IconName = IconName::Clock;
+    const COPY: IconName = IconName::Copy;
+    const FOLDER: IconName = IconName::FolderOpen;
+}
+
 pub(crate) struct LogsView {
     path: PathBuf,
     runs: Vec<Vec<LogEntry>>,
@@ -40,10 +60,16 @@ pub(crate) struct LogsView {
     filter: LogFilter,
     /// Índices de la ejecución elegida que pasan el filtro.
     visible: Vec<usize>,
+    /// Orígenes únicos cacheados para la ejecución y día mostrados.
+    origins: Vec<String>,
     selected: Option<LogEntry>,
     follow: bool,
     error: Option<String>,
     search: Entity<InputState>,
+    date: Entity<DatePickerState>,
+    /// Día elegido en el calendario; `None` muestra las ejecuciones de todos los días.
+    day: Option<Date>,
+    _picked: Subscription,
     scroll: UniformListScrollHandle,
     /// Tarea de lectura; soltarla la detiene.
     watcher: Option<Task<()>>,
@@ -59,12 +85,21 @@ impl LogsView {
                 this.refresh(cx);
             }
         });
+        let date = cx.new(|cx| DatePickerState::new(window, cx).date_format("%d/%m/%Y"));
+        let picked = cx.subscribe(&date, |this, _, event: &DatePickerEvent, cx| {
+            let DatePickerEvent::Change(value) = event;
+            this.pick_day(value.start().map(|start| start.date()), cx);
+        });
         Self {
+            date,
+            day: None,
+            _picked: picked,
             path,
             runs: Vec::new(),
             age: 0,
             filter: LogFilter::default(),
             visible: Vec::new(),
+            origins: Vec::new(),
             selected: None,
             follow: true,
             error: None,
@@ -113,6 +148,7 @@ impl LogsView {
             }
             Err(error) => self.error = Some(error.to_string()),
         }
+        self.rebuild_origins();
         self.refresh(cx);
     }
 
@@ -124,9 +160,47 @@ impl LogsView {
             .map_or(&[], Vec::as_slice)
     }
 
+    /// Limita las ejecuciones a las de `day` y salta a la más reciente de ese día.
+    fn pick_day(&mut self, day: Option<Date>, cx: &mut Context<Self>) {
+        self.day = day;
+        if let Some(target_day) = day {
+            // Al quitar la fecha se conserva la ejecución que se estaba leyendo.
+            if let Some(age) = self
+                .runs
+                .iter()
+                .rev()
+                .position(|run| run_day(run) == Some(target_day))
+            {
+                self.age = age;
+            }
+        }
+        self.selected = None;
+        self.rebuild_origins();
+        self.refresh(cx);
+    }
+
+    /// Lo que se muestra: la ejecución elegida, salvo que no sea del día elegido.
+    fn shown(&self) -> &[LogEntry] {
+        let run = self.run();
+        match self.day {
+            Some(day) if run_day(run) != Some(day) => &[],
+            _ => run,
+        }
+    }
+
+    /// Recalcula los orígenes únicos solo cuando cambian las entradas mostradas.
+    fn rebuild_origins(&mut self) {
+        let unique: BTreeSet<String> = self
+            .shown()
+            .iter()
+            .map(|entry| entry.origin().to_owned())
+            .collect();
+        self.origins = unique.into_iter().collect();
+    }
+
     fn refresh(&mut self, cx: &mut Context<Self>) {
         let visible: Vec<usize> = self
-            .run()
+            .shown()
             .iter()
             .enumerate()
             .filter(|(_, entry)| self.filter.matches(entry))
@@ -141,7 +215,7 @@ impl LogsView {
     }
 
     fn row(&self, row: usize, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let entry = self.run().get(*self.visible.get(row)?)?.clone();
+        let entry = self.shown().get(*self.visible.get(row)?)?.clone();
         let theme = cx.theme();
         let color = match entry.level {
             Level::Error => theme.danger,
@@ -194,7 +268,7 @@ impl LogsView {
             None => self
                 .visible
                 .iter()
-                .filter_map(|index| self.run().get(*index))
+                .filter_map(|index| self.shown().get(*index))
                 .map(LogEntry::to_text)
                 .collect::<Vec<_>>()
                 .join("\n"),
@@ -205,22 +279,38 @@ impl LogsView {
     fn run_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.weak_entity();
         let age = self.age;
-        let labels: Vec<String> = self.runs.iter().rev().map(|run| run_label(run)).collect();
-        let current = labels.get(age).cloned().unwrap_or_else(|| t!("logs-run"));
+        let day = self.day;
+        let labels: Vec<(usize, String)> = self
+            .runs
+            .iter()
+            .rev()
+            .enumerate()
+            .filter(|(_, run)| day.is_none_or(|day| run_day(run) == Some(day)))
+            .map(|(index, run)| (index, run_label(run)))
+            .collect();
+        let current = labels
+            .iter()
+            .find(|(index, _)| *index == age)
+            .map_or_else(|| t!("logs-run"), |(_, label)| label.clone());
         Button::new("logs-run")
             .outline()
             .small()
+            .icon(Icon::new(LogsIcons::RUN))
             .label(current)
+            .dropdown_caret(true)
             .dropdown_menu(move |mut menu, _, _| {
-                for (index, label) in labels.iter().enumerate() {
+                menu = menu.check_side(Side::Right);
+                for (index, label) in labels.clone() {
                     let view = view.clone();
                     menu = menu.item(
-                        PopupMenuItem::new(label.clone())
+                        PopupMenuItem::new(label)
+                            .icon(Icon::new(LogsIcons::RUN))
                             .checked(index == age)
                             .on_click(move |_, _, cx| {
                                 view.update(cx, |this, cx| {
                                     this.age = index;
                                     this.selected = None;
+                                    this.rebuild_origins();
                                     this.refresh(cx);
                                 })
                                 .ok();
@@ -235,25 +325,45 @@ impl LogsView {
         let view = cx.weak_entity();
         let current = self.filter.level;
         let options = [
-            (LevelFilter::Trace, t!("logs-level-all")),
-            (LevelFilter::Info, t!("logs-level-info")),
-            (LevelFilter::Warn, t!("logs-level-warn")),
-            (LevelFilter::Error, t!("logs-level-error")),
+            (
+                LevelFilter::Trace,
+                t!("logs-level-all"),
+                LogsIcons::LEVEL_ALL,
+            ),
+            (
+                LevelFilter::Info,
+                t!("logs-level-info"),
+                LogsIcons::LEVEL_INFO,
+            ),
+            (
+                LevelFilter::Warn,
+                t!("logs-level-warn"),
+                LogsIcons::LEVEL_WARN,
+            ),
+            (
+                LevelFilter::Error,
+                t!("logs-level-error"),
+                LogsIcons::LEVEL_ERROR,
+            ),
         ];
-        let label = options
+        let (label, icon) = options
             .iter()
-            .find(|(level, _)| *level == current)
-            .map(|(_, label)| label.clone())
-            .unwrap_or_default();
+            .find(|(level, _, _)| *level == current)
+            .map(|(_, label, icon)| (label.clone(), *icon))
+            .unwrap_or((String::new(), LogsIcons::LEVEL_ALL));
         Button::new("logs-level")
             .outline()
             .small()
+            .icon(Icon::new(icon))
             .label(label)
+            .dropdown_caret(true)
             .dropdown_menu(move |mut menu, _, _| {
-                for (level, label) in options.clone() {
+                menu = menu.check_side(Side::Right);
+                for (level, label, icon) in options.clone() {
                     let view = view.clone();
                     menu = menu.item(
                         PopupMenuItem::new(label)
+                            .icon(Icon::new(icon))
                             .checked(level == current)
                             .on_click(move |_, _, cx| {
                                 view.update(cx, |this, cx| {
@@ -271,24 +381,28 @@ impl LogsView {
     fn origin_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let view = cx.weak_entity();
         let current = self.filter.origin.clone();
-        let origins: BTreeSet<String> = self
-            .run()
-            .iter()
-            .map(|entry| entry.origin().to_owned())
-            .collect();
         let options: Vec<(Option<String>, String)> = std::iter::once((None, t!("logs-origin-all")))
-            .chain(origins.into_iter().map(|o| (Some(o.clone()), o)))
+            .chain(self.origins.iter().cloned().map(|o| (Some(o.clone()), o)))
             .collect();
         let label = current.clone().unwrap_or_else(|| t!("logs-origin-all"));
         Button::new("logs-origin")
             .outline()
             .small()
+            .icon(Icon::new(LogsIcons::ORIGIN_ITEM))
             .label(label)
+            .dropdown_caret(true)
             .dropdown_menu(move |mut menu, _, _| {
+                menu = menu.check_side(Side::Right).scrollable(true);
                 for (origin, label) in options.clone() {
                     let view = view.clone();
+                    let icon = if origin.is_some() {
+                        LogsIcons::ORIGIN_ITEM
+                    } else {
+                        LogsIcons::ORIGIN_ALL
+                    };
                     menu = menu.item(
                         PopupMenuItem::new(label)
+                            .icon(Icon::new(icon))
                             .checked(origin == current)
                             .on_click(move |_, _, cx| {
                                 view.update(cx, |this, cx| {
@@ -311,20 +425,32 @@ impl Render for LogsView {
         let toolbar = h_flex()
             .gap_2()
             .flex_wrap()
+            .items_center()
+            .child(
+                div().w(px(160.0)).child(
+                    DatePicker::new(&self.date)
+                        .small()
+                        .cleanable(true)
+                        .placeholder(t!("logs-date")),
+                ),
+            )
             .child(self.run_menu(cx))
             .child(self.level_menu(cx))
             .child(self.origin_menu(cx))
             .child(
-                div()
-                    .flex_1()
-                    .min_w(px(160.0))
-                    .child(Input::new(&self.search).cleanable(true)),
+                div().flex_1().min_w(px(160.0)).child(
+                    Input::new(&self.search)
+                        .small()
+                        .prefix(Icon::new(LogsIcons::SEARCH).size_4().text_color(muted))
+                        .cleanable(true),
+                ),
             )
             .child(
                 Button::new("logs-follow")
                     .ghost()
                     .small()
-                    .label(t!("logs-follow"))
+                    .icon(Icon::new(LogsIcons::FOLLOW))
+                    .tooltip(t!("logs-follow"))
                     .selected(self.follow)
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.follow = !this.follow;
@@ -338,15 +464,16 @@ impl Render for LogsView {
                 Button::new("logs-copy")
                     .ghost()
                     .small()
-                    .icon(IconName::Copy)
-                    .label(t!("logs-copy"))
+                    .icon(Icon::new(LogsIcons::COPY))
+                    .tooltip(t!("logs-copy"))
                     .on_click(cx.listener(|this, _, _, cx| this.copy(cx))),
             )
             .child(
                 Button::new("logs-folder")
                     .ghost()
                     .small()
-                    .label(t!("logs-folder"))
+                    .icon(Icon::new(LogsIcons::FOLDER))
+                    .tooltip(t!("logs-folder"))
                     .on_click(move |_, _, cx| {
                         if let Some(folder) = &folder {
                             cx.reveal_path(folder);
@@ -355,6 +482,7 @@ impl Render for LogsView {
             );
         let message = match &self.error {
             Some(error) => Some(error.clone()),
+            None if self.day.is_some() && self.shown().is_empty() => Some(t!("logs-no-runs-day")),
             None if self.visible.is_empty() => Some(t!("logs-empty")),
             None => None,
         };
@@ -405,6 +533,11 @@ fn load(path: &Path, seen: Option<Stamp>) -> Option<(Stamp, io::Result<Vec<Vec<L
         .ok()
         .and_then(|meta| Some((meta.len(), meta.modified().ok()?)));
     (seen != Some(stamp)).then(|| (stamp, read_log(path)))
+}
+
+/// Día en que arrancó una ejecución.
+fn run_day(run: &[LogEntry]) -> Option<Date> {
+    run.first()?.time.get(..10)?.parse().ok()
 }
 
 /// Fecha y hora de arranque de una ejecución.

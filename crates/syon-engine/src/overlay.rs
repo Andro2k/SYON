@@ -2,19 +2,21 @@
 //! consumidor del chat, y puentea las alertas de recompensas hacia él (diseño 009, secciones 5 y 8).
 
 use crate::{
-    AppPaths, ChatHandle, EventBus, OverlayTokenFileError, avatars::AvatarService,
-    load_or_create_overlay_token, overlay_chat::OverlayChatService,
-    settings_loading::read_settings, widgets::WidgetService,
+    AppPaths, ChatHandle, EventBus, OverlayTokenFileError,
+    avatars::AvatarService,
+    load_or_create_overlay_token,
+    overlay_chat::OverlayChatService,
+    settings_loading::read_settings,
+    widgets::{WidgetChannels, WidgetService},
 };
 use std::{net::SocketAddr, sync::Arc};
 use syon_app::{
-    AlertOverlay, ChatSettings, OverlayError, OverlayEvent, OverlayPublisher, RewardAlert,
-    Settings, Widget,
+    AlertOverlay, OverlayError, OverlayEvent, OverlayPublisher, RewardAlert, Settings, Widget,
 };
 use syon_overlay_http::OverlayServer;
 use syon_storage_sqlite::SqliteWidgetStateStore;
 use syon_storage_toml::TomlSettingsStore;
-use tokio::{runtime::Handle, sync::watch};
+use tokio::runtime::Handle;
 
 /// Una página de overlay lista para pegar en OBS como fuente de navegador.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,7 +98,7 @@ impl OverlayRuntime {
         paths: &AppPaths,
         settings: &Settings,
         chat_handle: ChatHandle,
-        rules: watch::Receiver<ChatSettings>,
+        channels: WidgetChannels,
         avatars: AvatarService,
     ) -> Option<Self> {
         if !settings.overlay.enabled {
@@ -146,7 +148,7 @@ impl OverlayRuntime {
             )),
             chat_handle,
             settings,
-            rules,
+            channels,
         );
         Some(Self {
             _chat: chat,

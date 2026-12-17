@@ -6,7 +6,10 @@ use crate::press::{pressable, pressable_block};
 use crate::{
     bridge::EngineBridge,
     models::{ChatFilter, PLATFORMS, UiState},
-    views::chat::{HEADER_HEIGHT, platform_label, send_choices},
+    views::{
+        chat::{HEADER_HEIGHT, send_choices},
+        connections::platform_name,
+    },
 };
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
@@ -347,7 +350,7 @@ impl ChatSidePanel {
             let wanted = only.map_or_else(|| PLATFORMS.to_vec(), |platform| vec![platform]);
             let label = only.map_or_else(
                 || t!("chat-both-platforms"),
-                |platform| platform_label(platform).to_owned(),
+                |platform| platform_name(platform).to_owned(),
             );
             platforms = platforms.child(
                 Button::new(("chat-overlay-platform", index))

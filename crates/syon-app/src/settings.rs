@@ -44,10 +44,24 @@ impl Default for Settings {
 }
 
 /// Ajustes del registro de diagnóstico.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LoggingSettings {
     /// Nivel mínimo que se escribe en el archivo de log.
     pub level: LogLevel,
+    /// Días que se conservan las ejecuciones, contando el de hoy.
+    pub keep_days: u32,
+    /// Tope en MB de lo que ocupan `syon.log` y `syon.log.1` juntos.
+    pub max_size_mb: u32,
+}
+
+impl Default for LoggingSettings {
+    fn default() -> Self {
+        Self {
+            level: LogLevel::default(),
+            keep_days: 7,
+            max_size_mb: 32,
+        }
+    }
 }
 
 /// Ajustes de la conexión a Kick. Por defecto la plataforma está desactivada y sin canal.

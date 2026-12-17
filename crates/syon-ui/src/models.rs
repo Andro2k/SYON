@@ -1116,6 +1116,10 @@ pub enum UpdateState {
     Done(UpdateStatus),
     /// No se pudo saber, y por qué.
     Failed(String),
+    /// Bajando y comprobando el instalador.
+    Downloading,
+    /// El instalador ya está abierto: SYON tiene que cerrarse.
+    Installing,
 }
 
 impl From<Result<UpdateStatus, String>> for UpdateState {

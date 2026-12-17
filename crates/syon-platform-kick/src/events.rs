@@ -1,18 +1,20 @@
 use serde_json::Value;
 use std::sync::atomic::{AtomicU64, Ordering};
-use syon_domain::{ChatEmote, ChatMessage, ChatRoles, EventKind, MessageId, Timestamp, User};
+use syon_domain::{
+    ChatEmote, ChatMessage, ChatRoles, EventKind, MessageId, PinnedMessage, PollOption,
+    PollSnapshot, Timestamp, User,
+};
 
 /// Contador de los ids fabricados para mensajes que el feed manda sin id. Sin él, dos mensajes del
 /// mismo autor en el mismo milisegundo tendrían el mismo id y el engine descartaría el segundo como
 /// duplicado.
 static FABRICATED_IDS: AtomicU64 = AtomicU64::new(0);
 
-/// Eventos del feed de Kick que existen pero SYON aún no modela (P24): el borrado completo del chat y
-/// las encuestas. Se omiten en lugar de llegar como [`EventKind::Unknown`], que la consola muestra
-/// como «evento desconocido» y, con las actualizaciones de una encuesta, llenaba la pantalla. Las
-/// encuestas se modelarán con el widget `poll` de F6 (diseño 009) y saldrán de esta lista; un
-/// evento realmente nuevo sigue llegando como `Unknown`.
-const NOT_MODELED_EVENTS: [&str; 3] = ["ChatroomClearEvent", "PollUpdateEvent", "PollDeleteEvent"];
+/// Eventos del feed de Kick que existen pero SYON aún no modela: el borrado completo del chat. Se omite
+/// en lugar de llegar como [`EventKind::Unknown`], que la consola muestra como «evento desconocido».
+/// Las encuestas y los mensajes fijados ya se traducen (P24); un evento realmente nuevo sigue
+/// llegando como `Unknown`.
+const NOT_MODELED_EVENTS: [&str; 1] = ["ChatroomClearEvent"];
 
 /// Interpreta una publicación del feed (`push.pub`) y la traduce a un [`EventKind`].
 ///
@@ -73,6 +75,10 @@ fn translate_with_user_id(
             title: text(data, &["livestream", "session_title"]),
         }),
         "StopStreamBroadcast" => Some(EventKind::StreamEnded),
+        "PollUpdateEvent" => poll_updated(data),
+        "PollDeleteEvent" => Some(EventKind::PollDeleted),
+        "PinnedMessageCreatedEvent" => pinned_created(data),
+        "PinnedMessageDeletedEvent" => Some(EventKind::PinnedMessageCleared),
         _ => None,
     };
     known.unwrap_or_else(|| {
@@ -241,6 +247,90 @@ fn color(d: &Value) -> Option<String> {
     let color = d["sender"]["identity"]["color"].as_str()?;
     let digits = color.strip_prefix('#')?;
     (digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit())).then(|| color.to_owned())
+}
+
+/// `PollUpdateEvent`: `{ "poll": { "title", "options": [{ "label", "votes" }], "duration", "remaining" } }`.
+/// Kick repite el evento con cada voto; sin pregunta o sin opciones no hay nada que mostrar.
+fn poll_updated(d: &Value) -> Option<EventKind> {
+    let poll = if d["poll"].is_object() { &d["poll"] } else { d };
+    let options: Vec<PollOption> = poll["options"]
+        .as_array()?
+        .iter()
+        .filter_map(|option| {
+            Some(PollOption {
+                label: text(option, &["label"]).or_else(|| text(option, &["title"]))?,
+                votes: option["votes"].as_u64().unwrap_or(0),
+            })
+        })
+        .collect();
+    if options.is_empty() {
+        return None;
+    }
+    Some(EventKind::PollUpdated(PollSnapshot {
+        title: text(poll, &["title"])?,
+        options,
+        duration_seconds: poll["duration"].as_u64().map(saturating_u32),
+        remaining_seconds: poll["remaining"].as_u64().map(saturating_u32),
+    }))
+}
+
+/// `PinnedMessageCreatedEvent`. Kick lo manda con el mensaje dentro de `pinned_message.message`, o con
+/// el contenido en `content` (texto u objeto) y el autor en `sender`; se aceptan las tres formas.
+fn pinned_created(d: &Value) -> Option<EventKind> {
+    let pinned = if d["pinned_message"].is_object() {
+        &d["pinned_message"]
+    } else {
+        d
+    };
+    let (content, sender) = if pinned["message"].is_object() {
+        let message = &pinned["message"];
+        let sender = if message["sender"].is_object() {
+            &message["sender"]
+        } else {
+            &pinned["sender"]
+        };
+        (text(message, &["content"]), sender)
+    } else if pinned["content"].is_object() {
+        let inner = &pinned["content"];
+        let sender = if inner["sender"].is_object() {
+            &inner["sender"]
+        } else {
+            &pinned["sender"]
+        };
+        (text(inner, &["content"]), sender)
+    } else {
+        (
+            text(pinned, &["content"]).or_else(|| text(pinned, &["message"])),
+            &pinned["sender"],
+        )
+    };
+    let author = text(sender, &["username"]).or_else(|| text(sender, &["slug"]));
+    Some(EventKind::PinnedMessageUpdated(PinnedMessage {
+        author: User::new(author.unwrap_or_default()),
+        text: plain_text(&content?),
+    }))
+}
+
+/// El texto de un mensaje de Kick sin las marcas de emote: `[emote:123:Kappa]` pasa a `Kappa`.
+fn plain_text(content: &str) -> String {
+    let mut out = String::with_capacity(content.len());
+    let mut rest = content;
+    while let Some(start) = rest.find("[emote:") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + "[emote:".len()..];
+        match after.find(']') {
+            Some(end) => {
+                out.push_str(after[..end].split(':').nth(1).unwrap_or_default());
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push_str(&rest[start..]);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn message_deleted(d: &Value) -> Option<EventKind> {
@@ -685,12 +775,8 @@ mod tests {
 
     #[test]
     fn los_eventos_que_syon_no_modela_se_omiten_en_lugar_de_llegar_como_desconocidos() {
-        for name in [
-            "ChatroomClearEvent",
-            "App\\Events\\PollUpdateEvent",
-            "PollDeleteEvent",
-        ] {
-            let publicacion = publication(name, json!({ "poll": { "title": "x" } }));
+        for name in ["ChatroomClearEvent", "App\\Events\\ChatroomClearEvent"] {
+            let publicacion = publication(name, json!({}));
             assert_eq!(event_from_publication(&publicacion, AT), None, "{name}");
         }
         let nuevo = publication("AlgoNuevoEvent", json!({}));
@@ -700,6 +786,89 @@ mod tests {
                 name: "AlgoNuevoEvent".to_owned()
             })
         );
+    }
+
+    #[test]
+    fn la_encuesta_de_kick_se_traduce_con_sus_opciones_y_tiempos() {
+        let datos = json!({ "poll": {
+            "title": "¿Qué juego?",
+            "options": [
+                { "id": 1, "label": "Hades", "votes": 5 },
+                { "id": 2, "label": "Celeste" }
+            ],
+            "duration": 60,
+            "remaining": 42,
+            "result_display_duration": 15
+        } });
+        let publicacion = publication("App\\Events\\PollUpdateEvent", datos);
+        assert_eq!(
+            event_from_publication(&publicacion, AT),
+            Some(EventKind::PollUpdated(PollSnapshot {
+                title: "¿Qué juego?".to_owned(),
+                options: vec![
+                    PollOption {
+                        label: "Hades".to_owned(),
+                        votes: 5
+                    },
+                    PollOption {
+                        label: "Celeste".to_owned(),
+                        votes: 0
+                    },
+                ],
+                duration_seconds: Some(60),
+                remaining_seconds: Some(42),
+            }))
+        );
+        let borrada = publication("PollDeleteEvent", json!({}));
+        assert_eq!(
+            event_from_publication(&borrada, AT),
+            Some(EventKind::PollDeleted)
+        );
+        // Sin opciones no hay nada que mostrar: llega como desconocido, no como una encuesta vacía.
+        let vacia = publication(
+            "PollUpdateEvent",
+            json!({ "poll": { "title": "x", "options": [] } }),
+        );
+        assert!(matches!(
+            event_from_publication(&vacia, AT),
+            Some(EventKind::Unknown { .. })
+        ));
+    }
+
+    #[test]
+    fn el_mensaje_fijado_de_kick_se_acepta_en_sus_tres_formas() {
+        let esperado = Some(EventKind::PinnedMessageUpdated(PinnedMessage {
+            author: User::new("Luna"),
+            text: "Hola Kappa a todos".to_owned(),
+        }));
+        let formas = [
+            json!({ "message": { "content": "Hola [emote:37226:Kappa] a todos", "sender": { "username": "Luna" } } }),
+            json!({ "pinned_message": { "content": { "content": "Hola Kappa a todos", "sender": { "slug": "Luna" } } } }),
+            json!({ "content": "Hola Kappa a todos", "sender": { "username": "Luna" } }),
+        ];
+        for datos in formas {
+            let publicacion = publication("App\\Events\\PinnedMessageCreatedEvent", datos.clone());
+            assert_eq!(
+                event_from_publication(&publicacion, AT),
+                esperado,
+                "{datos}"
+            );
+        }
+        let retirado = publication("PinnedMessageDeletedEvent", json!({}));
+        assert_eq!(
+            event_from_publication(&retirado, AT),
+            Some(EventKind::PinnedMessageCleared)
+        );
+    }
+
+    #[test]
+    fn plain_text_sustituye_las_marcas_de_emote_por_su_nombre() {
+        assert_eq!(
+            plain_text("a [emote:1:Kappa] b [emote:2:LUL]"),
+            "a Kappa b LUL"
+        );
+        assert_eq!(plain_text("sin marcas"), "sin marcas");
+        assert_eq!(plain_text("roto [emote:1:Kappa"), "roto [emote:1:Kappa");
     }
 
     #[test]

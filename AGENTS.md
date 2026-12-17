@@ -9,6 +9,7 @@ para cualquier persona o herramienta que cambie el repositorio.
 
 ## Dónde está cada cosa
 
+- [Guía de desarrollo](docs/desarrollo.md): entorno, herramientas, pruebas y despliegue.
 - [Visión](docs/00-vision.md), [roadmap](docs/roadmap.md) y
   [paridad con MiniKick](docs/requirements/paridad.md): qué se construye y en qué orden.
 - [ADR](docs/adr/README.md): decisiones ya tomadas. No se contradicen sin otro ADR.
@@ -34,7 +35,7 @@ crates/
   syon-app/             puertos (traits) y casos de uso
   syon-storage-toml/    adaptador de ajustes sobre TOML (settings.toml, escritura atómica)
   syon-storage-credentials/  adaptador de tokens OAuth (credentials.toml) y de destinos de webhooks (webhooks.toml) sobre TOML, permisos 0600
-  syon-storage-sqlite/  adaptadores SQLite: asociaciones de recompensas (rewards.sqlite3) y estado de los widgets (widgets.sqlite3)
+  syon-storage-sqlite/  adaptadores SQLite: asociaciones de recompensas, música, widgets y avatares (syon.sqlite3)
   syon-platform-kick/   adaptador de Kick: feed en tiempo real con reconexión, traducción de eventos y OAuth
   syon-platform-twitch/ adaptador de Twitch: OAuth, API de Helix y conexión a EventSub
   syon-tts-edge/        adaptador de voz opcional: voces en línea de Microsoft Edge (ADR-0052)
@@ -187,10 +188,10 @@ Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `carg
     (retoma de <la anterior>)» como responsable. Las dudas sobre el contexto se resuelven en `docs/estado.md`,
     no en la conversación.
 11. Una tarea está concluida cuando sus comprobaciones finales pasaron o constan como no ejecutadas, y su
-    fila dice «Hecho» con el walkthrough. Una fila de «Pendientes por tomar» que pasa a «Hecho» se mueve entera a
-    `docs/pendientes-hechos.md` en el mismo parche. Si queda un resto, la fila pasa a «Hecho» solo por lo hecho y el
+    fila dice «Cerrado» con el walkthrough. Una fila de «Pendientes por tomar» que pasa a «Cerrado» se mueve entera a
+    `docs/pendientes-hechos.md` en el mismo parche. Si queda un resto, la fila pasa a «Cerrado» solo por lo hecho y el
     resto se abre como pendiente nuevo con su Id: no se dejan filas a medias. Lo mismo con «Frentes de trabajo»: al
-    anotar una fila «Hecho» nueva, las que pasen de 10 se mueven enteras a `docs/frentes-hechos.md` en el mismo parche. El walkthrough termina con la firma:
+    anotar una fila «Cerrado» nueva, las que pasen de 10 se mueven enteras a `docs/frentes-hechos.md` en el mismo parche. El walkthrough termina con la firma:
 
     ```text
     ## Firma
@@ -200,6 +201,23 @@ Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `carg
 
     El último campo es `concluido` o `parcial: <qué falta y dónde está anotado>`. Si el encargo dice que otra
     persona integra el walkthrough, la firma va en el mensaje final.
+
+## Numeración y documentos únicos
+
+Valen para walkthroughs, diseños, ADR y pendientes (`P#`).
+
+1. **Antes de tomar un número**, `git fetch --all --prune` y busca el mayor en **todas** las ramas remotas, no solo en
+   la tuya, y en las reservas de `docs/estado.md`. Toma el siguiente.
+2. **Un documento nuevo es un archivo nuevo.** Si la ruta ya existe, el número está ocupado: no la sobrescribas ni
+   escribas debajo, aunque el archivo parezca incompleto u obsoleto.
+3. **Si `git am`, `merge` o `rebase` chocan** porque dos ramas crearon el mismo número, conserva el que ya está en
+   `origin/master`, renumera el tuyo y corrige sus enlaces. Nunca resuelvas pegando los dos contenidos ni quedándote
+   con uno solo.
+4. **Un archivo, un documento, un título `# `.**
+5. **Una fila por frente y por pendiente** en `docs/estado.md`: antes de añadirla, busca la que ya exista y edítala.
+6. `cargo xtask docs-check` comprueba las reglas 4 y 5 para los `P#`, y que no se repita el número de un diseño o ADR.
+   No detecta un documento sobrescrito: revisa `git diff --stat` y confirma que un walkthrough nuevo sale como archivo
+   creado, no modificado.
 
 ## Referencias externas
 

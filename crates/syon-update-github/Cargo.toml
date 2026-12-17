@@ -11,6 +11,8 @@ description = "Adaptador de actualizaciones de SYON: pregunta a GitHub Releases 
 syon-app.workspace = true
 reqwest.workspace = true
 serde_json.workspace = true
+minisign-verify.workspace = true
+sha2.workspace = true
 
 [lints]
 workspace = true

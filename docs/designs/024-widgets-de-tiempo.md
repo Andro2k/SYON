@@ -1,6 +1,6 @@
 # Diseño 024: Widgets de tiempo
 
-- Estado: Aceptado
+- Estado: Implementado
 - Fecha: 2026-12-15
 - Fase: F6
 

@@ -22,5 +22,7 @@ cargo build --release -p syon --locked
 cargo xtask package
 ```
 
+`package` genera además `LICENCIAS-DE-TERCEROS.txt`, que se instala junto a `LICENSE.txt`.
+
 El instalador y `SHA256SUMS` quedan en `target/dist/installer`. `VC_REDIST` añade las DLL del runtime de Visual C++ e
 `ISCC` indica otra ruta del compilador.

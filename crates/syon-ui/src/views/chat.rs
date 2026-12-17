@@ -16,6 +16,7 @@ use crate::badge::icon_badge;
 use crate::i18n::t;
 use crate::press::pressable;
 use crate::views::chat_panel::{ChatSidePanel, mute};
+use crate::views::connections::platform_name;
 use crate::{
     bridge::EngineBridge,
     models::{
@@ -83,14 +84,6 @@ fn same_message_group(previous: &ChatLine, current: &ChatLine) -> bool {
     same_author && (0..=GROUP_WINDOW_MS).contains(&delta_ms)
 }
 
-/// Nombre de la plataforma en la interfaz.
-pub(crate) const fn platform_label(platform: Platform) -> &'static str {
-    match platform {
-        Platform::Kick => "Kick",
-        Platform::Twitch => "Twitch",
-    }
-}
-
 /// Plataformas a las que se envía con este filtro: la elegida, o todas.
 fn send_targets(filter: ChatFilter) -> Vec<Platform> {
     match filter {
@@ -104,7 +97,7 @@ fn target_label(filter: ChatFilter) -> String {
     match filter {
         ChatFilter::All => t!("chat-target-all"),
         ChatFilter::Only(platform) => {
-            t!("chat-target-one", platform = platform_label(platform))
+            t!("chat-target-one", platform = platform_name(platform))
         }
     }
 }
@@ -115,11 +108,11 @@ pub(crate) fn send_choices() -> [(String, ChatFilter); 3] {
     [
         (t!("chat-both-platforms"), ChatFilter::All),
         (
-            platform_label(Platform::Kick).to_owned(),
+            platform_name(Platform::Kick).to_owned(),
             ChatFilter::Only(Platform::Kick),
         ),
         (
-            platform_label(Platform::Twitch).to_owned(),
+            platform_name(Platform::Twitch).to_owned(),
             ChatFilter::Only(Platform::Twitch),
         ),
     ]
@@ -797,7 +790,7 @@ impl ChatView {
                 report.outcome.as_ref().err().map(|reason| {
                     t!(
                         "chat-not-sent-to",
-                        platform = platform_label(report.platform),
+                        platform = platform_name(report.platform),
                         reason = reason.to_string()
                     )
                 })
@@ -862,7 +855,8 @@ impl Render for ChatView {
             state: self.state.clone(),
             bridge: self.bridge.clone(),
         };
-        let border = cx.theme().border;
+        let (border, muted) = (cx.theme().border, cx.theme().muted_foreground);
+        let empty = self.state.read(cx).chat.visible_at(0).is_none();
         let feed = MessageScroller::new("chat-feed", self.scroller.clone(), move |index, _, cx| {
             let model = state.read(cx);
             match model.chat.visible_at(index) {
@@ -894,7 +888,17 @@ impl Render for ChatView {
             .h_full()
             .min_w(px(0.0))
             .child(self.toolbar(cx))
-            .child(div().flex_1().min_h(px(0.0)).child(feed))
+            .child(div().flex_1().min_h(px(0.0)).map(|area| {
+                if empty {
+                    area.flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(muted)
+                        .child(t!("chat-empty"))
+                } else {
+                    area.child(feed)
+                }
+            }))
             .child(self.composer(cx));
         h_flex()
             .size_full()

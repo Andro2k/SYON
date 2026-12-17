@@ -6,6 +6,7 @@ use crate::{
     bridge::{EngineBridge, Signal, gpui_point},
     models::UiState,
     shell::{Shell, Wiring},
+    tray::{Tray, TrayAction},
     views::settings::AppInfo,
 };
 use gpui_kit::component::{
@@ -15,7 +16,7 @@ use gpui_kit::{
     App, AppContext as _, Bounds, SharedString, Styled as _, TitlebarOptions, Window, WindowBounds,
     WindowOptions, px, size,
 };
-use std::{rc::Rc, sync::Arc};
+use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
 use syon_engine::{Engine, PlatformCredentials};
 
 pub(crate) const WINDOW_TITLE: &str = "SYON";
@@ -23,6 +24,8 @@ const INITIAL_WIDTH: f32 = 1200.0;
 const INITIAL_HEIGHT: f32 = 800.0;
 const MIN_WIDTH: f32 = 800.0;
 const MIN_HEIGHT: f32 = 600.0;
+/// Cada cuánto se atiende lo pedido desde el icono de la bandeja.
+const TRAY_POLL: Duration = Duration::from_millis(200);
 
 /// Abre la ventana de SYON con el engine dado y no vuelve hasta que se cierra la última ventana. `credentials` son las
 /// credenciales de la aplicación de cada plataforma, ya resueltas por el binario, para iniciar sesión desde la ventana.
@@ -100,10 +103,45 @@ pub fn run(engine: Engine, credentials: PlatformCredentials, version: &'static s
                 window.on_window_should_close(cx, confirm_exit);
                 cx.new(|cx| Shell::new(wiring, window, cx))
             });
+            // La bandeja se suelta al salir: si no, Windows deja el icono hasta pasar el ratón por encima.
+            let tray = Rc::new(RefCell::new(None));
+            let tray_on_quit = Rc::clone(&tray);
+            cx.on_app_quit(move |_| {
+                tray_on_quit.borrow_mut().take();
+                async {}
+            })
+            .detach();
             cx.spawn(async move |cx| {
-                if let Err(error) = open_task.await {
-                    eprintln!("No se pudo abrir la ventana de SYON: {error}");
-                    cx.update(|cx| cx.quit());
+                let window = match open_task.await {
+                    Ok((window, _)) => window,
+                    Err(error) => {
+                        eprintln!("No se pudo abrir la ventana de SYON: {error}");
+                        cx.update(|cx| cx.quit());
+                        return;
+                    }
+                };
+                match Tray::new(WINDOW_TITLE, &t!("app-tray-open"), &t!("app-tray-quit")) {
+                    Ok(Some(created)) => *tray.borrow_mut() = Some(created),
+                    Ok(None) => return,
+                    Err(error) => {
+                        log::warn!("interfaz: no se pudo crear el icono de la bandeja: {error}");
+                        return;
+                    }
+                }
+                loop {
+                    cx.background_executor().timer(TRAY_POLL).await;
+                    let action = tray.borrow().as_ref().and_then(Tray::poll);
+                    let Some(action) = action else { continue };
+                    let handled = window.update(cx, |_, window, cx| {
+                        cx.activate(true);
+                        window.activate_window();
+                        if action == TrayAction::Quit {
+                            ask_to_quit(window, cx);
+                        }
+                    });
+                    if handled.is_err() {
+                        break;
+                    }
                 }
             })
             .detach();

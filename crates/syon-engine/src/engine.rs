@@ -24,6 +24,7 @@ use crate::{
     updates::Updates,
     voices::Voices,
     webhooks::{WebhookService, WebhookStats, WebhookTestReport, load_endpoints, send_test},
+    widgets::{WidgetChannels, WidgetLive},
 };
 use std::{
     error::Error,
@@ -69,6 +70,8 @@ pub struct Engine {
     /// Presente mientras el conector de Kick esté registrado.
     pub(crate) kick_session: Option<KickSession>,
     chat_settings: watch::Sender<ChatSettings>,
+    /// Ajustes de widgets que se aplican en vivo al guardar `[overlay]`.
+    pub(crate) widget_settings: watch::Sender<WidgetLive>,
     tts_settings: watch::Sender<TtsSettings>,
     reward_catalogs: RewardCatalogs,
     chat_worker: Option<tokio::task::JoinHandle<()>>,
@@ -232,6 +235,10 @@ impl Engine {
         let chat = SenderRegistry::default();
         let (chat_settings, _) = watch::channel(loaded.settings.chat.clone());
         let (tts_settings, _) = watch::channel(loaded.settings.tts.clone());
+        let (widget_settings, _) = watch::channel::<WidgetLive>((
+            loaded.settings.overlay.widgets.clone(),
+            loaded.settings.overlay.emote_explosion.clone(),
+        ));
         let chat_worker = (!loaded.settings.chat.commands.is_empty())
             .then(|| spawn_chat_worker(&runtime, &bus, &chat, chat_settings.subscribe()));
         let voice_choices = VoiceChoices::new(&loaded.settings.tts);
@@ -266,7 +273,10 @@ impl Engine {
             &paths,
             &loaded.settings,
             ChatHandle::new(chat.clone(), runtime.handle().clone()),
-            chat_settings.subscribe(),
+            WidgetChannels {
+                rules: chat_settings.subscribe(),
+                live: widget_settings.subscribe(),
+            },
             avatars.clone(),
         );
         // Con servidor, las alertas van a las pantallas; sin él (desactivado o con el puerto ocupado)
@@ -303,6 +313,7 @@ impl Engine {
             chat,
             kick_session: None,
             chat_settings,
+            widget_settings,
             tts_settings,
             reward_catalogs: RewardCatalogs::default(),
             chat_worker,
@@ -490,7 +501,10 @@ impl Engine {
     /// La búsqueda de actualizaciones.
     #[must_use]
     pub fn updates(&self) -> Updates {
-        Updates::new(self.runtime_handle())
+        Updates::new(
+            self.runtime_handle(),
+            self.paths().cache_dir().join("updates"),
+        )
     }
 
     /// Las voces del modelo y las descargables.
@@ -899,6 +913,24 @@ impl Engine {
             self.kick_session = None;
         }
         stopped
+    }
+
+    /// Olvida la cuenta de `platform`: borra sus credenciales guardadas y suelta lo que aún tenía sus
+    /// tokens (emisor de chat y catálogo de recompensas), para que el próximo inicio de sesión pase
+    /// por el navegador. Se llama después de [`Engine::stop_platform`].
+    pub fn forget_session(&mut self, platform: Platform) -> Result<(), String> {
+        use syon_app::CredentialStore as _;
+        if platform == Platform::Twitch {
+            *self
+                .twitch_tokens
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner) = None;
+        }
+        self.chat.clear_sender(platform);
+        self.reward_catalogs.remove(platform);
+        TomlCredentialStore::new(self.paths.credentials_file())
+            .clear(platform)
+            .map_err(|error| error.to_string())
     }
 
     /// Si los ajustes piden arrancar `platform` con las demás.

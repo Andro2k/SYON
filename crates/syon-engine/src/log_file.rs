@@ -28,13 +28,13 @@ pub(crate) struct RotatingFile {
 
 impl RotatingFile {
     /// Abre `path` para añadir al final y crea su carpeta si falta. Antes conserva solo las
-    /// `keep_runs` ejecuciones anteriores más recientes entre `path` y `<path>.1`.
-    pub(crate) fn open(path: &Path, max_bytes: u64, keep_runs: usize) -> io::Result<Self> {
+    /// ejecuciones que arrancaron en `oldest_day` (`AAAA-MM-DD`) o después.
+    pub(crate) fn open(path: &Path, max_bytes: u64, oldest_day: &str) -> io::Result<Self> {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
         }
         let rotated = with_suffix(path, ROTATED_SUFFIX);
-        prune_runs(path, &rotated, keep_runs)?;
+        prune_runs(path, &rotated, oldest_day)?;
         let file = open_append(path)?;
         let written = file.metadata()?.len();
         Ok(Self {
@@ -85,10 +85,10 @@ pub(crate) fn is_run_marker(line: &[u8]) -> bool {
         .is_some_and(|space| line[space + 1..].starts_with(MARKER_HEADER.as_bytes()))
 }
 
-/// Deja solo las `keep` ejecuciones más recientes de la historia formada por `rotated` (la más
-/// antigua) y `current`. Una ejecución empieza en una línea de marca; lo que haya antes de la
-/// primera marca es el resto de una ejecución cuya marca ya se descartó y cuenta como una más.
-fn prune_runs(current: &Path, rotated: &Path, keep: usize) -> io::Result<()> {
+/// Descarta de la historia formada por `rotated` (la más antigua) y `current` las ejecuciones que
+/// arrancaron antes de `oldest_day`. Una ejecución empieza en una línea de marca; lo que haya antes de
+/// la primera marca es el resto de una ejecución cuya marca ya se descartó y cuenta como una más.
+fn prune_runs(current: &Path, rotated: &Path, oldest_day: &str) -> io::Result<()> {
     let older = read_or_empty(rotated)?;
     let newer = read_or_empty(current)?;
     let mut starts: Vec<(bool, usize)> = Vec::new(); // (en `newer`, desplazamiento)
@@ -99,14 +99,18 @@ fn prune_runs(current: &Path, rotated: &Path, keep: usize) -> io::Result<()> {
         }
         starts.extend(markers.into_iter().map(|offset| (in_newer, offset)));
     }
-    if starts.len() <= keep {
+    // La marca de tiempo empieza por la fecha, así que se compara como texto.
+    let recent = starts.iter().position(|&(in_newer, offset)| {
+        let bytes = if in_newer { &newer } else { &older };
+        bytes[offset..]
+            .get(..oldest_day.len())
+            .is_some_and(|day| day >= oldest_day.as_bytes())
+    });
+    if recent == Some(0) || starts.is_empty() {
         return Ok(());
     }
-    // Con `keep == 0` no queda nada: el corte cae al final del archivo actual.
-    let (in_newer, offset) = match starts.len().checked_sub(keep).and_then(|i| starts.get(i)) {
-        Some(&cut) => cut,
-        None => (true, newer.len()),
-    };
+    // Si ninguna es reciente, el corte cae al final del archivo actual.
+    let (in_newer, offset) = recent.map_or((true, newer.len()), |index| starts[index]);
     if in_newer {
         remove_if_exists(rotated)?;
         if offset > 0 {
@@ -219,10 +223,10 @@ mod tests {
     fn crea_la_carpeta_y_anade_al_final_de_lo_que_hubiera() {
         let dir = TempDir::new();
         let log = dir.0.join("datos").join("syon.log");
-        let mut file = RotatingFile::open(&log, 1024, 4).unwrap();
+        let mut file = RotatingFile::open(&log, 1024, "").unwrap();
         file.write_all(b"uno\n").unwrap();
         drop(file);
-        let mut file = RotatingFile::open(&log, 1024, 4).unwrap();
+        let mut file = RotatingFile::open(&log, 1024, "").unwrap();
         file.write_all(b"dos\n").unwrap();
         assert_eq!(fs::read_to_string(&log).unwrap(), "uno\ndos\n");
     }
@@ -230,7 +234,7 @@ mod tests {
     #[test]
     fn al_superar_el_tope_pasa_a_punto_uno_y_empieza_otro() {
         let dir = TempDir::new();
-        let mut file = RotatingFile::open(&dir.log(), 10, 4).unwrap();
+        let mut file = RotatingFile::open(&dir.log(), 10, "").unwrap();
         file.write_all(b"aaaaaa\n").unwrap();
         file.write_all(b"bbbbbb\n").unwrap();
         assert_eq!(fs::read_to_string(dir.rotated()).unwrap(), "aaaaaa\n");
@@ -240,7 +244,7 @@ mod tests {
     #[test]
     fn la_segunda_rotacion_sustituye_a_punto_uno() {
         let dir = TempDir::new();
-        let mut file = RotatingFile::open(&dir.log(), 10, 4).unwrap();
+        let mut file = RotatingFile::open(&dir.log(), 10, "").unwrap();
         for text in ["aaaaaa\n", "bbbbbb\n", "cccccc\n"] {
             file.write_all(text.as_bytes()).unwrap();
         }
@@ -251,7 +255,7 @@ mod tests {
     #[test]
     fn un_registro_mayor_que_el_tope_se_escribe_entero_sin_rotar_en_vacio() {
         let dir = TempDir::new();
-        let mut file = RotatingFile::open(&dir.log(), 4, 4).unwrap();
+        let mut file = RotatingFile::open(&dir.log(), 4, "").unwrap();
         file.write_all(b"registro muy largo\n").unwrap();
         assert_eq!(
             fs::read_to_string(dir.log()).unwrap(),
@@ -264,7 +268,7 @@ mod tests {
     fn un_archivo_ya_lleno_al_abrir_rota_en_la_primera_escritura() {
         let dir = TempDir::new();
         fs::write(dir.log(), "viejo viejo\n").unwrap();
-        let mut file = RotatingFile::open(&dir.log(), 10, 4).unwrap();
+        let mut file = RotatingFile::open(&dir.log(), 10, "").unwrap();
         file.write_all(b"nuevo\n").unwrap();
         assert_eq!(fs::read_to_string(dir.rotated()).unwrap(), "viejo viejo\n");
         assert_eq!(fs::read_to_string(dir.log()).unwrap(), "nuevo\n");
@@ -283,95 +287,27 @@ mod tests {
         assert!(!is_run_marker(b"\n"));
     }
 
-    #[test]
-    fn con_menos_ejecuciones_de_las_permitidas_no_toca_nada() {
-        let dir = TempDir::new();
-        let text = run(1, 2) + &run(2, 2);
-        fs::write(dir.log(), &text).unwrap();
-        drop(RotatingFile::open(&dir.log(), 1024, 4).unwrap());
-        assert_eq!(fs::read_to_string(dir.log()).unwrap(), text);
+    /// Una ejecución que arrancó el día `day` de noviembre.
+    fn run_on(day: u32, id: u32) -> String {
+        run(id, 1).replace("2026-11-25", &format!("2026-11-{day:02}"))
     }
 
     #[test]
-    fn descarta_las_ejecuciones_mas_antiguas_de_un_solo_archivo() {
+    fn descarta_las_ejecuciones_anteriores_al_primer_dia() {
         let dir = TempDir::new();
-        let text: String = (1..=6).map(|n| run(n, 1)).collect();
-        fs::write(dir.log(), text).unwrap();
-        drop(RotatingFile::open(&dir.log(), 1024, 4).unwrap());
-        assert_eq!(runs_in(&dir.log()), [3, 4, 5, 6]);
-        assert!(!dir.rotated().exists());
-    }
-
-    #[test]
-    fn la_historia_cuenta_los_dos_archivos_y_recorta_el_mas_antiguo() {
-        let dir = TempDir::new();
-        fs::write(dir.rotated(), run(1, 1) + &run(2, 1) + &run(3, 1)).unwrap();
-        fs::write(dir.log(), run(4, 1) + &run(5, 1)).unwrap();
-        drop(RotatingFile::open(&dir.log(), 1024, 4).unwrap());
-        assert_eq!(runs_in(&dir.rotated()), [2, 3]);
-        assert_eq!(runs_in(&dir.log()), [4, 5]);
-    }
-
-    #[test]
-    fn si_el_corte_cae_en_el_archivo_actual_se_borra_punto_uno() {
-        let dir = TempDir::new();
-        fs::write(dir.rotated(), run(1, 1) + &run(2, 1)).unwrap();
-        fs::write(
-            dir.log(),
-            run(3, 1) + &run(4, 1) + &run(5, 1) + &run(6, 1) + &run(7, 1),
-        )
-        .unwrap();
-        drop(RotatingFile::open(&dir.log(), 1024, 4).unwrap());
-        assert!(!dir.rotated().exists());
-        assert_eq!(runs_in(&dir.log()), [4, 5, 6, 7]);
-    }
-
-    #[test]
-    fn el_resto_de_una_ejecucion_sin_marca_cuenta_como_una_ejecucion() {
-        let dir = TempDir::new();
-        let fragment =
-            "2026-11-25T09:00:00.100Z WARN  [x] cola de una ejecucion cuya marca se perdio\n";
-        let text = format!(
-            "{fragment}{}",
-            (1..=4).map(|n| run(n, 1)).collect::<String>()
-        );
-        fs::write(dir.log(), text).unwrap();
-        drop(RotatingFile::open(&dir.log(), 1024, 4).unwrap());
-        assert_eq!(runs_in(&dir.log()), [1, 2, 3, 4]);
-        drop(RotatingFile::open(&dir.log(), 1024, 3).unwrap());
-        assert_eq!(runs_in(&dir.log()), [2, 3, 4]);
-        assert!(
-            !fs::read_to_string(dir.log())
-                .unwrap()
-                .contains("cola de una")
-        );
-    }
-
-    #[test]
-    fn una_ejecucion_partida_entre_los_dos_archivos_cuenta_una_sola_vez() {
-        let dir = TempDir::new();
-        // La ejecución 2 empezó en `.1` y siguió en el archivo actual, sin marca nueva.
-        fs::write(dir.rotated(), run(1, 1) + &run(2, 1)).unwrap();
-        fs::write(
-            dir.log(),
-            "2026-11-25T10:00:02.200Z DEBUG [x] sigue la ejecucion 2\n",
-        )
-        .unwrap();
-        drop(RotatingFile::open(&dir.log(), 1024, 1).unwrap());
+        fs::write(dir.rotated(), run_on(1, 1) + &run_on(20, 2)).unwrap();
+        fs::write(dir.log(), run_on(21, 3)).unwrap();
+        drop(RotatingFile::open(&dir.log(), 1024, "2026-11-20").unwrap());
         assert_eq!(runs_in(&dir.rotated()), [2]);
-        assert!(
-            fs::read_to_string(dir.log())
-                .unwrap()
-                .contains("sigue la ejecucion 2")
-        );
+        assert_eq!(runs_in(&dir.log()), [3]);
     }
 
     #[test]
-    fn con_cero_ejecuciones_conservadas_el_archivo_queda_vacio() {
+    fn si_todo_es_antiguo_no_queda_nada() {
         let dir = TempDir::new();
-        fs::write(dir.rotated(), run(1, 1)).unwrap();
-        fs::write(dir.log(), run(2, 1)).unwrap();
-        drop(RotatingFile::open(&dir.log(), 1024, 0).unwrap());
+        fs::write(dir.rotated(), run_on(1, 1)).unwrap();
+        fs::write(dir.log(), run_on(2, 2)).unwrap();
+        drop(RotatingFile::open(&dir.log(), 1024, "2026-11-20").unwrap());
         assert!(!dir.rotated().exists());
         assert_eq!(fs::read_to_string(dir.log()).unwrap(), "");
     }

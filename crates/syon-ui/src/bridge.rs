@@ -42,7 +42,7 @@ use std::{
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit,
     NewMapping, NewReward, OverlaySettings, RewardStore, Settings, SystemVoice, Track,
-    TtsEngineKind, TtsVoiceChoice, UiSettings, VideoId, VoiceEntry, WebhookEndpointStore,
+    TtsEngineKind, TtsVoiceChoice, UiSettings, Version, VideoId, VoiceEntry, WebhookEndpointStore,
     WidgetPlacement,
 };
 use syon_domain::{Event, EventKind, Platform};
@@ -796,8 +796,13 @@ impl EngineBridge {
         self.spawn_task("desconexión", move |engine, sender| {
             let mut guard = engine.write().unwrap_or_else(PoisonError::into_inner);
             guard.stop_platform(platform);
-            let saved = guard.save_platform(platform, false, None);
+            let forgotten = guard.forget_session(platform);
+            let saved = forgotten.and(guard.save_platform(platform, false, None));
             let message = reloaded_message(saved, &guard);
+            let accounts = sender.clone();
+            guard.fetch_accounts(move |list| {
+                accounts.send(UiMessage::Accounts(list));
+            });
             drop(guard);
             sender.send(UiMessage::Started {
                 platform,
@@ -869,8 +874,13 @@ impl EngineBridge {
         self.save_settings("interfaz", |engine| engine.save_ui(ui))
     }
 
-    /// Guarda la sección `[overlay]` (widgets y apariencia) y avisa igual que [`Self::save_commands`]. El servidor y los
-    /// widgets la leen al arrancar: lo guardado se aplica al reiniciar SYON.
+    /// Guarda la sección `[logging]`.
+    pub fn save_logging(&self, logging: syon_app::LoggingSettings) -> io::Result<()> {
+        self.save_settings("registro", move |engine| engine.save_logging(logging))
+    }
+
+    /// Guarda la sección `[overlay]` (widgets y apariencia) y avisa igual que [`Self::save_commands`]. Los widgets, el
+    /// chat y la música se aplican en vivo; el servidor la lee al arrancar.
     pub fn save_overlay(&self, overlay: OverlaySettings) -> io::Result<()> {
         self.save_settings("overlays", |engine| engine.save_overlay(overlay))
     }
@@ -1252,6 +1262,21 @@ impl EngineBridge {
             sender.send(UiMessage::Update(UpdateState::from(
                 updates.check_blocking(current),
             )));
+        })
+    }
+
+    /// Baja e instala `version` y avisa `Update`.
+    pub fn install_update(&self, version: Version) -> io::Result<()> {
+        self.spawn_task("instalar-actualizacion", move |engine, sender| {
+            sender.send(UiMessage::Update(UpdateState::Downloading));
+            let updates = engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .updates();
+            let state = updates
+                .install_blocking(version)
+                .map_or_else(UpdateState::Failed, |()| UpdateState::Installing);
+            sender.send(UiMessage::Update(state));
         })
     }
 

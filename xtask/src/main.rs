@@ -3,6 +3,7 @@
 mod arch_check;
 mod docs_check;
 mod json;
+mod notices;
 mod package;
 mod sync_sherpa;
 mod tts_bundle;

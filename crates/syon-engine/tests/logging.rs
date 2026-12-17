@@ -6,25 +6,32 @@ use std::{env, fs, thread};
 use syon_app::LogLevel;
 use syon_engine::{AppPaths, LoggingConfig, LoggingError, init_logging};
 
-fn old_run(n: u32) -> String {
+fn past_run(day: &str, n: u32) -> String {
     format!(
-        "2026-11-2{n}T10:00:00.000Z INFO  [syon::arranque] logging: syon 0.0.{n} iniciado\n\
-         2026-11-2{n}T10:00:01.000Z INFO  [x] ejecucion antigua {n}\n"
+        "{day}T10:00:00.000Z INFO  [syon::arranque] logging: syon 0.0.{n} iniciado\n\
+         {day}T10:00:01.000Z INFO  [x] ejecucion previa {n}\n"
     )
 }
 
 #[test]
-fn el_registro_escribe_la_marca_redacta_conserva_cinco_ejecuciones_y_registra_el_panico() {
+fn el_registro_escribe_la_marca_redacta_descarta_lo_antiguo_y_registra_el_panico() {
     let root = env::temp_dir().join(format!("syon-logging-{}", std::process::id()));
     let paths = AppPaths::under(&root);
     fs::create_dir_all(paths.logs_dir()).unwrap();
-    let history: String = (1..=6).map(old_run).collect();
+    // Dos ejecuciones fuera del plazo y seis de hoy: los días mandan, no el número de ejecuciones.
+    let today = jiff::ZonedDateTime::now().date().to_string();
+    let history: String = (1..=2)
+        .map(|n| past_run("2020-01-01", n))
+        .chain((3..=8).map(|n| past_run(&today, n)))
+        .collect();
     fs::write(paths.log_file(), history).unwrap();
 
     let config = LoggingConfig {
         level: LogLevel::Info,
         filter_override: None,
         app_version: "9.9.9".to_owned(),
+        keep_days: 7,
+        max_size_mb: 32,
     };
     init_logging(&paths, &config).unwrap();
     log::info!("kick: access_token=abc123 recibido");
@@ -45,9 +52,9 @@ fn el_registro_escribe_la_marca_redacta_conserva_cinco_ejecuciones_y_registra_el
         .lines()
         .filter(|line| line.contains("[syon::arranque] logging: syon"))
         .count();
-    assert_eq!(markers, 5, "4 ejecuciones anteriores y la actual:\n{log}");
-    assert!(!log.contains("ejecucion antigua 1") && !log.contains("ejecucion antigua 2"));
-    assert!(log.contains("ejecucion antigua 6"));
+    assert_eq!(markers, 7, "6 ejecuciones de hoy y la actual:\n{log}");
+    assert!(!log.contains("ejecucion previa 1") && !log.contains("ejecucion previa 2"));
+    assert!(log.contains("ejecucion previa 3") && log.contains("ejecucion previa 8"));
     assert!(log.contains("logging: syon 9.9.9 iniciado"));
     assert!(log.contains("access_token=[REDACTADO] recibido"));
     assert!(!log.contains("abc123") && !log.contains("s3cr3t"), "{log}");

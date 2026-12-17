@@ -90,7 +90,7 @@ pub(super) fn clock(duration: Duration) -> String {
 }
 
 /// Quién pidió la pista: el nombre en el chat o, si la puso el streamer, esa palabra.
-fn requested_by(entry: &QueueEntry) -> String {
+pub(super) fn requested_by(entry: &QueueEntry) -> String {
     entry
         .requester
         .as_ref()

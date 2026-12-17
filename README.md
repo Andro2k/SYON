@@ -25,70 +25,53 @@ Aplicación de escritorio para streamers escrita en Rust: vincula plataformas
 de streaming y reacciona a su chat y eventos con comandos, recompensas, voz,
 música y overlays. Es la reconstrucción de MiniKick.
 
-Estado: F0, F1, F2, F4, F6 y F8 cerradas; F3, F5 y F7 implementadas y probadas en vivo; F9 (interfaz) en
-curso y F10 (distribución) pendiente. El detalle y los pendientes están en [docs/estado.md](docs/estado.md).
-El listener inicial de Kick se migró a
-[`syon-platform-kick`](crates/syon-platform-kick/README.md) ([WT-0.1.0_01](docs/walkthroughs/WT-0.1.0_01.md)).
+## Qué hace
 
-## Probar desde la consola
+- **Chat unificado** de Kick y Twitch, con envío, comandos, filtros y antispam.
+- **Recompensas** de puntos que muestran imágenes, vídeos o sonidos en OBS.
+- **Voz (TTS)** local con Supertonic-3 y, como alternativas, voces de Windows o de Edge (en línea).
+- **Música** de YouTube pedida desde el chat, con cola y playlists.
+- **Overlays** para OBS: alertas, chat, música y widgets.
+- **Webhooks** salientes, también hacia Discord.
 
-### Requisitos
+El proyecto está en desarrollo: la interfaz (F9) y la distribución (F10) siguen en curso. El detalle está en
+[docs/estado.md](docs/estado.md).
 
-- Rust y Cargo 1.100.1. `rustup` instala la versión indicada por `rust-toolchain.toml` con
-  `rustup toolchain install`.
-- En Linux, las bibliotecas de desarrollo de ALSA y `pkg-config`, que necesita el adaptador de audio:
-  `sudo apt-get install build-essential pkg-config libasound2-dev` (en Ubuntu, ejecuta antes
-  `sudo apt-get update` si no encuentra el paquete).
-- Windows no necesita paquetes nativos adicionales para compilar.
+## Empezar desde el código
 
-Clona el repositorio y ejecuta el binario del workspace:
+Necesitas Rust 1.100.1, un compilador de C y, en Linux, bibliotecas de audio y de interfaz. La lista completa está en
+la [guía de desarrollo](docs/desarrollo.md#preparar-el-entorno).
 
 ```sh
 git clone https://github.com/Andro2k/syon.git
 cd syon
-cargo run -p syon -- --help
+rustup toolchain install
+cargo run -p syon -- ui
 ```
 
-### Credenciales de desarrollo
+### Credenciales
 
-Para iniciar sesión y enviar mensajes necesitas las credenciales OAuth de una aplicación de Kick o
-Twitch. SYON no carga archivos `.env`: define las variables en la terminal desde la que ejecutarás
-Cargo. Puedes usar tus propias credenciales de desarrollo; no las escribas en `settings.toml`, en el
-código ni en un archivo versionado.
-
-PowerShell:
-
-```powershell
-$env:SYON_KICK_CLIENT_ID = "tu-client-id"
-$env:SYON_KICK_CLIENT_SECRET = "tu-client-secret"
-# Para Twitch, define en su lugar SYON_TWITCH_CLIENT_ID y SYON_TWITCH_CLIENT_SECRET.
-```
-
-Bash (Linux o Git Bash):
+Para iniciar sesión y enviar mensajes necesitas las credenciales OAuth de una aplicación de Kick o Twitch. Defínelas
+en la terminal desde la que ejecutas Cargo; SYON no carga archivos `.env`. No las escribas en `settings.toml` ni en
+archivos versionados.
 
 ```sh
 export SYON_KICK_CLIENT_ID="tu-client-id"
 export SYON_KICK_CLIENT_SECRET="tu-client-secret"
-# Para Twitch, exporta SYON_TWITCH_CLIENT_ID y SYON_TWITCH_CLIENT_SECRET.
 ```
 
-Las cuatro variables son `SYON_KICK_CLIENT_ID`, `SYON_KICK_CLIENT_SECRET`,
-`SYON_TWITCH_CLIENT_ID` y `SYON_TWITCH_CLIENT_SECRET`. Pueden definirse antes de compilar o solo al
-ejecutar: las variables presentes en el entorno tienen prioridad sobre las credenciales incrustadas.
-Se necesita la pareja completa de la plataforma que se vaya a usar.
+En PowerShell: `$env:SYON_KICK_CLIENT_ID = "tu-client-id"`. Para Twitch son `SYON_TWITCH_CLIENT_ID` y
+`SYON_TWITCH_CLIENT_SECRET`. Hace falta la pareja completa. Las variables del entorno ganan a las incrustadas al
+compilar.
 
-Para el comando `!gif` define `SYON_GIPHY_API_KEY` con una clave de
-[developers.giphy.com](https://developers.giphy.com/). `SYON_GIPHY_RATING` (`g`, `pg` o `pg-13`) y
-`SYON_GIPHY_MIN_ROLE` (`everyone`, `subscriber`, `vip`, `moderator` o `broadcaster`) son opcionales.
+`!gif` necesita `SYON_GIPHY_API_KEY` ([developers.giphy.com](https://developers.giphy.com/)); `SYON_GIPHY_RATING`
+(`g`, `pg` o `pg-13`) y `SYON_GIPHY_MIN_ROLE` (`everyone`, `subscriber`, `vip`, `moderator` o `broadcaster`) son
+opcionales.
 
-### Activar una plataforma
+### Conectar una plataforma
 
-Crea `settings.toml` en la carpeta de configuración de SYON:
-
-- Windows: `%USERPROFILE%\.SYON\config\settings.toml`
-- Linux: `~/.SYON/config/settings.toml`
-
-Para probar Kick, usa el nombre del canal (slug de la URL):
+Puedes hacerlo desde **Ajustes → Conexiones** en la interfaz. Desde la consola, crea
+`~/.SYON/config/settings.toml` (en Windows, `%USERPROFILE%\.SYON\config\settings.toml`):
 
 ```toml
 schema_version = 1
@@ -96,67 +79,24 @@ schema_version = 1
 [kick]
 enabled = true
 channel = "tu_canal"
-```
-
-Para probar Twitch, habilítalo; SYON escuchará el canal de la cuenta que inicia sesión:
-
-```toml
-schema_version = 1
 
 [twitch]
 enabled = true
 ```
 
-También puedes habilitar ambas secciones en el mismo archivo. Los ids `channel_id` y `chatroom_id`
-de Kick son opcionales; si los especificas, incluye los dos y consulta [Ajustes de Kick](#ajustes-de-kick).
-
-### Iniciar sesión y ejecutar
-
-Desde la raíz del repositorio, inicia sesión en la plataforma que activaste. Se abrirá el flujo OAuth
-en el navegador y los tokens quedarán en `~/.SYON/data/credentials.toml` (en Windows,
-`%USERPROFILE%\.SYON\data\credentials.toml`):
+Deja solo las secciones que vayas a usar. Kick necesita el nombre del canal (el de la URL); Twitch escucha el canal de
+la cuenta que inicia sesión.
 
 ```sh
-cargo run -p syon -- login kick
-# o
-cargo run -p syon -- login twitch
-```
-
-**Permisos de los tokens.** En Linux y macOS SYON crea `credentials.toml` con permisos `0600`. En
-Windows no los cambia: hereda los de la carpeta de tu perfil, que normalmente solo leen tu usuario,
-SYSTEM y los administradores. Si compartes el equipo o cambiaste esos permisos, revisa quién tiene
-acceso con `icacls "%USERPROFILE%\.SYON\data\credentials.toml"`: quien pueda leer ese archivo puede
-usar tus tokens.
-
-Arranca la app para ver los eventos del chat y del canal en la terminal; termina con Ctrl+C:
-
-```sh
+cargo run -p syon -- login kick     # o twitch
 cargo run -p syon -- run
 ```
 
-También puedes probar el envío escribiendo un mensaje y pulsando Enter. Sin prefijo se envía a todas
-las plataformas con envío disponible; `@kick` o `@twitch` al inicio limita el destino, por ejemplo:
+En la consola, escribe un mensaje y pulsa Enter para enviarlo; `@kick` o `@twitch` al inicio limita el destino. Kick
+puede recibir eventos sin credenciales, pero no enviar mensajes.
 
-```text
-@kick Hola, estoy probando SYON
-```
-
-Kick puede recibir eventos de forma anónima si no hay credenciales, pero no podrá enviar mensajes ni
-responder a comandos. Twitch requiere credenciales y una sesión válida. Si el arranque indica que no
-hay plataformas activadas, revisa `settings.toml`; el registro está en `~/.SYON/logs/syon.log`.
-
-## Comprobaciones locales
-
-`cargo xtask verify` ejecuta las comprobaciones del workspace con salida breve. Es el mismo comando que usa
-la CI en Windows y Linux. Para revisar dependencias, instala `cargo-deny` y `cargo-machete` y ejecuta:
-
-```sh
-cargo deny --manifest-path Cargo.toml --all-features --log-level warn check
-cargo machete .
-```
-
-La auditoría de dependencias se describe en [docs/deps.md](docs/deps.md). Las reglas de
-arquitectura, estilo y entrega están en [AGENTS.md](AGENTS.md).
+Los tokens quedan en `~/.SYON/data/credentials.toml`. En Linux y macOS SYON lo crea con permisos `0600`; en Windows
+hereda los de tu perfil. Quien pueda leer ese archivo puede usar tus tokens.
 
 ## Ajustes de Kick
 
@@ -174,11 +114,12 @@ canal. Al arrancar, SYON pregunta una vez a Kick y, si los ids no coinciden, lo 
 
 ## Documentación
 
-- [Visión](docs/00-vision.md)
-- [Roadmap](docs/roadmap.md)
+- [Guía de desarrollo](docs/desarrollo.md): herramientas, pruebas y despliegue
+- [Reglas del repositorio](AGENTS.md)
 - [Estado actual y traspaso](docs/estado.md)
+- [Visión](docs/00-vision.md) y [roadmap](docs/roadmap.md)
 - [Paridad con MiniKick](docs/requirements/paridad.md)
-- [Decisiones de arquitectura (ADR)](docs/adr/README.md)
+- [Diseños](docs/designs/README.md) y [decisiones de arquitectura](docs/adr/README.md)
 - [Registro de dependencias](docs/deps.md)
 - [Walkthroughs](docs/walkthroughs/)
 
@@ -188,6 +129,11 @@ Los binarios oficiales para Windows estarán disponibles en [GitHub Releases](ht
 
 El instalador no está firmado, así que Windows puede mostrar un aviso de SmartScreen («Más información» → «Ejecutar de todas formas»).
 
+
+## Aviso
+
+SYON no está afiliado a ninguna plataforma. Antes de usarlo, lee el [aviso sobre las plataformas y los
+datos](docs/aviso-legal.md).
 
 ## Licencia
 

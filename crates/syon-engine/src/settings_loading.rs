@@ -197,11 +197,23 @@ impl Engine {
         self.save_edited(|settings| settings.music.enabled = enabled)
     }
 
+    /// Guarda la sección `[logging]`. Los días y el tamaño se aplican en el próximo arranque.
+    pub fn save_logging(
+        &mut self,
+        logging: syon_app::LoggingSettings,
+    ) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| settings.logging = logging)
+    }
+
     /// Guarda la sección `[overlay]` (servidor, apariencia y widgets) con las mismas garantías que [`Self::save_ui`].
-    /// El servidor y los widgets leen sus ajustes al arrancar: lo guardado se aplica al reiniciar SYON.
+    /// Los widgets, el chat y la música se aplican en vivo; el servidor (puerto, token) lee sus ajustes al
+    /// arrancar y lo guardado se aplica al reiniciar SYON.
     pub fn save_overlay(&mut self, overlay: OverlaySettings) -> Result<Vec<String>, String> {
         let warnings = self.save_edited(|settings| settings.overlay = overlay)?;
-        // El chat y la música del overlay sí cambian en vivo.
+        // Los widgets, el chat y la música del overlay cambian en vivo.
+        let overlay = &self.settings().overlay;
+        self.widget_settings
+            .send_replace((overlay.widgets.clone(), overlay.emote_explosion.clone()));
         if let Some(publisher) = self.overlay_publisher() {
             let chat = self.settings().overlay.chat.clone();
             let music = self.settings().overlay.music;

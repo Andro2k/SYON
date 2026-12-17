@@ -1,5 +1,5 @@
-//! Comprobaciones de la documentación: enlaces relativos, índice de ADR y
-//! README de cada crate.
+//! Comprobaciones de la documentación: enlaces relativos, índice de ADR,
+//! numeración sin repetir y README de cada crate.
 
 use std::{
     fs,
@@ -12,6 +12,8 @@ pub fn check(root: &Path) -> Vec<String> {
     check_links(root, &mut problems);
     check_adr_index(root, &mut problems);
     check_crate_readmes(root, &mut problems);
+    check_numbering(root, &mut problems);
+    check_pending_ids(root, &mut problems);
     problems
 }
 
@@ -61,6 +63,91 @@ fn check_crate_readmes(root: &Path, problems: &mut Vec<String>) {
             problems.push(format!("falta README.md en {}", display(root, &path)));
         }
     }
+}
+
+/// Cada número de diseño o ADR es único y cada documento numerado tiene un solo
+/// título; el de un walkthrough coincide con el nombre de su archivo.
+fn check_numbering(root: &Path, problems: &mut Vec<String>) {
+    for dir in ["docs/adr", "docs/designs", "docs/walkthroughs"] {
+        let mut files = Vec::new();
+        collect_markdown(&root.join(dir), &mut files);
+        files.sort();
+        let mut numbers: Vec<String> = Vec::new();
+        for file in files {
+            let Some(stem) = file.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if stem == "README" {
+                continue;
+            }
+            let number: String = stem.chars().take_while(char::is_ascii_digit).collect();
+            if !number.is_empty() {
+                if numbers.contains(&number) {
+                    problems.push(format!("número {number} repetido en {dir}: {stem}.md"));
+                }
+                numbers.push(number);
+            }
+            let Ok(text) = fs::read_to_string(&file) else {
+                continue;
+            };
+            let titles = titles(&text);
+            if titles.len() > 1 {
+                problems.push(format!(
+                    "{} tiene {} títulos: cada archivo es un solo documento",
+                    display(root, &file),
+                    titles.len()
+                ));
+            }
+            if dir == "docs/walkthroughs"
+                && let Some(title) = titles.first()
+                && !title
+                    .strip_prefix(stem)
+                    .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_digit()))
+            {
+                problems.push(format!(
+                    "el título de {} no coincide con su nombre",
+                    display(root, &file)
+                ));
+            }
+        }
+    }
+}
+
+/// Un Id de pendiente (`P#`) aparece en una sola fila entre los abiertos y los hechos.
+fn check_pending_ids(root: &Path, problems: &mut Vec<String>) {
+    let mut seen: Vec<String> = Vec::new();
+    for name in ["docs/estado.md", "docs/pendientes-hechos.md"] {
+        let Ok(text) = fs::read_to_string(root.join(name)) else {
+            continue;
+        };
+        for line in text.lines() {
+            let Some(id) = line.strip_prefix("| P").and_then(|r| r.split('|').next()) else {
+                continue;
+            };
+            let id = id.trim();
+            if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) {
+                continue;
+            }
+            if seen.iter().any(|s| s == id) {
+                problems.push(format!("el pendiente P{id} está repetido (ver {name})"));
+            }
+            seen.push(id.to_owned());
+        }
+    }
+}
+
+/// Títulos de primer nivel de un Markdown, fuera de los bloques de código.
+fn titles(text: &str) -> Vec<&str> {
+    let mut in_fence = false;
+    let mut found = Vec::new();
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            in_fence = !in_fence;
+        } else if !in_fence && let Some(title) = line.strip_prefix("# ") {
+            found.push(title.trim());
+        }
+    }
+    found
 }
 
 fn collect_markdown(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -168,5 +255,34 @@ mod tests {
         write(&root, "crates/syon-domain/Cargo.toml", "");
         let problems = check(&root);
         assert_eq!(problems.len(), 3, "{problems:?}");
+    }
+
+    #[test]
+    fn detecta_numeros_titulos_e_ids_repetidos() {
+        let root = temp_root();
+        write(&root, "docs/designs/025-voz.md", "# Diseño 025: voz");
+        write(
+            &root,
+            "docs/designs/025-widgets.md",
+            "# Diseño 025: widgets",
+        );
+        write(
+            &root,
+            "docs/walkthroughs/WT-1.0.0_01.md",
+            "# WT-1.0.0_01: a\n# WT-1.0.0_01: b",
+        );
+        write(
+            &root,
+            "docs/walkthroughs/WT-1.0.0_02.md",
+            "# WT-1.0.0_01: copia",
+        );
+        write(&root, "docs/estado.md", "| P1 | a |\n| P1 | b |");
+        let problems = check(&root);
+        assert_eq!(problems.len(), 4, "{problems:?}");
+    }
+
+    #[test]
+    fn un_titulo_dentro_de_un_bloque_de_codigo_no_cuenta() {
+        assert_eq!(titles("# uno\n```\n# dos\n```"), ["uno"]);
     }
 }

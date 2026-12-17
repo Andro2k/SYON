@@ -23,6 +23,14 @@ impl RewardCatalogs {
         log::info!("engine: catálogo de recompensas de {platform:?} registrado");
     }
 
+    /// Quita el catálogo de `platform`, si lo hay.
+    pub(crate) fn remove(&self, platform: Platform) {
+        self.catalogs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .retain(|catalog| catalog.platform() != platform);
+    }
+
     /// Catálogo registrado de `platform`, si lo hay.
     pub(crate) fn get(&self, platform: Platform) -> Option<Arc<dyn RewardCatalog>> {
         self.catalogs
