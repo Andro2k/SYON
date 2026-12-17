@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 2026-12-16. Se actualiza en el mismo parche que completa un paso del
+Última actualización: 2026-12-17. Se actualiza en el mismo parche que completa un paso del
 plan (regla 7 de [AGENTS.md](../AGENTS.md)), para que cualquier persona o IA pueda retomar
 el trabajo sin depender de una conversación.
 
@@ -41,6 +41,7 @@ anotar una fila «Hecho» nueva, las más antiguas pasan enteras, con su orden, 
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Documentación: aviso legal, diseño 028 y cierre de P7, P35 y P55, a petición del autor | En curso | `docs/aviso-legal.md`, `docs/designs/028-twitch-como-cliente-publico.md`, `docs/designs/README.md`, `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, `README.md`, WT-0.10.0_06 (reservado) | Claude-C |
 | Distribución (F10): conectar el actualizador (P114), a petición del autor | Hecho ([WT-0.10.0_05](walkthroughs/WT-0.10.0_05.md)); falta compilar y probar | `syon-update-github`, `syon-engine`, `syon-ui`, `packaging/` | Claude-B |
 | Interfaz (F9): barra inferior de estado (P113), a petición del autor | Hecho ([WT-0.10.0_04](walkthroughs/WT-0.10.0_04.md)); falta compilar y probar | `syon-ui` (`shell.rs`, `status.rs`), `assets/i18n` | Claude-B |
 | Widgets: encuesta y mensaje fijado de Kick (P24) y top chatters, a petición del autor | Hecho ([WT-0.9.0_110](walkthroughs/WT-0.9.0_110.md)); falta compilar y probar | `syon-platform-kick` (`events.rs`), `syon-overlay-http` (`pages/widgets/chatters.html`), WT-0.9.0_110 | Claude-D |
