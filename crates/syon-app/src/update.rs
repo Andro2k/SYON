@@ -1,6 +1,12 @@
 //! Actualizaciones (ADR-0050): la última versión publicada y si es más nueva que la que corre.
 
-use std::{error::Error, fmt, future::Future, pin::Pin};
+use std::{
+    error::Error,
+    fmt,
+    future::Future,
+    path::{Path, PathBuf},
+    pin::Pin,
+};
 
 /// Versión `mayor.menor.parche`. El orden de los campos da el orden entre versiones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -94,6 +100,39 @@ pub type UpdateFuture<'a> =
 pub trait UpdateSource: Send + Sync {
     /// La última versión publicada, o `None` si no hay ninguna.
     fn latest(&self) -> UpdateFuture<'_>;
+}
+
+/// Por qué no se obtuvo un instalador fiable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DownloadError {
+    /// No se pudo bajar algún archivo.
+    Fetch(UpdateError),
+    /// La firma o la huella no coinciden: no se ejecuta nada.
+    Untrusted(&'static str),
+    /// No se pudo guardar en disco.
+    Io(String),
+}
+
+impl fmt::Display for DownloadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Fetch(error) => write!(f, "no se pudo descargar la actualización: {error}"),
+            Self::Untrusted(reason) => write!(f, "la descarga no es de fiar: {reason}"),
+            Self::Io(reason) => write!(f, "no se pudo guardar la actualización: {reason}"),
+        }
+    }
+}
+
+impl Error for DownloadError {}
+
+/// Futuro de [`UpdateDownloader::download`].
+pub type DownloadFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<PathBuf, DownloadError>> + Send + 'a>>;
+
+/// Baja el instalador de una versión y solo lo entrega si su firma es válida.
+pub trait UpdateDownloader: Send + Sync {
+    /// Guarda en `dir` el instalador de `version` y devuelve su ruta.
+    fn download<'a>(&'a self, version: Version, dir: &'a Path) -> DownloadFuture<'a>;
 }
 
 #[cfg(test)]

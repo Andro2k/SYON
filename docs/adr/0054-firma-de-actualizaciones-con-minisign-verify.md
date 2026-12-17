@@ -1,0 +1,24 @@
+# ADR-0054: verificar las actualizaciones con `minisign-verify`
+
+- Estado: Aceptada
+- Fecha: 2026-12-17
+
+## Contexto
+
+El [diseño 020](../designs/020-distribucion.md) (D4) exige comprobar con la firma minisign de `SHA256SUMS` que el
+instalador descargado lo publicó el autor.
+
+## Decisión
+
+`syon-update-github` usa `minisign-verify` (`=0.3.0`), que solo verifica. La clave privada la guarda el autor y la
+pública se le entrega al adaptador al construirlo. No se admiten firmas del formato antiguo.
+
+## Alternativas consideradas
+
+- Solo SHA-256: no protege si alguien entra en la cuenta de GitHub.
+- `minisign` completo: incluye firmar, que SYON no necesita.
+
+## Consecuencias
+
+- Publicar requiere un paso manual: `minisign -S -m SHA256SUMS` y adjuntar `SHA256SUMS.minisig` al borrador.
+- Perder la clave privada obliga a publicar una versión con otra clave, que habrá que instalar a mano.

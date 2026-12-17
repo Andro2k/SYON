@@ -1,5 +1,9 @@
 //! Pregunta a GitHub Releases por la última versión publicada de SYON.
 
+mod download;
+
+pub use download::GithubInstaller;
+
 use reqwest::{Client, StatusCode, redirect::Policy};
 use std::time::Duration;
 use syon_app::{Release, UpdateError, UpdateFuture, UpdateSource, Version};
