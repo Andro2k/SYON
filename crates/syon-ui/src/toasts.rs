@@ -3,6 +3,7 @@
 //! Kit. El texto se resuelve al mostrar el aviso y no al crearlo, para que un cambio de idioma se vea (ADR-0040).
 
 use crate::i18n::t;
+use crate::views::connections::platform_name;
 use std::collections::VecDeque;
 use syon_app::{ChatCommand, RewardMapping};
 use syon_domain::{Event, EventKind, Platform};
@@ -392,14 +393,6 @@ pub fn mapping_changes(before: &[RewardMapping], after: &[RewardMapping]) -> Vec
         }
     }
     toasts
-}
-
-/// Nombre de la plataforma tal como se escribe en un aviso.
-const fn platform_name(platform: Platform) -> &'static str {
-    match platform {
-        Platform::Kick => "Kick",
-        Platform::Twitch => "Twitch",
-    }
 }
 
 #[cfg(test)]

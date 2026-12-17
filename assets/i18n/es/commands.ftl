@@ -52,3 +52,4 @@ commands-builtin-resume = Música: reanuda
 commands-builtin-gif = Muestra un GIF de GIPHY en el chat
 commands-builtin-tts = Voz: lee en alto el texto que sigue
 commands-builtin-alias-taken = El alias { $name } ya lo usa otro comando
+commands-toggle = Activar el comando { $name }

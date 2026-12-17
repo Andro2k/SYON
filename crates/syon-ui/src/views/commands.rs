@@ -479,9 +479,10 @@ impl CommandsTable {
         }
     }
 
-    fn enabled_switch(&self, index: usize, enabled: bool) -> AnyElement {
+    fn enabled_switch(&self, index: usize, name: &str, enabled: bool) -> AnyElement {
         let view = self.view.clone();
         Switch::new(("command-enabled", index))
+            .accessibility_label(t!("commands-toggle", name = name))
             .checked(enabled)
             .on_click(move |enabled: &bool, _, cx| {
                 let enabled = *enabled;
@@ -495,11 +496,13 @@ impl CommandsTable {
         &self,
         key: usize,
         command: BuiltinCommand,
+        name: &str,
         available: bool,
         enabled: bool,
     ) -> AnyElement {
         let view = self.view.clone();
         Switch::new(("command-builtin", key))
+            .accessibility_label(t!("commands-toggle", name = name))
             .checked(enabled)
             .disabled(!available)
             .on_click(move |enabled: &bool, _, cx| {
@@ -677,11 +680,11 @@ impl TableDelegate for CommandsTable {
             }
             COOLDOWN => text(format!("{} s", command.cooldown_seconds)).into_any_element(),
             ENABLED => match origin {
-                Origin::Custom(index) => self.enabled_switch(index, command.enabled),
+                Origin::Custom(index) => self.enabled_switch(index, &command.name, command.enabled),
                 Origin::Builtin {
                     command: builtin,
                     available,
-                } => self.builtin_switch(key, builtin, available, command.enabled),
+                } => self.builtin_switch(key, builtin, &command.name, available, command.enabled),
             },
             _ => match origin {
                 Origin::Custom(index) => self.options_menu(index),

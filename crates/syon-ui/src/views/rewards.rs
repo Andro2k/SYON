@@ -7,6 +7,7 @@
 
 use crate::i18n::t;
 use crate::press::pressable;
+use crate::views::connections::platform_name;
 use crate::views::grid_fillers;
 use crate::{
     assets::brand,
@@ -42,13 +43,6 @@ use syon_app::{
     RewardMapping, RewardPosition,
 };
 use syon_domain::Platform;
-
-const fn platform_label(platform: Platform) -> &'static str {
-    match platform {
-        Platform::Kick => "Kick",
-        Platform::Twitch => "Twitch",
-    }
-}
 
 /// Medidas de las tarjetas de la cuadrícula; el ancho es el mínimo, crecen hasta llenar la fila.
 const CARD_WIDTH: f32 = 280.0;
@@ -400,7 +394,7 @@ impl RewardsView {
         for (index, option) in options.enumerate() {
             let label = option.map_or_else(
                 || t!("rewards-filter-all"),
-                |platform| platform_label(platform).to_owned(),
+                |platform| platform_name(platform).to_owned(),
             );
             filters = filters.child(pressable(
                 ("press-reward-filter", index),
@@ -577,7 +571,7 @@ impl RewardsView {
 fn activity_line(activity: &RewardActivity) -> String {
     format!(
         "{} «{}» · {}",
-        platform_label(activity.platform),
+        platform_name(activity.platform),
         activity.title,
         activity.result
     )
@@ -1217,7 +1211,7 @@ impl Render for RewardForm {
                 ("press-reward-platform", index),
                 Button::new(("reward-platform", index))
                     .small()
-                    .label(platform_label(platform))
+                    .label(platform_name(platform))
                     .selected(self.platform == platform)
                     // La plataforma identifica la recompensa: una asociación que existe no se pasa a otra.
                     .disabled(editing)
