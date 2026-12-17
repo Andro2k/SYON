@@ -56,6 +56,23 @@ const NARROW: f32 = 960.0;
 /// Alto por debajo del cual una cifra del resumen pasa a su forma compacta.
 const COMPACT_FIGURE: f32 = 72.0;
 
+/// Ancho mínimo aproximado para mostrar una cuenta por columna.
+const ACCOUNT_MIN_WIDTH: f32 = 160.0;
+
+/// Separación horizontal entre cuentas (`gap_3`).
+const ACCOUNT_GAP: f32 = 12.0;
+
+/// Columnas para las cuentas según el ancho disponible (como flex-wrap).
+fn account_columns(width: f32, count: usize) -> usize {
+    if count <= 1 {
+        return 1;
+    }
+    let fit = ((width + ACCOUNT_GAP) / (ACCOUNT_MIN_WIDTH + ACCOUNT_GAP))
+        .floor()
+        .max(1.0) as usize;
+    fit.min(count)
+}
+
 /// Columnas del resumen: las cuatro cifras en fila si caben, si no en dos filas o apiladas.
 fn summary_columns(width: f32) -> usize {
     if width >= 440.0 {
@@ -90,38 +107,38 @@ fn default_areas() -> [GridArea; 7] {
     [
         GridArea::new("account")
             .col_span(4)
-            .row_span(4)
-            .min_span(3, 4),
+            .row_span(3)
+            .min_span(3, 3),
         GridArea::new("summary")
             .col(4)
             .col_span(8)
-            .row_span(4)
+            .row_span(3)
             .min_span(6, 3),
         GridArea::new("activity")
-            .row(4)
+            .row(3)
             .col_span(8)
             .row_span(7)
             .min_span(4, 5),
         GridArea::new("platforms")
             .col(8)
-            .row(4)
+            .row(3)
             .col_span(4)
             .row_span(7)
             .min_span(3, 6),
         GridArea::new("player")
-            .row(11)
+            .row(10)
             .col_span(4)
             .row_span(6)
             .min_span(3, 6),
         GridArea::new("chatters")
             .col(4)
-            .row(11)
+            .row(10)
             .col_span(4)
             .row_span(6)
             .min_span(3, 4),
         GridArea::new("commands")
             .col(8)
-            .row(11)
+            .row(10)
             .col_span(4)
             .row_span(6)
             .min_span(3, 4),
@@ -566,7 +583,7 @@ impl DashboardView {
         });
     }
 
-    /// Las cuentas con sesión, con su logo.
+    /// Las cuentas con sesión, acomodadas en filas tipo flex según el ancho disponible.
     fn account(&self, cx: &App) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let state = self.state.read(cx);
@@ -574,53 +591,63 @@ impl DashboardView {
             return empty(IconName::Users, t!("dashboard-no-account"), cx);
         }
         let (width, height) = self.room("account");
-        let count = state.accounts.len() as f32;
-        let side_by_side = height < 52.0 * count && width >= 170.0 * count;
-        let row_height = if side_by_side { height } else { height / count };
-        let avatar_size = (row_height - 8.0).clamp(20.0, 72.0);
-        let two_lines = row_height >= 40.0;
-        let list = if side_by_side {
-            h_flex().size_full().items_center().gap_3()
-        } else {
-            v_flex().size_full().justify_center().gap_2()
-        };
-        list.children(state.accounts.iter().map(|account| {
-            let (brand_name, icon, color) = brand(account.platform);
-            let name = SharedString::from(account.name.clone());
-            let mut avatar = Avatar::new().name(name.clone()).with_size(px(avatar_size));
-            let image = account
-                .user_id
-                .as_deref()
-                .and_then(|id| AvatarKey::new(account.platform, id))
-                .and_then(|key| state.avatars.image(&key));
-            if let Some(image) = image {
-                avatar = avatar.src(Arc::new(Image::from_bytes(
-                    image_format(image.format),
-                    image.bytes.to_vec(),
-                )));
-            }
-            let mark = Icon::default().path(icon).size_3().text_color(rgb(color));
-            let title = div().font_semibold().truncate().child(name);
-            let text = if two_lines {
-                v_flex().child(title.text_lg()).child(
+        let count = state.accounts.len();
+        let columns = account_columns(width, count);
+        let rows = count.div_ceil(columns);
+        let row_gap = 8.0;
+        let row_height =
+            ((height - row_gap * (rows.saturating_sub(1) as f32)) / rows as f32).max(20.0);
+        let avatar_size = (row_height - 8.0).clamp(20.0, 48.0);
+        let two_lines = row_height >= 44.0;
+        let mut grid = v_flex().size_full().justify_center().gap_2();
+        for chunk in state.accounts.chunks(columns) {
+            let empty_slots = columns - chunk.len();
+            grid =
+                grid.child(
                     h_flex()
-                        .gap_1()
+                        .w_full()
                         .items_center()
-                        .child(mark)
-                        .child(div().text_xs().text_color(muted).child(brand_name)),
-                )
-            } else {
-                h_flex().gap_1().items_center().child(mark).child(title)
-            };
-            h_flex()
-                .when(side_by_side, |row| row.flex_1())
-                .min_w(px(0.0))
-                .gap_2()
-                .items_center()
-                .child(avatar)
-                .child(text.flex_1().min_w(px(0.0)))
-        }))
-        .into_any_element()
+                        .gap_3()
+                        .children(chunk.iter().map(|account| {
+                            let (brand_name, icon, color) = brand(account.platform);
+                            let name = SharedString::from(account.name.clone());
+                            let mut avatar =
+                                Avatar::new().name(name.clone()).with_size(px(avatar_size));
+                            let image = account
+                                .user_id
+                                .as_deref()
+                                .and_then(|id| AvatarKey::new(account.platform, id))
+                                .and_then(|key| state.avatars.image(&key));
+                            if let Some(image) = image {
+                                avatar = avatar.src(Arc::new(Image::from_bytes(
+                                    image_format(image.format),
+                                    image.bytes.to_vec(),
+                                )));
+                            }
+                            let mark = Icon::default().path(icon).size_3().text_color(rgb(color));
+                            let title = div().font_semibold().truncate().child(name);
+                            let text =
+                                if two_lines {
+                                    v_flex()
+                                        .child(title.when(row_height >= 56.0, |t| t.text_lg()))
+                                        .child(h_flex().gap_1().items_center().child(mark).child(
+                                            div().text_xs().text_color(muted).child(brand_name),
+                                        ))
+                                } else {
+                                    h_flex().gap_1().items_center().child(mark).child(title)
+                                };
+                            h_flex()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .gap_2()
+                                .items_center()
+                                .child(avatar)
+                                .child(text.flex_1().min_w(px(0.0)))
+                        }))
+                        .children((0..empty_slots).map(|_| div().flex_1().min_w(px(0.0)))),
+                );
+        }
+        grid.into_any_element()
     }
 
     /// El reproductor: como «Sonando ahora», con la carátula y los controles según el hueco.
@@ -930,6 +957,14 @@ mod tests {
         assert_eq!(summary_columns(800.0), 4);
         assert_eq!(summary_columns(300.0), 2);
         assert_eq!(summary_columns(150.0), 1);
+    }
+
+    #[test]
+    fn las_cuentas_se_reparten_en_columnas_segun_el_ancho() {
+        assert_eq!(account_columns(420.0, 2), 2);
+        assert_eq!(account_columns(300.0, 2), 1);
+        assert_eq!(account_columns(420.0, 3), 2);
+        assert_eq!(account_columns(420.0, 1), 1);
     }
 
     #[test]
