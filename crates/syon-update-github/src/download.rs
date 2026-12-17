@@ -6,6 +6,8 @@ use sha2::{Digest, Sha256};
 use std::{fmt::Write, fs, path::Path, time::Duration};
 use syon_app::{DownloadError, DownloadFuture, UpdateDownloader, UpdateError, Version};
 
+/// Clave pública de minisign con la que el autor firma cada release (id 69B62B350930D3B9).
+const PUBLIC_KEY: &str = "RWS50zAJNSu2aQk/8i0qFuoejS02KWdanmU+yXT4c/xXZ4+EduXhfAPe";
 const DOWNLOADS: &str = "https://github.com/Andro2k/syon/releases/download";
 const SUMS: &str = "SHA256SUMS";
 const SIGNATURE: &str = "SHA256SUMS.minisig";
@@ -22,6 +24,15 @@ pub struct GithubInstaller {
 }
 
 impl GithubInstaller {
+    /// El que confía en las versiones que firma el autor de SYON.
+    ///
+    /// # Errors
+    ///
+    /// Si no se puede preparar TLS.
+    pub fn official() -> Result<Self, DownloadError> {
+        Self::new(PUBLIC_KEY)
+    }
+
     /// `public_key` es la clave pública de minisign del autor, en base64.
     ///
     /// # Errors
@@ -171,6 +182,11 @@ mod tests {
     fn rechaza_una_lista_cambiada_u_otra_version() {
         assert!(hash_of(&LIST.replace("1.2.3", "9.9.9"), NAME).is_err());
         assert!(hash_of(LIST, "SYON-9.9.9-setup.exe").is_err());
+    }
+
+    #[test]
+    fn la_clave_de_publicacion_se_puede_leer() {
+        assert!(PublicKey::from_base64(PUBLIC_KEY).is_ok());
     }
 
     #[test]

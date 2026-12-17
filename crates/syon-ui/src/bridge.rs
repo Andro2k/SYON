@@ -42,7 +42,7 @@ use std::{
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit,
     NewMapping, NewReward, OverlaySettings, RewardStore, Settings, SystemVoice, Track,
-    TtsEngineKind, TtsVoiceChoice, UiSettings, VideoId, VoiceEntry, WebhookEndpointStore,
+    TtsEngineKind, TtsVoiceChoice, UiSettings, Version, VideoId, VoiceEntry, WebhookEndpointStore,
     WidgetPlacement,
 };
 use syon_domain::{Event, EventKind, Platform};
@@ -1262,6 +1262,21 @@ impl EngineBridge {
             sender.send(UiMessage::Update(UpdateState::from(
                 updates.check_blocking(current),
             )));
+        })
+    }
+
+    /// Baja e instala `version` y avisa `Update`.
+    pub fn install_update(&self, version: Version) -> io::Result<()> {
+        self.spawn_task("instalar-actualizacion", move |engine, sender| {
+            sender.send(UiMessage::Update(UpdateState::Downloading));
+            let updates = engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .updates();
+            let state = updates
+                .install_blocking(version)
+                .map_or_else(UpdateState::Failed, |()| UpdateState::Installing);
+            sender.send(UiMessage::Update(state));
         })
     }
 

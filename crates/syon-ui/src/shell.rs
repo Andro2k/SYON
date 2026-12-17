@@ -8,7 +8,7 @@ use crate::{
     appearance,
     assets::SYON_MARK,
     bridge::EngineBridge,
-    models::UiState,
+    models::{UiState, UpdateState},
     router::{Destination, History},
     status::StatusInfo,
     toasts::{Toast, ToastLevel},
@@ -282,6 +282,9 @@ impl Shell {
         if ui != self.applied_ui {
             appearance::apply(&ui, Some(window), cx);
             self.applied_ui = ui;
+        }
+        if state.read(cx).update == UpdateState::Installing {
+            cx.quit();
         }
         if state.read(cx).raise_window {
             state.update(cx, |state, _| state.raise_window = false);

@@ -500,8 +500,27 @@ impl SettingsView {
                 version = release.version.to_string()
             ),
             UpdateState::Failed(error) => t!("settings-update-failed", error = error.clone()),
+            UpdateState::Downloading => t!("settings-update-downloading"),
+            UpdateState::Installing => t!("settings-update-installing"),
         };
         let title = t!("settings-update-title");
+        // Solo en Windows hay instalador; en el resto se abre la página de la versión.
+        if let UpdateState::Done(UpdateStatus::Available(release)) = &update
+            && cfg!(windows)
+        {
+            let (bridge, version) = (Rc::clone(&self.bridge), release.version);
+            return action_item(
+                "settings-update-install",
+                title,
+                description,
+                t!("settings-update-install"),
+                move |_| {
+                    if let Err(error) = bridge.install_update(version) {
+                        log::warn!("actualizaciones: no se pudo instalar: {error}");
+                    }
+                },
+            );
+        }
         if let UpdateState::Done(UpdateStatus::Available(release)) = update {
             let page = release.page;
             return action_item(

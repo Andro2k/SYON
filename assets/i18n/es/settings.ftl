@@ -48,7 +48,7 @@ settings-update-idle = Comprueba si hay una versión más nueva de SYON.
 settings-update-checking = Buscando…
 settings-update-current = Tienes la última versión.
 settings-update-none = Todavía no se ha publicado ninguna versión.
-settings-update-available = Está disponible la versión { $version }. Descárgala y ejecuta el instalador.
+settings-update-available = Está disponible la versión { $version }.
 settings-update-failed = No se pudo comprobar: { $error }
 settings-update-check = Buscar
 settings-update-download = Descargar
@@ -72,3 +72,6 @@ settings-log-days-option = { $days ->
    *[other] { $days } días
 }
 settings-log-size-title = Tamaño máximo
+settings-update-install = Actualizar
+settings-update-downloading = Descargando y comprobando…
+settings-update-installing = Abriendo el instalador…

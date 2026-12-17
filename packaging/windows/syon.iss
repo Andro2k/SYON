@@ -60,6 +60,8 @@ Name: "{autodesktop}\SYON"; Filename: "{app}\syon.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\syon.exe"; Description: "{cm:LaunchProgram,SYON}"; Flags: nowait postinstall skipifsilent
+; Una actualización se lanza en silencio desde SYON: al terminar se vuelve a abrir.
+Filename: "{app}\syon.exe"; Flags: nowait skipifnotsilent
 
 [UninstallDelete]
 ; El modelo de voz lo copia el código, así que hay que borrarlo aquí. Los datos de ~/.SYON se conservan.

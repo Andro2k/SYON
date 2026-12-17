@@ -7,6 +7,7 @@ solo el nombre de la IA y no se reescriben.
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Overlays: widgets de tiempo ([diseño 024](designs/024-widgets-de-tiempo.md)), a petición del autor | Hecho ([WT-0.9.0_89](walkthroughs/WT-0.9.0_89.md)); falta compilar y probar; los demás widgets, en el [diseño 027](designs/027-widgets-de-mensajes.md) | `syon-overlay-http` (`pages/base.css`, `pages/widgets/{timer,stopwatch,clock}.html`, `pages.rs`), diseño 024, WT-0.9.0_89 | Claude-D |
 | Voz: auditar la creación del motor de Edge fuera del runtime y fijarla con una prueba, a petición del autor | Hecho ([WT-0.9.0_92](walkthroughs/WT-0.9.0_92.md)); falta compilar y probar | `crates/syon-engine/src/tts.rs` (solo una prueba) | Claude-B |
 | Overlays: rediseño de música ([diseño 023](designs/023-overlay-de-musica.md)), a petición del autor | Hecho ([WT-0.9.0_98](walkthroughs/WT-0.9.0_98.md)): falta que el autor verifique el selector de tamaño | `syon-overlay-http` (`pages/music.*`, `pages.rs`), diseño 023, WT-0.9.0_97 | Claude-D |
 | Documentación: ordenar `docs/` (frentes cerrados a `frentes-hechos.md`, walkthroughs 81 y 82 separados), a petición del autor | Hecho ([WT-0.9.0_87](walkthroughs/WT-0.9.0_87.md)) | `AGENTS.md`, `docs/estado.md`, `docs/frentes-hechos.md`, `docs/designs/020-distribucion.md`, `docs/designs/README.md`, `docs/walkthroughs/` | Claude-B |

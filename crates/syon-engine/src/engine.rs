@@ -501,7 +501,10 @@ impl Engine {
     /// La búsqueda de actualizaciones.
     #[must_use]
     pub fn updates(&self) -> Updates {
-        Updates::new(self.runtime_handle())
+        Updates::new(
+            self.runtime_handle(),
+            self.paths().cache_dir().join("updates"),
+        )
     }
 
     /// Las voces del modelo y las descargables.
