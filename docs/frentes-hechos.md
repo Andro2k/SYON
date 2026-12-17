@@ -7,6 +7,7 @@ solo el nombre de la IA y no se reescriben.
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Documentación: separar documentos con número repetido y evitar que vuelva a pasar, a petición del autor | Cerrado ([WT-0.9.0_101](walkthroughs/WT-0.9.0_101.md)) | `docs/`, `AGENTS.md`, `xtask/src/docs_check.rs`, WT-0.9.0_101 | Claude-B |
 | Overlays: widgets de datos ([diseño 026](designs/026-widgets-de-datos.md)), a petición del autor | Cerrado ([WT-0.9.0_99](walkthroughs/WT-0.9.0_99.md)); falta compilar y probar; los demás widgets, en el [diseño 027](designs/027-widgets-de-mensajes.md) | `syon-overlay-http` (`pages/{base.css,common.js}`, `pages/widgets/{poll,score,deaths,chatters}.html`, `pages.rs`), diseño 026, WT-0.9.0_99 | Claude-D |
 | Comandos, filtros y antispam (F3, parte 2) | Cerrado; confirmado en vivo el 2026-11-28 | `syon-domain`, `syon-app`, `syon-platform-kick`, `syon-platform-twitch`, `syon-storage-toml`, `syon-engine` | Codex |
 | Contraste en vivo de Kick y Twitch (F2) | Cerrado; el autor indicó el 2026-12-17 que no hace falta ver el resto | Nada de código; con la aplicación real | Autor |
