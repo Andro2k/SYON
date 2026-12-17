@@ -110,6 +110,11 @@ pub enum Toast {
         /// Qué se hizo.
         change: Change,
     },
+    /// La búsqueda del arranque encontró una versión nueva.
+    UpdateAvailable {
+        /// La versión nueva.
+        version: String,
+    },
     /// Se creó, editó o eliminó la asociación de una recompensa con su medio.
     RewardChanged {
         /// Plataforma de la recompensa.
@@ -161,7 +166,9 @@ impl Toast {
     /// Tono del aviso.
     pub const fn level(&self) -> ToastLevel {
         match self {
-            Self::Followed { .. } | Self::StreamEnded { .. } => ToastLevel::Info,
+            Self::Followed { .. } | Self::StreamEnded { .. } | Self::UpdateAvailable { .. } => {
+                ToastLevel::Info
+            }
             Self::Subscription { .. }
             | Self::GiftedSubs { .. }
             | Self::RewardRedeemed { .. }
@@ -183,6 +190,7 @@ impl Toast {
             Self::StreamStarted { .. } => t!("toast-stream-started-title"),
             Self::StreamEnded { .. } => t!("toast-stream-ended-title"),
             Self::PlatformConnected { .. } => t!("toast-connected-title"),
+            Self::UpdateAvailable { .. } => t!("toast-update-title"),
             Self::CommandChanged { change, .. } => match change {
                 Change::Created => t!("toast-command-created-title"),
                 Change::Edited => t!("toast-command-edited-title"),
@@ -266,6 +274,7 @@ impl Toast {
                     platform = platform_name(*platform)
                 )
             }
+            Self::UpdateAvailable { version } => t!("toast-update-message", version = version),
             Self::CommandChanged { name, change } => match change {
                 Change::Created => t!("toast-command-created-message", name = name),
                 Change::Edited => t!("toast-command-edited-message", name = name),

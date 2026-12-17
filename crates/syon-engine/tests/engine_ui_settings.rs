@@ -29,6 +29,7 @@ fn save_ui_escribe_la_seccion_ui_conserva_el_resto_y_no_pisa_un_archivo_invalido
         theme: "Catppuccin Mocha".to_owned(),
         language: "es".to_owned(),
         keep_in_background: true,
+        check_updates: false,
     };
     let warnings = engine.save_ui(ui.clone()).unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");

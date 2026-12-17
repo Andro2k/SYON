@@ -11,6 +11,8 @@ pub struct UiSettings {
     pub language: String,
     /// Si cerrar la ventana la minimiza en lugar de salir, para que SYON siga funcionando.
     pub keep_in_background: bool,
+    /// Si al abrir se busca una versión nueva y se avisa (diseño 020, D3).
+    pub check_updates: bool,
 }
 
 impl UiSettings {
@@ -24,6 +26,7 @@ impl Default for UiSettings {
             theme: Self::SYSTEM.to_owned(),
             language: Self::SYSTEM.to_owned(),
             keep_in_background: false,
+            check_updates: true,
         }
     }
 }
@@ -38,5 +41,6 @@ mod tests {
         assert_eq!(ui.theme, UiSettings::SYSTEM);
         assert_eq!(ui.language, UiSettings::SYSTEM);
         assert!(!ui.keep_in_background);
+        assert!(ui.check_updates);
     }
 }

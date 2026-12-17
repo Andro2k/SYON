@@ -74,6 +74,12 @@ pub fn run(engine: Engine, credentials: PlatformCredentials, version: &'static s
             {
                 log::warn!("conexiones: no se pudo lanzar la reconexión automática: {error}");
             }
+            // La búsqueda de versiones nuevas del arranque se puede desactivar en Ajustes (diseño 020, D3).
+            if ui.check_updates
+                && let Err(error) = wiring.bridge.check_update_on_start(version)
+            {
+                log::warn!("actualizaciones: no se pudo lanzar la búsqueda del arranque: {error}");
+            }
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
                     None,

@@ -42,8 +42,8 @@ use std::{
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit,
     NewMapping, NewReward, OverlaySettings, RewardStore, Settings, SystemVoice, Track,
-    TtsEngineKind, TtsVoiceChoice, UiSettings, Version, VideoId, VoiceEntry, WebhookEndpointStore,
-    WidgetPlacement,
+    TtsEngineKind, TtsVoiceChoice, UiSettings, UpdateStatus, Version, VideoId, VoiceEntry,
+    WebhookEndpointStore, WidgetPlacement,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
@@ -273,6 +273,8 @@ pub enum UiMessage {
     ChatSent(Vec<ChatSendReport>),
     /// Cómo va la búsqueda de actualizaciones.
     Update(UpdateState),
+    /// La búsqueda del arranque encontró esta versión y hay que avisar.
+    UpdateAnnounced(String),
 }
 
 /// Lo que comparten los dos extremos del canal.
@@ -1253,15 +1255,26 @@ impl EngineBridge {
 
     /// Busca una versión más nueva que `current` y avisa `Update`.
     pub fn check_update(&self, current: &'static str) -> io::Result<()> {
+        self.run_update_check(current, false)
+    }
+
+    /// Como `check_update`, y además deja un aviso si hay una versión nueva: es la búsqueda del arranque.
+    pub fn check_update_on_start(&self, current: &'static str) -> io::Result<()> {
+        self.run_update_check(current, true)
+    }
+
+    fn run_update_check(&self, current: &'static str, announce: bool) -> io::Result<()> {
         self.spawn_task("actualizaciones", move |engine, sender| {
             sender.send(UiMessage::Update(UpdateState::Checking));
             let updates = engine
                 .read()
                 .unwrap_or_else(PoisonError::into_inner)
                 .updates();
-            sender.send(UiMessage::Update(UpdateState::from(
-                updates.check_blocking(current),
-            )));
+            let state = UpdateState::from(updates.check_blocking(current));
+            if announce && let UpdateState::Done(UpdateStatus::Available(release)) = &state {
+                sender.send(UiMessage::UpdateAnnounced(release.version.to_string()));
+            }
+            sender.send(UiMessage::Update(state));
         })
     }
 
