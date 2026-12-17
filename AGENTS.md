@@ -188,10 +188,10 @@ Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `carg
     (retoma de <la anterior>)» como responsable. Las dudas sobre el contexto se resuelven en `docs/estado.md`,
     no en la conversación.
 11. Una tarea está concluida cuando sus comprobaciones finales pasaron o constan como no ejecutadas, y su
-    fila dice «Hecho» con el walkthrough. Una fila de «Pendientes por tomar» que pasa a «Hecho» se mueve entera a
-    `docs/pendientes-hechos.md` en el mismo parche. Si queda un resto, la fila pasa a «Hecho» solo por lo hecho y el
+    fila dice «Cerrado» con el walkthrough. Una fila de «Pendientes por tomar» que pasa a «Cerrado» se mueve entera a
+    `docs/pendientes-hechos.md` en el mismo parche. Si queda un resto, la fila pasa a «Cerrado» solo por lo hecho y el
     resto se abre como pendiente nuevo con su Id: no se dejan filas a medias. Lo mismo con «Frentes de trabajo»: al
-    anotar una fila «Hecho» nueva, las que pasen de 10 se mueven enteras a `docs/frentes-hechos.md` en el mismo parche. El walkthrough termina con la firma:
+    anotar una fila «Cerrado» nueva, las que pasen de 10 se mueven enteras a `docs/frentes-hechos.md` en el mismo parche. El walkthrough termina con la firma:
 
     ```text
     ## Firma
