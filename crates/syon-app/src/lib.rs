@@ -63,8 +63,8 @@ pub use gif::{GifConfig, GifError, GifFuture, GifRating, GifSearch, giphy_link_i
 pub use image_store::{EmoteImage, ImageError, ImageFuture, ImageStore, MAX_IMAGE_BYTES};
 pub use music::{
     EnqueueError, HISTORY_LIMIT, HistoryEntry, MAX_QUERY_CHARS, MusicLimits, MusicQuery,
-    MusicQueue, PlayOutcome, QueryError, QueueEntry, Requester, Track, VIDEO_ID_LEN, VideoId,
-    classify_music_query,
+    MusicQueue, PlayOutcome, QueryError, QueueEntry, RepeatMode, Requester, Track, VIDEO_ID_LEN,
+    VideoId, classify_music_query,
 };
 pub use music_player::{MAX_VOLUME, MusicPlayFuture, MusicPlayer, MusicPlayerError, TrackAudio};
 pub use music_source::{TrackSource, TrackSourceError, TrackSourceFuture};
