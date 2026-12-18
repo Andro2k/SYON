@@ -26,6 +26,7 @@ mod music_source;
 mod music_store;
 mod overlay;
 mod platform_connector;
+mod report;
 mod reward_admin;
 mod reward_catalog;
 mod rewards;
@@ -78,6 +79,10 @@ pub use overlay::{
     NowPlaying, OverlayChatLine, OverlayEvent, OverlayPublisher, OverlayToken, OverlayTokenError,
 };
 pub use platform_connector::{ConnectionStatus, PlatformConnector};
+pub use report::{
+    MAX_REPORT_BYTES, MAX_REPORT_CONTACT_CHARS, MAX_REPORT_DESCRIPTION_CHARS, MAX_REPORT_IMAGES,
+    Report, ReportError, ReportFile, ReportFuture, ReportKind, ReportSink,
+};
 pub use reward_admin::{
     Added, AdminError, AdminNote, DurationChange, Edited, MappingEdit, NewMapping, add_mapping,
     edit_mapping, load_editable, remove_mapping,
