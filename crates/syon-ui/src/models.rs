@@ -1133,9 +1133,10 @@ impl From<Result<UpdateStatus, String>> for UpdateState {
 }
 
 /// Un dato que se pide a GitHub la primera vez que hace falta.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Remote<T> {
     /// Todavía no se ha pedido.
+    #[default]
     Idle,
     /// Esperando a GitHub.
     Loading,
@@ -1143,12 +1144,6 @@ pub enum Remote<T> {
     Ready(T),
     /// No se pudo obtener, y por qué.
     Failed(String),
-}
-
-impl<T> Default for Remote<T> {
-    fn default() -> Self {
-        Self::Idle
-    }
 }
 
 /// Lo que «Acerca de» pide a GitHub: las notas de la versión instalada y quién contribuye.
