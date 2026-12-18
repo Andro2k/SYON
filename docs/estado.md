@@ -41,7 +41,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
-| Interfaz (F9): reproductor del Panel siempre visible (vacío si no suena nada) y con anterior, aleatorio y repetir, a petición del autor | En curso (Claude-C) | `syon-ui` (`views/dashboard.rs`), WT-0.10.1_05 | Claude-C |
+| Interfaz (F9): reproductor del Panel siempre visible (vacío si no suena nada) y con anterior, aleatorio y repetir, a petición del autor | Cerrado ([WT-0.10.1_05](walkthroughs/WT-0.10.1_05.md)); falta compilar y probar | `syon-ui` (`views/dashboard.rs`), WT-0.10.1_05 | Claude-C |
 | Widgets: reorganizar el detalle de cada widget (formulario por secciones; dirección para OBS y manual bajo la vista previa), a petición del autor | Cerrado ([WT-0.10.1_04](walkthroughs/WT-0.10.1_04.md)); falta compilar y probar | `crates/syon-ui/src/views/widgets.rs`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.1_04 | Claude-D |
 | Interfaz (F9): Registro con calendario que solo deja elegir los días con registros y paginador entre ejecuciones, a petición del autor | Cerrado ([WT-0.10.1_03](walkthroughs/WT-0.10.1_03.md)); falta compilar y probar | `syon-ui` (`views/logs.rs`), WT-0.10.1_03 | Claude-C |
 | Interfaz (F9): controles del reproductor de Música (anterior, aleatorio, repetir y añadir a una playlist), botón de playlist en las recientes y nueva rejilla, a petición del autor | Cerrado ([WT-0.10.1_02](walkthroughs/WT-0.10.1_02.md)); falta compilar y probar | `syon-app` (`music.rs`), `syon-engine` (`music.rs`), `syon-ui` (`bridge.rs`, `models.rs`, `assets.rs`, `views/music.rs`), `assets/i18n/es/music.ftl`, WT-0.10.1_02 | Claude-C |
@@ -52,7 +52,6 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 | Distribución (F10): buscar actualizaciones al abrir y poder desactivarlo (P115), a petición del autor | Cerrada ([WT-0.10.0_09](walkthroughs/WT-0.10.0_09.md)); lo que falta va en P117 | `syon-app`, `syon-storage-toml`, `syon-ui`, `assets/i18n`, WT-0.10.0_09 | Claude-B |
 | Interfaz (F9): acomodar cuentas del panel en filas flex y alinear la rejilla de `default_areas()`, a petición del autor | Cerrado ([WT-0.10.0_08](walkthroughs/WT-0.10.0_08.md)) | `crates/syon-ui/src/views/dashboard.rs`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.0_08 | Gemini-C |
 | Documentación: unificar los estados en «Cerrado» y ordenar las tablas, a petición del autor | Cerrado ([WT-0.10.0_07](walkthroughs/WT-0.10.0_07.md)) | `AGENTS.md`, `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.10.0_07 | Claude-C |
-| Documentación: aviso legal, diseño 028 y cierre de P7, P35 y P55, a petición del autor | Cerrado ([WT-0.10.0_06](walkthroughs/WT-0.10.0_06.md)) | `docs/aviso-legal.md`, `docs/designs/028-twitch-como-cliente-publico.md`, `docs/designs/README.md`, `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, `README.md`, WT-0.10.0_06 | Claude-C |
 
 ## Pendientes por tomar
 
