@@ -54,7 +54,11 @@ icon_assets!(
         ListPlus,
         Trash,
         Download,
-        Music
+        Music,
+        SkipBack,
+        Shuffle,
+        Repeat,
+        Repeat1
     ]
 );
 

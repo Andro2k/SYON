@@ -37,32 +37,34 @@ use gpui_kit::{
     SharedString, Styled, Subscription, Window, div, img, prelude::*, px,
 };
 use std::{io, path::Path, rc::Rc, time::Duration};
-use syon_app::{OverlayMusicLayout, QueueEntry, Track, VideoId};
+use syon_app::{OverlayMusicLayout, QueueEntry, RepeatMode, Track, VideoId};
 
 /// Pistas de la cola de las que se pide la carátula.
 const QUEUE_COVERS: usize = 10;
 /// Por debajo de este ancho de ventana, los widgets se apilan en una columna.
 const NARROW: f32 = 1100.0;
 
-/// Disposición de partida, sobre 12 columnas: arriba lo que suena y pedir, con las recientes al lado; la
-/// cola a la derecha, a toda la altura; debajo, las tendencias y las playlists.
+/// Disposición de partida, sobre 12 columnas y 16 filas, en tres columnas de cuatro: a la izquierda, pedir una pista
+/// y las tendencias; en medio, las recientes a toda la altura bajo lo que suena (que ocupa las ocho columnas de la
+/// izquierda y el medio); a la derecha, la cola y las playlists.
 fn default_areas() -> [GridArea; 6] {
     [
-        GridArea::new("now").col_span(5).row_span(5).min_span(5, 5),
+        GridArea::new("now").col_span(8).row_span(5).min_span(5, 5),
         GridArea::new("request")
             .row(5)
-            .col_span(5)
+            .col_span(4)
             .row_span(3)
             .min_span(4, 3),
         GridArea::new("recent")
-            .col(5)
-            .col_span(3)
-            .row_span(8)
+            .col(4)
+            .row(5)
+            .col_span(4)
+            .row_span(11)
             .min_span(3, 6),
         GridArea::new("queue")
             .col(8)
             .col_span(4)
-            .row_span(16)
+            .row_span(8)
             .min_span(3, 5),
         GridArea::new("trending")
             .row(8)
@@ -70,7 +72,7 @@ fn default_areas() -> [GridArea; 6] {
             .row_span(8)
             .min_span(4, 4),
         GridArea::new("playlists")
-            .col(4)
+            .col(8)
             .row(8)
             .col_span(4)
             .row_span(8)
@@ -125,6 +127,9 @@ const RECENT: f32 = 96.0;
 const NOW: f32 = 172.0;
 /// Lado de la portada de una playlist.
 const TILE: f32 = 132.0;
+/// Primer número de los botones de «añadir a una playlist» de las recientes: los de la cola usan su posición (desde 1) y el
+/// de lo que suena el 0, así que ningún identificador se repite.
+const RECENT_SAVE: usize = 100_000;
 
 /// La pista de la cola que se está arrastrando.
 #[derive(Clone)]
@@ -486,40 +491,102 @@ impl MusicView {
         } else {
             (CatalogIcon::Pause, t!("music-pause"))
         };
+        let (shuffle, repeat) = (music.shuffle, music.repeat);
+        let (repeat_icon, repeat_tip) = match repeat {
+            RepeatMode::Off => (CatalogIcon::Repeat, t!("music-repeat-off")),
+            RepeatMode::All => (CatalogIcon::Repeat, t!("music-repeat-all")),
+            RepeatMode::One => (CatalogIcon::Repeat1, t!("music-repeat-one")),
+        };
+        let mut controls = h_flex()
+            .gap_2()
+            .items_center()
+            .child(pressable(
+                "press-music-previous",
+                Button::new("music-previous")
+                    .ghost()
+                    .large()
+                    .rounded_full()
+                    .icon(Icon::new(CatalogIcon::SkipBack))
+                    .accessibility_label(t!("music-previous"))
+                    .tooltip(t!("music-previous"))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let result = this.bridge.music_previous();
+                        this.note(result);
+                        cx.notify();
+                    })),
+            ))
+            .child(pressable(
+                "press-music-pause",
+                Button::new("music-pause")
+                    .primary()
+                    .large()
+                    .rounded_full()
+                    .icon(Icon::new(play_icon))
+                    .tooltip(play_tip)
+                    .disabled(!has_track)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let result = this.bridge.music_pause(!paused);
+                        this.note(result);
+                        cx.notify();
+                    })),
+            ))
+            .child(pressable(
+                "press-music-skip",
+                Button::new("music-skip")
+                    .ghost()
+                    .large()
+                    .rounded_full()
+                    .icon(Icon::new(CatalogIcon::SkipForward))
+                    .tooltip(t!("music-skip"))
+                    .disabled(!has_track)
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let result = this.bridge.music_skip();
+                        this.note(result);
+                        cx.notify();
+                    })),
+            ))
+            .child(pressable(
+                "press-music-shuffle",
+                Button::new("music-shuffle")
+                    .ghost()
+                    .rounded_full()
+                    .selected(shuffle)
+                    .icon(Icon::new(CatalogIcon::Shuffle))
+                    .accessibility_label(t!("music-shuffle"))
+                    .tooltip(t!("music-shuffle"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let result = this.bridge.music_set_shuffle(!shuffle);
+                        this.note(result);
+                        cx.notify();
+                    })),
+            ))
+            .child(pressable(
+                "press-music-repeat",
+                Button::new("music-repeat")
+                    .ghost()
+                    .rounded_full()
+                    .selected(repeat != RepeatMode::Off)
+                    .icon(Icon::new(repeat_icon))
+                    .accessibility_label(repeat_tip.clone())
+                    .tooltip(repeat_tip)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let result = this.bridge.music_set_repeat(repeat.next());
+                        this.note(result);
+                        cx.notify();
+                    })),
+            ));
+        if let Some(playing) = playing {
+            let (names, open) = self.playlist_targets(cx);
+            controls = controls.child(self.save_button(
+                0,
+                playing.entry.track.clone(),
+                &names,
+                &open,
+                cx,
+            ));
+        }
         info = info.child(
-            h_flex()
-                .gap_2()
-                .items_center()
-                .child(pressable(
-                    "press-music-pause",
-                    Button::new("music-pause")
-                        .primary()
-                        .large()
-                        .rounded_full()
-                        .icon(Icon::new(play_icon))
-                        .tooltip(play_tip)
-                        .disabled(!has_track)
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            let result = this.bridge.music_pause(!paused);
-                            this.note(result);
-                            cx.notify();
-                        })),
-                ))
-                .child(pressable(
-                    "press-music-skip",
-                    Button::new("music-skip")
-                        .ghost()
-                        .large()
-                        .rounded_full()
-                        .icon(Icon::new(CatalogIcon::SkipForward))
-                        .tooltip(t!("music-skip"))
-                        .disabled(!has_track)
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            let result = this.bridge.music_skip();
-                            this.note(result);
-                            cx.notify();
-                        })),
-                ))
+            controls
                 .child(div().w(px(12.0)))
                 .child(
                     Icon::new(if volume == 0 {
@@ -558,11 +625,24 @@ impl MusicView {
         left
     }
 
-    /// Cuadrícula de las últimas pistas con su carátula; tocar una la pone en la cola.
+    /// Los nombres de las playlists y la que está abierta, para los menús de «añadir a una playlist».
+    fn playlist_targets(&self, cx: &App) -> (Rc<[String]>, Option<String>) {
+        let library = self.state.read(cx).music_library.data();
+        let names = library
+            .playlists
+            .iter()
+            .map(|playlist| playlist.name.clone())
+            .collect();
+        let open = library.selected.as_ref().map(|open| open.name.clone());
+        (names, open)
+    }
+
+    /// Cuadrícula de las últimas pistas con su carátula; tocar la carátula la pone en la cola y el botón la añade a una
+    /// playlist.
     fn recent_card(&self, cx: &mut Context<Self>) -> Div {
         let muted = cx.theme().muted_foreground;
         let recent = self.state.read(cx).music_history.recent.clone();
-        let mut panel = v_flex().gap_2();
+        let panel = v_flex().gap_2();
         if recent.is_empty() {
             return panel.child(
                 div()
@@ -571,35 +651,48 @@ impl MusicView {
                     .child(t!("music-recent-empty")),
             );
         }
+        let (names, open) = self.playlist_targets(cx);
         // Caben las que dé el ancho y se reparten la fila entera.
         let mut grid = h_flex().w_full().items_start().gap_3().flex_wrap();
         for (index, track) in recent.into_iter().take(6).enumerate() {
             let cover = cover(&self.state, Some(&track), RECENT, cx).w_full();
             let caption = SharedString::from(track.title.clone());
+            let save = self.save_button(RECENT_SAVE + index, track.clone(), &names, &open, cx);
             grid = grid.child(
                 v_flex()
-                    .id(("music-recent", index))
                     .flex_1()
                     .min_w(px(RECENT))
                     .overflow_hidden()
                     .gap_1()
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        let result = this.bridge.music_enqueue(track.clone());
-                        this.note(result);
-                        cx.notify();
-                    }))
-                    .child(cover)
-                    .child(div().text_xs().truncate().child(caption)),
+                    .child(
+                        div()
+                            .id(("music-recent", index))
+                            .w_full()
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let result = this.bridge.music_enqueue(track.clone());
+                                this.note(result);
+                                cx.notify();
+                            }))
+                            .child(cover),
+                    )
+                    .child(
+                        h_flex()
+                            .gap_1()
+                            .items_center()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.0))
+                                    .text_xs()
+                                    .truncate()
+                                    .child(caption),
+                            )
+                            .child(save),
+                    ),
             );
         }
-        panel = panel.child(grid.children(grid_fillers(RECENT)));
-        panel.child(
-            div()
-                .text_xs()
-                .text_color(muted)
-                .child(t!("music-click-to-queue")),
-        )
+        panel.child(grid.children(grid_fillers(RECENT)))
     }
 
     /// Las pistas que más veces sonaron, con su puesto; tocar una la pone en la cola.

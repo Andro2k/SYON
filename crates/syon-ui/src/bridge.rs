@@ -41,7 +41,7 @@ use std::{
 };
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit,
-    NewMapping, NewReward, OverlaySettings, RewardStore, Settings, SystemVoice, Track,
+    NewMapping, NewReward, OverlaySettings, RepeatMode, RewardStore, Settings, SystemVoice, Track,
     TtsEngineKind, TtsVoiceChoice, UiSettings, UpdateStatus, Version, VideoId, VoiceEntry,
     WebhookEndpointStore, WidgetPlacement,
 };
@@ -1041,6 +1041,27 @@ impl EngineBridge {
         })
     }
 
+    /// Vuelve a la pista anterior; si no hay, suena otra vez la última que sonó.
+    pub fn music_previous(&self) -> io::Result<()> {
+        self.music_task("musica-anterior", |music, _| {
+            music.previous();
+        })
+    }
+
+    /// Activa o apaga el modo aleatorio.
+    pub fn music_set_shuffle(&self, shuffle: bool) -> io::Result<()> {
+        self.music_task("musica-aleatorio", move |music, _| {
+            music.set_shuffle(shuffle);
+        })
+    }
+
+    /// Cambia el modo de repetición.
+    pub fn music_set_repeat(&self, repeat: RepeatMode) -> io::Result<()> {
+        self.music_task("musica-repetir", move |music, _| {
+            music.set_repeat(repeat);
+        })
+    }
+
     /// Cambia el volumen (0 a 100).
     pub fn music_set_volume(&self, volume: u8) -> io::Result<()> {
         self.music_task("musica-volumen", move |music, _| {
@@ -1791,6 +1812,8 @@ fn tick(
                 .filter_map(|position| handle.entry_at(position))
                 .collect(),
             volume: handle.volume(),
+            shuffle: handle.shuffle(),
+            repeat: handle.repeat(),
             failure: handle.last_failure(),
         });
     let load = BusLoad {

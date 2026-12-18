@@ -15,7 +15,7 @@ use std::{
 };
 use syon_app::{
     AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, EmoteImage, PlatformReward,
-    PlaylistSummary, QueueEntry, RewardMapping, Settings, SystemVoice, TopTrack, Track,
+    PlaylistSummary, QueueEntry, RepeatMode, RewardMapping, Settings, SystemVoice, TopTrack, Track,
     TtsEngineKind, UpdateStatus, VideoId, VoiceEntry, WebhookEndpoint, WebhookEventType,
     WebhookFormat, WebhookPlatform,
 };
@@ -648,6 +648,10 @@ pub struct MusicModel {
     pub queue: Vec<QueueEntry>,
     /// Volumen, de 0 a 100.
     pub volume: u8,
+    /// La siguiente pista se elige al azar entre las que esperan.
+    pub shuffle: bool,
+    /// Qué pasa cuando una pista termina de sonar.
+    pub repeat: RepeatMode,
     /// Por qué no sonó la última pista que falló, si falló.
     pub failure: Option<String>,
 }
