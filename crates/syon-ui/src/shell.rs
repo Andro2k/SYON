@@ -22,6 +22,7 @@ use crate::{
         rewards::RewardsView,
         settings::{AppInfo, SettingsView},
         voice::VoiceView,
+        welcome::WelcomeView,
         widgets::WidgetsView,
     },
 };
@@ -57,7 +58,7 @@ fn title_bar() -> TitleBar {
 }
 
 /// Icono de cada destino en la barra lateral.
-const fn icon(destination: Destination) -> IconName {
+pub(crate) const fn icon(destination: Destination) -> IconName {
     match destination {
         Destination::Dashboard => IconName::ChartPie,
         Destination::Chat => IconName::Inbox,
@@ -190,6 +191,10 @@ pub(crate) struct Shell {
     logs: Entity<LogsView>,
     /// Los ajustes de la interfaz que ya se aplicaron (tema, idioma y segundo plano).
     applied_ui: UiSettings,
+    /// El menú de bienvenida, mientras se muestra encima de la ventana.
+    welcome: Option<Entity<WelcomeView>>,
+    /// Credenciales de la aplicación, para que la bienvenida pueda abrir el diálogo de cada plataforma.
+    credentials: PlatformCredentials,
     _bridge: Rc<EngineBridge>,
     /// Los modelos de todas las pantallas, para pedir lo que solo «Acerca de» necesita.
     state: Entity<UiState>,
@@ -260,10 +265,14 @@ impl Shell {
             let path = info.paths.log_file();
             cx.new(|cx| LogsView::new(path, window, cx))
         };
+        let welcome_credentials = credentials.clone();
         let settings = {
             let bridge = Rc::clone(&bridge);
             cx.new(|cx| SettingsView::new(state.clone(), bridge, credentials, info, cx))
         };
+        // La bienvenida se muestra hasta que se termina u omite una vez.
+        let welcome = (!applied_ui.onboarding_done)
+            .then(|| Self::new_welcome(&state, &bridge, &welcome_credentials, cx));
         Self {
             history: History::new(Destination::Dashboard),
             dashboard,
@@ -284,6 +293,8 @@ impl Shell {
             settings,
             logs,
             applied_ui,
+            welcome,
+            credentials: welcome_credentials,
             _toasts: toasts,
             _ui: ui,
         }
@@ -295,7 +306,18 @@ impl Shell {
         let ui = state.read(cx).settings.settings.ui.clone();
         if ui != self.applied_ui {
             appearance::apply(&ui, Some(window), cx);
+            // Ajustes pone `onboarding_done` en `false` para volver a ver la bienvenida.
+            let replay =
+                !ui.onboarding_done && self.applied_ui.onboarding_done && self.welcome.is_none();
             self.applied_ui = ui;
+            if replay {
+                self.welcome = Some(Self::new_welcome(
+                    &state,
+                    &self._bridge,
+                    &self.credentials,
+                    cx,
+                ));
+            }
         }
         if state.read(cx).update == UpdateState::Installing {
             cx.quit();
@@ -316,6 +338,31 @@ impl Shell {
         let toasts = state.update(cx, |state, _| state.toasts.take());
         for toast in &toasts {
             window.push_notification(notification(toast), cx);
+        }
+    }
+
+    /// Crea el menú de bienvenida.
+    fn new_welcome(
+        state: &Entity<UiState>,
+        bridge: &Rc<EngineBridge>,
+        credentials: &PlatformCredentials,
+        cx: &mut Context<Self>,
+    ) -> Entity<WelcomeView> {
+        let (state, bridge, credentials) = (state.clone(), Rc::clone(bridge), credentials.clone());
+        let shell = cx.weak_entity();
+        cx.new(|cx| WelcomeView::new(state, bridge, credentials, shell, cx))
+    }
+
+    /// Cierra la bienvenida y, si se pide, abre una pantalla. Lo llama la propia bienvenida al terminar o al omitirse.
+    pub(crate) fn finish_welcome(
+        &mut self,
+        destination: Option<Destination>,
+        cx: &mut Context<Self>,
+    ) {
+        self.welcome = None;
+        match destination {
+            Some(destination) => self.select(destination, cx),
+            None => cx.notify(),
         }
     }
 
@@ -550,6 +597,7 @@ impl Render for Shell {
         let client_decorated = matches!(window.window_decorations(), Decorations::Client { .. });
         v_flex()
             .size_full()
+            .relative()
             .when(client_decorated, |this| this.child(title_bar()))
             .child(self.status_bar(cx))
             .child(div().flex_1().min_h(px(0.0)).child(body))
@@ -560,6 +608,7 @@ impl Render for Shell {
                     .text_sm()
                     .left(div().w(width_px).child(self.status.clone())),
             )
+            .when_some(self.welcome.clone(), |this, welcome| this.child(welcome))
     }
 }
 

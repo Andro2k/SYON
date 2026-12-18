@@ -91,3 +91,9 @@ settings-about-contributors-loading = Cargando…
 settings-about-contributors-empty = Todavía no hay colaboradores que mostrar.
 settings-about-contributors-failed = No se pudo cargar quién contribuye. Comprueba tu conexión.
 settings-about-copyright = Copyright © 2026 Contribuidores de SYON. SYON se distribuye sin ninguna garantía. Es software libre y puedes redistribuirlo según los términos de la Licencia Pública General de GNU, versión 3 o posterior.
+
+# Bienvenida
+settings-welcome-group = Bienvenida
+settings-welcome-title = Volver a ver la bienvenida
+settings-welcome-description = Muestra otra vez el menú de primeros pasos: tema, cuentas y objetivos.
+settings-welcome-button = Ver ahora

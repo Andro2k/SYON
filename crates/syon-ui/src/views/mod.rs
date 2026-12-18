@@ -16,6 +16,7 @@ pub(crate) mod rewards;
 pub(crate) mod settings;
 pub(crate) mod voice;
 pub(crate) mod webhooks;
+pub(crate) mod welcome;
 pub(crate) mod widgets;
 
 use gpui_kit::{Div, Styled as _, div, px};

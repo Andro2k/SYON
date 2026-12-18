@@ -386,6 +386,23 @@ impl SettingsView {
             }),
         )
         .description(t!("settings-quit-description"));
+        let welcome = SettingItem::new(
+            t!("settings-welcome-title"),
+            SettingField::render({
+                let (state, bridge) = (self.state.clone(), Rc::clone(&self.bridge));
+                move |_, _, _| {
+                    let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+                    Button::new("settings-welcome")
+                        .small()
+                        .label(t!("settings-welcome-button"))
+                        .on_click(move |_, _, cx| {
+                            // El armazón ve el cambio y vuelve a mostrar el menú.
+                            save(&state, &bridge, cx, |ui| ui.onboarding_done = false);
+                        })
+                }
+            }),
+        )
+        .description(t!("settings-welcome-description"));
         let keep_days = self.logging_item(
             t!("settings-log-days-title"),
             [1, 3, 7, 14, 30]
@@ -408,6 +425,11 @@ impl SettingsView {
                 SettingGroup::new()
                     .title(t!("settings-window-group"))
                     .items([background, quit]),
+            )
+            .group(
+                SettingGroup::new()
+                    .title(t!("settings-welcome-group"))
+                    .item(welcome),
             )
             .group(
                 SettingGroup::new()
@@ -1074,12 +1096,12 @@ fn reveal(path: PathBuf) -> impl Fn(&mut App) + 'static {
 }
 
 /// Los ajustes de la interfaz que tiene guardados el modelo.
-fn ui_of(state: &Entity<UiState>, cx: &App) -> UiSettings {
+pub(crate) fn ui_of(state: &Entity<UiState>, cx: &App) -> UiSettings {
     state.read(cx).settings.settings.ui.clone()
 }
 
 /// Cambia un ajuste de la interfaz sobre lo que hay guardado y lo manda guardar; si no se puede, lo deja en el registro.
-fn save(
+pub(crate) fn save(
     state: &Entity<UiState>,
     bridge: &EngineBridge,
     cx: &mut App,
