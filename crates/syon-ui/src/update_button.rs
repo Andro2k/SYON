@@ -10,7 +10,7 @@ use gpui_kit::component::{
     Disableable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
 };
-use gpui_kit::{Context, Entity, IntoElement, Render, Styled as _, Subscription, Window, div};
+use gpui_kit::{Context, Entity, IntoElement, Render, Subscription, Window, div};
 use std::rc::Rc;
 use syon_app::UpdateStatus;
 
