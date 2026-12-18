@@ -15,6 +15,8 @@ pub struct UiSettings {
     pub check_updates: bool,
     /// Si una versión nueva que se encuentra al abrir se instala sin preguntar (ADR-0055).
     pub auto_install_updates: bool,
+    /// Si el menú de bienvenida ya se terminó o se omitió. Ajustes lo vuelve a poner en `false` para verlo otra vez.
+    pub onboarding_done: bool,
 }
 
 impl UiSettings {
@@ -30,6 +32,7 @@ impl Default for UiSettings {
             keep_in_background: false,
             check_updates: true,
             auto_install_updates: false,
+            onboarding_done: false,
         }
     }
 }
@@ -46,5 +49,10 @@ mod tests {
         assert!(!ui.keep_in_background);
         assert!(ui.check_updates);
         assert!(!ui.auto_install_updates);
+    }
+
+    #[test]
+    fn la_bienvenida_esta_pendiente_por_defecto() {
+        assert!(!UiSettings::default().onboarding_done);
     }
 }
