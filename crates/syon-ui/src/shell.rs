@@ -31,6 +31,7 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     notification::{Notification, NotificationType},
+    select::{Select, SelectEvent, SelectState},
     sidebar::{Sidebar, SidebarGroup, SidebarItem, SidebarMenuItem, SidebarToggleButton},
     status_bar::StatusBar,
     v_flex,
@@ -54,6 +55,14 @@ fn title_bar() -> TitleBar {
             confirm_exit(window, cx);
         })
         .child(div().text_sm().font_semibold().child(WINDOW_TITLE))
+}
+
+/// Los nombres de todas las pantallas, en el idioma de ahora, para el campo de la barra de título que salta a una.
+fn jump_labels() -> Vec<SharedString> {
+    Destination::ALL
+        .iter()
+        .map(|destination| SharedString::from(destination.title()))
+        .collect()
 }
 
 /// Icono de cada destino en la barra lateral.
@@ -188,6 +197,8 @@ pub(crate) struct Shell {
     update_button: Entity<UpdateButton>,
     settings: Entity<SettingsView>,
     logs: Entity<LogsView>,
+    /// Campo de la barra de título para saltar a una pantalla escribiendo su nombre.
+    jump: Entity<SelectState<Vec<SharedString>>>,
     /// Los ajustes de la interfaz que ya se aplicaron (tema, idioma y segundo plano).
     applied_ui: UiSettings,
     _bridge: Rc<EngineBridge>,
@@ -200,6 +211,8 @@ pub(crate) struct Shell {
     _toasts: Subscription,
     /// Observa los modelos para aplicar los ajustes de la interfaz cuando cambian.
     _ui: Subscription,
+    /// Atiende lo que se elige en el campo de saltar entre pantallas.
+    _jump: Subscription,
 }
 
 impl Shell {
@@ -264,6 +277,25 @@ impl Shell {
             let bridge = Rc::clone(&bridge);
             cx.new(|cx| SettingsView::new(state.clone(), bridge, credentials, info, cx))
         };
+        let jump = cx.new(|cx| SelectState::new(jump_labels(), None, window, cx).searchable(true));
+        let jump_events = cx.subscribe_in(
+            &jump,
+            window,
+            |this: &mut Self, select, event: &SelectEvent<Vec<SharedString>>, window, cx| {
+                let SelectEvent::Confirm(Some(label)) = event else {
+                    return;
+                };
+                let label = label.to_string();
+                if let Some(destination) = Destination::ALL
+                    .into_iter()
+                    .find(|destination| destination.title() == label)
+                {
+                    this.select(destination, cx);
+                }
+                // El campo vuelve a quedar vacío para la próxima vez.
+                select.update(cx, |state, cx| state.set_selected_index(None, window, cx));
+            },
+        );
         Self {
             history: History::new(Destination::Dashboard),
             dashboard,
@@ -283,9 +315,11 @@ impl Shell {
             _pump: pump,
             settings,
             logs,
+            jump,
             applied_ui,
             _toasts: toasts,
             _ui: ui,
+            _jump: jump_events,
         }
     }
 
@@ -296,6 +330,9 @@ impl Shell {
         if ui != self.applied_ui {
             appearance::apply(&ui, Some(window), cx);
             self.applied_ui = ui;
+            // Los nombres de las pantallas cambian con el idioma.
+            self.jump
+                .update(cx, |jump, cx| jump.set_items(jump_labels(), window, cx));
         }
         if state.read(cx).update == UpdateState::Installing {
             cx.quit();
@@ -458,7 +495,15 @@ impl Shell {
                     .child(separator())
                     .child(div().text_color(foreground).child(destination.title())),
             )
-            // La esquina derecha queda para el aviso de una versión nueva.
+            // La esquina derecha lleva el campo para saltar entre pantallas y, si hay, el aviso de una versión nueva.
+            .right(
+                Select::new(&self.jump)
+                    .small()
+                    .w(px(200.0))
+                    .menu_width(px(200.0))
+                    .placeholder(t!("shell-jump"))
+                    .accessibility_label(t!("shell-jump")),
+            )
             .right(self.update_button.clone())
     }
 }
