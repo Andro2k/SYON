@@ -90,6 +90,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P118 | Kick (F10): al desconectar la cuenta, comprobar que la sesión queda revocada: desconectar y volver a conectar pide el navegador, y el token anterior ya no sirve | Por probar | Autor | [Diseño 016](designs/016-interfaz-gpui-kit.md), [WT-0.10.0_11](walkthroughs/WT-0.10.0_11.md) |
 | P119 | Kick (F10): aceptar o rechazar los canjes de recompensas con la API oficial (`/channels/rewards/redemptions`), por ejemplo completarlos al sonar la alerta y rechazarlos si falla, para devolver los puntos | Libre | — | [Changelog de Kick, 15/01/2026](https://docs.kick.com/changelog) |
 | P121 | Distribución (F10): ver en pantalla el botón de la esquina y los avisos de P120 (hace falta una versión publicada con ellos y otra mayor) | Libre | Autor | [WT-0.10.1_01](walkthroughs/WT-0.10.1_01.md) |
+| P122 | Distribución (F10): probar el instalador al actualizar a mano sobre una versión instalada: debe saltar la bienvenida, la licencia, la carpeta y las tareas, y mostrar solo el avance. Se cambió `syon.iss` sin poder compilar Inno Setup | Libre | Autor | [packaging/windows](../packaging/windows/README.md) |
 
 ## Pendiente de decidir o verificar
 
