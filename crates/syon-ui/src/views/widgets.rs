@@ -1175,7 +1175,18 @@ impl WidgetDetail {
                 ))
             },
         );
-        let url = page_url(self.state.read(cx), widget);
+        // Cada bloque del formulario queda separado del anterior por una línea.
+        let block = move |title: String, hint: Option<String>| {
+            v_flex()
+                .gap_2()
+                .pt_3()
+                .border_t_1()
+                .border_color(border)
+                .child(section(title))
+                .when_some(hint, |this, hint| {
+                    this.child(div().text_xs().text_color(muted).child(hint))
+                })
+        };
         v_flex()
             .gap_3()
             .p_3()
@@ -1204,24 +1215,11 @@ impl WidgetDetail {
                 )
             })
             .when(widget == Widget::EmoteExplosion, |this| {
-                this.child(
-                    v_flex()
-                        .gap_1()
-                        .child(section(t!("widgets-field-platforms")))
-                        .child(platforms),
-                )
+                this.child(block(t!("widgets-field-platforms"), None).child(platforms))
             })
             .when(has_command, |this| {
                 this.child(
-                    v_flex()
-                        .gap_1()
-                        .child(section(t!("widgets-field-role")))
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(muted)
-                                .child(t!("widgets-shared")),
-                        )
+                    block(t!("widgets-field-role"), Some(t!("widgets-shared")))
                         .child(self.choices(
                             "widget-role",
                             &ROLES,
@@ -1233,15 +1231,7 @@ impl WidgetDetail {
                 )
             })
             .child(
-                v_flex()
-                    .gap_1()
-                    .child(section(t!("widgets-appearance")))
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(t!("widgets-shared")),
-                    )
+                block(t!("widgets-appearance"), Some(t!("widgets-shared")))
                     .child(self.choices(
                         "widget-theme",
                         &THEMES,
@@ -1259,20 +1249,10 @@ impl WidgetDetail {
                     ),
             )
             .child(
-                v_flex()
-                    .gap_1()
-                    .child(section(t!("widgets-look")))
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(t!("widgets-look-hint")),
-                    )
+                block(t!("widgets-look"), Some(t!("widgets-look-hint")))
                     .child(styles)
                     .child(accents),
             )
-            .child(self.url_row(url, cx))
-            .child(self.manual_view(widget, cx))
             .when_some(self.error.clone(), |this, error| {
                 this.child(div().text_color(danger).child(error))
             })
@@ -1310,22 +1290,15 @@ impl WidgetDetail {
         let options = manual_options(widget);
         let rows = move |lines: Vec<ManualLine>| {
             lines.into_iter().map(move |line| {
-                h_flex()
-                    .gap_3()
-                    .items_start()
-                    .child(
-                        div()
-                            .w(px(210.0))
-                            .flex_none()
-                            .text_sm()
-                            .font_semibold()
-                            .child(line.usage),
-                    )
-                    .child(div().flex_1().text_xs().text_color(muted).child(line.help))
+                v_flex()
+                    .gap_0p5()
+                    .min_w(px(0.0))
+                    .child(div().text_sm().font_semibold().child(line.usage))
+                    .child(div().text_xs().text_color(muted).child(line.help))
             })
         };
         v_flex()
-            .gap_2()
+            .gap_3()
             .child(div().text_sm().font_semibold().child(t!("widgets-manual")))
             .when_some(manual_note(widget), |this, note| {
                 this.child(div().text_xs().text_color(muted).child(note))
@@ -1404,6 +1377,15 @@ impl Render for WidgetDetail {
         let values = self.values(cx);
         let muted = cx.theme().muted_foreground;
         let border = cx.theme().border;
+        let url = page_url(self.state.read(cx), self.widget);
+        let card = move || {
+            v_flex()
+                .gap_3()
+                .p_3()
+                .border_1()
+                .border_color(border)
+                .rounded_lg()
+        };
         v_flex()
             .id("widget-detail")
             .size_full()
@@ -1422,7 +1404,7 @@ impl Render for WidgetDetail {
                         v_flex()
                             .flex_1()
                             .min_w(px(320.0))
-                            .gap_2()
+                            .gap_3()
                             .child(div().font_semibold().child(t!("widgets-preview")))
                             .child(
                                 div()
@@ -1438,7 +1420,9 @@ impl Render for WidgetDetail {
                                     .text_xs()
                                     .text_color(muted)
                                     .child(t!("widgets-preview-hint")),
-                            ),
+                            )
+                            .child(card().child(self.url_row(url, cx)))
+                            .child(card().child(self.manual_view(self.widget, cx))),
                     ),
             )
     }
