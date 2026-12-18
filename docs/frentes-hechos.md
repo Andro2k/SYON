@@ -7,6 +7,7 @@ solo el nombre de la IA y no se reescriben.
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Distribución (F10): conectar el actualizador (P114), a petición del autor | Cerrado ([WT-0.10.0_05](walkthroughs/WT-0.10.0_05.md)); falta compilar y probar | `syon-update-github`, `syon-engine`, `syon-ui`, `packaging/` | Claude-B |
 | Interfaz (F9): barra inferior de estado (P113), a petición del autor | Cerrado ([WT-0.10.0_04](walkthroughs/WT-0.10.0_04.md)); falta compilar y probar | `syon-ui` (`shell.rs`, `status.rs`), `assets/i18n` | Claude-B |
 | Widgets: encuesta y mensaje fijado de Kick (P24) y top chatters, a petición del autor | Cerrado ([WT-0.9.0_110](walkthroughs/WT-0.9.0_110.md)); falta compilar y probar | `syon-platform-kick` (`events.rs`), `syon-overlay-http` (`pages/widgets/chatters.html`), WT-0.9.0_110 | Claude-D |
 | Interfaz y distribución: P80, P107, P74 y P106, a petición del autor | Cerrado ([WT-0.9.0_109](walkthroughs/WT-0.9.0_109.md)); falta compilar y probar | `syon-ui`, `syon-app`, `syon-update-github`, `syon-engine`, `xtask`, `packaging/`, `assets/i18n`, WT-0.9.0_109 | Claude-B |
