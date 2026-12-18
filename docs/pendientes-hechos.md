@@ -6,6 +6,7 @@ reabren: si queda un resto, es un pendiente nuevo con su propio Id en `docs/esta
 
 | Id | Pendiente | Estado | IA o persona | Dónde mirar |
 |----|-----------|--------|--------------|-------------|
+| P113 | Interfaz (F9): campo en la barra de título para saltar entre pantallas Campo de búsqueda en la esquina derecha de la barra superior; la barra inferior se hizo antes ([WT-0.10.0_04](walkthroughs/WT-0.10.0_04.md)). | Cerrado ([WT-0.10.1_08](walkthroughs/WT-0.10.1_08.md)) | Claude-C | [diseño 016](designs/016-interfaz-gpui-kit.md), «Estructura de la ventana» |
 | P112 | Arranque: proveedor de `rustls` para todo el proceso y música activada con SYON abierto ([WT-0.9.0_91](walkthroughs/WT-0.9.0_91.md)). Confirmado por el autor el 2026-12-18. | Cerrado | Claude-C | |
 | P111 | Panel (antes P106, número repetido): repaso visual, paneles de cuenta y reproductor, y menú «Añadir panel» ([WT-0.9.0_85](walkthroughs/WT-0.9.0_85.md)). Confirmado por el autor el 2026-12-18. | Cerrado | Claude-C | |
 | P110 | Voz: motores de Windows y de Edge ([WT-0.9.0_88](walkthroughs/WT-0.9.0_88.md)). Confirmado por el autor el 2026-12-18. | Cerrado | Claude-C | [Diseño 022](designs/022-voces-de-windows.md), [ADR-0051](adr/0051-voces-de-windows-como-motor-ligero.md), [ADR-0052](adr/0052-voces-en-linea-de-edge.md) |

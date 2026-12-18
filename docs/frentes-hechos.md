@@ -7,6 +7,7 @@ solo el nombre de la IA y no se reescriben.
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Widgets: estilo y color en el panel y manual de comandos, a petición del autor | Cerrado ([WT-0.10.0_10](walkthroughs/WT-0.10.0_10.md)); falta compilar y probar | `syon-app` (`settings.rs`, `overlay.rs`), `syon-storage-toml` (`format/overlay.rs`), `syon-engine` (`overlay.rs`, `settings_loading.rs`), `syon-overlay-http` (`json.rs`, `pages/{base.css,common.js}`), `syon-ui` (`views/widgets.rs`), `assets/i18n/es/widgets.ftl`, WT-0.10.0_10 | Claude-D |
 | Distribución (F10): buscar actualizaciones al abrir y poder desactivarlo (P115), a petición del autor | Cerrada ([WT-0.10.0_09](walkthroughs/WT-0.10.0_09.md)); lo que falta va en P117 | `syon-app`, `syon-storage-toml`, `syon-ui`, `assets/i18n`, WT-0.10.0_09 | Claude-B |
 | Interfaz (F9): acomodar cuentas del panel en filas flex y alinear la rejilla de `default_areas()`, a petición del autor | Cerrado ([WT-0.10.0_08](walkthroughs/WT-0.10.0_08.md)) | `crates/syon-ui/src/views/dashboard.rs`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.0_08 | Gemini-C |
 | Documentación: unificar los estados en «Cerrado» y ordenar las tablas, a petición del autor | Cerrado ([WT-0.10.0_07](walkthroughs/WT-0.10.0_07.md)) | `AGENTS.md`, `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.10.0_07 | Claude-C |
