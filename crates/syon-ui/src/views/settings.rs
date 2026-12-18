@@ -9,8 +9,9 @@ use crate::{
     assets::{SYON_MARK, brand},
     bridge::EngineBridge,
     i18n::t,
-    models::{LoginState, StartState, UiState, UpdateState},
+    models::{LoginState, Remote, StartState, UiState, UpdateState},
     views::{
+        chat::image_format,
         connect_dialog::ConnectDialog,
         connections::{Tone, login_label, platform_name, start_lines, status_label},
         webhooks::WebhooksPanel,
@@ -20,22 +21,25 @@ use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, Theme, ThemeConfig,
     ThemeRegistry,
+    avatar::Avatar,
     button::{Button, ButtonVariants as _},
     h_flex,
     setting::{SettingField, SettingGroup, SettingItem, SettingPage, Settings},
     tag::Tag,
+    text::TextView,
     v_flex,
 };
 use gpui_kit::{
-    App, AppContext, Context, Div, Entity, Hsla, IntoElement, ParentElement, Render, SharedString,
-    Styled, Subscription, Window, div, prelude::*, px, rgb,
+    App, AppContext, Context, Div, Entity, Hsla, Image, IntoElement, ParentElement, Render,
+    SharedString, Styled, Subscription, Window, div, prelude::*, px, rgb,
 };
 use std::{
     path::{Path, PathBuf},
     rc::Rc,
+    sync::Arc,
 };
 use syon_app::LoggingSettings;
-use syon_app::{ConnectionStatus, UiSettings, UpdateStatus};
+use syon_app::{ConnectionStatus, Contributor, UiSettings, UpdateStatus};
 use syon_domain::Platform;
 use syon_engine::{AppPaths, PlatformCredentials};
 
@@ -371,22 +375,6 @@ impl SettingsView {
             ),
         )
         .description(t!("settings-background-description"));
-        let check_updates = SettingItem::new(
-            t!("settings-check-updates-title"),
-            SettingField::switch(
-                {
-                    let state = self.state.clone();
-                    move |cx: &App| ui_of(&state, cx).check_updates
-                },
-                {
-                    let (state, bridge) = (self.state.clone(), Rc::clone(&self.bridge));
-                    move |value: bool, cx: &mut App| {
-                        save(&state, &bridge, cx, |ui| ui.check_updates = value);
-                    }
-                },
-            ),
-        )
-        .description(t!("settings-check-updates-description"));
         let quit = SettingItem::new(
             t!("settings-quit-title"),
             SettingField::render(|_, _, _| {
@@ -419,7 +407,7 @@ impl SettingsView {
             .group(
                 SettingGroup::new()
                     .title(t!("settings-window-group"))
-                    .items([background, check_updates, quit]),
+                    .items([background, quit]),
             )
             .group(
                 SettingGroup::new()
@@ -604,13 +592,78 @@ impl SettingsView {
                 div().text_sm().text_color(muted).child(version)
             }),
         );
+        let check_updates = SettingItem::new(
+            t!("settings-check-updates-title"),
+            SettingField::switch(
+                {
+                    let state = self.state.clone();
+                    move |cx: &App| ui_of(&state, cx).check_updates
+                },
+                {
+                    let (state, bridge) = (self.state.clone(), Rc::clone(&self.bridge));
+                    move |value: bool, cx: &mut App| {
+                        save(&state, &bridge, cx, |ui| ui.check_updates = value);
+                    }
+                },
+            ),
+        )
+        .description(t!("settings-check-updates-description"));
+        let auto_install_updates = SettingItem::new(
+            t!("settings-auto-install-title"),
+            SettingField::switch(
+                {
+                    let state = self.state.clone();
+                    move |cx: &App| ui_of(&state, cx).auto_install_updates
+                },
+                {
+                    let (state, bridge) = (self.state.clone(), Rc::clone(&self.bridge));
+                    move |value: bool, cx: &mut App| {
+                        save(&state, &bridge, cx, |ui| ui.auto_install_updates = value);
+                    }
+                },
+            ),
+        )
+        .description(t!("settings-auto-install-description"));
+        let (about, update) = {
+            let state = self.state.read(cx);
+            (state.about.clone(), state.update.clone())
+        };
+        // Las notas de la versión nueva, si GitHub las trae, van antes que las de la instalada.
+        let mut notes = Vec::new();
+        if let UpdateState::Done(UpdateStatus::Available(release)) = &update
+            && !release.notes.is_empty()
+        {
+            notes.push(notes_item(
+                "about-notes-new",
+                t!(
+                    "settings-about-notes-new",
+                    version = release.version.to_string()
+                ),
+                NotesBody::Text(release.notes.clone()),
+            ));
+        }
+        notes.push(notes_item(
+            "about-notes-current",
+            t!("settings-about-notes-current", version = version.to_owned()),
+            notes_body(&about.notes),
+        ));
         SettingPage::new(t!("settings-page-about"))
             .icon(IconName::Info)
             .group(SettingGroup::new().item(header))
             .group(
                 SettingGroup::new()
-                    .item(version_item)
-                    .item(self.update_item(cx)),
+                    .title(t!("settings-about-updates-group"))
+                    .items([
+                        version_item,
+                        self.update_item(cx),
+                        check_updates,
+                        auto_install_updates,
+                    ]),
+            )
+            .group(
+                SettingGroup::new()
+                    .title(t!("settings-about-notes-group"))
+                    .items(notes),
             )
             .group(
                 SettingGroup::new()
@@ -638,6 +691,11 @@ impl SettingsView {
             )
             .group(
                 SettingGroup::new()
+                    .title(t!("settings-about-contributors-group"))
+                    .item(contributors_item(&about.contributors)),
+            )
+            .group(
+                SettingGroup::new()
                     .title(t!("settings-about-credits-group"))
                     .items([
                         link_item(
@@ -654,7 +712,121 @@ impl SettingsView {
                         ),
                     ]),
             )
+            .group(SettingGroup::new().item(copyright_item()))
     }
+}
+
+/// Lo que muestra una fila de notas de versión.
+#[derive(Clone)]
+enum NotesBody {
+    /// Las notas, en Markdown.
+    Text(String),
+    /// Por qué no hay notas que mostrar.
+    Message(String),
+}
+
+/// Lo que se muestra de las notas de la versión instalada mientras llegan, si llegan.
+fn notes_body(notes: &Remote<String>) -> NotesBody {
+    match notes {
+        Remote::Idle | Remote::Loading => NotesBody::Message(t!("settings-about-notes-loading")),
+        Remote::Ready(text) if text.is_empty() => {
+            NotesBody::Message(t!("settings-about-notes-empty"))
+        }
+        Remote::Ready(text) => NotesBody::Text(text.clone()),
+        Remote::Failed(_) => NotesBody::Message(t!("settings-about-notes-failed")),
+    }
+}
+
+/// Una fila con el título de una versión y sus notas con formato.
+fn notes_item(id: &'static str, title: String, body: NotesBody) -> SettingItem {
+    SettingItem::render(move |_, _, cx| {
+        let muted = cx.theme().muted_foreground;
+        let content = match &body {
+            NotesBody::Text(text) => TextView::markdown(id, text.clone()).into_any_element(),
+            NotesBody::Message(message) => div()
+                .text_sm()
+                .text_color(muted)
+                .child(message.clone())
+                .into_any_element(),
+        };
+        v_flex()
+            .w_full()
+            .gap_2()
+            .child(div().font_semibold().child(title.clone()))
+            .child(content)
+    })
+}
+
+/// La fila de las personas que contribuyen: imagen y usuario, y un clic abre su perfil.
+fn contributors_item(people: &Remote<Vec<Contributor>>) -> SettingItem {
+    let people = people.clone();
+    SettingItem::render(move |_, _, cx| {
+        let muted = cx.theme().muted_foreground;
+        let message = |text: String| {
+            div()
+                .w_full()
+                .text_sm()
+                .text_center()
+                .text_color(muted)
+                .child(text)
+                .into_any_element()
+        };
+        match &people {
+            Remote::Ready(list) if !list.is_empty() => h_flex()
+                .w_full()
+                .flex_wrap()
+                .justify_center()
+                .gap_4()
+                .children(
+                    list.iter()
+                        .enumerate()
+                        .map(|(index, person)| contributor(index, person)),
+                )
+                .into_any_element(),
+            Remote::Ready(_) => message(t!("settings-about-contributors-empty")),
+            Remote::Failed(_) => message(t!("settings-about-contributors-failed")),
+            Remote::Idle | Remote::Loading => message(t!("settings-about-contributors-loading")),
+        }
+    })
+}
+
+/// Una persona: su imagen (o sus iniciales) y su usuario.
+fn contributor(index: usize, person: &Contributor) -> impl IntoElement {
+    let avatar = Avatar::new()
+        .name(SharedString::from(person.login.clone()))
+        .size_10();
+    let avatar = match &person.avatar {
+        Some(image) => avatar.src(Arc::new(Image::from_bytes(
+            image_format(image.format),
+            image.bytes.to_vec(),
+        ))),
+        None => avatar,
+    };
+    let page = person.page.clone();
+    v_flex()
+        .w(px(104.0))
+        .items_center()
+        .gap_1()
+        .child(avatar)
+        .child(
+            Button::new(("contributor", index))
+                .ghost()
+                .xsmall()
+                .label(person.login.clone())
+                .on_click(move |_, _, cx| cx.open_url(&page)),
+        )
+}
+
+/// El aviso de derechos del pie de la página.
+fn copyright_item() -> SettingItem {
+    SettingItem::render(|_, _, cx| {
+        let muted = cx.theme().muted_foreground;
+        div()
+            .w_full()
+            .text_xs()
+            .text_color(muted)
+            .child(t!("settings-about-copyright"))
+    })
 }
 
 /// Los colores con los que se dibuja la maqueta de un tema.

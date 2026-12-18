@@ -21,7 +21,7 @@ use crate::i18n::t;
 use crate::models::{
     AvatarImage, BusLoad, CatalogState, ChatSendReport, EmoteImageState, LoginState, MappingsState,
     MusicFeedback, MusicHistoryData, MusicLibraryData, MusicModel, OverlaysModel, PlaylistContents,
-    RewardActivity, SaveOutcome, StartState, UpdateState, WebhookRow, WebhookTestState,
+    Remote, RewardActivity, SaveOutcome, StartState, UpdateState, WebhookRow, WebhookTestState,
     WebhooksState,
 };
 use crate::webhook_admin::{self, EditWebhook, NewWebhook, WebhookAdminError};
@@ -40,10 +40,10 @@ use std::{
     time::Duration,
 };
 use syon_app::{
-    AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, EmoteImage, MappingEdit,
-    NewMapping, NewReward, OverlaySettings, RepeatMode, RewardStore, Settings, SystemVoice, Track,
-    TtsEngineKind, TtsVoiceChoice, UiSettings, UpdateStatus, Version, VideoId, VoiceEntry,
-    WebhookEndpointStore, WidgetPlacement,
+    AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, Contributor, EmoteImage,
+    MappingEdit, NewMapping, NewReward, OverlaySettings, RepeatMode, RewardStore, Settings,
+    SystemVoice, Track, TtsEngineKind, TtsVoiceChoice, UiSettings, UpdateStatus, Version, VideoId,
+    VoiceEntry, WebhookEndpointStore, WidgetPlacement,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
@@ -275,6 +275,10 @@ pub enum UiMessage {
     Update(UpdateState),
     /// La búsqueda del arranque encontró esta versión y hay que avisar.
     UpdateAnnounced(String),
+    /// Las notas de la versión instalada, de «Acerca de».
+    AboutNotes(Remote<String>),
+    /// Quién contribuye, de «Acerca de».
+    AboutContributors(Remote<Vec<Contributor>>),
 }
 
 /// Lo que comparten los dos extremos del canal.
@@ -1286,15 +1290,25 @@ impl EngineBridge {
 
     /// Busca una versión más nueva que `current` y avisa `Update`.
     pub fn check_update(&self, current: &'static str) -> io::Result<()> {
-        self.run_update_check(current, false)
+        self.run_update_check(current, false, false)
     }
 
-    /// Como `check_update`, y además deja un aviso si hay una versión nueva: es la búsqueda del arranque.
-    pub fn check_update_on_start(&self, current: &'static str) -> io::Result<()> {
-        self.run_update_check(current, true)
+    /// Como `check_update`, y además avisa si hay una versión nueva: es la búsqueda del arranque. Con
+    /// `auto_install` la instala sin preguntar (ADR-0055); eso solo ocurre en Windows, donde hay instalador.
+    pub fn check_update_on_start(
+        &self,
+        current: &'static str,
+        auto_install: bool,
+    ) -> io::Result<()> {
+        self.run_update_check(current, true, auto_install)
     }
 
-    fn run_update_check(&self, current: &'static str, announce: bool) -> io::Result<()> {
+    fn run_update_check(
+        &self,
+        current: &'static str,
+        announce: bool,
+        auto_install: bool,
+    ) -> io::Result<()> {
         self.spawn_task("actualizaciones", move |engine, sender| {
             sender.send(UiMessage::Update(UpdateState::Checking));
             let updates = engine
@@ -1303,9 +1317,49 @@ impl EngineBridge {
                 .updates();
             let state = UpdateState::from(updates.check_blocking(current));
             if announce && let UpdateState::Done(UpdateStatus::Available(release)) = &state {
+                if auto_install && cfg!(windows) {
+                    sender.send(UiMessage::Update(UpdateState::Downloading));
+                    let result = updates.install_blocking(release.version);
+                    sender.send(UiMessage::Update(
+                        result.map_or_else(UpdateState::Failed, |()| UpdateState::Installing),
+                    ));
+                    return;
+                }
                 sender.send(UiMessage::UpdateAnnounced(release.version.to_string()));
             }
             sender.send(UiMessage::Update(state));
+        })
+    }
+
+    /// Pide a GitHub las notas de la versión instalada y quién contribuye, para «Acerca de». Quien llama lo hace una
+    /// sola vez por sesión y avisa `AboutNotes` y `AboutContributors`.
+    pub fn load_about(&self, current: &'static str) -> io::Result<()> {
+        self.spawn_task("acerca-notas", move |engine, sender| {
+            sender.send(UiMessage::AboutNotes(Remote::Loading));
+            let updates = engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .updates();
+            let notes = Version::parse(current)
+                .ok_or_else(|| format!("versión no válida: {current}"))
+                .and_then(|version| updates.notes_blocking(version));
+            sender.send(UiMessage::AboutNotes(match notes {
+                Ok(text) => Remote::Ready(text.unwrap_or_default()),
+                Err(error) => Remote::Failed(error),
+            }));
+        })?;
+        self.spawn_task("acerca-colaboradores", move |engine, sender| {
+            sender.send(UiMessage::AboutContributors(Remote::Loading));
+            let updates = engine
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .updates();
+            sender.send(UiMessage::AboutContributors(
+                match updates.contributors_blocking() {
+                    Ok(people) => Remote::Ready(people),
+                    Err(error) => Remote::Failed(error),
+                },
+            ));
         })
     }
 

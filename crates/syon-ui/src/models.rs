@@ -14,10 +14,10 @@ use std::{
     sync::Arc,
 };
 use syon_app::{
-    AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, EmoteImage, PlatformReward,
-    PlaylistSummary, QueueEntry, RepeatMode, RewardMapping, Settings, SystemVoice, TopTrack, Track,
-    TtsEngineKind, UpdateStatus, VideoId, VoiceEntry, WebhookEndpoint, WebhookEventType,
-    WebhookFormat, WebhookPlatform,
+    AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, Contributor, EmoteImage,
+    PlatformReward, PlaylistSummary, QueueEntry, RepeatMode, RewardMapping, Settings, SystemVoice,
+    TopTrack, Track, TtsEngineKind, UpdateStatus, VideoId, VoiceEntry, WebhookEndpoint,
+    WebhookEventType, WebhookFormat, WebhookPlatform,
 };
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
 use syon_engine::Account;
@@ -1132,6 +1132,36 @@ impl From<Result<UpdateStatus, String>> for UpdateState {
     }
 }
 
+/// Un dato que se pide a GitHub la primera vez que hace falta.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Remote<T> {
+    /// Todavía no se ha pedido.
+    Idle,
+    /// Esperando a GitHub.
+    Loading,
+    /// Ya está.
+    Ready(T),
+    /// No se pudo obtener, y por qué.
+    Failed(String),
+}
+
+impl<T> Default for Remote<T> {
+    fn default() -> Self {
+        Self::Idle
+    }
+}
+
+/// Lo que «Acerca de» pide a GitHub: las notas de la versión instalada y quién contribuye.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AboutModel {
+    /// Ya se pidió en esta sesión (se hace una sola vez, al abrir Ajustes).
+    pub requested: bool,
+    /// Las notas de la versión instalada; vacías si ese release no tiene.
+    pub notes: Remote<String>,
+    /// Las personas que contribuyen, con su imagen.
+    pub contributors: Remote<Vec<Contributor>>,
+}
+
 /// Todo lo que dibujan las vistas.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UiState {
@@ -1157,6 +1187,8 @@ pub struct UiState {
     pub voices: VoicesModel,
     /// La búsqueda de actualizaciones.
     pub update: UpdateState,
+    /// Las notas y los colaboradores de «Acerca de».
+    pub about: AboutModel,
     /// Carátulas de la música.
     pub covers: CoversModel,
     /// Overlays.
@@ -1193,6 +1225,7 @@ impl UiState {
             music_history: MusicHistoryData::default(),
             voices: VoicesModel::default(),
             update: UpdateState::default(),
+            about: AboutModel::default(),
             covers: CoversModel::default(),
             overlays: OverlaysModel::default(),
             bus: BusLoad::default(),
@@ -1362,6 +1395,8 @@ impl UiState {
                 }
                 replace(&mut self.update, update)
             }
+            UiMessage::AboutNotes(notes) => replace(&mut self.about.notes, notes),
+            UiMessage::AboutContributors(people) => replace(&mut self.about.contributors, people),
             UiMessage::UpdateAnnounced(version) => {
                 self.toasts.push(Toast::UpdateAvailable { version });
                 true

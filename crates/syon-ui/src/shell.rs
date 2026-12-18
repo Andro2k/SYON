@@ -191,6 +191,10 @@ pub(crate) struct Shell {
     /// Los ajustes de la interfaz que ya se aplicaron (tema, idioma y segundo plano).
     applied_ui: UiSettings,
     _bridge: Rc<EngineBridge>,
+    /// Los modelos de todas las pantallas, para pedir lo que solo «Acerca de» necesita.
+    state: Entity<UiState>,
+    /// La versión que corre.
+    version: &'static str,
     _pump: Task<()>,
     /// Observa los modelos para mostrar los avisos de eventos; soltarla deja de mostrarlos.
     _toasts: Subscription,
@@ -207,6 +211,7 @@ impl Shell {
             credentials,
             info,
         } = wiring;
+        let version = info.version;
         let chat = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| ChatView::new(state, bridge, window, cx))
@@ -273,6 +278,8 @@ impl Shell {
             status,
             update_button,
             _bridge: bridge,
+            state,
+            version,
             _pump: pump,
             settings,
             logs,
@@ -322,7 +329,20 @@ impl Shell {
         let visible = self.history.current() == Destination::Logs;
         self.logs
             .update(cx, |logs, cx| logs.set_active(visible, cx));
+        if self.history.current() == Destination::Settings {
+            self.request_about(cx);
+        }
         cx.notify();
+    }
+
+    /// Pide a GitHub las notas y los colaboradores de «Acerca de» la primera vez que se abre Ajustes en la sesión.
+    fn request_about(&self, cx: &mut Context<Self>) {
+        let first = self.state.update(cx, |state, _| {
+            !std::mem::replace(&mut state.about.requested, true)
+        });
+        if first && let Err(error) = self._bridge.load_about(self.version) {
+            log::warn!("acerca de: no se pudo pedir lo de GitHub: {error}");
+        }
     }
 
     fn item(&self, destination: Destination, cx: &mut Context<Self>) -> SidebarMenuItem {
