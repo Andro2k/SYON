@@ -41,6 +41,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Documentación: pasar a «Cerrado» los pendientes que el autor probó el 2026-12-18 (P11, P71, P101 a P105, P109 a P112), a petición del autor | En curso (Claude-C) | `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.10.1_07 | Claude-C |
 | Interfaz (F9) y distribución (F10): «Acerca de» con notas de versión, instalar automáticamente y colaboradores (P123), a petición del autor | Cerrada ([WT-0.10.1_06](walkthroughs/WT-0.10.1_06.md)); lo que falta va en P124 y P125 | `syon-app`, `syon-update-github`, `syon-engine`, `syon-storage-toml`, `syon-ui`, `assets/i18n`, [diseño 029](designs/029-acerca-de-y-actualizaciones.md), WT-0.10.1_06 | Claude-B |
 | Interfaz (F9): reproductor del Panel siempre visible (vacío si no suena nada) y con anterior, aleatorio y repetir, a petición del autor | Cerrado ([WT-0.10.1_05](walkthroughs/WT-0.10.1_05.md)); falta compilar y probar | `syon-ui` (`views/dashboard.rs`), WT-0.10.1_05 | Claude-C |
 | Widgets: reorganizar el detalle de cada widget (formulario por secciones; dirección para OBS y manual bajo la vista previa), a petición del autor | Cerrado ([WT-0.10.1_04](walkthroughs/WT-0.10.1_04.md)); falta compilar y probar | `crates/syon-ui/src/views/widgets.rs`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.1_04 | Claude-D |
