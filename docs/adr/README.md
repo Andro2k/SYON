@@ -80,6 +80,7 @@ stateDiagram-v2
 | [0053](0053-icono-de-bandeja.md) | Icono de bandeja en Windows | Aceptado |
 | [0054](0054-firma-de-actualizaciones-con-minisign-verify.md) | Verificar las actualizaciones con minisign-verify | Aceptado |
 | [0055](0055-instalar-actualizaciones-sin-preguntar.md) | Instalar actualizaciones sin preguntar, si el usuario lo activa | Aceptado |
+| [0056](0056-zip-e-image-para-los-reportes.md) | `zip` e `image` para empaquetar los reportes | Aceptado |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el
 siguiente número libre y añadir la fila a esta tabla en el mismo commit.

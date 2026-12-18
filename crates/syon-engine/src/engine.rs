@@ -15,6 +15,7 @@ use crate::{
     music::MusicService,
     overlay::{OverlayAlerts, OverlayRuntime},
     platforms::{apply_kick_identity, kick_channel},
+    reports::Reports,
     reward_catalog::RewardCatalogs,
     rewards::{LogOverlay, RewardObserver, RewardService, load_book},
     settings_loading::{read_settings, recover, recover_sections},
@@ -496,6 +497,20 @@ impl Engine {
     /// sonido ocurren en otra tarea del runtime del engine.
     pub fn tts(&self) -> Option<TtsHandle> {
         self.tts.as_ref().map(TtsService::handle)
+    }
+
+    /// Los reportes: armarlos, guardarlos como `.zip` y enviarlos (diseño 019). Mientras no haya un destino de
+    /// envío, solo se pueden guardar.
+    #[must_use]
+    pub fn reports(&self) -> Reports {
+        let paths = self.paths();
+        let save_dir = paths.home_dir().unwrap_or_else(|| paths.logs_dir());
+        Reports::new(
+            self.runtime_handle(),
+            paths.log_file(),
+            save_dir.to_path_buf(),
+            None,
+        )
     }
 
     /// La búsqueda de actualizaciones.

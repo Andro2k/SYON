@@ -8316,6 +8316,7 @@ name = "syon-engine"
 version = "0.10.1"
 dependencies = [
  "env_logger",
+ "image",
  "jiff 1.1.1",
  "log",
  "rand 0.10.5",
@@ -8339,6 +8340,7 @@ dependencies = [
  "syon-update-github",
  "syon-webhook-reqwest",
  "tokio",
+ "zip",
 ]
 
 [[package]]
