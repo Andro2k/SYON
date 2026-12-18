@@ -41,6 +41,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Interfaz (F9): reproductor del Panel siempre visible (vacío si no suena nada) y con anterior, aleatorio y repetir, a petición del autor | En curso (Claude-C) | `syon-ui` (`views/dashboard.rs`), WT-0.10.1_05 | Claude-C |
 | Widgets: reorganizar el detalle de cada widget (formulario por secciones; dirección para OBS y manual bajo la vista previa), a petición del autor | Cerrado ([WT-0.10.1_04](walkthroughs/WT-0.10.1_04.md)); falta compilar y probar | `crates/syon-ui/src/views/widgets.rs`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.1_04 | Claude-D |
 | Interfaz (F9): Registro con calendario que solo deja elegir los días con registros y paginador entre ejecuciones, a petición del autor | Cerrado ([WT-0.10.1_03](walkthroughs/WT-0.10.1_03.md)); falta compilar y probar | `syon-ui` (`views/logs.rs`), WT-0.10.1_03 | Claude-C |
 | Interfaz (F9): controles del reproductor de Música (anterior, aleatorio, repetir y añadir a una playlist), botón de playlist en las recientes y nueva rejilla, a petición del autor | Cerrado ([WT-0.10.1_02](walkthroughs/WT-0.10.1_02.md)); falta compilar y probar | `syon-app` (`music.rs`), `syon-engine` (`music.rs`), `syon-ui` (`bridge.rs`, `models.rs`, `assets.rs`, `views/music.rs`), `assets/i18n/es/music.ftl`, WT-0.10.1_02 | Claude-C |
