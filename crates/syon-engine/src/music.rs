@@ -25,9 +25,9 @@ use syon_app::{
     BuiltinCommand, ChatSettings, EnqueueError, HISTORY_LIMIT, MAX_PLAYLIST_TRACKS, MAX_VOLUME,
     MinimumChatRole, MusicLimits, MusicPlayer, MusicPlayerError, MusicQuery, MusicSettings,
     MusicState, MusicStore, MusicStoreError, NowPlaying, OverlayEvent, OverlayPublisher,
-    PlayOutcome, Playlist, PlaylistNameError, PlaylistSummary, QueryError, QueueEntry, Requester,
-    TopTrack, Track, TrackAudio, TrackSource, TrackSourceError, TrackSourceFuture, VideoId,
-    classify_music_query,
+    PlayOutcome, Playlist, PlaylistNameError, PlaylistSummary, QueryError, QueueEntry, RepeatMode,
+    Requester, TopTrack, Track, TrackAudio, TrackSource, TrackSourceError, TrackSourceFuture,
+    VideoId, classify_music_query,
 };
 use syon_domain::{ChatRoles, Event, EventKind, Platform, Timestamp};
 use syon_music_rodio::RodioMusicPlayer;
@@ -190,6 +190,8 @@ struct Core {
     wake: Notify,
     /// Cada salto suma uno: el trabajador corta la pista en curso si cambió desde que la tomó.
     skip: watch::Sender<u64>,
+    /// El salto en curso es el de «anterior»: la pista que se deja no entra al historial.
+    going_back: AtomicBool,
     prefetched: Mutex<Option<(VideoId, TrackAudio)>>,
     /// Por qué falló la última pista que no sonó; se borra al empezar la siguiente.
     last_failure: Mutex<Option<String>>,
@@ -231,6 +233,7 @@ impl Core {
             ducked: AtomicBool::new(false),
             wake: Notify::new(),
             skip,
+            going_back: AtomicBool::new(false),
             prefetched: Mutex::new(None),
             last_failure: Mutex::new(None),
             prefetch_task: Mutex::new(None),
@@ -410,7 +413,14 @@ async fn run_worker(core: Arc<Core>) {
         // Se marca lo visto antes de tomar la pista: un salto posterior corta esta y uno anterior
         // ya no importa.
         drop(skip.borrow_and_update());
-        let entry = core.state().queue.start_next().cloned();
+        core.going_back.store(false, Ordering::SeqCst);
+        let entry = {
+            let mut state = core.state();
+            let entry = state.queue.start_next().cloned();
+            // Con el aleatorio, la siguiente ya se deja elegida para que la cola muestre la que sonará.
+            state.queue.shuffle_next(random_below);
+            entry
+        };
         let Some(entry) = entry else {
             core.publish(None);
             core.wake.notified().await;
@@ -430,11 +440,20 @@ async fn run_worker(core: Arc<Core>) {
             }
         };
         core.stop_prefetch();
-        let finished = core
-            .state()
-            .queue
-            .finish_current(outcome, Core::now())
-            .cloned();
+        let finished = {
+            let mut state = core.state();
+            if outcome == PlayOutcome::Skipped && core.going_back.swap(false, Ordering::SeqCst) {
+                // «Anterior»: la pista que se deja no entra al historial, para poder seguir retrocediendo.
+                state.queue.discard_current();
+                None
+            } else {
+                let finished = state.queue.finish_current(outcome, Core::now()).cloned();
+                if outcome == PlayOutcome::Finished {
+                    state.queue.repeat_finished(&entry);
+                }
+                finished
+            }
+        };
         if let Some(history) = finished
             && let Err(error) = core.store.record_history(&history)
         {
@@ -464,6 +483,14 @@ fn report_failure(core: &Core, entry: &QueueEntry, failure: &PlayFailure) {
             ),
         );
     }
+}
+
+/// Un índice al azar menor que `len` (que no es 0).
+fn random_below(len: usize) -> usize {
+    let mut bytes = [0_u8; 8];
+    rand::fill(&mut bytes);
+    let len = u64::try_from(len).unwrap_or(u64::MAX).max(1);
+    usize::try_from(u64::from_le_bytes(bytes) % len).unwrap_or(0)
 }
 
 fn millis(duration: Duration) -> u64 {
@@ -691,6 +718,56 @@ impl MusicHandle {
             self.core.skip.send_modify(|count| *count += 1);
         }
         playing
+    }
+
+    /// Vuelve a la pista anterior: la última que sonó (sin las que fallaron) pasa al frente de la cola y, si suena otra,
+    /// se corta para que empiece. Si esta ejecución aún no tiene historial se usa el guardado, y si no suena nada, la
+    /// última que sonó vuelve a sonar. Devuelve `false` si no hay ninguna a la que volver o la cola está llena.
+    pub fn previous(&self) -> bool {
+        let (mut went_back, playing) = {
+            let mut state = self.core.state();
+            let went_back = state.queue.go_back();
+            (went_back, state.queue.current().is_some())
+        };
+        if !went_back && let Some(track) = self.recent_tracks(1).into_iter().next() {
+            went_back = self.core.state().queue.enqueue_front([track]) > 0;
+        }
+        if !went_back {
+            return false;
+        }
+        self.core.save();
+        if playing {
+            self.core.going_back.store(true, Ordering::SeqCst);
+            self.core.skip.send_modify(|count| *count += 1);
+        } else {
+            self.core.wake.notify_one();
+        }
+        true
+    }
+
+    /// Si la siguiente pista se elige al azar entre las que esperan.
+    pub fn shuffle(&self) -> bool {
+        self.core.state().queue.shuffle()
+    }
+
+    /// Activa o apaga el modo aleatorio; al activarlo, la siguiente pista ya queda elegida.
+    pub fn set_shuffle(&self, shuffle: bool) {
+        {
+            let mut state = self.core.state();
+            state.queue.set_shuffle(shuffle);
+            state.queue.shuffle_next(random_below);
+        }
+        self.core.save();
+    }
+
+    /// Qué pasa cuando una pista termina de sonar.
+    pub fn repeat(&self) -> RepeatMode {
+        self.core.state().queue.repeat()
+    }
+
+    /// Cambia el modo de repetición.
+    pub fn set_repeat(&self, repeat: RepeatMode) {
+        self.core.state().queue.set_repeat(repeat);
     }
 
     /// Pausa la pista que suena. Devuelve `false` si no suena ninguna.
