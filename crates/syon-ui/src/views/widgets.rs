@@ -1219,15 +1219,16 @@ impl WidgetDetail {
             })
             .when(has_command, |this| {
                 this.child(
-                    block(t!("widgets-field-role"), Some(t!("widgets-shared")))
-                        .child(self.choices(
+                    block(t!("widgets-field-role"), Some(t!("widgets-shared"))).child(
+                        self.choices(
                             "widget-role",
                             &ROLES,
                             self.role,
                             role_label,
                             |this, role| this.role = role,
                             cx,
-                        )),
+                        ),
+                    ),
                 )
             })
             .child(
