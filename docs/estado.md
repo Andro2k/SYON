@@ -41,7 +41,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
-| Interfaz (F9) y distribución (F10): «Acerca de» con notas de versión, instalar automáticamente y colaboradores (P123), a petición del autor | En curso | `syon-app`, `syon-update-github`, `syon-engine`, `syon-storage-toml`, `syon-ui`, `assets/i18n`, [diseño 029](designs/029-acerca-de-y-actualizaciones.md), WT-0.10.1_06 | Claude-B |
+| Interfaz (F9) y distribución (F10): «Acerca de» con notas de versión, instalar automáticamente y colaboradores (P123), a petición del autor | Cerrada ([WT-0.10.1_06](walkthroughs/WT-0.10.1_06.md)); lo que falta va en P124 y P125 | `syon-app`, `syon-update-github`, `syon-engine`, `syon-storage-toml`, `syon-ui`, `assets/i18n`, [diseño 029](designs/029-acerca-de-y-actualizaciones.md), WT-0.10.1_06 | Claude-B |
 | Interfaz (F9): reproductor del Panel siempre visible (vacío si no suena nada) y con anterior, aleatorio y repetir, a petición del autor | Cerrado ([WT-0.10.1_05](walkthroughs/WT-0.10.1_05.md)); falta compilar y probar | `syon-ui` (`views/dashboard.rs`), WT-0.10.1_05 | Claude-C |
 | Widgets: reorganizar el detalle de cada widget (formulario por secciones; dirección para OBS y manual bajo la vista previa), a petición del autor | Cerrado ([WT-0.10.1_04](walkthroughs/WT-0.10.1_04.md)); falta compilar y probar | `crates/syon-ui/src/views/widgets.rs`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.1_04 | Claude-D |
 | Interfaz (F9): Registro con calendario que solo deja elegir los días con registros y paginador entre ejecuciones, a petición del autor | Cerrado ([WT-0.10.1_03](walkthroughs/WT-0.10.1_03.md)); falta compilar y probar | `syon-ui` (`views/logs.rs`), WT-0.10.1_03 | Claude-C |
@@ -91,7 +91,8 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P119 | Kick (F10): aceptar o rechazar los canjes de recompensas con la API oficial (`/channels/rewards/redemptions`), por ejemplo completarlos al sonar la alerta y rechazarlos si falla, para devolver los puntos | Libre | — | [Changelog de Kick, 15/01/2026](https://docs.kick.com/changelog) |
 | P121 | Distribución (F10): ver en pantalla el botón de la esquina y los avisos de P120 (hace falta una versión publicada con ellos y otra mayor) | Libre | Autor | [WT-0.10.1_01](walkthroughs/WT-0.10.1_01.md) |
 | P122 | Distribución (F10): probar el instalador al actualizar a mano sobre una versión instalada: debe saltar la bienvenida, la licencia, la carpeta y las tareas, y mostrar solo el avance. Se cambió `syon.iss` sin poder compilar Inno Setup | Libre | Autor | [packaging/windows](../packaging/windows/README.md) |
-| P123 | Interfaz (F9): «Acerca de» al estilo de Sonora: notas de versión de GitHub, instalar actualizaciones automáticamente y colaboradores con avatar | En curso | Claude-B | [Diseño 029](designs/029-acerca-de-y-actualizaciones.md), [ADR-0055](adr/0055-instalar-actualizaciones-sin-preguntar.md) |
+| P124 | Interfaz (F9): compilar y ver «Acerca de»: notas con formato, colaboradores con imagen, los dos interruptores y la instalación automática al abrir (con una versión publicada mayor). No se compiló ni se vio en pantalla | Libre | Autor | [WT-0.10.1_06](walkthroughs/WT-0.10.1_06.md) |
+| P125 | Distribución (F10): canal de versiones Estable/Beta en «Acerca de»: versiones con sufijo (`0.11.0-beta.1`), listar releases en vez de pedir solo el último y un selector | Libre | — | [Diseño 029](designs/029-acerca-de-y-actualizaciones.md), D5 |
 
 ## Pendiente de decidir o verificar
 
