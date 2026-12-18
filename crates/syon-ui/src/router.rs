@@ -26,18 +26,6 @@ pub(crate) enum Destination {
 }
 
 impl Destination {
-    /// Todas las pantallas, en el orden de la barra lateral: «En directo», «Contenido» y la aplicación.
-    pub(crate) const ALL: [Self; 9] = [
-        Self::Dashboard,
-        Self::Chat,
-        Self::Commands,
-        Self::Rewards,
-        Self::Music,
-        Self::Voice,
-        Self::Widgets,
-        Self::Logs,
-        Self::Settings,
-    ];
     /// Pantallas del grupo «En directo» de la barra lateral, en orden.
     pub(crate) const LIVE: [Self; 2] = [Self::Dashboard, Self::Chat];
     /// Pantallas del grupo «Contenido», en orden.
@@ -144,13 +132,6 @@ mod tests {
             .chain(Destination::CONTENT)
             .chain(APP)
             .collect()
-    }
-
-    #[test]
-    fn all_lista_cada_pantalla_una_vez_y_en_el_orden_de_la_barra_lateral() {
-        let mut seen = HashSet::new();
-        assert!(Destination::ALL.into_iter().all(|d| seen.insert(d)));
-        assert_eq!(Destination::ALL.to_vec(), all());
     }
 
     #[test]
