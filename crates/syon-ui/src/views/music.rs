@@ -577,13 +577,8 @@ impl MusicView {
             ));
         if let Some(playing) = playing {
             let (names, open) = self.playlist_targets(cx);
-            controls = controls.child(self.save_button(
-                0,
-                playing.entry.track.clone(),
-                &names,
-                &open,
-                cx,
-            ));
+            controls =
+                controls.child(self.save_button(0, playing.entry.track.clone(), &names, &open, cx));
         }
         info = info.child(
             controls
