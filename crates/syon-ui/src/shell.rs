@@ -262,7 +262,7 @@ impl Shell {
         };
         let settings = {
             let bridge = Rc::clone(&bridge);
-            cx.new(|cx| SettingsView::new(state, bridge, credentials, info, cx))
+            cx.new(|cx| SettingsView::new(state.clone(), bridge, credentials, info, cx))
         };
         Self {
             history: History::new(Destination::Dashboard),
