@@ -457,11 +457,20 @@ mod tests {
         fs::write(dir.file(), "[ui]\ntheme = \"system\"\n").unwrap();
         let load = TomlSettingsStore::new(dir.file()).load().unwrap();
         assert!(load.settings.ui.check_updates);
+        assert!(!load.settings.ui.auto_install_updates);
+        fs::write(dir.file(), "[ui]\nauto_install_updates = true\n").unwrap();
+        let load = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert!(load.settings.ui.auto_install_updates);
     }
 
     #[test]
     fn un_valor_invalido_descarta_solo_la_seccion_ui() {
         assert_section_discarded("[ui]\ncheck_updates = 3\n", "ui", "check_updates");
+        assert_section_discarded(
+            "[ui]\nauto_install_updates = \"si\"\n",
+            "ui",
+            "auto_install_updates",
+        );
         assert_section_discarded("[ui]\ntheme = 5\n", "ui", "ui.theme");
         assert_section_discarded(
             "[ui]\nkeep_in_background = \"si\"\n",

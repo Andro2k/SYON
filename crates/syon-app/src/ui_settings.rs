@@ -13,6 +13,8 @@ pub struct UiSettings {
     pub keep_in_background: bool,
     /// Si al abrir se busca una versión nueva y se avisa (diseño 020, D3).
     pub check_updates: bool,
+    /// Si una versión nueva que se encuentra al abrir se instala sin preguntar (ADR-0055).
+    pub auto_install_updates: bool,
 }
 
 impl UiSettings {
@@ -27,6 +29,7 @@ impl Default for UiSettings {
             language: Self::SYSTEM.to_owned(),
             keep_in_background: false,
             check_updates: true,
+            auto_install_updates: false,
         }
     }
 }
@@ -42,5 +45,6 @@ mod tests {
         assert_eq!(ui.language, UiSettings::SYSTEM);
         assert!(!ui.keep_in_background);
         assert!(ui.check_updates);
+        assert!(!ui.auto_install_updates);
     }
 }

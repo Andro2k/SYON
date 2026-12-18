@@ -14,6 +14,7 @@ mod chat_content;
 mod chat_sender;
 mod command_names;
 mod command_rules;
+mod contributors;
 mod cover_store;
 mod credential_store;
 mod event_sink;
@@ -56,6 +57,7 @@ pub use chat_content::{ChatSegment, emote_image_url, split_message};
 pub use chat_sender::{ChatSender, ChatText, MAX_CHAT_LENGTH, SendError, SendFuture, SentMessage};
 pub use command_names::resolve_command_names;
 pub use command_rules::{MAX_COMMAND_COOLDOWN_SECONDS, check_command, check_commands};
+pub use contributors::{Contributor, ContributorAvatar, ContributorSource, ContributorsFuture};
 pub use cover_store::{CoverStore, cover_download_url, is_trusted_cover_url};
 pub use credential_store::{CredentialError, CredentialStore, Credentials};
 pub use event_sink::EventSink;
@@ -107,8 +109,8 @@ pub use tts::{
 };
 pub use ui_settings::UiSettings;
 pub use update::{
-    DownloadError, DownloadFuture, Release, UpdateDownloader, UpdateError, UpdateFuture,
-    UpdateSource, UpdateStatus, Version,
+    DownloadError, DownloadFuture, NotesFuture, Release, UpdateDownloader, UpdateError,
+    UpdateFuture, UpdateSource, UpdateStatus, Version,
 };
 pub use voice::{VoiceEntry, VoiceGender};
 pub use webhooks::{

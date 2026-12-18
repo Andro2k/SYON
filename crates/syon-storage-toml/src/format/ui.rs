@@ -13,6 +13,7 @@ pub(super) struct UiSection {
     language: String,
     keep_in_background: bool,
     check_updates: bool,
+    auto_install_updates: bool,
 }
 
 impl UiSection {
@@ -29,6 +30,9 @@ impl UiSection {
         }
         if let Some(check) = super::read::<bool>(table, &["ui", "check_updates"])? {
             section.check_updates = check;
+        }
+        if let Some(auto) = super::read::<bool>(table, &["ui", "auto_install_updates"])? {
+            section.auto_install_updates = auto;
         }
         UiSettings::try_from(section)
     }
@@ -47,6 +51,7 @@ impl From<&UiSettings> for UiSection {
             language: settings.language.clone(),
             keep_in_background: settings.keep_in_background,
             check_updates: settings.check_updates,
+            auto_install_updates: settings.auto_install_updates,
         }
     }
 }
@@ -74,6 +79,7 @@ impl TryFrom<UiSection> for UiSettings {
             language: language.to_owned(),
             keep_in_background: section.keep_in_background,
             check_updates: section.check_updates,
+            auto_install_updates: section.auto_install_updates,
         })
     }
 }
