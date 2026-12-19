@@ -19,6 +19,7 @@ mod press;
 mod router;
 mod shell;
 mod status;
+mod timer_edit;
 pub mod toasts;
 mod tray;
 mod update_button;

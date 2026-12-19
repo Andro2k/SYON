@@ -2,6 +2,7 @@
 nav-dashboard = Panel
 nav-chat = Chat
 nav-commands = Comandos
+nav-timers = Temporizadores
 nav-rewards = Recompensas
 nav-music = Música
 nav-voice = Voz

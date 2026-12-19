@@ -16,6 +16,7 @@ mod playlist;
 pub(crate) mod reports;
 pub(crate) mod rewards;
 pub(crate) mod settings;
+pub(crate) mod timers;
 pub(crate) mod voice;
 pub(crate) mod webhooks;
 pub(crate) mod welcome;

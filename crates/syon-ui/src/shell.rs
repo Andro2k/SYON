@@ -23,6 +23,7 @@ use crate::{
         reports::ReportsView,
         rewards::RewardsView,
         settings::{AppInfo, SettingsView},
+        timers::TimersView,
         voice::VoiceView,
         welcome::WelcomeView,
         widgets::WidgetsView,
@@ -65,6 +66,7 @@ pub(crate) const fn icon(destination: Destination) -> IconName {
         Destination::Dashboard => IconName::ChartPie,
         Destination::Chat => IconName::Inbox,
         Destination::Commands => IconName::SquareTerminal,
+        Destination::Timers => IconName::Clock,
         Destination::Rewards => IconName::Heart,
         Destination::Music => IconName::Play,
         Destination::Voice => IconName::Mic,
@@ -185,6 +187,7 @@ pub(crate) struct Shell {
     sidebar_mode: SidebarMode,
     chat: Entity<ChatView>,
     commands: Entity<CommandsView>,
+    timers: Entity<TimersView>,
     rewards: Entity<RewardsView>,
     music: Entity<MusicView>,
     voice: Entity<VoiceView>,
@@ -230,6 +233,10 @@ impl Shell {
         let commands = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| CommandsView::new(state, bridge, window, cx))
+        };
+        let timers = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| TimersView::new(state, bridge, cx))
         };
         let rewards = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
@@ -292,6 +299,7 @@ impl Shell {
             sidebar_mode: SidebarMode::default(),
             chat,
             commands,
+            timers,
             rewards,
             music,
             voice,
@@ -558,6 +566,10 @@ impl Render for Shell {
             Destination::Commands => div()
                 .size_full()
                 .child(self.commands.clone())
+                .into_any_element(),
+            Destination::Timers => div()
+                .size_full()
+                .child(self.timers.clone())
                 .into_any_element(),
             Destination::Rewards => div()
                 .size_full()

@@ -40,15 +40,15 @@ use std::{
     time::Duration,
 };
 use syon_app::{
-    AdminError, AvatarKey, ChatCommand, ChatSettings, ConnectionStatus, Contributor, EmoteImage,
-    MappingEdit, NewMapping, NewReward, OverlaySettings, RepeatMode, RewardStore, Settings,
-    SystemVoice, Track, TtsEngineKind, TtsVoiceChoice, UiSettings, UpdateStatus, Version, VideoId,
-    VoiceEntry, WebhookEndpointStore, WidgetPlacement,
+    AdminError, AvatarKey, ChatCommand, ChatSettings, ChatTimer, ConnectionStatus, Contributor,
+    EmoteImage, MappingEdit, NewMapping, NewReward, OverlaySettings, RepeatMode, RewardStore,
+    Settings, SystemVoice, Track, TtsEngineKind, TtsVoiceChoice, UiSettings, UpdateStatus, Version,
+    VideoId, VoiceEntry, WebhookEndpointStore, WidgetPlacement,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
     Account, AppCredentials, BlockingMusic, Engine, LoginError, LoginOutcome, MusicHandle,
-    OverlayPage, PlatformCredentials, PlatformStart, PlaylistError, RewardOutcome,
+    OverlayPage, PlatformCredentials, PlatformStart, PlaylistError, RewardOutcome, TimerStatus,
     new_webhook_endpoint_id, overlay_urls,
 };
 
@@ -867,6 +867,19 @@ impl EngineBridge {
     /// Guarda los comandos de chat y avisa `SettingsReloaded` o `SettingsFailed`.
     pub fn save_commands(&self, commands: Vec<ChatCommand>) -> io::Result<()> {
         self.save_settings("comandos", |engine| engine.save_commands(commands))
+    }
+
+    /// Guarda los temporizadores de chat y avisa igual que [`Self::save_commands`].
+    pub fn save_timers(&self, timers: Vec<ChatTimer>) -> io::Result<()> {
+        self.save_settings("temporizadores", |engine| engine.save_timers(timers))
+    }
+
+    /// Cuánto falta para el próximo envío de cada temporizador. Es una lectura breve que no espera al engine: si
+    /// está ocupado con una escritura, devuelve la lista vacía y la pantalla lo vuelve a pedir en su próximo refresco.
+    pub fn timer_status(&self) -> Vec<TimerStatus> {
+        try_read(&self.engine)
+            .map(|engine| engine.timer_status())
+            .unwrap_or_default()
     }
 
     /// Guarda lo cambiado de un comando integrado y avisa igual que [`Self::save_commands`].
