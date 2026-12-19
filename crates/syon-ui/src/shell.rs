@@ -269,7 +269,8 @@ impl Shell {
         };
         let logs = {
             let path = info.paths.log_file();
-            cx.new(|cx| LogsView::new(path, window, cx))
+            let shell = cx.weak_entity();
+            cx.new(|cx| LogsView::new(path, shell, window, cx))
         };
         let reports = {
             let reports = bridge.reports();
@@ -352,6 +353,18 @@ impl Shell {
         for toast in &toasts {
             window.push_notification(notification(toast), cx);
         }
+    }
+
+    /// Abre la pantalla de Reportes con una línea del registro ya incluida (botón «Reportar» del Registro).
+    pub(crate) fn report_log_line(
+        &mut self,
+        line: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.reports
+            .update(cx, |reports, cx| reports.add_log_line(line, window, cx));
+        self.select(Destination::Reports, cx);
     }
 
     /// Crea el menú de bienvenida.

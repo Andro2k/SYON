@@ -100,6 +100,28 @@ impl ReportsView {
         (description, contact, typed)
     }
 
+    /// Pone una línea del registro en la descripción, a continuación de lo que ya hubiera escrito, para reportarla.
+    /// Si el reporte estaba enviado empieza otro; si estaba en revisión vuelve a la edición; si se está armando,
+    /// guardando o enviando, no toca nada.
+    pub(crate) fn add_log_line(&mut self, line: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match self.phase {
+            Phase::Working(_) => return,
+            Phase::Sent => self.start_over(window, cx),
+            Phase::Review(_) => self.phase = Phase::Editing,
+            Phase::Editing => {}
+        }
+        let current = self.description.read(cx).value().to_string();
+        let text = with_log_line(
+            &current,
+            &t!("reports-log-line-intro"),
+            line,
+            MAX_REPORT_DESCRIPTION_CHARS,
+        );
+        self.description
+            .update(cx, |state, cx| state.set_value(text, window, cx));
+        cx.notify();
+    }
+
     /// Empieza otro reporte con el formulario vacío.
     fn start_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (description, contact, typed) = Self::fields(window, cx);
@@ -556,6 +578,17 @@ impl Render for ReportsView {
 }
 
 /// Título de un campo.
+/// La descripción con la línea del registro añadida tras una frase que la presenta, recortada a `max` caracteres.
+fn with_log_line(current: &str, intro: &str, line: &str, max: usize) -> String {
+    let block = format!("{intro}\n{line}");
+    let text = if current.trim().is_empty() {
+        block
+    } else {
+        format!("{}\n\n{block}", current.trim_end())
+    };
+    text.chars().take(max).collect()
+}
+
 fn label(text: String) -> impl IntoElement {
     div().text_sm().font_semibold().child(text)
 }
@@ -583,6 +616,33 @@ mod tests {
         assert_eq!(size(1), "1 KB");
         assert_eq!(size(1024), "1 KB");
         assert_eq!(size(1025), "2 KB");
+    }
+
+    #[test]
+    fn la_linea_del_registro_se_presenta_sola_en_una_descripcion_vacia() {
+        assert_eq!(
+            with_log_line("", "Línea:", "WARN algo", 100),
+            "Línea:\nWARN algo"
+        );
+        assert_eq!(
+            with_log_line("  \n ", "Línea:", "WARN algo", 100),
+            "Línea:\nWARN algo"
+        );
+    }
+
+    #[test]
+    fn la_linea_del_registro_va_despues_de_lo_ya_escrito() {
+        assert_eq!(
+            with_log_line("Se cerró solo.\n", "Línea:", "ERROR x", 100),
+            "Se cerró solo.\n\nLínea:\nERROR x"
+        );
+    }
+
+    #[test]
+    fn la_descripcion_no_pasa_del_maximo_ni_parte_un_caracter() {
+        let text = with_log_line("", "ñ:", "ááááá", 5);
+        assert_eq!(text, "ñ:\nááá");
+        assert_eq!(text.chars().count(), 5);
     }
 
     #[test]

@@ -1,10 +1,10 @@
 //! Pantalla de Registro: muestra `syon.log` con filtros por ejecución, nivel, origen y texto. Lee en
 //! segundo plano y solo mientras está abierta.
 
-use crate::i18n::t;
+use crate::{i18n::t, shell::Shell};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme, Icon, Selectable as _, Side, Sizable as _,
+    ActiveTheme, Disableable as _, Icon, Selectable as _, Side, Sizable as _,
     button::{Button, ButtonVariants as _},
     date_picker::{DatePicker, DatePickerEvent, DatePickerState},
     h_flex,
@@ -15,7 +15,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     AnyElement, ClipboardItem, Context, Entity, IntoElement, ParentElement, Render, ScrollStrategy,
-    Styled, Subscription, Task, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
+    Styled, Subscription, Task, UniformListScrollHandle, WeakEntity, Window, div, prelude::*, px,
+    uniform_list,
 };
 use jiff::civil::Date;
 use log::{Level, LevelFilter};
@@ -51,11 +52,14 @@ impl LogsIcons {
     const SEARCH: IconName = IconName::Search;
     const FOLLOW: IconName = IconName::Clock;
     const COPY: IconName = IconName::Copy;
+    const REPORT: IconName = IconName::TriangleAlert;
     const FOLDER: IconName = IconName::FolderOpen;
 }
 
 pub(crate) struct LogsView {
     path: PathBuf,
+    /// El armazón, para abrir la pantalla de Reportes con una línea ya incluida.
+    shell: WeakEntity<Shell>,
     runs: Vec<Vec<LogEntry>>,
     /// Ejecuciones hacia atrás desde la actual, que es la 0.
     age: usize,
@@ -81,7 +85,12 @@ pub(crate) struct LogsView {
 }
 
 impl LogsView {
-    pub(crate) fn new(path: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(
+        path: PathBuf,
+        shell: WeakEntity<Shell>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("logs-search")));
         let typed = cx.subscribe(&search, |this, search, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
@@ -107,6 +116,7 @@ impl LogsView {
             this.pick_day(value.start().map(|start| start.date()), cx);
         });
         Self {
+            shell,
             date,
             day: None,
             days,
@@ -278,6 +288,18 @@ impl LogsView {
                 }))
                 .into_any_element(),
         )
+    }
+
+    /// Abre la pantalla de Reportes con la entrada elegida ya incluida; sin entrada elegida no hace nada.
+    fn report(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(entry) = &self.selected else {
+            return;
+        };
+        let text = entry.to_text();
+        // Si el armazón ya no existe, la ventana se está cerrando y no hay a dónde ir.
+        self.shell
+            .update(cx, |shell, cx| shell.report_log_line(&text, window, cx))
+            .ok();
     }
 
     /// Copia la entrada elegida o, si no hay ninguna, todas las que se ven.
@@ -500,6 +522,15 @@ impl Render for LogsView {
                     .icon(Icon::new(LogsIcons::COPY))
                     .tooltip(t!("logs-copy"))
                     .on_click(cx.listener(|this, _, _, cx| this.copy(cx))),
+            )
+            .child(
+                Button::new("logs-report")
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(LogsIcons::REPORT))
+                    .tooltip(t!("logs-report"))
+                    .disabled(self.selected.is_none())
+                    .on_click(cx.listener(|this, _, window, cx| this.report(window, cx))),
             )
             .child(
                 Button::new("logs-folder")

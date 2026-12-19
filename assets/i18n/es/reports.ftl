@@ -39,3 +39,4 @@ reports-saved = Guardado en { $name }.
 reports-sent = Reporte enviado. ¡Gracias!
 reports-again = Hacer otro reporte
 reports-failed = No se pudo: { $error }
+reports-log-line-intro = Línea del registro:
