@@ -227,7 +227,10 @@ mod tests {
         for status in [401, 413, 429, 502] {
             let (url, _server) = serve_once(status).await;
             let sink = HttpReportSink::new(&url, "k").unwrap();
-            assert_eq!(sink.send(&report()).await, Err(ReportError::Rejected(status)));
+            assert_eq!(
+                sink.send(&report()).await,
+                Err(ReportError::Rejected(status))
+            );
         }
     }
 

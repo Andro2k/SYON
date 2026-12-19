@@ -192,14 +192,23 @@ mod tests {
 
     #[test]
     fn la_clave_de_reportes_del_entorno_gana_a_la_incrustada() {
-        assert_eq!(resolve_report_key(Some(" env "), Some("emb")), Some("env".to_owned()));
-        assert_eq!(resolve_report_key(None, Some("emb")), Some("emb".to_owned()));
+        assert_eq!(
+            resolve_report_key(Some(" env "), Some("emb")),
+            Some("env".to_owned())
+        );
+        assert_eq!(
+            resolve_report_key(None, Some("emb")),
+            Some("emb".to_owned())
+        );
     }
 
     #[test]
     fn una_clave_de_reportes_en_blanco_cuenta_como_ausente() {
         assert_eq!(resolve_report_key(Some("  "), None), None);
-        assert_eq!(resolve_report_key(Some(""), Some("emb")), Some("emb".to_owned()));
+        assert_eq!(
+            resolve_report_key(Some(""), Some("emb")),
+            Some("emb".to_owned())
+        );
         assert_eq!(resolve_report_key(None, Some(" ")), None);
     }
 
