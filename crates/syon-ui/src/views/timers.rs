@@ -10,6 +10,7 @@ use crate::{
     press::pressable,
     timer_edit::{countdown, describe, parse_number, replace_or_push, split_messages},
 };
+use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     WindowExt as _,
@@ -249,7 +250,7 @@ impl TimersView {
             .border_1()
             .border_color(border)
             .rounded_lg()
-            .child(Icon::new(IconName::Clock).size_5().text_color(muted))
+            .child(Icon::new(CatalogIcon::Clock).size_5().text_color(muted))
             .child(details)
             .child(
                 v_flex()

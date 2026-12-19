@@ -29,6 +29,7 @@ use crate::{
         widgets::WidgetsView,
     },
 };
+use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
     ActiveTheme, Collapsible, Disableable as _, Icon, IconName, Sizable as _, StyledExt, TitleBar,
     WindowExt as _,
@@ -61,12 +62,13 @@ fn title_bar() -> TitleBar {
 }
 
 /// Icono de cada destino en la barra lateral.
-pub(crate) const fn icon(destination: Destination) -> IconName {
-    match destination {
+pub(crate) fn icon(destination: Destination) -> Icon {
+    let named = match destination {
         Destination::Dashboard => IconName::ChartPie,
         Destination::Chat => IconName::Inbox,
         Destination::Commands => IconName::SquareTerminal,
-        Destination::Timers => IconName::Clock,
+        // El reloj no está en `IconName`: sale del catálogo de GPUI Kit, que `assets.rs` ya incrusta.
+        Destination::Timers => return Icon::new(CatalogIcon::Clock),
         Destination::Rewards => IconName::Heart,
         Destination::Music => IconName::Play,
         Destination::Voice => IconName::Mic,
@@ -75,7 +77,8 @@ pub(crate) const fn icon(destination: Destination) -> IconName {
         Destination::Logs => IconName::FileText,
         Destination::Reports => IconName::TriangleAlert,
         Destination::Settings => IconName::Settings,
-    }
+    };
+    Icon::new(named)
 }
 
 /// La notificación de GPUI Kit que dibuja `toast`: aparece arriba a la derecha (la posición por defecto de GPUI Kit),
