@@ -7,6 +7,7 @@ solo el nombre de la IA y no se reescriben.
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Interfaz (F9): retirar el campo para saltar entre pantallas de P113, que el autor descartó porque la barra lateral ya lleva a cada pantalla | Cerrado ([WT-0.10.1_09](walkthroughs/WT-0.10.1_09.md)); falta compilar y probar | `syon-ui` (`router.rs`, `shell.rs`), `assets/i18n/es/nav.ftl`, WT-0.10.1_09 | Claude-C |
 | Interfaz (F9): campo en la barra de título para saltar entre pantallas (P113), a petición del autor | Cerrado ([WT-0.10.1_08](walkthroughs/WT-0.10.1_08.md)); el autor lo descartó y se retiró en [WT-0.10.1_09](walkthroughs/WT-0.10.1_09.md) | `syon-ui` (`router.rs`, `shell.rs`), `assets/i18n/es/nav.ftl`, WT-0.10.1_08 | Claude-C |
 | Documentación: pasar a «Cerrado» los pendientes que el autor probó el 2026-12-18 (P11, P71, P101 a P105, P109 a P112), a petición del autor | Cerrado ([WT-0.10.1_07](walkthroughs/WT-0.10.1_07.md)) | `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.10.1_07 | Claude-C |
 | Interfaz (F9) y distribución (F10): «Acerca de» con notas de versión, instalar automáticamente y colaboradores (P123), a petición del autor | Cerrada ([WT-0.10.1_06](walkthroughs/WT-0.10.1_06.md)); lo que falta va en P124 y P125 | `syon-app`, `syon-update-github`, `syon-engine`, `syon-storage-toml`, `syon-ui`, `assets/i18n`, [diseño 029](designs/029-acerca-de-y-actualizaciones.md), WT-0.10.1_06 | Claude-B |
