@@ -7,6 +7,7 @@ solo el nombre de la IA y no se reescriben.
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Interfaz (F9) y distribución (F10): «Acerca de» con notas de versión, instalar automáticamente y colaboradores (P123), a petición del autor | Cerrada ([WT-0.10.1_06](walkthroughs/WT-0.10.1_06.md)); lo que falta va en P124 y P125 | `syon-app`, `syon-update-github`, `syon-engine`, `syon-storage-toml`, `syon-ui`, `assets/i18n`, [diseño 029](designs/029-acerca-de-y-actualizaciones.md), WT-0.10.1_06 | Claude-B |
 | Interfaz (F9): reproductor del Panel siempre visible (vacío si no suena nada) y con anterior, aleatorio y repetir, a petición del autor | Cerrado ([WT-0.10.1_05](walkthroughs/WT-0.10.1_05.md)); falta compilar y probar | `syon-ui` (`views/dashboard.rs`), WT-0.10.1_05 | Claude-C |
 | Widgets: reorganizar el detalle de cada widget (formulario por secciones; dirección para OBS y manual bajo la vista previa), a petición del autor | Cerrado ([WT-0.10.1_04](walkthroughs/WT-0.10.1_04.md)); falta compilar y probar | `crates/syon-ui/src/views/widgets.rs`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.1_04 | Claude-D |
 | Interfaz (F9): Registro con calendario que solo deja elegir los días con registros y paginador entre ejecuciones, a petición del autor | Cerrado ([WT-0.10.1_03](walkthroughs/WT-0.10.1_03.md)); falta compilar y probar | `syon-ui` (`views/logs.rs`), WT-0.10.1_03 | Claude-C |
