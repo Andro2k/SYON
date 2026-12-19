@@ -24,7 +24,7 @@ ganarlos primero ([diseño 031](031-mensajes-periodicos.md)).
 | `rewards`: `platform`, `name`, `filepath`, `volume`, `scale`, `pos_x`, `pos_y`, `is_random_pos` | Asociación de recompensa (`NewMapping`): plataforma, título, medio, volumen, escala y posición (`At` o `Random`) | Se importa. La clave es (plataforma, título). Se descartan `thumbnail_bytes`, `id`, `cost`, `description`, `background_color` e `is_user_input_required`: son de la plataforma y SYON los lee de ella |
 | `commands` propios (los que no responden `[PLUGIN_…]`) | `chat.commands` (`ChatCommand`) | Se importa: `trigger` → nombre, `aliases` → alias, `response`, `is_active`, `cooldown`, `apply_kick` y `apply_twitch` → plataformas, `permission` → roles. Si `is_regex`, el patrón está en `aliases` y pasa a `pattern` |
 | `commands` con `[PLUGIN_…]` | `chat.builtins` (`BuiltinRule`) | Se importa lo que tiene comando integrado: activo, alias, rol, plataformas y espera de `!sr`, `!skip`, `!song`, `!pause`, `!resume`, `!playlist`, `!vol`, `!so`, `!combo`, `!death`, `!score`, `!topchatters`, `!timer`, `!cronometro`, `!s` y `!gif` |
-| `timers`: `name`, `messages`, `is_active`, `interval_online`, `chat_lines`, `apply_kick`, `apply_twitch` | Mensajes periódicos ([diseño 031](031-mensajes-periodicos.md)) | Se importa cuando exista ese diseño. Los que traen `categories` o `keywords` se importan desactivados y con aviso |
+| `timers`: `name`, `messages`, `is_active`, `interval_online`, `chat_lines`, `apply_kick`, `apply_twitch` | Mensajes periódicos ([diseño 031](031-mensajes-periodicos.md)) | Se importa cuando exista ese diseño. Los que traen `categories` o `keywords` se importan igual, sin ese filtro, y el informe lo avisa |
 
 ## Qué no se importa
 

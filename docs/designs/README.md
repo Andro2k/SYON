@@ -79,4 +79,4 @@ flowchart LR
 | [028](028-twitch-como-cliente-publico.md) | Twitch como cliente público con PKCE | F10 | Propuesto |
 | [029](029-acerca-de-y-actualizaciones.md) | «Acerca de» y actualizaciones | F9, F10 | Aceptado |
 | [030](030-importar-configuracion-de-minikick.md) | Importar la configuración de MiniKick | F9 | Aceptado |
-| [031](031-mensajes-periodicos.md) | Mensajes periódicos (temporizadores de chat) | F3, F9 | Propuesto |
+| [031](031-mensajes-periodicos.md) | Mensajes periódicos (temporizadores de chat) | F3, F9 | Aceptado |
