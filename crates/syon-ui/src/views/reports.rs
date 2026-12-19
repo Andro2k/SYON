@@ -577,7 +577,6 @@ impl Render for ReportsView {
     }
 }
 
-/// Título de un campo.
 /// La descripción con la línea del registro añadida tras una frase que la presenta, recortada a `max` caracteres.
 fn with_log_line(current: &str, intro: &str, line: &str, max: usize) -> String {
     let block = format!("{intro}\n{line}");
@@ -589,6 +588,7 @@ fn with_log_line(current: &str, intro: &str, line: &str, max: usize) -> String {
     text.chars().take(max).collect()
 }
 
+/// Título de un campo.
 fn label(text: String) -> impl IntoElement {
     div().text_sm().font_semibold().child(text)
 }

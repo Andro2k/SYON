@@ -5,6 +5,12 @@
 Resto de P127 (reportes, [diseño 019](../designs/019-registro-y-reportes.md)): desde una línea del Registro, abrir la pantalla de
 Reportes con esa línea ya incluida. Base: `0f9978b` (`ui/design-system`; parche 0001 original sobre `7486363`, renumerado de `WT-0.10.1_16` a `WT-0.10.1_17` al aplicar).
 
+## Parches
+
+- `bb89a26`: `feat(ui): botón «Reportar» en el Registro` (Claude-C).
+- `f3bcfbd`: `docs(walkthrough): cerrar el botón «Reportar» del Registro (WT-0.10.1_17)` (Claude-C).
+- `edff21e`: `test(ui): corregir esperado en la prueba de recorte de reports` (Gemini-C; el salto de línea en `"ñ:\nááááá"` cuenta como carácter, así que `take(5)` devuelve `"ñ:\náá"`).
+
 ## Cambios por capa
 
 - **`syon-ui` (`views/logs.rs`):** `LogsView` recibe el `WeakEntity<Shell>`, igual que el Panel. Botón «Reportar esta línea» junto a
@@ -25,17 +31,17 @@ Reportes con esa línea ya incluida. Base: `0f9978b` (`ui/design-system`; parche
 
 `crates/syon-ui/src/{shell.rs,views/logs.rs,views/reports.rs}`, `assets/i18n/es/{logs,reports}.ftl` y `docs/`.
 
-## Verificación
+## Verificación ejecutada
 
 - `cargo fmt --all --check`: pasa.
-- `clippy`, `cargo check -p syon-ui`, `cargo test -p syon-ui`, `docs-check`, `arch-check`, `deny`, `machete`: no ejecutados: los ejecuta el
-  autor (P134).
+- `cargo clippy -p syon-ui --all-targets -- -D warnings`: pasa sin advertencias (`TextareaState::set_value` compiló).
+- `cargo test -p syon-ui`: 172/173 antes de `edff21e` (falló el esperado en `la_descripcion_no_pasa_del_maximo_ni_parte_un_caracter`); tras `edff21e`, `cargo test -p syon-ui --lib views::reports::tests` pasó 5/5.
+- `cargo test -p syon-ui --locked` completo, `deny`, `machete` y `verify`: pendientes. Probar el botón en la app queda en P134.
 
 ## Riesgos conocidos
 
-- `TextareaState::set_value(texto, window, cx)` no se ha visto usado en el repositorio (sí el de `InputState`); es lo primero que puede no
-  compilar. Si no existe, la alternativa es reconstruir el campo con el texto inicial en `fields`.
+- Ninguno de compilación (`TextareaState::set_value` quedó resuelto). Falta comprobar en ejecución el cambio entre fases (`Sent`, `Review`, `Working`) al pulsar «Reportar esta línea» (P134).
 
 ## Firma
 
-Firmado: Claude-C · 2026-12-19 · base 0f9978b · parches 0001 y 0002 · parcial: falta compilar y probarlo (P134)
+Firmado: Claude-C · 2026-12-19 · base 0f9978b · commits bb89a26, f3bcfbd y edff21e (ajuste de prueba y doc por Gemini-C) · parcial: falta probarlo en la app (P134)
