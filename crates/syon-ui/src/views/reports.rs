@@ -17,9 +17,7 @@ use gpui_kit::{
     Window, div, prelude::*, px,
 };
 use std::{path::PathBuf, sync::Arc};
-use syon_app::{
-    MAX_REPORT_DESCRIPTION_CHARS, MAX_REPORT_IMAGES, Report, ReportError, ReportKind,
-};
+use syon_app::{MAX_REPORT_DESCRIPTION_CHARS, MAX_REPORT_IMAGES, Report, ReportError, ReportKind};
 use syon_engine::{ReportDraft, Reports};
 
 /// Nombre con el que se propone guardar el `.zip`.
@@ -291,7 +289,14 @@ impl ReportsView {
                     .gap_2()
                     .items_center()
                     .child(Icon::new(IconName::FileText).size_4().text_color(muted))
-                    .child(div().flex_1().min_w(px(0.0)).truncate().text_sm().child(name))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .truncate()
+                            .text_sm()
+                            .child(name),
+                    )
                     .child(
                         Button::new(("report-image-remove", index))
                             .ghost()
@@ -465,7 +470,12 @@ impl Render for ReportsView {
                                 cx.notify();
                             })),
                     )
-                    .child(div().text_xs().text_color(muted).child(t!("reports-privacy"))),
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(t!("reports-privacy")),
+                    ),
             )
             .child(self.attachments(busy, cx));
         if let Phase::Review(report) = &self.phase {
@@ -530,15 +540,17 @@ impl Render for ReportsView {
             }
         }
         page.children(status.map(|text| div().text_sm().text_color(muted).child(text)))
-            .children(self.notice.as_ref().map(|notice| match notice {
-                Notice::Saved(name) => div()
-                    .text_sm()
-                    .text_color(success)
-                    .child(t!("reports-saved", name = name.as_str())),
-                Notice::Failed(error) => div()
-                    .text_sm()
-                    .text_color(danger)
-                    .child(t!("reports-failed", error = error.as_str())),
+            .children(self.notice.as_ref().map(|notice| {
+                match notice {
+                    Notice::Saved(name) => div()
+                        .text_sm()
+                        .text_color(success)
+                        .child(t!("reports-saved", name = name.as_str())),
+                    Notice::Failed(error) => div()
+                        .text_sm()
+                        .text_color(danger)
+                        .child(t!("reports-failed", error = error.as_str())),
+                }
             }))
     }
 }

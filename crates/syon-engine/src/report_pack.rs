@@ -26,7 +26,12 @@ pub(crate) fn shrink_image(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let rgb = image.to_rgb8();
     let mut out = Vec::new();
     JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY)
-        .write_image(rgb.as_raw(), rgb.width(), rgb.height(), ExtendedColorType::Rgb8)
+        .write_image(
+            rgb.as_raw(),
+            rgb.width(),
+            rgb.height(),
+            ExtendedColorType::Rgb8,
+        )
         .map_err(|error| format!("no se pudo reducir la imagen ({error})"))?;
     Ok(out)
 }
@@ -46,7 +51,12 @@ pub(crate) fn pack(report: &Report) -> Result<Vec<u8>, ReportError> {
         add(&mut zip, "syon.log", log.as_bytes(), text)?;
     }
     for image in &report.images {
-        add(&mut zip, &format!("capturas/{}", image.name), &image.bytes, stored)?;
+        add(
+            &mut zip,
+            &format!("capturas/{}", image.name),
+            &image.bytes,
+            stored,
+        )?;
     }
     zip.finish()
         .map(Cursor::into_inner)
@@ -104,7 +114,11 @@ mod tests {
     fn read(zip: &[u8], name: &str) -> Vec<u8> {
         let mut archive = zip::ZipArchive::new(Cursor::new(zip)).unwrap();
         let mut bytes = Vec::new();
-        archive.by_name(name).unwrap().read_to_end(&mut bytes).unwrap();
+        archive
+            .by_name(name)
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
         bytes
     }
 
@@ -157,7 +171,10 @@ mod tests {
     fn reduce_una_captura_grande_a_jpeg_dentro_del_limite() {
         let jpeg = shrink_image(&png(3000, 1500)).unwrap();
         let shrunk = image::load_from_memory(&jpeg).unwrap();
-        assert_eq!(image::guess_format(&jpeg).unwrap(), image::ImageFormat::Jpeg);
+        assert_eq!(
+            image::guess_format(&jpeg).unwrap(),
+            image::ImageFormat::Jpeg
+        );
         assert_eq!((shrunk.width(), shrunk.height()), (1280, 640));
     }
 

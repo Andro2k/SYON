@@ -85,7 +85,11 @@ impl Report {
             + self.version.len()
             + self.system.len()
             + self.log.as_ref().map_or(0, String::len)
-            + self.images.iter().map(|image| image.bytes.len()).sum::<usize>()
+            + self
+                .images
+                .iter()
+                .map(|image| image.bytes.len())
+                .sum::<usize>()
     }
 
     /// Comprueba que el reporte cumple los límites antes de guardarlo o enviarlo.
@@ -162,7 +166,10 @@ impl fmt::Display for ReportError {
                 "la descripción pasa de {MAX_REPORT_DESCRIPTION_CHARS} caracteres"
             ),
             Self::ContactTooLong => {
-                write!(f, "el contacto pasa de {MAX_REPORT_CONTACT_CHARS} caracteres")
+                write!(
+                    f,
+                    "el contacto pasa de {MAX_REPORT_CONTACT_CHARS} caracteres"
+                )
             }
             Self::TooManyImages => write!(f, "solo caben {MAX_REPORT_IMAGES} capturas"),
             Self::TooLarge { size, max } => {
@@ -171,7 +178,10 @@ impl fmt::Display for ReportError {
             Self::BadImage(reason) => write!(f, "no se pudo usar una captura: {reason}"),
             Self::NotConfigured => write!(f, "el envío de reportes todavía no está disponible"),
             Self::Unreachable(reason) => {
-                write!(f, "no se pudo conectar con el servidor de reportes: {reason}")
+                write!(
+                    f,
+                    "no se pudo conectar con el servidor de reportes: {reason}"
+                )
             }
             Self::Rejected(status) => write!(f, "el servidor de reportes contestó {status}"),
             Self::Io(reason) => write!(f, "no se pudo leer o guardar el reporte: {reason}"),

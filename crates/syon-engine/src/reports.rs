@@ -164,9 +164,10 @@ fn tail(text: String, max: usize) -> String {
 
 /// Lee y reduce la captura `path`; es la número `number` del reporte.
 fn load_image(path: &Path, number: usize) -> Result<ReportFile, ReportError> {
-    let label = path
-        .file_name()
-        .map_or_else(|| "captura".to_owned(), |name| name.to_string_lossy().into_owned());
+    let label = path.file_name().map_or_else(
+        || "captura".to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    );
     let bad = |reason: String| ReportError::BadImage(format!("{label}: {reason}"));
     let size = fs::metadata(path)
         .map_err(|error| bad(error.to_string()))?
@@ -324,7 +325,10 @@ mod tests {
         let (_runtime, reports) = reports(&dir, None);
         let report = reports.build_blocking(&draft()).unwrap();
         assert!(!reports.can_send());
-        assert_eq!(reports.send_blocking(&report), Err(ReportError::NotConfigured));
+        assert_eq!(
+            reports.send_blocking(&report),
+            Err(ReportError::NotConfigured)
+        );
         fs::remove_dir_all(dir).unwrap();
     }
 
