@@ -1,6 +1,6 @@
 # Diseño 020: distribución (instalador y actualizador)
 
-- Estado: Aceptado (aceptado el 2026-12-14; SignPath no se concedió, ver D6)
+- Estado: Aceptado (aceptado el 2026-12-14; SignPath no se concedió, ver D6; la firma de `SHA256SUMS` pasó a Actions el 2026-12-19, ver D4)
 - Fase: F10
 - Fecha: 2026-12-14
 - Origen: petición del autor. Ya eligió Inno Setup con actualizador propio y que la persona no descargue nada aparte.
@@ -52,8 +52,8 @@ El workflow `release.yml` corre en un ejecutor de Windows de GitHub:
 1. En `master`, comprueba que la versión del workspace aún no tiene release y que existen sus notas en `docs/releases/`.
 2. Compila con las credenciales de las plataformas, que solo recibe este trabajo ([ADR-0018](../adr/0018-credenciales-de-aplicacion-incrustadas.md)).
 3. Ejecuta `cargo xtask package` y obtiene el instalador y `SHA256SUMS`.
-4. Crea el release en borrador; lanzado a mano (`workflow_dispatch`), solo deja el instalador como artefacto.
-5. El autor firma `SHA256SUMS` en su equipo (D4, con el actualizador), adjunta la firma y publica.
+4. Firma `SHA256SUMS` con minisign (D4), comprueba la firma con la clave pública de la aplicación y crea el release en borrador con `SHA256SUMS.minisig` adjunto; lanzado a mano (`workflow_dispatch`), solo deja el instalador como artefacto.
+5. El autor revisa el borrador, prueba el instalador y publica.
 
 ## 5. Actualizador
 
@@ -81,14 +81,14 @@ Los datos de `~/.SYON` no se tocan al actualizar ni al desinstalar.
 | D1 | Instalador | Inno Setup, por usuario, sin administrador (elegido) |
 | D2 | Modelo de voz | Lo descarga el instalador; si falla, SYON se instala sin voz |
 | D3 | Cuándo actualizar | Consulta al abrir, avisa y pide confirmación; se puede desactivar |
-| D4 | Verificación de la descarga | Firma minisign de `SHA256SUMS` con una clave que solo tiene el autor; añade `minisign-verify` |
+| D4 | Verificación de la descarga | Firma minisign de `SHA256SUMS`; añade `minisign-verify`. La clave estaba solo en el equipo del autor; desde el 2026-12-19 la guarda el entorno `release` de GitHub y firma el workflow ([ADR-0058](../adr/0058-firmar-sha256sums-en-github-actions.md)) |
 | D5 | Versión | Única, en `[workspace.package]`; la primera pública es `0.10.0` |
 | D6 | Firma de Windows | Sin firma: SignPath no se concedió (cambio del 2026-12-14). Windows avisará con SmartScreen |
 | D7 | Al desinstalar | Conservar `~/.SYON` |
 | D8 | Plataforma | Solo Windows x64 en esta fase |
 
 Sobre D4: un SHA-256 publicado junto al instalador detecta descargas dañadas, pero no protege si alguien entra en la
-cuenta de GitHub. La firma sí, a cambio de un paso manual en cada release y de guardar bien la clave.
+cuenta de GitHub. La firma sí. Al principio costaba un paso manual en cada release; con ADR-0058 lo hace el workflow y a cambio la clave secreta vive en GitHub: quien tenga permisos de administrador en el repositorio puede usarla. Como el autor es la única persona con acceso, se acepta.
 
 ## 7. Por comprobar
 

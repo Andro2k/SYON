@@ -2,7 +2,8 @@ name: release
 
 # Construye el instalador de Windows (diseño 020).
 # Al subir la versión en `Cargo.toml` sobre `master` junto a `docs/releases/vX.Y.Z.md`, compila y
-# deja el release `SYON VX.Y.Z` en borrador para que el autor lo revise y lo publique. Con `workflow_dispatch` solo deja el instalador como artefacto.
+# firma `SHA256SUMS` con minisign y deja el release `SYON VX.Y.Z` en borrador, con la firma adjunta, para que el autor lo
+# revise y lo publique (ADR-0058). Con `workflow_dispatch` solo deja el instalador como artefacto.
 on:
   push:
     branches: ["master"]
@@ -139,17 +140,43 @@ jobs:
     if: needs.validar.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Los secretos de la firma viven en el entorno `release`; si se le añade un revisor, pide aprobación antes de firmar.
+    environment: release
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          sparse-checkout: docs/releases
+          sparse-checkout: |
+            docs/releases
+            crates/syon-update-github/src
       - uses: actions/download-artifact@v8
         with:
           name: instalador
           path: dist
+      # Sin el secreto el release sale igual, sin firma, y se firma a mano (docs/desarrollo.md).
+      - name: Firmar SHA256SUMS con minisign
+        env:
+          MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "${MINISIGN_SECRET_KEY:-}" ]; then
+            echo "::warning::Falta el secreto MINISIGN_SECRET_KEY: el release queda sin SHA256SUMS.minisig. Fírmalo a mano (docs/desarrollo.md)."
+            exit 0
+          fi
+          sudo apt-get install --yes --no-install-recommends minisign > /dev/null
+          test -s dist/SHA256SUMS
+          # La misma clave pública que usa la aplicación: si no coincide con la secreta, falla antes de publicar.
+          public_key=$(sed -n 's/^const PUBLIC_KEY: &str = "\(.*\)";$/\1/p' crates/syon-update-github/src/download.rs)
+          test -n "$public_key"
+          key="$RUNNER_TEMP/minisign.key"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key")
+          printf '%s\n' "${MINISIGN_PASSWORD:-}" | minisign -S -s "$key" -m dist/SHA256SUMS -x dist/SHA256SUMS.minisig
+          minisign -V -P "$public_key" -m dist/SHA256SUMS -x dist/SHA256SUMS.minisig
+          (cd dist && sha256sum --check SHA256SUMS)
       - name: Crear el release en borrador
         env:
           GH_TOKEN: ${{ github.token }}

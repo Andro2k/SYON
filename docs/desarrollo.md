@@ -123,7 +123,17 @@ SYON se distribuye como instalador de Windows ([diseño 020](designs/020-distrib
    `SYON_GIPHY_API_KEY` y, para enviar reportes desde la app, `SYON_REPORT_KEY` (la misma clave que la variable del mismo
    nombre de la función de Netlify; [ADR-0057](adr/0057-envio-de-reportes-por-netlify-con-clave-incrustada.md)). Sin esa
    clave la pantalla de Reportes solo ofrece guardar el `.zip`.
-2. Publica el modelo de voz con la etiqueta `modelo-voz-<modelo>` del
+2. Para que el release salga firmado ([ADR-0058](adr/0058-firmar-sha256sums-en-github-actions.md)), guarda tu clave de
+   minisign como secretos del entorno `release` (*Settings → Environments → New environment*; en «Required reviewers»
+   puedes ponerte a ti para aprobar cada firma). Tiene que ser la clave de siempre: la pública está en `syon-update-github`.
+
+   ```powershell
+   Get-Content $HOME\.minisign\minisign.key -Raw | gh secret set MINISIGN_SECRET_KEY --env release
+   gh secret set MINISIGN_PASSWORD --env release
+   ```
+
+   Sin `MINISIGN_SECRET_KEY` el workflow avisa y deja el borrador sin firma; se firma a mano (paso 5 de «Publicar una versión»).
+3. Publica el modelo de voz con la etiqueta `modelo-voz-<modelo>` del
    [manifiesto](tts-package-manifest.example.json). Antes hay que cerrar P50 (licencia de los pesos). Sin ese release,
    el instalador instala SYON sin voz.
 
@@ -133,9 +143,11 @@ SYON se distribuye como instalador de Windows ([diseño 020](designs/020-distrib
    plataformas).
 2. Sube `version` en `Cargo.toml` y actualiza `Cargo.lock` con `cargo check --workspace`.
 3. Escribe las notas en `docs/releases/vX.Y.Z.md`.
-4. Integra en `master`. `release.yml` compila y deja el release `SYON VX.Y.Z` en borrador.
-5. Firma la lista de huellas. Descarga `SHA256SUMS` del borrador en una carpeta vacía (o con `--clobber`, para no
-   firmar uno viejo), fírmalo con tu clave Ed25519 y adjunta `SHA256SUMS.minisig`:
+4. Integra en `master`. `release.yml` compila, firma `SHA256SUMS` con tu clave y deja el release `SYON VX.Y.Z` en
+   borrador con `SHA256SUMS.minisig` adjunto.
+5. Comprueba que el borrador trae `SHA256SUMS.minisig`. Si el workflow avisó de que faltaba el secreto, fírmalo a mano:
+   descarga `SHA256SUMS` del borrador en una carpeta vacía (o con `--clobber`, para no firmar uno viejo), fírmalo con tu
+   clave Ed25519 y adjunta `SHA256SUMS.minisig`:
 
    ```powershell
    gh release download vX.Y.Z -p SHA256SUMS --clobber
