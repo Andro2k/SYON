@@ -7,6 +7,7 @@ nav-music = Música
 nav-voice = Voz
 nav-widgets = Widgets
 nav-logs = Registro
+nav-reports = Reportes
 nav-settings = Ajustes
 
 group-live = En directo

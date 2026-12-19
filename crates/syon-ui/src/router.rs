@@ -21,6 +21,8 @@ pub(crate) enum Destination {
     Widgets,
     /// Registro de diagnóstico (`syon.log`).
     Logs,
+    /// Reportes de errores y sugerencias.
+    Reports,
     /// Ajustes de la aplicación.
     Settings,
 }
@@ -48,6 +50,7 @@ impl Destination {
             Self::Voice => t!("nav-voice"),
             Self::Widgets => t!("nav-widgets"),
             Self::Logs => t!("nav-logs"),
+            Self::Reports => t!("nav-reports"),
             Self::Settings => t!("nav-settings"),
         }
     }
@@ -59,7 +62,7 @@ impl Destination {
             Self::Commands | Self::Rewards | Self::Music | Self::Voice | Self::Widgets => {
                 t!("group-content")
             }
-            Self::Logs | Self::Settings => t!("group-app"),
+            Self::Logs | Self::Reports | Self::Settings => t!("group-app"),
         }
     }
 }
@@ -124,7 +127,11 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    const APP: [Destination; 2] = [Destination::Logs, Destination::Settings];
+    const APP: [Destination; 3] = [
+        Destination::Logs,
+        Destination::Reports,
+        Destination::Settings,
+    ];
 
     fn all() -> Vec<Destination> {
         Destination::LIVE
@@ -157,7 +164,7 @@ mod tests {
     #[test]
     fn cada_destino_aparece_una_sola_vez_en_la_barra_lateral() {
         let all = all();
-        assert_eq!(all.len(), 9);
+        assert_eq!(all.len(), 10);
         assert_eq!(all.iter().collect::<HashSet<_>>().len(), all.len());
     }
 
@@ -175,7 +182,7 @@ mod tests {
     #[test]
     fn los_titulos_son_distintos_y_no_estan_vacios() {
         let titles: HashSet<_> = all().into_iter().map(Destination::title).collect();
-        assert_eq!(titles.len(), 9);
+        assert_eq!(titles.len(), 10);
         assert!(titles.iter().all(|title| !title.is_empty()));
     }
 }

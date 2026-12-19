@@ -1288,6 +1288,15 @@ impl EngineBridge {
         })
     }
 
+    /// El acceso a los reportes (diseño 019). Se puede llevar a otro hilo; los métodos `_blocking` no van en el de
+    /// dibujo.
+    pub fn reports(&self) -> syon_engine::Reports {
+        self.engine
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .reports()
+    }
+
     /// Busca una versión más nueva que `current` y avisa `Update`.
     pub fn check_update(&self, current: &'static str) -> io::Result<()> {
         self.run_update_check(current, false, false)

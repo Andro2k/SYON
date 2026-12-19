@@ -19,6 +19,7 @@ use crate::{
         dashboard::DashboardView,
         logs::LogsView,
         music::MusicView,
+        reports::ReportsView,
         rewards::RewardsView,
         settings::{AppInfo, SettingsView},
         voice::VoiceView,
@@ -68,6 +69,7 @@ pub(crate) const fn icon(destination: Destination) -> IconName {
         Destination::Voice => IconName::Mic,
         Destination::Widgets => IconName::LayoutDashboard,
         Destination::Logs => IconName::FileText,
+        Destination::Reports => IconName::TriangleAlert,
         Destination::Settings => IconName::Settings,
     }
 }
@@ -189,6 +191,7 @@ pub(crate) struct Shell {
     update_button: Entity<UpdateButton>,
     settings: Entity<SettingsView>,
     logs: Entity<LogsView>,
+    reports: Entity<ReportsView>,
     /// Los ajustes de la interfaz que ya se aplicaron (tema, idioma y segundo plano).
     applied_ui: UiSettings,
     /// El menú de bienvenida, mientras se muestra encima de la ventana.
@@ -265,6 +268,10 @@ impl Shell {
             let path = info.paths.log_file();
             cx.new(|cx| LogsView::new(path, window, cx))
         };
+        let reports = {
+            let reports = bridge.reports();
+            cx.new(|cx| ReportsView::new(reports, window, cx))
+        };
         let welcome_credentials = credentials.clone();
         let settings = {
             let bridge = Rc::clone(&bridge);
@@ -292,6 +299,7 @@ impl Shell {
             _pump: pump,
             settings,
             logs,
+            reports,
             applied_ui,
             welcome,
             credentials: welcome_credentials,
@@ -415,6 +423,7 @@ impl Shell {
         // la misma columna de iconos al plegar; solo va en el pie.
         let settings = AnimatedMenu::new(vec![
             self.item(Destination::Logs, cx),
+            self.item(Destination::Reports, cx),
             self.item(Destination::Settings, cx),
         ])
         .collapsed(collapsed)
@@ -550,6 +559,10 @@ impl Render for Shell {
             Destination::Logs => div()
                 .size_full()
                 .child(self.logs.clone())
+                .into_any_element(),
+            Destination::Reports => div()
+                .size_full()
+                .child(self.reports.clone())
                 .into_any_element(),
             Destination::Settings => div()
                 .size_full()
