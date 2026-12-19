@@ -15,6 +15,7 @@ use crate::{
     music::MusicService,
     overlay::{OverlayAlerts, OverlayRuntime},
     platforms::{apply_kick_identity, kick_channel},
+    reports::Reports,
     reward_catalog::RewardCatalogs,
     rewards::{LogOverlay, RewardObserver, RewardService, load_book},
     settings_loading::{read_settings, recover, recover_sections},
@@ -38,13 +39,14 @@ use std::{
 use syon_app::{
     AlertOverlay, AvatarKey, BuiltinCommand, BuiltinRule, CatalogError, ChatCommand, ChatSender,
     ChatSettings, ConnectionStatus, EmoteImage, GifConfig, ImageError, MinimumChatRole, NewReward,
-    OverlayEvent, OverlayPublisher, PlatformConnector, PlatformReward, Resolution, RewardCatalog,
-    RewardStore, Settings, SettingsStore as _, SystemVoice, TtsEngineKind, TtsError, TtsSettings,
-    VideoId, WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
+    OverlayEvent, OverlayPublisher, PlatformConnector, PlatformReward, ReportSink, Resolution,
+    RewardCatalog, RewardStore, Settings, SettingsStore as _, SystemVoice, TtsEngineKind, TtsError,
+    TtsSettings, VideoId, WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
 use syon_platform_twitch as twitch;
+use syon_report_http::HttpReportSink;
 use syon_storage_credentials::{TomlCredentialStore, TomlWebhookStore};
 use syon_storage_sqlite::SqliteRewardStore;
 use syon_storage_toml::TomlSettingsStore;
@@ -88,6 +90,8 @@ pub struct Engine {
     webhooks: Option<WebhookService>,
     images: ImageService,
     gifs: Option<GifService>,
+    /// A dónde se envían los reportes; `None` hasta que el binario entrega la clave con [`Engine::start_reports`].
+    report_sink: Option<Arc<dyn ReportSink>>,
     avatars: AvatarService,
     /// La sesión de Twitch, para saber de quién es.
     pub(crate) twitch_tokens: Mutex<Option<Arc<twitch::TokenManager>>>,
@@ -328,6 +332,7 @@ impl Engine {
             webhooks,
             images,
             gifs: None,
+            report_sink: None,
             avatars,
             twitch_tokens: Mutex::new(None),
             runtime,
@@ -496,6 +501,31 @@ impl Engine {
     /// sonido ocurren en otra tarea del runtime del engine.
     pub fn tts(&self) -> Option<TtsHandle> {
         self.tts.as_ref().map(TtsService::handle)
+    }
+
+    /// Activa el envío de reportes al servidor de SYON con `key` ([ADR-0057]). Sin llamarlo, los reportes solo se pueden
+    /// guardar como `.zip`.
+    ///
+    /// [ADR-0057]: ../../../docs/adr/0057-envio-de-reportes-por-netlify-con-clave-incrustada.md
+    pub fn start_reports(&mut self, key: &str) {
+        match HttpReportSink::official(key) {
+            Ok(sink) => self.report_sink = Some(Arc::new(sink)),
+            Err(error) => log::warn!("reportes: no se pudo preparar el envío: {error}"),
+        }
+    }
+
+    /// Los reportes: armarlos, guardarlos como `.zip` y enviarlos (diseño 019). Sin llamar antes a
+    /// [`Engine::start_reports`], solo se pueden guardar.
+    #[must_use]
+    pub fn reports(&self) -> Reports {
+        let paths = self.paths();
+        let save_dir = paths.home_dir().unwrap_or_else(|| paths.logs_dir());
+        Reports::new(
+            self.runtime_handle(),
+            paths.log_file(),
+            save_dir.to_path_buf(),
+            self.report_sink.clone(),
+        )
     }
 
     /// La búsqueda de actualizaciones.
@@ -918,8 +948,18 @@ impl Engine {
     /// Olvida la cuenta de `platform`: borra sus credenciales guardadas y suelta lo que aún tenía sus
     /// tokens (emisor de chat y catálogo de recompensas), para que el próximo inicio de sesión pase
     /// por el navegador. Se llama después de [`Engine::stop_platform`].
-    pub fn forget_session(&mut self, platform: Platform) -> Result<(), String> {
+    ///
+    /// En Kick, si se conoce `app`, pide además a Kick que revoque la sesión (`/oauth/revoke`), en segundo plano
+    /// y sin esperar: la sesión local se borra aunque la revocación falle.
+    pub fn forget_session(
+        &mut self,
+        platform: Platform,
+        app: Option<&AppCredentials>,
+    ) -> Result<(), String> {
         use syon_app::CredentialStore as _;
+        if platform == Platform::Kick {
+            self.revoke_kick_session(app);
+        }
         if platform == Platform::Twitch {
             *self
                 .twitch_tokens
@@ -931,6 +971,27 @@ impl Engine {
         TomlCredentialStore::new(self.paths.credentials_file())
             .clear(platform)
             .map_err(|error| error.to_string())
+    }
+
+    /// Pide a Kick, en segundo plano, que revoque la sesión guardada. Sin aplicación o sin sesión no hace nada.
+    fn revoke_kick_session(&self, app: Option<&AppCredentials>) {
+        use syon_app::CredentialStore as _;
+        let Some(app) = app else {
+            return;
+        };
+        let store = TomlCredentialStore::new(self.paths.credentials_file());
+        let Ok(Some(credentials)) = store.load(Platform::Kick) else {
+            return;
+        };
+        let config = kick::KickAppConfig::new(&app.client_id, &app.client_secret);
+        let Ok(oauth) = kick::OAuthClient::new(config) else {
+            return;
+        };
+        self.runtime.spawn(async move {
+            if let Err(error) = oauth.revoke(&credentials).await {
+                log::warn!("engine: Kick no revocó la sesión: {error}");
+            }
+        });
     }
 
     /// Si los ajustes piden arrancar `platform` con las demás.

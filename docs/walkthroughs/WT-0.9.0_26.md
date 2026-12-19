@@ -55,4 +55,4 @@ Solo `syon-ui` y los textos; no se tocó `views/` ni `syon-engine`:
 
 ## Firma
 
-Firmado: Claude-sin-etiqueta · 2026-12-09 · base bbb415a · parches 0001 a 0003 · concluido
+Firmado: Claude-B · 2026-12-09 · base bbb415a · parches 0001 a 0003 · concluido

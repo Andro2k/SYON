@@ -4,6 +4,7 @@ mod arch_check;
 mod docs_check;
 mod json;
 mod notices;
+mod notify;
 mod package;
 mod sync_sherpa;
 mod tts_bundle;
@@ -103,7 +104,8 @@ fn run_verify() -> ExitCode {
         .windows(2)
         .find(|pair| pair[0] == "--jobs")
         .map(|pair| pair[1].as_str());
-    verify::run(&root, jobs)
+    let notify = args.iter().any(|arg| arg == "--notify");
+    verify::run(&root, jobs, notify)
 }
 
 fn run_sweep() -> ExitCode {

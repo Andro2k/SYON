@@ -347,6 +347,17 @@ mod tests {
     }
 
     #[test]
+    fn widget_pages_apply_the_look_chosen_in_the_app() {
+        let clock = page("widgets/clock");
+        assert!(clock.contains("message.widget === 'look'"));
+        assert!(clock.contains("root.setAttribute('data-wstyle', 'dark')"));
+        // La dirección manda sobre el estilo y el color solo se acepta como #rrggbb.
+        assert!(clock.contains("!query.has('style')"));
+        assert!(clock.contains("safeColor(look.accent)"));
+        assert!(clock.contains(":root[data-wstyle=\"dark\"] .clockcard"));
+    }
+
+    #[test]
     fn data_widgets_use_the_formal_card_and_pixel_art() {
         for slug in ["widgets/poll", "widgets/chatters"] {
             assert!(page(slug).contains("class=\"fcard"), "{slug}");

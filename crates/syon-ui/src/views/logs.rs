@@ -1,20 +1,22 @@
 //! Pantalla de Registro: muestra `syon.log` con filtros por ejecución, nivel, origen y texto. Lee en
 //! segundo plano y solo mientras está abierta.
 
-use crate::i18n::t;
+use crate::{i18n::t, shell::Shell};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme, Icon, Selectable as _, Side, Sizable as _,
+    ActiveTheme, Disableable as _, Icon, Selectable as _, Side, Sizable as _,
     button::{Button, ButtonVariants as _},
     date_picker::{DatePicker, DatePickerEvent, DatePickerState},
     h_flex,
     input::{Input, InputEvent, InputState},
     menu::{DropdownMenu as _, PopupMenuItem},
+    pagination::Pagination,
     v_flex,
 };
 use gpui_kit::{
     AnyElement, ClipboardItem, Context, Entity, IntoElement, ParentElement, Render, ScrollStrategy,
-    Styled, Subscription, Task, UniformListScrollHandle, Window, div, prelude::*, px, uniform_list,
+    Styled, Subscription, Task, UniformListScrollHandle, WeakEntity, Window, div, prelude::*, px,
+    uniform_list,
 };
 use jiff::civil::Date;
 use log::{Level, LevelFilter};
@@ -23,6 +25,7 @@ use std::{
     fs, io,
     ops::Range,
     path::{Path, PathBuf},
+    sync::{Arc, Mutex, PoisonError},
     time::{Duration, SystemTime},
 };
 use syon_engine::{LogEntry, LogFilter, read_log};
@@ -49,11 +52,14 @@ impl LogsIcons {
     const SEARCH: IconName = IconName::Search;
     const FOLLOW: IconName = IconName::Clock;
     const COPY: IconName = IconName::Copy;
+    const REPORT: IconName = IconName::TriangleAlert;
     const FOLDER: IconName = IconName::FolderOpen;
 }
 
 pub(crate) struct LogsView {
     path: PathBuf,
+    /// El armazón, para abrir la pantalla de Reportes con una línea ya incluida.
+    shell: WeakEntity<Shell>,
     runs: Vec<Vec<LogEntry>>,
     /// Ejecuciones hacia atrás desde la actual, que es la 0.
     age: usize,
@@ -69,6 +75,8 @@ pub(crate) struct LogsView {
     date: Entity<DatePickerState>,
     /// Día elegido en el calendario; `None` muestra las ejecuciones de todos los días.
     day: Option<Date>,
+    /// Días en que arrancó alguna ejecución: el calendario solo deja elegir estos.
+    days: Arc<Mutex<BTreeSet<Date>>>,
     _picked: Subscription,
     scroll: UniformListScrollHandle,
     /// Tarea de lectura; soltarla la detiene.
@@ -77,7 +85,12 @@ pub(crate) struct LogsView {
 }
 
 impl LogsView {
-    pub(crate) fn new(path: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(
+        path: PathBuf,
+        shell: WeakEntity<Shell>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("logs-search")));
         let typed = cx.subscribe(&search, |this, search, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
@@ -85,14 +98,28 @@ impl LogsView {
                 this.refresh(cx);
             }
         });
-        let date = cx.new(|cx| DatePickerState::new(window, cx).date_format("%d/%m/%Y"));
+        let days = Arc::new(Mutex::new(BTreeSet::new()));
+        let enabled = Arc::clone(&days);
+        let date = cx.new(|cx| {
+            DatePickerState::new(window, cx)
+                .date_format("%d/%m/%Y")
+                // El calendario deshabilita lo que este cierre da por verdadero: todo día sin registros.
+                .disabled_matcher(move |day: &Date| {
+                    !enabled
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .contains(day)
+                })
+        });
         let picked = cx.subscribe(&date, |this, _, event: &DatePickerEvent, cx| {
             let DatePickerEvent::Change(value) = event;
             this.pick_day(value.start().map(|start| start.date()), cx);
         });
         Self {
+            shell,
             date,
             day: None,
+            days,
             _picked: picked,
             path,
             runs: Vec::new(),
@@ -148,6 +175,8 @@ impl LogsView {
             }
             Err(error) => self.error = Some(error.to_string()),
         }
+        *self.days.lock().unwrap_or_else(PoisonError::into_inner) =
+            self.runs.iter().filter_map(|run| run_day(run)).collect();
         self.rebuild_origins();
         self.refresh(cx);
     }
@@ -261,6 +290,18 @@ impl LogsView {
         )
     }
 
+    /// Abre la pantalla de Reportes con la entrada elegida ya incluida; sin entrada elegida no hace nada.
+    fn report(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(entry) = &self.selected else {
+            return;
+        };
+        let text = entry.to_text();
+        // Si el armazón ya no existe, la ventana se está cerrando y no hay a dónde ir.
+        self.shell
+            .update(cx, |shell, cx| shell.report_log_line(&text, window, cx))
+            .ok();
+    }
+
     /// Copia la entrada elegida o, si no hay ninguna, todas las que se ven.
     fn copy(&self, cx: &mut Context<Self>) {
         let text = match &self.selected {
@@ -276,49 +317,64 @@ impl LogsView {
         cx.write_to_clipboard(ClipboardItem::new_string(text));
     }
 
-    fn run_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let view = cx.weak_entity();
-        let age = self.age;
-        let day = self.day;
-        let labels: Vec<(usize, String)> = self
-            .runs
+    /// Las ejecuciones que se pueden elegir, de la más reciente a la más antigua y como su `age`: todas, o las
+    /// del día elegido. Cada una es una página del paginador.
+    fn run_ages(&self) -> Vec<usize> {
+        self.runs
             .iter()
             .rev()
             .enumerate()
-            .filter(|(_, run)| day.is_none_or(|day| run_day(run) == Some(day)))
-            .map(|(index, run)| (index, run_label(run)))
-            .collect();
-        let current = labels
+            .filter(|(_, run)| self.day.is_none_or(|day| run_day(run) == Some(day)))
+            .map(|(age, _)| age)
+            .collect()
+    }
+
+    /// Pasa a la ejecución de la página `page` (desde 1) del paginador.
+    fn go_to_page(&mut self, page: usize, cx: &mut Context<Self>) {
+        let Some(age) = page
+            .checked_sub(1)
+            .and_then(|index| self.run_ages().get(index).copied())
+        else {
+            return;
+        };
+        self.age = age;
+        self.selected = None;
+        self.rebuild_origins();
+        self.refresh(cx);
+    }
+
+    /// Pie de la lista: cuándo arrancó la ejecución que se lee y, si hay más de una, el paginador entre ejecuciones.
+    fn footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let ages = self.run_ages();
+        let page = ages
             .iter()
-            .find(|(index, _)| *index == age)
-            .map_or_else(|| t!("logs-run"), |(_, label)| label.clone());
-        Button::new("logs-run")
-            .outline()
-            .small()
-            .icon(Icon::new(LogsIcons::RUN))
-            .label(current)
-            .dropdown_caret(true)
-            .dropdown_menu(move |mut menu, _, _| {
-                menu = menu.check_side(Side::Right);
-                for (index, label) in labels.clone() {
-                    let view = view.clone();
-                    menu = menu.item(
-                        PopupMenuItem::new(label)
-                            .icon(Icon::new(LogsIcons::RUN))
-                            .checked(index == age)
-                            .on_click(move |_, _, cx| {
-                                view.update(cx, |this, cx| {
-                                    this.age = index;
-                                    this.selected = None;
-                                    this.rebuild_origins();
-                                    this.refresh(cx);
-                                })
-                                .ok();
-                            }),
-                    );
-                }
-                menu
-            })
+            .position(|age| *age == self.age)
+            .map_or(1, |index| index + 1);
+        let view = cx.weak_entity();
+        h_flex()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .child(
+                h_flex()
+                    .gap_2()
+                    .items_center()
+                    .text_sm()
+                    .text_color(muted)
+                    .child(Icon::new(LogsIcons::RUN).size_4())
+                    .child(run_label(self.run())),
+            )
+            .children((ages.len() > 1).then(|| {
+                Pagination::new("logs-pages")
+                    .small()
+                    .current_page(page)
+                    .total_pages(ages.len())
+                    .on_click(move |page, _, cx| {
+                        let page = *page;
+                        view.update(cx, |this, cx| this.go_to_page(page, cx)).ok();
+                    })
+            }))
     }
 
     fn level_menu(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -434,7 +490,6 @@ impl Render for LogsView {
                         .placeholder(t!("logs-date")),
                 ),
             )
-            .child(self.run_menu(cx))
             .child(self.level_menu(cx))
             .child(self.origin_menu(cx))
             .child(
@@ -469,6 +524,15 @@ impl Render for LogsView {
                     .on_click(cx.listener(|this, _, _, cx| this.copy(cx))),
             )
             .child(
+                Button::new("logs-report")
+                    .ghost()
+                    .small()
+                    .icon(Icon::new(LogsIcons::REPORT))
+                    .tooltip(t!("logs-report"))
+                    .disabled(self.selected.is_none())
+                    .on_click(cx.listener(|this, _, window, cx| this.report(window, cx))),
+            )
+            .child(
                 Button::new("logs-folder")
                     .ghost()
                     .small()
@@ -497,6 +561,7 @@ impl Render for LogsView {
         )
         .track_scroll(&self.scroll)
         .size_full();
+        let footer = self.footer(cx);
         v_flex()
             .size_full()
             .p_3()
@@ -512,6 +577,7 @@ impl Render for LogsView {
                     .rounded_md()
                     .child(list),
             )
+            .child(footer)
             .children(self.selected.as_ref().map(|entry| {
                 div()
                     .id("logs-detail")

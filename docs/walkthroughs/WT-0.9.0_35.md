@@ -76,4 +76,4 @@ defecto sacados de [gpui-kit](https://github.com/longbridge/gpui-kit/tree/main/t
 
 ## Firma
 
-Firmado: Claude-sin-etiqueta · 2026-12-09 · base c69d648 · parches 0001 a 0006 · concluido
+Firmado: Claude-B · 2026-12-09 · base c69d648 · parches 0001 a 0006 · concluido

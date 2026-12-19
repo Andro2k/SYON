@@ -21,7 +21,7 @@ use gpui_kit::Image;
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme, ElementExt as _, Icon, Sizable as _, StyledExt,
+    ActiveTheme, Disableable as _, ElementExt as _, Icon, Selectable as _, Sizable as _, StyledExt,
     button::{Button, ButtonVariants as _},
     chart::AreaChart,
     grid_layout::{GridArea, GridLayoutState, grid_layout},
@@ -44,7 +44,7 @@ use jiff::tz::TimeZone;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use syon_app::AvatarKey;
+use syon_app::{AvatarKey, RepeatMode};
 use syon_domain::Platform;
 
 /// Cuántas filas muestra cada clasificación.
@@ -650,125 +650,205 @@ impl DashboardView {
         grid.into_any_element()
     }
 
-    /// El reproductor: como «Sonando ahora», con la carátula y los controles según el hueco.
+    /// El reproductor: como «Sonando ahora», con la carátula y los controles según el hueco. Sin nada que suene se
+    /// queda con la carátula vacía y los controles de pausa y salto apagados.
     fn player(&self, cx: &App) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let music = &self.state.read(cx).music;
-        let Some(playing) = music.now_playing.as_ref() else {
-            return empty(IconName::Play, t!("music-nothing-playing"), cx);
-        };
+        let playing = music.now_playing.as_ref();
+        let track = playing.map(|playing| &playing.entry.track);
         let (width, height) = self.room("player");
-        let track = &playing.entry.track;
-        let paused = playing.paused;
-        let elapsed = playing.position.unwrap_or_default();
-        let percent = if track.duration.is_zero() {
-            0.0
-        } else {
-            (elapsed.as_secs_f32() / track.duration.as_secs_f32() * 100.0).clamp(0.0, 100.0)
-        };
+        let paused = playing.is_some_and(|playing| playing.paused);
         let (play_icon, play_tip) = if paused {
             (CatalogIcon::Play, t!("music-resume"))
         } else {
             (CatalogIcon::Pause, t!("music-pause"))
         };
         let volume = self.pending_volume.unwrap_or(music.volume);
+        let (shuffle, repeat) = (music.shuffle, music.repeat);
+        let (repeat_icon, repeat_tip) = match repeat {
+            RepeatMode::Off => (CatalogIcon::Repeat, t!("music-repeat-off")),
+            RepeatMode::All => (CatalogIcon::Repeat, t!("music-repeat-all")),
+            RepeatMode::One => (CatalogIcon::Repeat1, t!("music-repeat-one")),
+        };
         let art = height.min(width * 0.4).clamp(48.0, 280.0);
         let info_width = width - art - 16.0;
-        let (pause, skip) = (Rc::clone(&self.bridge), Rc::clone(&self.bridge));
-        let info = v_flex()
+        let (pause, skip, previous, mode_shuffle, mode_repeat) = (
+            Rc::clone(&self.bridge),
+            Rc::clone(&self.bridge),
+            Rc::clone(&self.bridge),
+            Rc::clone(&self.bridge),
+            Rc::clone(&self.bridge),
+        );
+        let mut info = v_flex()
             .flex_1()
             .min_w(px(0.0))
             .h_full()
             .justify_center()
-            .gap_1()
-            .child(
-                div()
-                    .truncate()
-                    .font_semibold()
-                    .when(height >= 150.0, |title| title.text_2xl())
-                    .child(SharedString::from(track.title.clone())),
-            )
-            .child(
-                div()
-                    .truncate()
-                    .text_sm()
-                    .text_color(muted)
-                    .child(SharedString::from(track.artist.clone())),
-            )
-            .when(height >= 170.0, |info| {
-                info.child(div().truncate().text_sm().text_color(muted).child(t!(
-                    "music-requested-by",
-                    name = requested_by(&playing.entry)
-                )))
-            })
-            .when(height >= 90.0, |info| {
-                info.child(Progress::new("dashboard-progress").value(percent))
-            })
-            .when(height >= 130.0, |info| {
-                info.child(
-                    h_flex()
-                        .justify_between()
-                        .text_xs()
+            .gap_1();
+        match playing {
+            Some(playing) => {
+                let track = &playing.entry.track;
+                let elapsed = playing.position.unwrap_or_default();
+                let percent = if track.duration.is_zero() {
+                    0.0
+                } else {
+                    (elapsed.as_secs_f32() / track.duration.as_secs_f32() * 100.0).clamp(0.0, 100.0)
+                };
+                info = info
+                    .child(
+                        div()
+                            .truncate()
+                            .font_semibold()
+                            .when(height >= 150.0, |title| title.text_2xl())
+                            .child(SharedString::from(track.title.clone())),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_sm()
+                            .text_color(muted)
+                            .child(SharedString::from(track.artist.clone())),
+                    )
+                    .when(height >= 170.0, |info| {
+                        info.child(div().truncate().text_sm().text_color(muted).child(t!(
+                            "music-requested-by",
+                            name = requested_by(&playing.entry)
+                        )))
+                    })
+                    .when(height >= 90.0, |info| {
+                        info.child(Progress::new("dashboard-progress").value(percent))
+                    })
+                    .when(height >= 130.0, |info| {
+                        info.child(
+                            h_flex()
+                                .justify_between()
+                                .text_xs()
+                                .text_color(muted)
+                                .child(track_clock(elapsed))
+                                .child(track_clock(track.duration)),
+                        )
+                    });
+            }
+            None => {
+                info = info.child(
+                    div()
+                        .text_sm()
                         .text_color(muted)
-                        .child(track_clock(elapsed))
-                        .child(track_clock(track.duration)),
-                )
-            })
-            .child(
-                h_flex()
-                    .gap_2()
-                    .items_center()
-                    .child(pressable(
-                        "press-dashboard-pause",
-                        Button::new("dashboard-pause")
-                            .primary()
-                            .rounded_full()
-                            .icon(Icon::new(play_icon))
-                            .tooltip(play_tip)
-                            .on_click(move |_, _, _| {
-                                if let Err(error) = pause.music_pause(!paused) {
-                                    log::warn!("interfaz: no se pudo pausar: {error}");
-                                }
-                            }),
-                    ))
-                    .child(pressable(
-                        "press-dashboard-skip",
-                        Button::new("dashboard-skip")
-                            .ghost()
-                            .rounded_full()
-                            .icon(Icon::new(CatalogIcon::SkipForward))
-                            .tooltip(t!("music-skip"))
-                            .on_click(move |_, _, _| {
-                                if let Err(error) = skip.music_skip() {
-                                    log::warn!("interfaz: no se pudo saltar: {error}");
-                                }
-                            }),
-                    ))
-                    .when(info_width >= 240.0, |controls| {
-                        controls
-                            .child(
-                                Icon::new(if volume == 0 {
-                                    CatalogIcon::VolumeX
-                                } else {
-                                    CatalogIcon::Volume2
-                                })
-                                .size_4()
-                                .text_color(muted),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w(px(0.0))
-                                    .child(Slider::new(&self.volume)),
-                            )
-                            .child(div().w(px(40.0)).text_sm().child(format!("{volume}%")))
-                    }),
-            );
+                        .child(t!("music-nothing-playing")),
+                );
+            }
+        }
+        let has_track = playing.is_some();
+        let info = info.child(
+            h_flex()
+                .gap_2()
+                .items_center()
+                .child(pressable(
+                    "press-dashboard-previous",
+                    Button::new("dashboard-previous")
+                        .ghost()
+                        .rounded_full()
+                        .icon(Icon::new(CatalogIcon::SkipBack))
+                        .accessibility_label(t!("music-previous"))
+                        .tooltip(t!("music-previous"))
+                        .on_click(move |_, _, _| {
+                            if let Err(error) = previous.music_previous() {
+                                log::warn!("interfaz: no se pudo volver a la anterior: {error}");
+                            }
+                        }),
+                ))
+                .child(pressable(
+                    "press-dashboard-pause",
+                    Button::new("dashboard-pause")
+                        .primary()
+                        .rounded_full()
+                        .icon(Icon::new(play_icon))
+                        .tooltip(play_tip)
+                        .disabled(!has_track)
+                        .on_click(move |_, _, _| {
+                            if let Err(error) = pause.music_pause(!paused) {
+                                log::warn!("interfaz: no se pudo pausar: {error}");
+                            }
+                        }),
+                ))
+                .child(pressable(
+                    "press-dashboard-skip",
+                    Button::new("dashboard-skip")
+                        .ghost()
+                        .rounded_full()
+                        .icon(Icon::new(CatalogIcon::SkipForward))
+                        .tooltip(t!("music-skip"))
+                        .disabled(!has_track)
+                        .on_click(move |_, _, _| {
+                            if let Err(error) = skip.music_skip() {
+                                log::warn!("interfaz: no se pudo saltar: {error}");
+                            }
+                        }),
+                ))
+                .when(info_width >= 230.0, |controls| {
+                    controls
+                        .child(pressable(
+                            "press-dashboard-shuffle",
+                            Button::new("dashboard-shuffle")
+                                .ghost()
+                                .rounded_full()
+                                .selected(shuffle)
+                                .icon(Icon::new(CatalogIcon::Shuffle))
+                                .accessibility_label(t!("music-shuffle"))
+                                .tooltip(t!("music-shuffle"))
+                                .on_click(move |_, _, _| {
+                                    if let Err(error) = mode_shuffle.music_set_shuffle(!shuffle) {
+                                        log::warn!(
+                                            "interfaz: no se pudo cambiar el aleatorio: {error}"
+                                        );
+                                    }
+                                }),
+                        ))
+                        .child(pressable(
+                            "press-dashboard-repeat",
+                            Button::new("dashboard-repeat")
+                                .ghost()
+                                .rounded_full()
+                                .selected(repeat != RepeatMode::Off)
+                                .icon(Icon::new(repeat_icon))
+                                .accessibility_label(repeat_tip.clone())
+                                .tooltip(repeat_tip)
+                                .on_click(move |_, _, _| {
+                                    if let Err(error) = mode_repeat.music_set_repeat(repeat.next())
+                                    {
+                                        log::warn!(
+                                            "interfaz: no se pudo cambiar el repetir: {error}"
+                                        );
+                                    }
+                                }),
+                        ))
+                })
+                .when(info_width >= 440.0, |controls| {
+                    controls
+                        .child(
+                            Icon::new(if volume == 0 {
+                                CatalogIcon::VolumeX
+                            } else {
+                                CatalogIcon::Volume2
+                            })
+                            .size_4()
+                            .text_color(muted),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .child(Slider::new(&self.volume)),
+                        )
+                        .child(div().w(px(40.0)).text_sm().child(format!("{volume}%")))
+                }),
+        );
         h_flex()
             .size_full()
             .gap_4()
             .items_center()
-            .child(cover(&self.state, Some(track), art, cx))
+            .child(cover(&self.state, track, art, cx))
             .child(info)
             .into_any_element()
     }

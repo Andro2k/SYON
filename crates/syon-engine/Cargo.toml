@@ -13,6 +13,7 @@ syon-domain.workspace = true
 syon-storage-toml.workspace = true
 syon-platform-kick.workspace = true
 syon-platform-twitch.workspace = true
+syon-report-http.workspace = true
 syon-storage-credentials.workspace = true
 syon-music-rodio.workspace = true
 syon-music-youtube.workspace = true
@@ -32,6 +33,8 @@ env_logger.workspace = true
 jiff.workspace = true
 rand.workspace = true
 regex.workspace = true
+zip.workspace = true
+image.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }

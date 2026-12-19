@@ -7,6 +7,7 @@ fn main() {
         "SYON_KICK_CLIENT_SECRET",
         "SYON_TWITCH_CLIENT_ID",
         "SYON_TWITCH_CLIENT_SECRET",
+        "SYON_REPORT_KEY",
     ] {
         println!("cargo:rerun-if-env-changed={name}");
     }

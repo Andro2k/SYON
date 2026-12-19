@@ -26,6 +26,7 @@ syon-music-rodio = { path = "crates/syon-music-rodio" }
 syon-music-youtube = { path = "crates/syon-music-youtube" }
 syon-overlay-http = { path = "crates/syon-overlay-http" }
 syon-webhook-reqwest = { path = "crates/syon-webhook-reqwest" }
+syon-report-http = { path = "crates/syon-report-http" }
 syon-assets-http = { path = "crates/syon-assets-http" }
 syon-ui = { path = "crates/syon-ui" }
 syon-update-github = { path = "crates/syon-update-github" }
@@ -90,6 +91,10 @@ fluent-bundle = "0.16"
 unic-langid = "0.9"
 # Icono en la bandeja de Windows (ADR-0053): solo en syon-ui. Sin sus funciones por defecto, que son de Linux.
 tray-icon = { version = "0.27", default-features = false }
+# Reportes (ADR-0056): el `.zip` del reporte y la reducción de las capturas, solo en syon-engine. Ya estaban en Cargo.lock
+# (zip por sherpa-onnx-sys, image por GPUI); aquí se piden solo con lo que hace falta.
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

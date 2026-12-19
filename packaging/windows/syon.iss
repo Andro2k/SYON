@@ -89,6 +89,23 @@ end;
 
 #include ModelScript
 
+{ Hay una instalación de SYON de este usuario o de todos: esta ejecución es una actualización. }
+function IsUpgrade: Boolean;
+var
+  Key: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6F1C2B6E-8E0A-4C55-9C5E-2D1B0E7A5A41}_is1';
+  Result := RegKeyExists(HKCU, Key) or RegKeyExists(HKLM, Key);
+end;
+
+{ Una actualización no repite la bienvenida, la licencia ni las preguntas: muestra solo el avance. }
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := IsUpgrade and
+    ((PageID = wpWelcome) or (PageID = wpLicense) or (PageID = wpInfoBefore) or
+     (PageID = wpSelectDir) or (PageID = wpSelectTasks) or (PageID = wpReady));
+end;
+
 procedure InitializeWizard;
 begin
   DownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), SetupMessage(msgPreparingDesc), nil);

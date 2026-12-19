@@ -32,7 +32,8 @@ use gpui_kit::{
 };
 use std::rc::Rc;
 use syon_app::{
-    ChatUserFilter, MinimumChatRole, OverlaySettings, OverlayTheme, OverlayWidgetsSettings, Widget,
+    ChatUserFilter, MinimumChatRole, OverlayAccent, OverlayAppearanceSettings, OverlaySettings,
+    OverlayTheme, OverlayWidgetStyle, OverlayWidgetsSettings, Widget,
 };
 use syon_domain::Platform;
 
@@ -130,6 +131,133 @@ fn theme_label(theme: OverlayTheme) -> String {
         OverlayTheme::Dark => t!("widgets-theme-dark"),
         OverlayTheme::Light => t!("widgets-theme-light"),
         OverlayTheme::Minimal => t!("widgets-theme-minimal"),
+    }
+}
+
+fn style_label(style: OverlayWidgetStyle) -> String {
+    match style {
+        OverlayWidgetStyle::Solid => t!("widgets-style-solid"),
+        OverlayWidgetStyle::Dark => t!("widgets-style-dark"),
+    }
+}
+
+fn accent_label(accent: OverlayAccent) -> String {
+    match accent {
+        OverlayAccent::Auto => t!("widgets-accent-auto"),
+        OverlayAccent::Mint => t!("widgets-accent-mint"),
+        OverlayAccent::Red => t!("widgets-accent-red"),
+        OverlayAccent::Orange => t!("widgets-accent-orange"),
+        OverlayAccent::Blue => t!("widgets-accent-blue"),
+        OverlayAccent::Violet => t!("widgets-accent-violet"),
+        OverlayAccent::Pink => t!("widgets-accent-pink"),
+        OverlayAccent::Yellow => t!("widgets-accent-yellow"),
+    }
+}
+
+/// Una línea del manual de un widget.
+struct ManualLine {
+    /// Cómo se escribe: un comando de chat o un parámetro de la dirección.
+    usage: String,
+    /// Para qué sirve.
+    help: String,
+}
+
+/// Los comandos de chat de `widget`, con el prefijo y el nombre que haya guardados. Sin comandos, vacío.
+fn manual_commands(
+    widget: Widget,
+    widgets: &OverlayWidgetsSettings,
+    prefix: &str,
+) -> Vec<ManualLine> {
+    let Some(name) = command(widgets, widget) else {
+        return Vec::new();
+    };
+    let base = format!("{prefix}{name}");
+    let line = |suffix: &str, help: String| ManualLine {
+        usage: if suffix.is_empty() {
+            base.clone()
+        } else {
+            format!("{base} {suffix}")
+        },
+        help,
+    };
+    match widget {
+        Widget::Timer => vec![
+            line("5m", t!("widgets-help-timer-start")),
+            line("pause", t!("widgets-help-timer-pause")),
+            line("resume", t!("widgets-help-timer-resume")),
+            line("stop", t!("widgets-help-timer-stop")),
+        ],
+        Widget::Stopwatch => vec![
+            line("", t!("widgets-help-stopwatch-toggle")),
+            line("start", t!("widgets-help-stopwatch-start")),
+            line("pause", t!("widgets-help-stopwatch-pause")),
+            line("resume", t!("widgets-help-stopwatch-resume")),
+            line("reset", t!("widgets-help-stopwatch-reset")),
+        ],
+        Widget::Score => vec![
+            line("", t!("widgets-help-score-show")),
+            line("win 2", t!("widgets-help-score-win")),
+            line("loss 2", t!("widgets-help-score-loss")),
+            line("set 3 1", t!("widgets-help-score-set")),
+            line("reset", t!("widgets-help-score-reset")),
+        ],
+        Widget::Deaths => vec![
+            line("", t!("widgets-help-deaths-show")),
+            line("+", t!("widgets-help-deaths-plus")),
+            line("-", t!("widgets-help-deaths-minus")),
+            line("add 3", t!("widgets-help-deaths-add")),
+            line("set 10", t!("widgets-help-deaths-set")),
+            line("reset", t!("widgets-help-deaths-reset")),
+        ],
+        Widget::Chatters => vec![
+            line("", t!("widgets-help-chatters-show")),
+            line("reset", t!("widgets-help-chatters-reset")),
+        ],
+        Widget::Shoutout => vec![line("canal", t!("widgets-help-shoutout"))],
+        Widget::EmoteCombo => vec![line("", t!("widgets-help-combo"))],
+        Widget::Poll | Widget::Pinned | Widget::Clock | Widget::EmoteExplosion => Vec::new(),
+    }
+}
+
+/// Los parámetros que `widget` acepta en su dirección, además de `theme` y `size`.
+fn manual_options(widget: Widget) -> Vec<ManualLine> {
+    let line = |usage: &str, help: String| ManualLine {
+        usage: usage.to_owned(),
+        help,
+    };
+    match widget {
+        Widget::Clock => vec![
+            line("hours=12", t!("widgets-opt-hours")),
+            line("seconds=0", t!("widgets-opt-seconds")),
+            line("style=dark", t!("widgets-opt-style")),
+        ],
+        Widget::Timer | Widget::Stopwatch | Widget::Deaths => {
+            vec![line("label=Texto", t!("widgets-opt-label"))]
+        }
+        Widget::Score => vec![
+            line("wins=Nombre", t!("widgets-opt-wins")),
+            line("losses=Nombre", t!("widgets-opt-losses")),
+        ],
+        Widget::Chatters => vec![
+            line("label=Texto", t!("widgets-opt-label")),
+            line("style=dark", t!("widgets-opt-style")),
+        ],
+        Widget::Poll | Widget::Pinned => vec![line("style=dark", t!("widgets-opt-style"))],
+        Widget::Shoutout | Widget::EmoteCombo => {
+            vec![line("duration=8", t!("widgets-opt-duration"))]
+        }
+        Widget::EmoteExplosion => Vec::new(),
+    }
+}
+
+/// Lo que hace falta saber de un widget que no se controla por comandos.
+fn manual_note(widget: Widget) -> Option<String> {
+    match widget {
+        Widget::Clock => Some(t!("widgets-note-clock")),
+        Widget::Poll => Some(t!("widgets-note-poll")),
+        Widget::Pinned => Some(t!("widgets-note-pinned")),
+        Widget::EmoteExplosion => Some(t!("widgets-note-explosion")),
+        _ => None,
     }
 }
 
@@ -759,6 +887,11 @@ impl Render for WidgetsView {
     }
 }
 
+/// Encabezado de sección en el formulario y el manual del widget.
+fn section(title: String) -> impl IntoElement {
+    div().text_sm().font_semibold().child(title)
+}
+
 /// Segunda pantalla: la configuración de un widget, a la izquierda, y su vista previa, a la derecha.
 struct WidgetDetail {
     widget: Widget,
@@ -880,6 +1013,22 @@ impl WidgetDetail {
         cx.notify();
     }
 
+    /// Guarda el estilo o el color de los widgets al momento: se aplican en vivo, sin pasar por «Guardar».
+    fn save_look(
+        &mut self,
+        edit: impl FnOnce(&mut OverlayAppearanceSettings),
+        cx: &mut Context<Self>,
+    ) {
+        let mut overlay = self.state.read(cx).settings.settings.overlay.clone();
+        edit(&mut overlay.appearance);
+        self.error = self
+            .bridge
+            .save_overlay(overlay)
+            .err()
+            .map(|error| t!("widgets-launch-failed", error = error.to_string()));
+        cx.notify();
+    }
+
     fn go_back(&mut self, cx: &mut Context<Self>) {
         self.back.update(cx, |view, cx| view.close(cx)).ok();
     }
@@ -965,7 +1114,6 @@ impl WidgetDetail {
             .sent
             .as_ref()
             .and(self.state.read(cx).settings.reload_error.clone());
-        let section = |title: String| div().text_sm().font_semibold().child(title);
         let rows = self.inputs.iter().map(|(field, input)| {
             v_flex()
                 .gap_1()
@@ -996,7 +1144,49 @@ impl WidgetDetail {
                             })),
                     ))
                 });
-        let url = page_url(self.state.read(cx), widget);
+        let look = self.state.read(cx).settings.settings.overlay.appearance;
+        let styles = OverlayWidgetStyle::ALL.into_iter().enumerate().fold(
+            h_flex().gap_1(),
+            |row, (index, style)| {
+                row.child(pressable(
+                    ("press-widget-style", index),
+                    Button::new(("widget-style", index))
+                        .small()
+                        .selected(look.widget_style == style)
+                        .label(style_label(style))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.save_look(|appearance| appearance.widget_style = style, cx);
+                        })),
+                ))
+            },
+        );
+        let accents = OverlayAccent::ALL.into_iter().enumerate().fold(
+            h_flex().gap_1().flex_wrap(),
+            |row, (index, accent)| {
+                row.child(pressable(
+                    ("press-widget-accent", index),
+                    Button::new(("widget-accent", index))
+                        .small()
+                        .selected(look.accent == accent)
+                        .label(accent_label(accent))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.save_look(|appearance| appearance.accent = accent, cx);
+                        })),
+                ))
+            },
+        );
+        // Cada bloque del formulario queda separado del anterior por una línea.
+        let block = move |title: String, hint: Option<String>| {
+            v_flex()
+                .gap_2()
+                .pt_3()
+                .border_t_1()
+                .border_color(border)
+                .child(section(title))
+                .when_some(hint, |this, hint| {
+                    this.child(div().text_xs().text_color(muted).child(hint))
+                })
+        };
         v_flex()
             .gap_3()
             .p_3()
@@ -1025,44 +1215,24 @@ impl WidgetDetail {
                 )
             })
             .when(widget == Widget::EmoteExplosion, |this| {
-                this.child(
-                    v_flex()
-                        .gap_1()
-                        .child(section(t!("widgets-field-platforms")))
-                        .child(platforms),
-                )
+                this.child(block(t!("widgets-field-platforms"), None).child(platforms))
             })
             .when(has_command, |this| {
                 this.child(
-                    v_flex()
-                        .gap_1()
-                        .child(section(t!("widgets-field-role")))
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(muted)
-                                .child(t!("widgets-shared")),
-                        )
-                        .child(self.choices(
+                    block(t!("widgets-field-role"), Some(t!("widgets-shared"))).child(
+                        self.choices(
                             "widget-role",
                             &ROLES,
                             self.role,
                             role_label,
                             |this, role| this.role = role,
                             cx,
-                        )),
+                        ),
+                    ),
                 )
             })
             .child(
-                v_flex()
-                    .gap_1()
-                    .child(section(t!("widgets-appearance")))
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(t!("widgets-shared")),
-                    )
+                block(t!("widgets-appearance"), Some(t!("widgets-shared")))
                     .child(self.choices(
                         "widget-theme",
                         &THEMES,
@@ -1079,7 +1249,11 @@ impl WidgetDetail {
                             .child(div().w(px(140.0)).child(NumberInput::new(&self.size))),
                     ),
             )
-            .child(self.url_row(url, cx))
+            .child(
+                block(t!("widgets-look"), Some(t!("widgets-look-hint")))
+                    .child(styles)
+                    .child(accents),
+            )
             .when_some(self.error.clone(), |this, error| {
                 this.child(div().text_color(danger).child(error))
             })
@@ -1105,6 +1279,45 @@ impl WidgetDetail {
                         this.child(div().text_sm().text_color(muted).child(t!("widgets-saved")))
                     }),
             )
+    }
+
+    /// El manual del widget: sus comandos de chat con los nombres guardados, los parámetros de la dirección y lo que
+    /// haga falta saber cuando no tiene comandos.
+    fn manual_view(&self, widget: Widget, cx: &mut Context<Self>) -> impl IntoElement {
+        let muted = cx.theme().muted_foreground;
+        let state = self.state.read(cx);
+        let prefix = state.settings.settings.chat.prefix.clone();
+        let commands = manual_commands(widget, &state.settings.settings.overlay.widgets, &prefix);
+        let options = manual_options(widget);
+        let rows = move |lines: Vec<ManualLine>| {
+            lines.into_iter().map(move |line| {
+                v_flex()
+                    .gap_0p5()
+                    .min_w(px(0.0))
+                    .child(div().text_sm().font_semibold().child(line.usage))
+                    .child(div().text_xs().text_color(muted).child(line.help))
+            })
+        };
+        v_flex()
+            .gap_3()
+            .child(div().text_sm().font_semibold().child(t!("widgets-manual")))
+            .when_some(manual_note(widget), |this, note| {
+                this.child(div().text_xs().text_color(muted).child(note))
+            })
+            .when(!commands.is_empty(), |this| {
+                this.child(section(t!("widgets-manual-commands")))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(t!("widgets-manual-roles")),
+                    )
+                    .children(rows(commands))
+            })
+            .when(!options.is_empty(), |this| {
+                this.child(section(t!("widgets-manual-options")))
+                    .children(rows(options))
+            })
     }
 
     /// La dirección para OBS: copiarla o abrirla en el navegador. Sin dirección (token ilegible), un aviso.
@@ -1165,6 +1378,15 @@ impl Render for WidgetDetail {
         let values = self.values(cx);
         let muted = cx.theme().muted_foreground;
         let border = cx.theme().border;
+        let url = page_url(self.state.read(cx), self.widget);
+        let card = move || {
+            v_flex()
+                .gap_3()
+                .p_3()
+                .border_1()
+                .border_color(border)
+                .rounded_lg()
+        };
         v_flex()
             .id("widget-detail")
             .size_full()
@@ -1183,7 +1405,7 @@ impl Render for WidgetDetail {
                         v_flex()
                             .flex_1()
                             .min_w(px(320.0))
-                            .gap_2()
+                            .gap_3()
                             .child(div().font_semibold().child(t!("widgets-preview")))
                             .child(
                                 div()
@@ -1199,7 +1421,9 @@ impl Render for WidgetDetail {
                                     .text_xs()
                                     .text_color(muted)
                                     .child(t!("widgets-preview-hint")),
-                            ),
+                            )
+                            .child(card().child(self.url_row(url, cx)))
+                            .child(card().child(self.manual_view(self.widget, cx))),
                     ),
             )
     }
@@ -1448,6 +1672,34 @@ fn preview(widget: Widget, values: &FormValues) -> AnyElement {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_manual_uses_the_saved_command_names_and_prefix() {
+        let widgets = OverlayWidgetsSettings {
+            timer_command: "tiempo".into(),
+            ..OverlayWidgetsSettings::default()
+        };
+        let lines = manual_commands(Widget::Timer, &widgets, "?");
+        assert_eq!(lines[0].usage, "?tiempo 5m");
+        assert!(lines.iter().all(|line| line.usage.starts_with("?tiempo")));
+        // Sin argumentos, el comando solo.
+        let score = manual_commands(Widget::Score, &widgets, "!");
+        assert_eq!(score[0].usage, "!score");
+    }
+
+    #[test]
+    fn every_widget_has_commands_or_a_note_in_its_manual() {
+        let widgets = OverlayWidgetsSettings::default();
+        for widget in Widget::ALL {
+            let has_command = command(&widgets, widget).is_some();
+            assert_eq!(
+                !manual_commands(widget, &widgets, "!").is_empty(),
+                has_command,
+                "{widget:?}"
+            );
+            assert!(has_command || manual_note(widget).is_some(), "{widget:?}");
+        }
+    }
+
     use super::*;
     use std::collections::HashSet;
 

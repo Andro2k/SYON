@@ -15,6 +15,9 @@ use tokio::{net::TcpListener, time};
 
 const AUTH_URL: &str = "https://id.kick.com/oauth/authorize";
 const TOKEN_URL: &str = "https://id.kick.com/oauth/token";
+const REVOKE_URL: &str = "https://id.kick.com/oauth/revoke";
+/// Espera antes de repetir una revocación que Kick no pudo atender (503).
+const REVOKE_RETRY_DELAY: Duration = Duration::from_secs(2);
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 /// Caracteres del cuerpo de una respuesta de error que se conservan en el mensaje.
@@ -28,6 +31,8 @@ pub struct OAuthClient {
     config: KickAppConfig,
     authorize_url: String,
     token_url: String,
+    revoke_url: String,
+    revoke_retry_delay: Duration,
     callback_timeout: Duration,
 }
 
@@ -43,6 +48,8 @@ impl OAuthClient {
             config,
             authorize_url: AUTH_URL.to_owned(),
             token_url: TOKEN_URL.to_owned(),
+            revoke_url: REVOKE_URL.to_owned(),
+            revoke_retry_delay: REVOKE_RETRY_DELAY,
             callback_timeout: CALLBACK_TIMEOUT,
         })
     }
@@ -153,6 +160,42 @@ impl OAuthClient {
         Ok(response.into_credentials(now(), Some(refresh)))
     }
 
+    /// Pide a Kick que revoque la sesión (`/oauth/revoke`). Revocar el `refresh_token` o el
+    /// `access_token` revoca ambos, así que basta una llamada: se envía el de renovación si lo hay. Las
+    /// credenciales de la aplicación van por Basic Auth y el token en el cuerpo del formulario. Si Kick
+    /// responde 503 se repite una vez. El llamador borra la sesión local pase lo que pase.
+    pub async fn revoke(&self, credentials: &Credentials) -> Result<(), OAuthError> {
+        let (token, hint) = match credentials.refresh_token.as_deref() {
+            Some(refresh) => (refresh, "refresh_token"),
+            None => (credentials.access_token.as_str(), "access_token"),
+        };
+        let mut attempts = 0;
+        loop {
+            attempts += 1;
+            let response = self
+                .http
+                .post(&self.revoke_url)
+                .basic_auth(&self.config.client_id, Some(&self.config.client_secret))
+                .form(&[("token", token), ("token_type_hint", hint)])
+                .send()
+                .await
+                .map_err(|error| OAuthError::Network(error.without_url().to_string()))?;
+            let status = response.status();
+            if status.is_success() {
+                return Ok(());
+            }
+            if status.as_u16() == 503 && attempts < 2 {
+                time::sleep(self.revoke_retry_delay).await;
+                continue;
+            }
+            let body = response.text().await.unwrap_or_default();
+            return Err(OAuthError::TokenRejected {
+                status: status.as_u16(),
+                body: body.chars().take(BODY_PREVIEW_CHARS).collect(),
+            });
+        }
+    }
+
     async fn token_request(&self, fields: &[(&str, &str)]) -> Result<TokenResponse, OAuthError> {
         let mut form = vec![
             ("client_id", self.config.client_id.as_str()),
@@ -189,6 +232,11 @@ impl OAuthClient {
             http: Client::builder().no_proxy().build().unwrap(),
             config,
             authorize_url: AUTH_URL.to_owned(),
+            revoke_url: format!(
+                "{}/oauth/revoke",
+                token_url.trim_end_matches("/oauth/token")
+            ),
+            revoke_retry_delay: Duration::ZERO,
             token_url,
             callback_timeout: Duration::from_millis(300),
         }
@@ -407,5 +455,78 @@ mod tests {
             .unwrap();
         assert!(matches!(&error, OAuthError::Network(_)));
         assert!(!error.to_string().contains("token-secreto-en-texto"));
+    }
+
+    fn session() -> Credentials {
+        Credentials {
+            access_token: "acceso-1".into(),
+            refresh_token: Some("renueva-1".into()),
+            expires_at: None,
+            scopes: Vec::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn revocar_envia_el_token_de_renovacion_en_el_cuerpo_con_basic_auth() {
+        let server = fake_server(vec![(200, "")]).await;
+        let oauth = OAuthClient::for_tests(KickAppConfig::new("cid", "s"), server.url());
+        oauth.revoke(&session()).await.unwrap();
+        let requests = server.requests();
+        assert_eq!(requests.len(), 1);
+        let request = &requests[0];
+        assert!(request.starts_with("POST /oauth/revoke "), "{request}");
+        let basic = base64::engine::general_purpose::STANDARD.encode("cid:s");
+        assert!(
+            request.to_ascii_lowercase().contains(&format!(
+                "authorization: basic {}",
+                basic.to_ascii_lowercase()
+            )),
+            "{request}"
+        );
+        assert!(request.contains("token=renueva-1"), "{request}");
+        assert!(
+            request.contains("token_type_hint=refresh_token"),
+            "{request}"
+        );
+        assert!(!request.contains("acceso-1"), "{request}");
+        assert!(
+            !request.lines().next().unwrap().contains("token="),
+            "{request}"
+        );
+    }
+
+    #[tokio::test]
+    async fn revocar_sin_refresh_token_envia_el_de_acceso() {
+        let server = fake_server(vec![(200, "")]).await;
+        let oauth = OAuthClient::for_tests(KickAppConfig::new("cid", "s"), server.url());
+        let mut credentials = session();
+        credentials.refresh_token = None;
+        oauth.revoke(&credentials).await.unwrap();
+        let request = &server.requests()[0];
+        assert!(request.contains("token=acceso-1"), "{request}");
+        assert!(
+            request.contains("token_type_hint=access_token"),
+            "{request}"
+        );
+    }
+
+    #[tokio::test]
+    async fn revocar_repite_una_vez_si_kick_responde_503() {
+        let server = fake_server(vec![(503, ""), (200, "")]).await;
+        let oauth = OAuthClient::for_tests(KickAppConfig::new("cid", "s"), server.url());
+        oauth.revoke(&session()).await.unwrap();
+        assert_eq!(server.requests().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn revocar_devuelve_el_error_si_kick_rechaza_las_credenciales() {
+        let server = fake_server(vec![(400, r#"{"error":"invalid_client"}"#)]).await;
+        let oauth = OAuthClient::for_tests(KickAppConfig::new("cid", "s"), server.url());
+        let error = oauth.revoke(&session()).await.unwrap_err();
+        assert!(
+            matches!(error, OAuthError::TokenRejected { status: 400, .. }),
+            "{error:?}"
+        );
+        assert_eq!(server.requests().len(), 1);
     }
 }

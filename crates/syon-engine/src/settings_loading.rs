@@ -218,7 +218,9 @@ impl Engine {
             let chat = self.settings().overlay.chat.clone();
             let music = self.settings().overlay.music;
             let _ = publisher.publish(syon_app::OverlayEvent::ChatConfig(chat));
+            let look = self.settings().overlay.appearance;
             let _ = publisher.publish(syon_app::OverlayEvent::MusicConfig(music));
+            let _ = publisher.publish(syon_app::OverlayEvent::WidgetLook(look));
         }
         Ok(warnings)
     }

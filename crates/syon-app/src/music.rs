@@ -202,6 +202,29 @@ pub enum PlayOutcome {
     Failed,
 }
 
+/// Qué pasa cuando una pista termina de sonar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RepeatMode {
+    /// Nada: suena la siguiente de la cola.
+    #[default]
+    Off,
+    /// La pista vuelve al final de la cola, así que la cola da vueltas.
+    All,
+    /// La misma pista suena otra vez.
+    One,
+}
+
+impl RepeatMode {
+    /// El modo que sigue al pulsar el botón de repetir: no repetir, repetir la cola, repetir una.
+    pub fn next(self) -> Self {
+        match self {
+            Self::Off => Self::All,
+            Self::All => Self::One,
+            Self::One => Self::Off,
+        }
+    }
+}
+
 /// Una pista que ya salió de la cola, con su resultado.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryEntry {
@@ -298,6 +321,8 @@ pub struct MusicQueue {
     upcoming: VecDeque<QueueEntry>,
     last_request: HashMap<RequesterKey, Timestamp>,
     history: VecDeque<HistoryEntry>,
+    shuffle: bool,
+    repeat: RepeatMode,
 }
 
 impl MusicQueue {
@@ -309,6 +334,8 @@ impl MusicQueue {
             upcoming: VecDeque::new(),
             last_request: HashMap::new(),
             history: VecDeque::new(),
+            shuffle: false,
+            repeat: RepeatMode::Off,
         }
     }
 
@@ -409,6 +436,85 @@ impl MusicQueue {
         });
         self.history.truncate(HISTORY_LIMIT);
         self.history.front()
+    }
+
+    /// Si la siguiente pista se elige al azar entre las que esperan.
+    pub fn shuffle(&self) -> bool {
+        self.shuffle
+    }
+
+    /// Activa o apaga el modo aleatorio. No reordena nada por sí solo: quien lo usa llama a
+    /// [`MusicQueue::shuffle_next`] para que la siguiente ya sea una al azar.
+    pub fn set_shuffle(&mut self, shuffle: bool) {
+        self.shuffle = shuffle;
+    }
+
+    /// Qué pasa cuando una pista termina de sonar.
+    pub fn repeat(&self) -> RepeatMode {
+        self.repeat
+    }
+
+    /// Cambia el modo de repetición.
+    pub fn set_repeat(&mut self, repeat: RepeatMode) {
+        self.repeat = repeat;
+    }
+
+    /// Con el modo aleatorio activo, lleva al frente una pista al azar de las que esperan, para
+    /// que [`MusicQueue::peek_next`] diga la que de verdad sonará. `pick(n)` da un índice menor
+    /// que `n`; la cola no tiene azar propio para no depender de nada externo. Sin el modo
+    /// aleatorio, o con menos de dos pistas, no hace nada.
+    pub fn shuffle_next(&mut self, pick: impl FnOnce(usize) -> usize) {
+        let len = self.upcoming.len();
+        if self.shuffle && len > 1 {
+            self.upcoming.swap(0, pick(len).min(len - 1));
+        }
+    }
+
+    /// Si el modo de repetición lo pide, devuelve a la cola la pista que acaba de sonar entera:
+    /// al frente con [`RepeatMode::One`], al final con [`RepeatMode::All`] (si hay sitio). No
+    /// aplica enfriamientos ni límites por persona, que ya se cumplieron al pedirla. Devuelve si
+    /// la volvió a poner.
+    pub fn repeat_finished(&mut self, entry: &QueueEntry) -> bool {
+        match self.repeat {
+            RepeatMode::Off => false,
+            RepeatMode::One => {
+                self.upcoming.push_front(entry.clone());
+                true
+            }
+            RepeatMode::All => {
+                if self.upcoming.len() >= self.limits.max_queue_size {
+                    return false;
+                }
+                self.upcoming.push_back(entry.clone());
+                true
+            }
+        }
+    }
+
+    /// Pone al frente de la cola la última pista que sonó (sin contar las que fallaron) y la
+    /// quita del historial, para que pulsar «anterior» varias veces vaya retrocediendo. Devuelve
+    /// `false` si no hay ninguna o si la cola está llena.
+    pub fn go_back(&mut self) -> bool {
+        if self.upcoming.len() >= self.limits.max_queue_size {
+            return false;
+        }
+        let Some(index) = self
+            .history
+            .iter()
+            .position(|item| item.outcome != PlayOutcome::Failed)
+        else {
+            return false;
+        };
+        let Some(item) = self.history.remove(index) else {
+            return false;
+        };
+        self.upcoming.push_front(item.entry);
+        true
+    }
+
+    /// Quita la pista que suena sin dejarla en el historial. Devuelve si sonaba alguna.
+    pub fn discard_current(&mut self) -> bool {
+        self.current.take().is_some()
     }
 
     /// La pista que suena.
@@ -1366,5 +1472,109 @@ mod tests {
         assert!(queue.remove_at(0, &track(a).id).is_none());
         assert!(queue.remove_at(2, &track(b).id).is_some());
         assert_eq!(order(&queue), [a, c]);
+    }
+
+    // --- aleatorio, repetir y volver atrás ---
+
+    #[test]
+    fn el_aleatorio_lleva_al_frente_la_pista_que_elige_el_azar() {
+        let mut queue = queue();
+        for id in [A, B, C] {
+            queue.enqueue(track(id, 100), None, at(0)).unwrap();
+        }
+        // Apagado, no mueve nada.
+        queue.shuffle_next(|_| 2);
+        assert_eq!(queue.peek_next().map(|e| e.track.id.as_str()), Some(A));
+        queue.set_shuffle(true);
+        queue.shuffle_next(|len| {
+            assert_eq!(len, 3);
+            2
+        });
+        assert_eq!(queue.peek_next().map(|e| e.track.id.as_str()), Some(C));
+        assert_eq!(queue.upcoming_len(), 3);
+        // Un índice fuera de rango se queda en la última.
+        queue.shuffle_next(|_| 99);
+        assert_eq!(queue.upcoming_len(), 3);
+    }
+
+    #[test]
+    fn repetir_una_vuelve_a_poner_la_pista_al_frente_con_quien_la_pidio() {
+        let mut queue = queue();
+        queue
+            .enqueue(track(A, 100), Some(user("ana")), at(0))
+            .unwrap();
+        queue.enqueue(track(B, 100), None, at(0)).unwrap();
+        let entry = queue.start_next().cloned().unwrap();
+        assert!(!queue.repeat_finished(&entry), "sin repetir no vuelve");
+        queue.set_repeat(RepeatMode::One);
+        assert!(queue.repeat_finished(&entry));
+        let primera = queue.peek_next().unwrap();
+        assert_eq!(primera.track.id.as_str(), A);
+        assert_eq!(primera.requester, Some(user("ana")));
+        assert_eq!(queue.upcoming_len(), 2);
+    }
+
+    #[test]
+    fn repetir_la_cola_manda_la_pista_al_final_y_respeta_el_tamano() {
+        let mut queue = MusicQueue::new(MusicLimits {
+            max_queue_size: 2,
+            ..limits()
+        });
+        queue.enqueue(track(A, 100), None, at(0)).unwrap();
+        queue.enqueue(track(B, 100), None, at(0)).unwrap();
+        let entry = queue.start_next().cloned().unwrap();
+        queue.set_repeat(RepeatMode::All);
+        assert!(queue.repeat_finished(&entry));
+        let order: Vec<&str> = queue.upcoming().map(|e| e.track.id.as_str()).collect();
+        assert_eq!(order, [B, A]);
+        // Llena: ya no cabe otra.
+        assert!(!queue.repeat_finished(&entry));
+        assert_eq!(queue.upcoming_len(), 2);
+    }
+
+    #[test]
+    fn el_boton_de_repetir_recorre_los_tres_modos() {
+        assert_eq!(RepeatMode::default(), RepeatMode::Off);
+        assert_eq!(RepeatMode::Off.next(), RepeatMode::All);
+        assert_eq!(RepeatMode::All.next(), RepeatMode::One);
+        assert_eq!(RepeatMode::One.next(), RepeatMode::Off);
+    }
+
+    #[test]
+    fn volver_atras_retrocede_por_el_historial_sin_contar_las_fallidas() {
+        let mut queue = queue();
+        assert!(!queue.go_back(), "sin historial no hay a dónde volver");
+        for id in [A, B, C] {
+            queue.enqueue(track(id, 100), None, at(0)).unwrap();
+        }
+        queue.start_next().unwrap();
+        queue.finish_current(PlayOutcome::Finished, at(1)).unwrap();
+        queue.start_next().unwrap();
+        queue.finish_current(PlayOutcome::Failed, at(2)).unwrap();
+        queue.start_next().unwrap();
+        // Suena C; la anterior que sonó de verdad es A (B falló).
+        assert!(queue.go_back());
+        assert_eq!(queue.peek_next().map(|e| e.track.id.as_str()), Some(A));
+        assert_eq!(queue.history().count(), 1, "A salió del historial");
+        // Sin más historial que sirva, no vuelve a retroceder.
+        assert!(!queue.go_back());
+        assert!(queue.discard_current());
+        assert!(queue.current().is_none());
+        assert_eq!(queue.history().count(), 1, "C no entra al historial");
+        assert!(!queue.discard_current());
+    }
+
+    #[test]
+    fn volver_atras_con_la_cola_llena_no_pierde_la_pista_del_historial() {
+        let mut queue = MusicQueue::new(MusicLimits {
+            max_queue_size: 1,
+            ..limits()
+        });
+        queue.enqueue(track(A, 100), None, at(0)).unwrap();
+        queue.start_next().unwrap();
+        queue.finish_current(PlayOutcome::Finished, at(1)).unwrap();
+        queue.enqueue(track(B, 100), None, at(2)).unwrap();
+        assert!(!queue.go_back());
+        assert_eq!(queue.history().count(), 1);
     }
 }

@@ -14,10 +14,10 @@ use std::{
     sync::Arc,
 };
 use syon_app::{
-    AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, EmoteImage, PlatformReward,
-    PlaylistSummary, QueueEntry, RewardMapping, Settings, SystemVoice, TopTrack, Track,
-    TtsEngineKind, UpdateStatus, VideoId, VoiceEntry, WebhookEndpoint, WebhookEventType,
-    WebhookFormat, WebhookPlatform,
+    AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, Contributor, EmoteImage,
+    PlatformReward, PlaylistSummary, QueueEntry, RepeatMode, RewardMapping, Settings, SystemVoice,
+    TopTrack, Track, TtsEngineKind, UpdateStatus, VideoId, VoiceEntry, WebhookEndpoint,
+    WebhookEventType, WebhookFormat, WebhookPlatform,
 };
 use syon_domain::{ChatEmote, ChatRoles, Event, EventKind, MessageId, Platform, Timestamp};
 use syon_engine::Account;
@@ -648,6 +648,10 @@ pub struct MusicModel {
     pub queue: Vec<QueueEntry>,
     /// Volumen, de 0 a 100.
     pub volume: u8,
+    /// La siguiente pista se elige al azar entre las que esperan.
+    pub shuffle: bool,
+    /// Qué pasa cuando una pista termina de sonar.
+    pub repeat: RepeatMode,
     /// Por qué no sonó la última pista que falló, si falló.
     pub failure: Option<String>,
 }
@@ -1128,6 +1132,31 @@ impl From<Result<UpdateStatus, String>> for UpdateState {
     }
 }
 
+/// Un dato que se pide a GitHub la primera vez que hace falta.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Remote<T> {
+    /// Todavía no se ha pedido.
+    #[default]
+    Idle,
+    /// Esperando a GitHub.
+    Loading,
+    /// Ya está.
+    Ready(T),
+    /// No se pudo obtener, y por qué.
+    Failed(String),
+}
+
+/// Lo que «Acerca de» pide a GitHub: las notas de la versión instalada y quién contribuye.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AboutModel {
+    /// Ya se pidió en esta sesión (se hace una sola vez, al abrir Ajustes).
+    pub requested: bool,
+    /// Las notas de la versión instalada; vacías si ese release no tiene.
+    pub notes: Remote<String>,
+    /// Las personas que contribuyen, con su imagen.
+    pub contributors: Remote<Vec<Contributor>>,
+}
+
 /// Todo lo que dibujan las vistas.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UiState {
@@ -1153,6 +1182,8 @@ pub struct UiState {
     pub voices: VoicesModel,
     /// La búsqueda de actualizaciones.
     pub update: UpdateState,
+    /// Las notas y los colaboradores de «Acerca de».
+    pub about: AboutModel,
     /// Carátulas de la música.
     pub covers: CoversModel,
     /// Overlays.
@@ -1189,6 +1220,7 @@ impl UiState {
             music_history: MusicHistoryData::default(),
             voices: VoicesModel::default(),
             update: UpdateState::default(),
+            about: AboutModel::default(),
             covers: CoversModel::default(),
             overlays: OverlaysModel::default(),
             bus: BusLoad::default(),
@@ -1345,7 +1377,21 @@ impl UiState {
                 true
             }
             UiMessage::VoiceError(error) => replace(&mut self.voices.error, error),
-            UiMessage::Update(update) => replace(&mut self.update, update),
+            UiMessage::Update(update) => {
+                let was_downloading = self.update == UpdateState::Downloading;
+                match &update {
+                    UpdateState::Downloading => self.toasts.push(Toast::Updating),
+                    UpdateState::Failed(error) if was_downloading => {
+                        self.toasts.push(Toast::UpdateFailed {
+                            error: error.clone(),
+                        });
+                    }
+                    _ => {}
+                }
+                replace(&mut self.update, update)
+            }
+            UiMessage::AboutNotes(notes) => replace(&mut self.about.notes, notes),
+            UiMessage::AboutContributors(people) => replace(&mut self.about.contributors, people),
             UiMessage::UpdateAnnounced(version) => {
                 self.toasts.push(Toast::UpdateAvailable { version });
                 true
@@ -1589,6 +1635,23 @@ mod tests {
         let text = format!("{overlays:?}");
         assert!(!text.contains("SECRETO"), "{text}");
         assert!(!format!("{:?}", UiState::new(Settings::default()).overlays).contains("token"));
+    }
+
+    #[test]
+    fn actualizar_avisa_al_empezar_y_si_falla_pero_buscar_no_avisa() {
+        let mut state = UiState::new(Settings::default());
+        state.apply(UiMessage::Update(UpdateState::Checking));
+        state.apply(UiMessage::Update(UpdateState::Failed("sin red".into())));
+        assert!(state.toasts.is_empty(), "una búsqueda fallida no molesta");
+        state.apply(UiMessage::Update(UpdateState::Downloading));
+        assert_eq!(state.toasts.take(), vec![Toast::Updating]);
+        state.apply(UiMessage::Update(UpdateState::Failed("firma".into())));
+        assert_eq!(
+            state.toasts.take(),
+            vec![Toast::UpdateFailed {
+                error: "firma".into()
+            }]
+        );
     }
 
     #[test]

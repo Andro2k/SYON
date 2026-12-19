@@ -8316,6 +8316,7 @@ name = "syon-engine"
 version = "0.10.1"
 dependencies = [
  "env_logger",
+ "image",
  "jiff 1.1.1",
  "log",
  "rand 0.10.5",
@@ -8329,6 +8330,7 @@ dependencies = [
  "syon-overlay-http",
  "syon-platform-kick",
  "syon-platform-twitch",
+ "syon-report-http",
  "syon-storage-credentials",
  "syon-storage-sqlite",
  "syon-storage-toml",
@@ -8339,6 +8341,7 @@ dependencies = [
  "syon-update-github",
  "syon-webhook-reqwest",
  "tokio",
+ "zip",
 ]
 
 [[package]]
@@ -8413,6 +8416,17 @@ dependencies = [
  "syon-domain",
  "tokio",
  "tokio-tungstenite 0.30.0",
+]
+
+[[package]]
+name = "syon-report-http"
+version = "0.10.1"
+dependencies = [
+ "base64 0.23.1",
+ "reqwest 0.13.5",
+ "serde_json",
+ "syon-app",
+ "tokio",
 ]
 
 [[package]]

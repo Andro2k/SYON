@@ -1203,3 +1203,99 @@ fn las_playlists_sobreviven_a_un_reinicio_del_servicio() {
     let second = Fixture::with_store(&settings(), store);
     assert_eq!(second.handle.playlist_tracks("lista").unwrap().len(), 1);
 }
+
+#[test]
+fn anterior_vuelve_a_la_pista_que_sono_antes_y_la_que_se_deja_no_entra_al_historial() {
+    let f = Fixture::new(&settings());
+    assert!(!f.handle.previous(), "sin historial no hay a dónde volver");
+    f.request("mi cancion", Some("ana")).unwrap();
+    f.request("otra cancion", Some("luis")).unwrap();
+    f.wait("suena la primera", || f.player.plays() == 1);
+    f.player.finish();
+    f.wait("suena la segunda", || f.player.plays() == 2);
+
+    assert!(f.handle.previous());
+    f.wait("vuelve a sonar la primera", || f.player.plays() == 3);
+    assert_eq!(
+        f.handle.now_playing().unwrap().entry.track.title,
+        "Canción A"
+    );
+    assert_eq!(
+        f.outcomes(),
+        [PlayOutcome::Finished],
+        "la segunda se dejó con «anterior» y no consta como saltada"
+    );
+}
+
+#[test]
+fn anterior_con_la_cola_parada_pone_la_ultima_que_sono() {
+    let f = Fixture::new(&settings());
+    f.request("mi cancion", Some("ana")).unwrap();
+    f.wait("suena", || f.player.plays() == 1);
+    f.player.finish();
+    f.wait("queda en el historial", || {
+        f.outcomes() == [PlayOutcome::Finished]
+    });
+    f.wait("no suena nada", || f.handle.now_playing().is_none());
+
+    assert!(f.handle.previous());
+    f.wait("vuelve a sonar", || f.player.plays() == 2);
+    assert_eq!(
+        f.handle.now_playing().unwrap().entry.track.title,
+        "Canción A"
+    );
+}
+
+#[test]
+fn repetir_una_hace_sonar_otra_vez_la_pista_hasta_que_se_apaga() {
+    let f = Fixture::new(&settings());
+    f.handle.set_repeat(RepeatMode::One);
+    assert_eq!(f.handle.repeat(), RepeatMode::One);
+    f.request("mi cancion", Some("ana")).unwrap();
+    f.wait("suena", || f.player.plays() == 1);
+    f.player.finish();
+    f.wait("suena otra vez", || f.player.plays() == 2);
+    assert_eq!(
+        f.handle.now_playing().unwrap().entry.track.title,
+        "Canción A"
+    );
+
+    f.handle.set_repeat(RepeatMode::Off);
+    f.player.finish();
+    f.wait("queda en el historial las dos veces", || {
+        f.outcomes() == [PlayOutcome::Finished, PlayOutcome::Finished]
+    });
+    f.wait("ya no suena nada", || f.handle.now_playing().is_none());
+    assert_eq!(f.player.plays(), 2);
+}
+
+#[test]
+fn repetir_la_cola_manda_la_pista_terminada_al_final() {
+    let f = Fixture::new(&settings());
+    f.handle.set_repeat(RepeatMode::All);
+    f.request("mi cancion", Some("ana")).unwrap();
+    f.request("otra cancion", Some("luis")).unwrap();
+    f.wait("suena la primera", || f.player.plays() == 1);
+    f.player.finish();
+    f.wait("suena la segunda", || f.player.plays() == 2);
+    assert_eq!(f.handle.upcoming_len(), 1, "la primera espera al final");
+    assert_eq!(f.handle.entry_at(1).unwrap().track.title, "Canción A");
+}
+
+#[test]
+fn el_aleatorio_se_recuerda_y_no_pierde_pistas() {
+    let f = Fixture::new(&settings());
+    assert!(!f.handle.shuffle());
+    assert_eq!(f.handle.repeat(), RepeatMode::Off);
+    f.request("mi cancion", None).unwrap();
+    f.request("otra cancion", None).unwrap();
+    f.request("tercera", None).unwrap();
+    f.wait("suena la primera", || f.player.plays() == 1);
+
+    f.handle.set_shuffle(true);
+    assert!(f.handle.shuffle());
+    assert_eq!(f.handle.upcoming_len(), 2);
+    f.handle.set_shuffle(false);
+    assert!(!f.handle.shuffle());
+    assert_eq!(f.handle.upcoming_len(), 2);
+}

@@ -171,10 +171,37 @@
 
   // Página de un widget: recibe el tema `widgets`, atiende su visibilidad (que el servidor reenvía al
   // reconectar, así que un widget oculto sigue oculto tras recargar) y entrega a `render` sus datos.
+  // Luminosidad de un color `#rrggbb`, de 0 a 1, para elegir texto claro u oscuro encima.
+  function lightness(hex) {
+    var r = parseInt(hex.slice(1, 3), 16);
+    var g = parseInt(hex.slice(3, 5), 16);
+    var b = parseInt(hex.slice(5, 7), 16);
+    return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  }
+
+  // Estilo y color de los widgets elegidos en la aplicación; ?style= en la dirección manda sobre el estilo.
+  function applyLook(look) {
+    if (!look || typeof look !== 'object') return;
+    var root = document.documentElement;
+    if (!query.has('style')) {
+      if (look.style === 'dark') root.setAttribute('data-wstyle', 'dark');
+      else root.removeAttribute('data-wstyle');
+    }
+    var accent = safeColor(look.accent);
+    if (accent) {
+      root.style.setProperty('--accent', accent);
+      root.style.setProperty('--on-accent', lightness(accent) > 0.6 ? '#0b0b0b' : '#fff');
+    } else {
+      root.style.removeProperty('--accent');
+      root.style.removeProperty('--on-accent');
+    }
+  }
+
   function widget(slug, name, render) {
     var root = document.getElementById('root');
     connect('widgets', function (message) {
       if (message.type !== 'widget') return;
+      if (message.widget === 'look') { applyLook(message.data); return; }
       if (message.widget === 'visibility') {
         if (message.data && message.data.widget === slug) {
           root.classList.toggle('hidden', message.data.visible === false);

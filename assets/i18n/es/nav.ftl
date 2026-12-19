@@ -6,7 +6,9 @@ nav-rewards = Recompensas
 nav-music = Música
 nav-voice = Voz
 nav-widgets = Widgets
+nav-notifications = Notificaciones
 nav-logs = Registro
+nav-reports = Reportes
 nav-settings = Ajustes
 
 group-live = En directo
@@ -20,3 +22,5 @@ shell-back = Volver a la pantalla anterior
 shell-forward = Ir a la pantalla siguiente
 status-music-paused = En pausa: { $track }
 status-music-idle = No suena nada
+update-button = Actualizar a { $version }
+update-working = Actualizando…

@@ -76,7 +76,9 @@ pub fn run(engine: Engine, credentials: PlatformCredentials, version: &'static s
             }
             // La búsqueda de versiones nuevas del arranque se puede desactivar en Ajustes (diseño 020, D3).
             if ui.check_updates
-                && let Err(error) = wiring.bridge.check_update_on_start(version)
+                && let Err(error) = wiring
+                    .bridge
+                    .check_update_on_start(version, ui.auto_install_updates)
             {
                 log::warn!("actualizaciones: no se pudo lanzar la búsqueda del arranque: {error}");
             }

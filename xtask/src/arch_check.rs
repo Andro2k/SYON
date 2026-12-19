@@ -26,6 +26,7 @@ const ADAPTER_PREFIXES: &[&str] = &[
     "syon-tts-",
     "syon-music-",
     "syon-webhook-",
+    "syon-report-",
     "syon-overlay-",
     "syon-assets-",
     "syon-update-",
@@ -399,6 +400,7 @@ mod tests {
             "syon-tts-piper",
             "syon-music-spotify",
             "syon-webhook-http",
+            "syon-report-http",
         ] {
             assert_eq!(role_of(name), Some(Role::Adapter), "{name}");
         }

@@ -44,6 +44,8 @@ pub struct Release {
     pub version: Version,
     /// La página desde la que se descarga.
     pub page: String,
+    /// Las notas de la versión, en Markdown; vacías si no las tiene.
+    pub notes: String,
 }
 
 /// Resultado de buscar actualizaciones.
@@ -96,10 +98,17 @@ impl Error for UpdateError {}
 pub type UpdateFuture<'a> =
     Pin<Box<dyn Future<Output = Result<Option<Release>, UpdateError>> + Send + 'a>>;
 
+/// Futuro de [`UpdateSource::notes`].
+pub type NotesFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<Option<String>, UpdateError>> + Send + 'a>>;
+
 /// Dónde se publican las versiones de SYON.
 pub trait UpdateSource: Send + Sync {
     /// La última versión publicada, o `None` si no hay ninguna.
     fn latest(&self) -> UpdateFuture<'_>;
+
+    /// Las notas, en Markdown, de la versión `version`; `None` si no hay un release con ese número.
+    fn notes(&self, version: Version) -> NotesFuture<'_>;
 }
 
 /// Por qué no se obtuvo un instalador fiable.
@@ -143,6 +152,7 @@ mod tests {
         Release {
             version: Version::parse(version).unwrap(),
             page: String::new(),
+            notes: String::new(),
         }
     }
 

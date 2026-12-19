@@ -10,5 +10,6 @@ logs-level-error = Solo errores
 logs-origin-all = Todos los orígenes
 logs-follow = Seguir
 logs-copy = Copiar
+logs-report = Reportar esta línea
 logs-folder = Abrir carpeta
 logs-empty = No hay entradas que mostrar.

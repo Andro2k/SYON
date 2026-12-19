@@ -12,15 +12,19 @@ use crate::{
     router::{Destination, History},
     status::StatusInfo,
     toasts::{Toast, ToastLevel},
+    update_button::UpdateButton,
     views::{
         chat::ChatView,
         commands::CommandsView,
         dashboard::DashboardView,
         logs::LogsView,
         music::MusicView,
+        notifications::NotificationsView,
+        reports::ReportsView,
         rewards::RewardsView,
         settings::{AppInfo, SettingsView},
         voice::VoiceView,
+        welcome::WelcomeView,
         widgets::WidgetsView,
     },
 };
@@ -56,7 +60,7 @@ fn title_bar() -> TitleBar {
 }
 
 /// Icono de cada destino en la barra lateral.
-const fn icon(destination: Destination) -> IconName {
+pub(crate) const fn icon(destination: Destination) -> IconName {
     match destination {
         Destination::Dashboard => IconName::ChartPie,
         Destination::Chat => IconName::Inbox,
@@ -65,7 +69,9 @@ const fn icon(destination: Destination) -> IconName {
         Destination::Music => IconName::Play,
         Destination::Voice => IconName::Mic,
         Destination::Widgets => IconName::LayoutDashboard,
+        Destination::Notifications => IconName::Bell,
         Destination::Logs => IconName::FileText,
+        Destination::Reports => IconName::TriangleAlert,
         Destination::Settings => IconName::Settings,
     }
 }
@@ -184,11 +190,22 @@ pub(crate) struct Shell {
     voice: Entity<VoiceView>,
     widgets: Entity<WidgetsView>,
     status: Entity<StatusInfo>,
+    update_button: Entity<UpdateButton>,
     settings: Entity<SettingsView>,
     logs: Entity<LogsView>,
+    reports: Entity<ReportsView>,
+    notifications: Entity<NotificationsView>,
     /// Los ajustes de la interfaz que ya se aplicaron (tema, idioma y segundo plano).
     applied_ui: UiSettings,
+    /// El menú de bienvenida, mientras se muestra encima de la ventana.
+    welcome: Option<Entity<WelcomeView>>,
+    /// Credenciales de la aplicación, para que la bienvenida pueda abrir el diálogo de cada plataforma.
+    credentials: PlatformCredentials,
     _bridge: Rc<EngineBridge>,
+    /// Los modelos de todas las pantallas, para pedir lo que solo «Acerca de» necesita.
+    state: Entity<UiState>,
+    /// La versión que corre.
+    version: &'static str,
     _pump: Task<()>,
     /// Observa los modelos para mostrar los avisos de eventos; soltarla deja de mostrarlos.
     _toasts: Subscription,
@@ -205,6 +222,7 @@ impl Shell {
             credentials,
             info,
         } = wiring;
+        let version = info.version;
         let chat = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| ChatView::new(state, bridge, window, cx))
@@ -236,6 +254,10 @@ impl Shell {
             let state = state.clone();
             cx.new(|cx| StatusInfo::new(state, cx))
         };
+        let update_button = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| UpdateButton::new(state, bridge, cx))
+        };
         // El tema, el idioma y el segundo plano se aplican cuando los ajustes de la interfaz cambian, vengan de la
         // pantalla de ajustes o de recargar `settings.toml`.
         let ui = cx.observe_in(&state, window, Self::apply_ui);
@@ -247,12 +269,22 @@ impl Shell {
         };
         let logs = {
             let path = info.paths.log_file();
-            cx.new(|cx| LogsView::new(path, window, cx))
+            let shell = cx.weak_entity();
+            cx.new(|cx| LogsView::new(path, shell, window, cx))
         };
+        let reports = {
+            let reports = bridge.reports();
+            cx.new(|cx| ReportsView::new(reports, window, cx))
+        };
+        let notifications = cx.new(|cx| NotificationsView::new(state.clone(), cx));
+        let welcome_credentials = credentials.clone();
         let settings = {
             let bridge = Rc::clone(&bridge);
-            cx.new(|cx| SettingsView::new(state, bridge, credentials, info, cx))
+            cx.new(|cx| SettingsView::new(state.clone(), bridge, credentials, info, cx))
         };
+        // La bienvenida se muestra hasta que se termina u omite una vez.
+        let welcome = (!applied_ui.onboarding_done)
+            .then(|| Self::new_welcome(&state, &bridge, &welcome_credentials, cx));
         Self {
             history: History::new(Destination::Dashboard),
             dashboard,
@@ -265,11 +297,18 @@ impl Shell {
             voice,
             widgets,
             status,
+            update_button,
             _bridge: bridge,
+            state,
+            version,
             _pump: pump,
             settings,
             logs,
+            reports,
+            notifications,
             applied_ui,
+            welcome,
+            credentials: welcome_credentials,
             _toasts: toasts,
             _ui: ui,
         }
@@ -281,7 +320,18 @@ impl Shell {
         let ui = state.read(cx).settings.settings.ui.clone();
         if ui != self.applied_ui {
             appearance::apply(&ui, Some(window), cx);
+            // Ajustes pone `onboarding_done` en `false` para volver a ver la bienvenida.
+            let replay =
+                !ui.onboarding_done && self.applied_ui.onboarding_done && self.welcome.is_none();
             self.applied_ui = ui;
+            if replay {
+                self.welcome = Some(Self::new_welcome(
+                    &state,
+                    &self._bridge,
+                    &self.credentials,
+                    cx,
+                ));
+            }
         }
         if state.read(cx).update == UpdateState::Installing {
             cx.quit();
@@ -305,6 +355,43 @@ impl Shell {
         }
     }
 
+    /// Abre la pantalla de Reportes con una línea del registro ya incluida (botón «Reportar» del Registro).
+    pub(crate) fn report_log_line(
+        &mut self,
+        line: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.reports
+            .update(cx, |reports, cx| reports.add_log_line(line, window, cx));
+        self.select(Destination::Reports, cx);
+    }
+
+    /// Crea el menú de bienvenida.
+    fn new_welcome(
+        state: &Entity<UiState>,
+        bridge: &Rc<EngineBridge>,
+        credentials: &PlatformCredentials,
+        cx: &mut Context<Self>,
+    ) -> Entity<WelcomeView> {
+        let (state, bridge, credentials) = (state.clone(), Rc::clone(bridge), credentials.clone());
+        let shell = cx.weak_entity();
+        cx.new(|cx| WelcomeView::new(state, bridge, credentials, shell, cx))
+    }
+
+    /// Cierra la bienvenida y, si se pide, abre una pantalla. Lo llama la propia bienvenida al terminar o al omitirse.
+    pub(crate) fn finish_welcome(
+        &mut self,
+        destination: Option<Destination>,
+        cx: &mut Context<Self>,
+    ) {
+        self.welcome = None;
+        match destination {
+            Some(destination) => self.select(destination, cx),
+            None => cx.notify(),
+        }
+    }
+
     pub(crate) fn select(&mut self, destination: Destination, cx: &mut Context<Self>) {
         self.history.visit(destination);
         self.show_current(cx);
@@ -315,7 +402,20 @@ impl Shell {
         let visible = self.history.current() == Destination::Logs;
         self.logs
             .update(cx, |logs, cx| logs.set_active(visible, cx));
+        if self.history.current() == Destination::Settings {
+            self.request_about(cx);
+        }
         cx.notify();
+    }
+
+    /// Pide a GitHub las notas y los colaboradores de «Acerca de» la primera vez que se abre Ajustes en la sesión.
+    fn request_about(&self, cx: &mut Context<Self>) {
+        let first = self.state.update(cx, |state, _| {
+            !std::mem::replace(&mut state.about.requested, true)
+        });
+        if first && let Err(error) = self._bridge.load_about(self.version) {
+            log::warn!("acerca de: no se pudo pedir lo de GitHub: {error}");
+        }
     }
 
     fn item(&self, destination: Destination, cx: &mut Context<Self>) -> SidebarMenuItem {
@@ -340,7 +440,9 @@ impl Shell {
         // Ajustes es un elemento de menú igual a los de arriba, con el mismo aspecto, la misma alineación a la izquierda y
         // la misma columna de iconos al plegar; solo va en el pie.
         let settings = AnimatedMenu::new(vec![
+            self.item(Destination::Notifications, cx),
             self.item(Destination::Logs, cx),
+            self.item(Destination::Reports, cx),
             self.item(Destination::Settings, cx),
         ])
         .collapsed(collapsed)
@@ -431,6 +533,8 @@ impl Shell {
                     .child(separator())
                     .child(div().text_color(foreground).child(destination.title())),
             )
+            // La esquina derecha queda para el aviso de una versión nueva.
+            .right(self.update_button.clone())
     }
 }
 
@@ -471,9 +575,17 @@ impl Render for Shell {
                 .size_full()
                 .child(self.widgets.clone())
                 .into_any_element(),
+            Destination::Notifications => div()
+                .size_full()
+                .child(self.notifications.clone())
+                .into_any_element(),
             Destination::Logs => div()
                 .size_full()
                 .child(self.logs.clone())
+                .into_any_element(),
+            Destination::Reports => div()
+                .size_full()
+                .child(self.reports.clone())
                 .into_any_element(),
             Destination::Settings => div()
                 .size_full()
@@ -521,6 +633,7 @@ impl Render for Shell {
         let client_decorated = matches!(window.window_decorations(), Decorations::Client { .. });
         v_flex()
             .size_full()
+            .relative()
             .when(client_decorated, |this| this.child(title_bar()))
             .child(self.status_bar(cx))
             .child(div().flex_1().min_h(px(0.0)).child(body))
@@ -531,6 +644,7 @@ impl Render for Shell {
                     .text_sm()
                     .left(div().w(width_px).child(self.status.clone())),
             )
+            .when_some(self.welcome.clone(), |this, welcome| this.child(welcome))
     }
 }
 

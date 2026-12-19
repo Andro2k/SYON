@@ -30,6 +30,8 @@ mod panic_hook;
 mod paths;
 mod platforms;
 mod redact;
+mod report_pack;
+mod reports;
 mod reward_catalog;
 mod rewards;
 mod settings_loading;
@@ -64,6 +66,7 @@ pub use platforms::{
     CatalogStart, CatalogStartError, PlatformStart, PlatformStartError, PlatformStartWarning,
     required_scopes,
 };
+pub use reports::{ReportDraft, Reports};
 pub use rewards::{LogOverlay, RewardObserver, RewardOutcome, RewardService};
 pub use subscriber::SubscriberStats;
 pub use tts::TtsHandle;

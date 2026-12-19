@@ -1,12 +1,28 @@
-use crate::{arch_check, docs_check};
+use crate::{arch_check, docs_check, notify};
 use std::{
     env,
     path::Path,
     process::{Command, ExitCode},
+    time::Instant,
 };
 
-/// Ejecuta las comprobaciones principales del workspace, en orden y sin ruido de éxito.
-pub fn run(root: &Path, jobs: Option<&str>) -> ExitCode {
+/// Ejecuta las comprobaciones del workspace. Con `announce`, avisa con una notificación del sistema al terminar, sea cual
+/// sea el resultado; que el aviso falle no cambia el código de salida.
+pub fn run(root: &Path, jobs: Option<&str>, announce: bool) -> ExitCode {
+    let started = Instant::now();
+    let success = run_steps(root, jobs);
+    if announce {
+        notify::finished(success, started.elapsed());
+    }
+    if success {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+/// Ejecuta las comprobaciones principales del workspace, en orden y sin ruido de éxito; `true` si todas pasaron.
+fn run_steps(root: &Path, jobs: Option<&str>) -> bool {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let steps = cargo_steps();
     let total = steps.len() + 2;
@@ -33,7 +49,7 @@ pub fn run(root: &Path, jobs: Option<&str>) -> ExitCode {
                     total,
                     cargo_command(step)
                 );
-                return ExitCode::FAILURE;
+                return false;
             }
         };
 
@@ -54,7 +70,7 @@ pub fn run(root: &Path, jobs: Option<&str>) -> ExitCode {
             if !excerpt.is_empty() {
                 eprintln!("{excerpt}");
             }
-            return ExitCode::FAILURE;
+            return false;
         }
 
         println!("verify [{}/{}]: {} correcto", index + 1, total, step.name);
@@ -67,7 +83,7 @@ pub fn run(root: &Path, jobs: Option<&str>) -> ExitCode {
         for problem in doc_problems {
             eprintln!("  {problem}");
         }
-        return ExitCode::FAILURE;
+        return false;
     }
     println!("verify [{docs_index}/{total}]: docs-check correcto");
 
@@ -76,7 +92,7 @@ pub fn run(root: &Path, jobs: Option<&str>) -> ExitCode {
         Ok(members) => members,
         Err(error) => {
             eprintln!("verify [{arch_index}/{total}]: arch-check falló: {error}");
-            return ExitCode::FAILURE;
+            return false;
         }
     };
     let arch_problems = arch_check::check(&members);
@@ -85,10 +101,10 @@ pub fn run(root: &Path, jobs: Option<&str>) -> ExitCode {
         for problem in arch_problems {
             eprintln!("  {problem}");
         }
-        return ExitCode::FAILURE;
+        return false;
     }
     println!("verify [{arch_index}/{total}]: arch-check correcto");
-    ExitCode::SUCCESS
+    true
 }
 
 /// Comandos Cargo que deben completarse antes de los chequeos documentales y arquitectónicos.

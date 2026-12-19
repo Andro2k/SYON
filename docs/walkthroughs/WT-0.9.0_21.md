@@ -1,6 +1,6 @@
 # WT-0.9.0_21 — Pantalla de Recompensas en la interfaz
 
-Agente: Claude-sin-etiqueta. Estado: **parcial**: código escrito y comprobado con `fmt` y `clippy` hasta el final del parche 5; las pruebas y la
+Agente: Claude-B. Estado: **parcial**: código escrito y comprobado con `fmt` y `clippy` hasta el final del parche 5; las pruebas y la
 compilación tras envolver los botones con `pressable` las ejecuta el autor.
 
 ## Contexto

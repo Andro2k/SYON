@@ -410,6 +410,28 @@ mod tests {
     }
 
     #[test]
+    fn la_bienvenida_falta_por_defecto_y_se_lee_y_se_guarda() {
+        let dir = TempDir::new();
+        fs::write(dir.file(), "[ui]\ntheme = \"system\"\n").unwrap();
+        let store = TomlSettingsStore::new(dir.file());
+        let load = store.load().unwrap();
+        assert!(load.warnings.is_empty(), "{:?}", load.warnings);
+        assert!(!load.settings.ui.onboarding_done, "sin la clave, pendiente");
+
+        let mut settings = load.settings;
+        settings.ui.onboarding_done = true;
+        store.save(&settings).unwrap();
+        let text = fs::read_to_string(dir.file()).unwrap();
+        assert!(text.contains("onboarding_done = true"), "{text}");
+        assert!(store.load().unwrap().settings.ui.onboarding_done);
+    }
+
+    #[test]
+    fn una_bienvenida_que_no_es_booleana_descarta_la_seccion_ui() {
+        assert_section_discarded("[ui]\nonboarding_done = \"si\"\n", "ui", "onboarding_done");
+    }
+
+    #[test]
     fn la_seccion_ui_se_guarda_y_se_lee_igual() {
         let dir = TempDir::new();
         let store = TomlSettingsStore::new(dir.file());
@@ -457,11 +479,20 @@ mod tests {
         fs::write(dir.file(), "[ui]\ntheme = \"system\"\n").unwrap();
         let load = TomlSettingsStore::new(dir.file()).load().unwrap();
         assert!(load.settings.ui.check_updates);
+        assert!(!load.settings.ui.auto_install_updates);
+        fs::write(dir.file(), "[ui]\nauto_install_updates = true\n").unwrap();
+        let load = TomlSettingsStore::new(dir.file()).load().unwrap();
+        assert!(load.settings.ui.auto_install_updates);
     }
 
     #[test]
     fn un_valor_invalido_descarta_solo_la_seccion_ui() {
         assert_section_discarded("[ui]\ncheck_updates = 3\n", "ui", "check_updates");
+        assert_section_discarded(
+            "[ui]\nauto_install_updates = \"si\"\n",
+            "ui",
+            "auto_install_updates",
+        );
         assert_section_discarded("[ui]\ntheme = 5\n", "ui", "ui.theme");
         assert_section_discarded(
             "[ui]\nkeep_in_background = \"si\"\n",

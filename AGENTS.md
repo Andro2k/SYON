@@ -47,6 +47,7 @@ crates/
   syon-overlay-http/    adaptador del servidor local de overlays: páginas, medios y WebSocket en 127.0.0.1 (Axum sobre Hyper)
   syon-webhook-reqwest/ adaptador de los webhooks salientes: da formato a la carga (genérica o de Discord), la firma con HMAC-SHA256 y la envía con reqwest
   syon-update-github/   adaptador de actualizaciones: pregunta a GitHub Releases por la última versión publicada
+  syon-report-http/     adaptador del envío de reportes (diseño 019): POST JSON a la función de Netlify, que los reenvía a Discord
   syon-assets-http/     adaptador de las imágenes de emotes: las baja del CDN de Kick y Twitch con reqwest y las guarda en ~/.SYON/cache/emotes
   syon-engine/          ensambla todo: bus, rutas, logging, runtime, conectores; corre sin interfaz
   syon-ui/              interfaz gráfica con GPUI Kit (F9): pantallas de la aplicación sobre el engine
@@ -135,6 +136,7 @@ completa y enseña qué crates dependientes se rompen.
 **`cargo xtask verify` lo ejecuta el autor, no una IA.** Compila y prueba el workspace entero y gasta mucho tiempo y
 consumo. Una IA no lo lanza salvo que el autor se lo pida en el encargo; en su mensaje final y en el walkthrough lo anota
 como «no ejecutado: lo ejecuta el autor». Las personas sí lo ejecutan antes de aplicar los parches.
+Con `cargo xtask verify --notify` avisa con una notificación del sistema al terminar, bien o mal (PowerShell en Windows, `osascript` en macOS y `notify-send` en Linux); si el aviso falla, la verificación no cambia de resultado. La tarea «xtask verify (con aviso al terminar)» de Zed lo usa.
 
 Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `cargo deny --manifest-path Cargo.toml --all-features --log-level warn check` y `cargo machete .` (ver [docs/deps.md](docs/deps.md)). La CI ejecuta la verificación en Ubuntu y Windows y la auditoría en un job separado.
 

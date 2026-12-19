@@ -501,6 +501,96 @@ pub enum OverlayTheme {
     Minimal,
 }
 
+/// Estilo de las tarjetas de los widgets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OverlayWidgetStyle {
+    /// Tarjeta del color de acento con texto oscuro.
+    #[default]
+    Solid,
+    /// Tarjeta negra con el acento en los detalles.
+    Dark,
+}
+
+impl OverlayWidgetStyle {
+    /// Los dos estilos, en el orden en que se ofrecen.
+    pub const ALL: [Self; 2] = [Self::Solid, Self::Dark];
+
+    /// Texto con el que se guarda y se envía a la página.
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Solid => "solid",
+            Self::Dark => "dark",
+        }
+    }
+}
+
+/// Color de acento de los widgets: uno de una paleta fija, o el del tema.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OverlayAccent {
+    /// El del tema elegido.
+    #[default]
+    Auto,
+    /// Menta.
+    Mint,
+    /// Rojo.
+    Red,
+    /// Naranja.
+    Orange,
+    /// Azul.
+    Blue,
+    /// Violeta.
+    Violet,
+    /// Rosa.
+    Pink,
+    /// Amarillo.
+    Yellow,
+}
+
+impl OverlayAccent {
+    /// Todos los colores, en el orden en que se ofrecen.
+    pub const ALL: [Self; 8] = [
+        Self::Auto,
+        Self::Mint,
+        Self::Red,
+        Self::Orange,
+        Self::Blue,
+        Self::Violet,
+        Self::Pink,
+        Self::Yellow,
+    ];
+
+    /// Texto con el que se guarda.
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Mint => "mint",
+            Self::Red => "red",
+            Self::Orange => "orange",
+            Self::Blue => "blue",
+            Self::Violet => "violet",
+            Self::Pink => "pink",
+            Self::Yellow => "yellow",
+        }
+    }
+
+    /// El color en `#rrggbb`, o `None` para el del tema.
+    #[must_use]
+    pub fn hex(self) -> Option<&'static str> {
+        match self {
+            Self::Auto => None,
+            Self::Mint => Some("#6ee7b7"),
+            Self::Red => Some("#ff3b1f"),
+            Self::Orange => Some("#ff8a14"),
+            Self::Blue => Some("#6cc4ff"),
+            Self::Violet => Some("#d98bff"),
+            Self::Pink => Some("#ff6fc4"),
+            Self::Yellow => Some("#f5c542"),
+        }
+    }
+}
+
 /// Apariencia por defecto; cada URL puede cambiarla con `?theme=` y `?size=`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OverlayAppearanceSettings {
@@ -508,6 +598,10 @@ pub struct OverlayAppearanceSettings {
     pub theme: OverlayTheme,
     /// Tamaño en porcentaje, de 25 a 200.
     pub size: u16,
+    /// Estilo de las tarjetas de los widgets.
+    pub widget_style: OverlayWidgetStyle,
+    /// Color de acento de los widgets.
+    pub accent: OverlayAccent,
 }
 
 impl Default for OverlayAppearanceSettings {
@@ -515,6 +609,8 @@ impl Default for OverlayAppearanceSettings {
         Self {
             theme: OverlayTheme::Dark,
             size: 100,
+            widget_style: OverlayWidgetStyle::Solid,
+            accent: OverlayAccent::Auto,
         }
     }
 }

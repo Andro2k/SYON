@@ -79,4 +79,4 @@ Las decisiones están en [ADR-0045](../adr/0045-conexion-por-plataforma-y-recone
 
 ## Firma
 
-Firmado: Claude-sin-etiqueta · 2026-12-10 · base 846afd9 · parches 0001 a 0007 · concluido
+Firmado: Claude-B · 2026-12-10 · base 846afd9 · parches 0001 a 0007 · concluido

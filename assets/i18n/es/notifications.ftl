@@ -47,3 +47,20 @@ toast-mapping-deleted-message = Se quitó la asociación de «{ $title }» en { 
 
 toast-update-title = Hay una versión nueva
 toast-update-message = SYON { $version } está disponible. Instálala desde Ajustes → Acerca de.
+toast-updating-title = Actualizando SYON
+toast-updating-message = Descargando la nueva versión. SYON se cerrará y volverá a abrirse al terminar.
+toast-update-failed-title = No se pudo actualizar
+toast-update-failed-message = { $error }
+
+# Pantalla de notificaciones: el historial de avisos de la sesión.
+notifications-title = Notificaciones
+notifications-lead = Aquí quedan los avisos de esta sesión por si no llegaste a verlos. Se vacían al cerrar SYON.
+notifications-count = Avisos guardados: { $count }
+notifications-clear = Vaciar todas
+notifications-dismiss = Quitar
+notifications-empty-title = No hay notificaciones
+notifications-empty-lead = Cuando llegue un aviso (seguidores, suscripciones, canjes…) lo verás aquí aunque se haya cerrado solo.
+notifications-age-now = Ahora mismo
+notifications-age-minutes = Hace { $count } min
+notifications-age-hours = Hace { $count } h
+notifications-age-days = Hace { $count } d

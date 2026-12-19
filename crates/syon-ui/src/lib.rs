@@ -14,12 +14,14 @@ mod badge;
 pub mod bridge;
 mod i18n;
 pub mod models;
+pub mod notification_log;
 mod press;
 mod router;
 mod shell;
 mod status;
 pub mod toasts;
 mod tray;
+mod update_button;
 mod views;
 pub mod webhook_admin;
 

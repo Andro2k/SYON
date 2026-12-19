@@ -10,12 +10,15 @@ pub(crate) mod dashboard;
 mod layout;
 pub(crate) mod logs;
 pub(crate) mod music;
+pub(crate) mod notifications;
 pub(crate) mod panel;
 mod playlist;
+pub(crate) mod reports;
 pub(crate) mod rewards;
 pub(crate) mod settings;
 pub(crate) mod voice;
 pub(crate) mod webhooks;
+pub(crate) mod welcome;
 pub(crate) mod widgets;
 
 use gpui_kit::{Div, Styled as _, div, px};

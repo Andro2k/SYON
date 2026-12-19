@@ -14,6 +14,7 @@ mod chat_content;
 mod chat_sender;
 mod command_names;
 mod command_rules;
+mod contributors;
 mod cover_store;
 mod credential_store;
 mod event_sink;
@@ -25,6 +26,7 @@ mod music_source;
 mod music_store;
 mod overlay;
 mod platform_connector;
+mod report;
 mod reward_admin;
 mod reward_catalog;
 mod rewards;
@@ -56,6 +58,7 @@ pub use chat_content::{ChatSegment, emote_image_url, split_message};
 pub use chat_sender::{ChatSender, ChatText, MAX_CHAT_LENGTH, SendError, SendFuture, SentMessage};
 pub use command_names::resolve_command_names;
 pub use command_rules::{MAX_COMMAND_COOLDOWN_SECONDS, check_command, check_commands};
+pub use contributors::{Contributor, ContributorAvatar, ContributorSource, ContributorsFuture};
 pub use cover_store::{CoverStore, cover_download_url, is_trusted_cover_url};
 pub use credential_store::{CredentialError, CredentialStore, Credentials};
 pub use event_sink::EventSink;
@@ -63,8 +66,8 @@ pub use gif::{GifConfig, GifError, GifFuture, GifRating, GifSearch, giphy_link_i
 pub use image_store::{EmoteImage, ImageError, ImageFuture, ImageStore, MAX_IMAGE_BYTES};
 pub use music::{
     EnqueueError, HISTORY_LIMIT, HistoryEntry, MAX_QUERY_CHARS, MusicLimits, MusicQuery,
-    MusicQueue, PlayOutcome, QueryError, QueueEntry, Requester, Track, VIDEO_ID_LEN, VideoId,
-    classify_music_query,
+    MusicQueue, PlayOutcome, QueryError, QueueEntry, RepeatMode, Requester, Track, VIDEO_ID_LEN,
+    VideoId, classify_music_query,
 };
 pub use music_player::{MAX_VOLUME, MusicPlayFuture, MusicPlayer, MusicPlayerError, TrackAudio};
 pub use music_source::{TrackSource, TrackSourceError, TrackSourceFuture};
@@ -76,6 +79,10 @@ pub use overlay::{
     NowPlaying, OverlayChatLine, OverlayEvent, OverlayPublisher, OverlayToken, OverlayTokenError,
 };
 pub use platform_connector::{ConnectionStatus, PlatformConnector};
+pub use report::{
+    MAX_REPORT_BYTES, MAX_REPORT_CONTACT_CHARS, MAX_REPORT_DESCRIPTION_CHARS, MAX_REPORT_IMAGES,
+    Report, ReportError, ReportFile, ReportFuture, ReportKind, ReportSink,
+};
 pub use reward_admin::{
     Added, AdminError, AdminNote, DurationChange, Edited, MappingEdit, NewMapping, add_mapping,
     edit_mapping, load_editable, remove_mapping,
@@ -92,11 +99,12 @@ pub use rewards::{
 };
 pub use settings::{
     ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel, LoggingSettings,
-    MinimumChatRole, MusicCommandNames, MusicSettings, OverlayAppearanceSettings, OverlayChatFlow,
-    OverlayChatSettings, OverlayChattersSettings, OverlayComboSettings, OverlayExplosionSettings,
-    OverlayMusicLayout, OverlayMusicSettings, OverlaySettings, OverlayTheme,
-    OverlayWidgetsSettings, SCHEMA_VERSION, Settings, TtsAudioSettings, TtsEngineKind, TtsSettings,
-    TtsSupertonicSettings, TtsVoiceChoice, TwitchSettings,
+    MinimumChatRole, MusicCommandNames, MusicSettings, OverlayAccent, OverlayAppearanceSettings,
+    OverlayChatFlow, OverlayChatSettings, OverlayChattersSettings, OverlayComboSettings,
+    OverlayExplosionSettings, OverlayMusicLayout, OverlayMusicSettings, OverlaySettings,
+    OverlayTheme, OverlayWidgetStyle, OverlayWidgetsSettings, SCHEMA_VERSION, Settings,
+    TtsAudioSettings, TtsEngineKind, TtsSettings, TtsSupertonicSettings, TtsVoiceChoice,
+    TwitchSettings,
 };
 pub use settings_store::{SettingsError, SettingsLoad, SettingsStore};
 pub use system_voice::{SharedVoiceChoice, SystemVoice};
@@ -106,8 +114,8 @@ pub use tts::{
 };
 pub use ui_settings::UiSettings;
 pub use update::{
-    DownloadError, DownloadFuture, Release, UpdateDownloader, UpdateError, UpdateFuture,
-    UpdateSource, UpdateStatus, Version,
+    DownloadError, DownloadFuture, NotesFuture, Release, UpdateDownloader, UpdateError,
+    UpdateFuture, UpdateSource, UpdateStatus, Version,
 };
 pub use voice::{VoiceEntry, VoiceGender};
 pub use webhooks::{

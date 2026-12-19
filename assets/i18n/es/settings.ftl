@@ -77,3 +77,23 @@ settings-update-downloading = Descargando y comprobando…
 settings-update-installing = Abriendo el instalador…
 settings-check-updates-title = Buscar actualizaciones al abrir
 settings-check-updates-description = Al abrir SYON se comprueba si hay una versión nueva y se avisa. Instalarla siempre lo decides tú.
+settings-auto-install-title = Instalar actualizaciones automáticamente
+settings-auto-install-description = Al abrir SYON, si hay una versión nueva se instala sin preguntar y SYON se reinicia. Solo en Windows y con «Buscar actualizaciones al abrir» activo.
+settings-about-updates-group = Actualizaciones
+settings-about-notes-group = Novedades
+settings-about-notes-new = Novedades de la versión { $version }
+settings-about-notes-current = Versión instalada ({ $version })
+settings-about-notes-loading = Cargando las notas de la versión…
+settings-about-notes-empty = Esta versión no trae notas.
+settings-about-notes-failed = No se pudieron cargar las notas. Comprueba tu conexión.
+settings-about-contributors-group = Hecho con ♥ por
+settings-about-contributors-loading = Cargando…
+settings-about-contributors-empty = Todavía no hay colaboradores que mostrar.
+settings-about-contributors-failed = No se pudo cargar quién contribuye. Comprueba tu conexión.
+settings-about-copyright = Copyright © 2026 Contribuidores de SYON. SYON se distribuye sin ninguna garantía. Es software libre y puedes redistribuirlo según los términos de la Licencia Pública General de GNU, versión 3 o posterior.
+
+# Bienvenida
+settings-welcome-group = Bienvenida
+settings-welcome-title = Volver a ver la bienvenida
+settings-welcome-description = Muestra otra vez el menú de primeros pasos: tema, cuentas y objetivos.
+settings-welcome-button = Ver ahora
