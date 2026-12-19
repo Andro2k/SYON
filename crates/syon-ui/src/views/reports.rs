@@ -641,7 +641,7 @@ mod tests {
     #[test]
     fn la_descripcion_no_pasa_del_maximo_ni_parte_un_caracter() {
         let text = with_log_line("", "ñ:", "ááááá", 5);
-        assert_eq!(text, "ñ:\nááá");
+        assert_eq!(text, "ñ:\náá");
         assert_eq!(text.chars().count(), 5);
     }
 
