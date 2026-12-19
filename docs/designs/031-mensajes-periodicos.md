@@ -11,7 +11,8 @@ muestra trae tres, cada uno con un solo mensaje y un intervalo de 15 a 25 minuto
 [diseño 030](030-importar-configuracion-de-minikick.md) decidió importarlos, así que hay que crearlos primero.
 
 El autor lo aceptó el 2026-12-19 y precisó el alcance: un temporizador solo tiene que enviar un mensaje cada cierto
-tiempo, indicando en qué plataforma, sin necesitar la categoría ni el título del directo (D3 y D8).
+tiempo, indicando en qué plataforma, sin necesitar la categoría ni el título del directo (D3 y D8). Ese mismo día
+acotó D1: hasta 5 mensajes por temporizador y hasta 10 temporizadores.
 
 Cada temporizador de MiniKick tiene nombre, mensajes, activo, `interval_online` y `interval_offline` (minutos con el
 canal en directo y sin él; vacío no envía), `chat_lines` (líneas de chat mínimas desde el último envío), `keywords`,
@@ -20,9 +21,9 @@ directo ni su categoría**: no consulta ese dato a Kick ni a Twitch.
 
 ## Decisiones
 
-- **D1. Modelo.** Un temporizador tiene nombre (único), de 1 a 10 mensajes de hasta 500 caracteres, intervalo en minutos
+- **D1. Modelo.** Un temporizador tiene nombre (único), de 1 a 5 mensajes de hasta 500 caracteres, intervalo en minutos
   (de 1 a 1 440), líneas de chat mínimas (de 0 a 1 000; 0 no exige), las plataformas donde envía (Kick, Twitch o las dos;
-  al menos una, por defecto las dos) y si está activo. Hasta 20 temporizadores.
+  al menos una, por defecto las dos) y si está activo. Hasta 10 temporizadores.
 - **D2. Cuándo envía.** Un temporizador activo envía cuando pasó su intervalo desde el último envío y, si exige líneas,
   llegaron al menos esas desde entonces. Las líneas son los mensajes de personas en las plataformas del temporizador, sin
   contar los de SYON. El primer envío es un intervalo completo después de arrancar SYON, nunca al arrancar. Una plataforma
