@@ -2,7 +2,7 @@
 //! (diseño 001, sección 10; [AGENTS.md](../../AGENTS.md)). Lee `cargo metadata` y comprueba las
 //! reglas de la tabla [`RULES`].
 
-use crate::json::{self, Json};
+use serde::Deserialize;
 use std::{collections::BTreeMap, path::Path, process::Command};
 
 /// Papel de un crate del workspace en la arquitectura.
@@ -149,56 +149,57 @@ pub fn load_members(root: &Path) -> Result<Vec<Member>, String> {
     members_from_metadata(&text)
 }
 
+#[derive(Deserialize)]
+struct Metadata {
+    packages: Vec<MetadataPackage>,
+}
+
+#[derive(Deserialize)]
+struct MetadataPackage {
+    name: String,
+    dependencies: Vec<MetadataDep>,
+}
+
+#[derive(Deserialize)]
+struct MetadataDep {
+    name: String,
+    #[serde(default)]
+    kind: Option<String>,
+}
+
 /// Extrae los crates del workspace de la salida de `cargo metadata --no-deps`.
 pub fn members_from_metadata(text: &str) -> Result<Vec<Member>, String> {
-    let metadata = json::parse(text)?;
-    let packages = metadata
-        .get("packages")
-        .and_then(Json::as_array)
-        .ok_or("cargo metadata no trae `packages`")?;
-    let names: Vec<&str> = packages
-        .iter()
-        .filter_map(|p| p.get("name").and_then(Json::as_str))
-        .collect();
+    let metadata: Metadata =
+        serde_json::from_str(text).map_err(|error| format!("cargo metadata inválido: {error}"))?;
+    let names: Vec<String> = metadata.packages.iter().map(|p| p.name.clone()).collect();
     let mut members = BTreeMap::new();
-    for package in packages {
-        let name = package
-            .get("name")
-            .and_then(Json::as_str)
-            .ok_or("un paquete sin nombre")?;
+    for package in metadata.packages {
         let deps = package
-            .get("dependencies")
-            .and_then(Json::as_array)
-            .ok_or_else(|| format!("el paquete `{name}` no trae `dependencies`"))?
-            .iter()
-            .map(|dep| dependency(dep, &names))
-            .collect::<Result<Vec<_>, _>>()?;
+            .dependencies
+            .into_iter()
+            .map(|dep| {
+                let in_workspace = names.contains(&dep.name);
+                // Una dependencia de un crate del workspace sin papel se trata como externa; el
+                // propio crate ya se rechaza por no tener papel.
+                let role = in_workspace.then(|| role_of(&dep.name)).flatten();
+                Dep {
+                    name: dep.name,
+                    kind: dep.kind.unwrap_or_else(|| "normal".to_owned()),
+                    role,
+                }
+            })
+            .collect();
+        let role = role_of(&package.name);
         members.insert(
-            name.to_owned(),
+            package.name.clone(),
             Member {
-                name: name.to_owned(),
-                role: role_of(name),
+                name: package.name,
+                role,
                 deps,
             },
         );
     }
     Ok(members.into_values().collect())
-}
-
-fn dependency(dep: &Json, workspace_names: &[&str]) -> Result<Dep, String> {
-    let name = dep
-        .get("name")
-        .and_then(Json::as_str)
-        .ok_or("una dependencia sin nombre")?;
-    let kind = dep.get("kind").and_then(Json::as_str).unwrap_or("normal");
-    let in_workspace = workspace_names.contains(&name);
-    Ok(Dep {
-        name: name.to_owned(),
-        kind: kind.to_owned(),
-        // Una dependencia de un crate del workspace sin papel se trata como externa; el propio
-        // crate ya se rechaza por no tener papel.
-        role: in_workspace.then(|| role_of(name)).flatten(),
-    })
 }
 
 #[cfg(test)]
@@ -257,7 +258,8 @@ mod tests {
             .iter()
             .map(|p| {
                 p.strip_prefix("regla ")
-                    .and_then(|r| r[..1].parse().ok())
+                    .and_then(|r| r.split_whitespace().next())
+                    .and_then(|n| n.parse().ok())
                     .unwrap_or(0)
             })
             .collect()
@@ -401,23 +403,13 @@ mod tests {
             "syon-music-spotify",
             "syon-webhook-http",
             "syon-report-http",
+            "syon-overlay-http",
+            "syon-assets-http",
         ] {
             assert_eq!(role_of(name), Some(Role::Adapter), "{name}");
         }
         assert_eq!(role_of("syon-storage"), None);
         assert_eq!(role_of("otra-cosa"), None);
-    }
-
-    /// El servidor de overlays (F6, diseño 009) es un adaptador: `syon-overlay-http`.
-    #[test]
-    fn role_of_recognizes_overlay_adapter() {
-        assert_eq!(role_of("syon-overlay-http"), Some(Role::Adapter));
-    }
-
-    /// El almacén de imágenes de emotes (P83, ADR-0042) es un adaptador: `syon-assets-http`.
-    #[test]
-    fn role_of_recognizes_assets_adapter() {
-        assert_eq!(role_of("syon-assets-http"), Some(Role::Adapter));
     }
 
     #[test]

@@ -46,7 +46,10 @@ fn check_adr_index(root: &Path, problems: &mut Vec<String>) {
         let name = entry.file_name().to_string_lossy().into_owned();
         let is_adr = name.ends_with(".md")
             && !name.starts_with("0000-")
-            && name[..4].bytes().all(|b| b.is_ascii_digit());
+            && name
+                .as_bytes()
+                .get(..4)
+                .is_some_and(|prefix| prefix.iter().all(u8::is_ascii_digit));
         if is_adr && !index.contains(&name) {
             problems.push(format!("el ADR {name} no está en docs/adr/README.md"));
         }
@@ -184,7 +187,8 @@ fn extract_links(text: &str) -> Vec<String> {
         if in_fence {
             continue;
         }
-        let mut rest = line;
+        let cleaned = strip_inline_code(line);
+        let mut rest = cleaned.as_str();
         while let Some(start) = rest.find("](") {
             let after = &rest[start + 2..];
             let Some(end) = after.find(')') else { break };
@@ -200,20 +204,83 @@ fn extract_links(text: &str) -> Vec<String> {
     links
 }
 
+/// Quita tramos de código en línea (`` `...` `` o `` ``...`` ``) para ignorar enlaces de ejemplo.
+fn strip_inline_code(line: &str) -> String {
+    let bytes = line.as_bytes();
+    let mut out = String::with_capacity(line.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'`' {
+            let start = i;
+            while i < bytes.len() && bytes[i] == b'`' {
+                i += 1;
+            }
+            let tick_len = i - start;
+            if let Some(close_rel) = find_closing_ticks(&bytes[i..], tick_len) {
+                i += close_rel + tick_len;
+            } else {
+                out.push_str(&line[start..i]);
+            }
+        } else {
+            let Some(ch) = line[i..].chars().next() else {
+                break;
+            };
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+fn find_closing_ticks(bytes: &[u8], tick_len: usize) -> Option<usize> {
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'`' {
+            let start = i;
+            while i < bytes.len() && bytes[i] == b'`' {
+                i += 1;
+            }
+            if i - start == tick_len {
+                return Some(start);
+            }
+        } else {
+            i += 1;
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
 
-    fn temp_root() -> PathBuf {
+    struct TempDir(PathBuf);
+
+    impl std::ops::Deref for TempDir {
+        type Target = Path;
+
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn temp_root() -> TempDir {
         static N: AtomicU32 = AtomicU32::new(0);
         let dir = std::env::temp_dir().join(format!(
             "syon_docs_check_{}_{}",
             std::process::id(),
             N.fetch_add(1, Ordering::Relaxed)
         ));
+        let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        dir
+        TempDir(dir)
     }
 
     fn write(root: &Path, rel: &str, text: &str) {
@@ -224,8 +291,8 @@ mod tests {
 
     #[test]
     fn extrae_solo_enlaces_relativos() {
-        let text = "[a](x.md) [b](https://e.com) [c](#ancla) [d](y.md#sec)\n```\n[e](z.md)\n```";
-        assert_eq!(extract_links(text), ["x.md", "y.md"]);
+        let text = "[a](x.md) [b](https://e.com) [c](#ancla) [d](y.md#sec) `[f](w.md)` [`g`](g.md)\n```\n[e](z.md)\n```";
+        assert_eq!(extract_links(text), ["x.md", "y.md", "g.md"]);
     }
 
     #[test]
