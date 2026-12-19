@@ -1,0 +1,20 @@
+[package]
+name = "syon-report-http"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Adaptador del envío de reportes de SYON: un POST JSON a la función de Netlify que los reenvía a Discord"
+
+[dependencies]
+syon-app.workspace = true
+base64.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "net", "io-util"] }
+
+[lints]
+workspace = true

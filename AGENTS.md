@@ -47,6 +47,7 @@ crates/
   syon-overlay-http/    adaptador del servidor local de overlays: páginas, medios y WebSocket en 127.0.0.1 (Axum sobre Hyper)
   syon-webhook-reqwest/ adaptador de los webhooks salientes: da formato a la carga (genérica o de Discord), la firma con HMAC-SHA256 y la envía con reqwest
   syon-update-github/   adaptador de actualizaciones: pregunta a GitHub Releases por la última versión publicada
+  syon-report-http/     adaptador del envío de reportes (diseño 019): POST JSON a la función de Netlify, que los reenvía a Discord
   syon-assets-http/     adaptador de las imágenes de emotes: las baja del CDN de Kick y Twitch con reqwest y las guarda en ~/.SYON/cache/emotes
   syon-engine/          ensambla todo: bus, rutas, logging, runtime, conectores; corre sin interfaz
   syon-ui/              interfaz gráfica con GPUI Kit (F9): pantallas de la aplicación sobre el engine

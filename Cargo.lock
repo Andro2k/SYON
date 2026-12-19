@@ -8418,6 +8418,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "syon-report-http"
+version = "0.10.1"
+dependencies = [
+ "base64 0.23.1",
+ "reqwest 0.13.5",
+ "serde_json",
+ "syon-app",
+ "tokio",
+]
+
+[[package]]
 name = "syon-storage-credentials"
 version = "0.10.1"
 dependencies = [
