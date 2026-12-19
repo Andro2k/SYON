@@ -58,4 +58,4 @@ Solo `syon-ui` y los textos:
 
 ## Firma
 
-Firmado: Claude-sin-etiqueta · 2026-12-09 · base 5fef966 · parches 0001 a 0004 · concluido
+Firmado: Claude-B · 2026-12-09 · base 5fef966 · parches 0001 a 0004 · concluido

@@ -66,4 +66,4 @@ cierre.
 
 ## Firma
 
-Firmado: Claude-sin-etiqueta · 2026-12-19 · base a0a38e5 · parches 0001 a 0004 · parcial: falta el botón «Reportar» del Registro (P131) y probar el envío real y compilar (P132)
+Firmado: Claude-B · 2026-12-19 · base a0a38e5 · parches 0001 a 0004 · parcial: falta el botón «Reportar» del Registro (P131) y probar el envío real y compilar (P132)

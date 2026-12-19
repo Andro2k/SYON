@@ -56,4 +56,4 @@ Solo `syon-ui` y los textos, más una línea en el binario:
 
 ## Firma
 
-Firmado: Claude-sin-etiqueta · 2026-12-11 · base 5cd2fa1 · parches 0001 a 0003 · concluido
+Firmado: Claude-B · 2026-12-11 · base 5cd2fa1 · parches 0001 a 0003 · concluido

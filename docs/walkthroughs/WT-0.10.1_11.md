@@ -62,4 +62,4 @@ cierre.
 
 ## Firma
 
-Firmado: Claude-sin-etiqueta · 2026-12-18 · base 10b7231 · parches 0001 a 0005 · parcial: falta el adaptador de envío, la función de Netlify y el botón «Reportar» del Registro (P127) y compilar y probar (P128)
+Firmado: Claude-B · 2026-12-18 · base 10b7231 · parches 0001 a 0005 · parcial: falta el adaptador de envío, la función de Netlify y el botón «Reportar» del Registro (P127) y compilar y probar (P128)
