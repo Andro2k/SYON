@@ -33,6 +33,7 @@ mod rewards;
 mod settings;
 mod settings_store;
 mod system_voice;
+mod timers;
 mod tts;
 mod ui_settings;
 mod update;
@@ -108,6 +109,11 @@ pub use settings::{
 };
 pub use settings_store::{SettingsError, SettingsLoad, SettingsStore};
 pub use system_voice::{SharedVoiceChoice, SystemVoice};
+pub use timers::{
+    ChatTimer, MAX_TIMER_INTERVAL_MINUTES, MAX_TIMER_LINES, MAX_TIMER_MESSAGES,
+    MAX_TIMER_NAME_CHARS, MAX_TIMERS, MIN_TIMER_INTERVAL_MINUTES, TIMER_RETRY_AFTER, TimerClock,
+    TimerError, validate_timers,
+};
 pub use tts::{
     AudioClip, AudioPlayer, MAX_SPEECH_CHARS, PlayError, PlayFuture, SpeechText, SynthFuture,
     TtsEngine, TtsError,
