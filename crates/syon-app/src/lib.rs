@@ -20,6 +20,7 @@ mod credential_store;
 mod event_sink;
 mod gif;
 mod image_store;
+mod import;
 mod music;
 mod music_player;
 mod music_source;
@@ -65,6 +66,10 @@ pub use credential_store::{CredentialError, CredentialStore, Credentials};
 pub use event_sink::EventSink;
 pub use gif::{GifConfig, GifError, GifFuture, GifRating, GifSearch, giphy_link_id};
 pub use image_store::{EmoteImage, ImageError, ImageFuture, ImageStore, MAX_IMAGE_BYTES};
+pub use import::{
+    ImportCategory, ImportIssue, ImportIssueKind, ImportOptions, ImportOutcome, ImportPlan,
+    LeftOut, LeftOutKind, Tally, apply_import, preview_import, roles_from_minimum,
+};
 pub use music::{
     EnqueueError, HISTORY_LIMIT, HistoryEntry, MAX_QUERY_CHARS, MusicLimits, MusicQuery,
     MusicQueue, PlayOutcome, QueryError, QueueEntry, RepeatMode, Requester, Track, VIDEO_ID_LEN,
