@@ -1,8 +1,8 @@
 //! `cargo xtask sync-sherpa`: sincroniza la versión y los SHA-256 de `sherpa-onnx`
-//! desde `Cargo.toml` hacia `.github/workflows/ci.yml`, `xtask/src/tts_bundle.rs`
-//! y `docs/tts-package-manifest.example.json`.
+//! desde `Cargo.toml` hacia `.github/workflows/ci.yml`, `.github/workflows/release.yml`,
+//! `xtask/src/tts_bundle.rs` y `docs/tts-package-manifest.example.json`.
 
-use crate::tts_bundle::sha256_hex;
+use crate::tts_bundle::sha256_file;
 use std::{
     env, fs,
     path::{Path, PathBuf},
@@ -16,7 +16,7 @@ pub fn run(root: &Path) -> ExitCode {
     match sync(root) {
         Ok(version) => {
             println!(
-                "sync-sherpa: ci.yml, tts_bundle.rs y tts-package-manifest.example.json actualizados a v{version}"
+                "sync-sherpa: ci.yml, release.yml, tts_bundle.rs y tts-package-manifest.example.json actualizados a v{version}"
             );
             ExitCode::SUCCESS
         }
@@ -37,22 +37,29 @@ fn sync(root: &Path) -> Result<String, String> {
     let win_sha = fetch_and_hash(&version, WIN_PLATFORM)?;
 
     let ci_path = root.join(".github/workflows/ci.yml");
+    let release_path = root.join(".github/workflows/release.yml");
+    let bundle_path = root.join("xtask/src/tts_bundle.rs");
+    let example_path = root.join("docs/tts-package-manifest.example.json");
+
     let ci_raw =
         fs::read_to_string(&ci_path).map_err(|e| format!("no se pudo leer ci.yml: {e}"))?;
-    let ci_updated = update_ci_yml(&ci_raw, &version, &linux_sha, &win_sha)?;
-    fs::write(&ci_path, ci_updated).map_err(|e| format!("no se pudo escribir ci.yml: {e}"))?;
-
-    let bundle_path = root.join("xtask/src/tts_bundle.rs");
+    let release_raw = fs::read_to_string(&release_path)
+        .map_err(|e| format!("no se pudo leer release.yml: {e}"))?;
     let bundle_raw = fs::read_to_string(&bundle_path)
         .map_err(|e| format!("no se pudo leer tts_bundle.rs: {e}"))?;
-    let bundle_updated = update_tts_bundle(&bundle_raw, &version)?;
-    fs::write(&bundle_path, bundle_updated)
-        .map_err(|e| format!("no se pudo escribir tts_bundle.rs: {e}"))?;
-
-    let example_path = root.join("docs/tts-package-manifest.example.json");
     let example_raw = fs::read_to_string(&example_path)
         .map_err(|e| format!("no se pudo leer tts-package-manifest.example.json: {e}"))?;
+
+    let ci_updated = update_ci_yml(&ci_raw, &version, &linux_sha, &win_sha)?;
+    let release_updated = update_release_yml(&release_raw, &version, &win_sha)?;
+    let bundle_updated = update_tts_bundle(&bundle_raw, &version)?;
     let example_updated = update_example_manifest(&example_raw, &version)?;
+
+    fs::write(&ci_path, ci_updated).map_err(|e| format!("no se pudo escribir ci.yml: {e}"))?;
+    fs::write(&release_path, release_updated)
+        .map_err(|e| format!("no se pudo escribir release.yml: {e}"))?;
+    fs::write(&bundle_path, bundle_updated)
+        .map_err(|e| format!("no se pudo escribir tts_bundle.rs: {e}"))?;
     fs::write(&example_path, example_updated)
         .map_err(|e| format!("no se pudo escribir tts-package-manifest.example.json: {e}"))?;
 
@@ -83,9 +90,9 @@ fn fetch_and_hash(version: &str, platform: &str) -> Result<String, String> {
         return Err(format!("falló la descarga de {url}"));
     }
 
-    let bytes = fs::read(&temp_path).map_err(|e| format!("no se pudo leer {file_name}: {e}"));
+    let hash = sha256_file(&temp_path).map_err(|e| format!("no se pudo leer {file_name}: {e}"));
     let _ = fs::remove_file(&temp_path);
-    Ok(sha256_hex(&bytes?))
+    hash
 }
 
 fn extract_sherpa_version(cargo_toml: &str) -> Result<String, String> {
@@ -155,13 +162,41 @@ fn update_ci_yml(
     Ok(join_lines(out, content.ends_with('\n')))
 }
 
+fn update_release_yml(content: &str, version: &str, win_sha: &str) -> Result<String, String> {
+    let mut out = Vec::new();
+    let mut updated_version = false;
+    let mut updated_sha = false;
+
+    for line in content.lines() {
+        let trimmed = line.trim_start();
+        let indent = &line[..line.len() - trimmed.len()];
+        if trimmed.starts_with("SHERPA_ONNX_VERSION:") {
+            out.push(format!("{indent}SHERPA_ONNX_VERSION: \"{version}\""));
+            updated_version = true;
+        } else if trimmed.starts_with("SHERPA_SHA256:") {
+            out.push(format!("{indent}SHERPA_SHA256: {win_sha}"));
+            updated_sha = true;
+        } else {
+            out.push(line.to_owned());
+        }
+    }
+
+    if !(updated_version && updated_sha) {
+        return Err("no se encontraron todos los campos esperados en release.yml".to_owned());
+    }
+
+    Ok(join_lines(out, content.ends_with('\n')))
+}
+
 fn update_tts_bundle(content: &str, version: &str) -> Result<String, String> {
     let mut out = Vec::new();
     let mut updated = false;
 
     for line in content.lines() {
-        if line.trim_start().starts_with("const SHERPA_ONNX: &str =") {
-            out.push(format!("const SHERPA_ONNX: &str = \"{version}\";"));
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("const SHERPA_ONNX: &str =") {
+            let indent = &line[..line.len() - trimmed.len()];
+            out.push(format!("{indent}const SHERPA_ONNX: &str = \"{version}\";"));
             updated = true;
         } else {
             out.push(line.to_owned());
@@ -225,6 +260,11 @@ mod tests {
         assert!(updated_ci.contains("SHERPA_ONNX_VERSION: \"2.0.4\""));
         assert!(updated_ci.contains("sherpa_sha256: 111"));
         assert!(updated_ci.contains("sherpa_sha256: 222"));
+
+        let release = "env:\n  SHERPA_ONNX_VERSION: \"2.0.3\"\n  SHERPA_SHA256: bbb\n";
+        let updated_release = update_release_yml(release, "2.0.4", "222").unwrap();
+        assert!(updated_release.contains("  SHERPA_ONNX_VERSION: \"2.0.4\""));
+        assert!(updated_release.contains("  SHERPA_SHA256: 222"));
 
         let bundle = "const PACKAGE: &str = \"x\";\nconst SHERPA_ONNX: &str = \"2.0.3\";\n";
         let updated_bundle = update_tts_bundle(bundle, "2.0.4").unwrap();

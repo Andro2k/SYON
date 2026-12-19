@@ -2,7 +2,8 @@ use sha2::{Digest, Sha256};
 use std::{
     fmt::Write,
     fs,
-    path::{Path, PathBuf},
+    io::{self, Read},
+    path::{Component, Path},
 };
 
 /// Nombre del paquete de voz que verifica esta tarea.
@@ -70,33 +71,63 @@ fn check_manifest(manifest: &BundleManifest) -> Result<(), String> {
     Ok(())
 }
 
-/// Comprueba el tamaño y la huella de cada archivo listado.
+/// Comprueba el tamaño y la huella de cada archivo listado sin cargarlo entero en memoria.
 fn verify_files(root: &Path, files: Vec<ManifestFile>) -> Result<(), String> {
     for file in files {
-        let relative = PathBuf::from(file.path);
-        if relative.is_absolute()
-            || relative
+        let relative = Path::new(&file.path);
+        if relative.as_os_str().is_empty()
+            || !relative
                 .components()
-                .any(|component| matches!(component, std::path::Component::ParentDir))
+                .all(|component| matches!(component, Component::Normal(_)))
         {
-            return Err("el manifiesto contiene una ruta no relativa".to_owned());
+            return Err(format!(
+                "el manifiesto contiene una ruta no relativa: {}",
+                file.path
+            ));
         }
         let path = root.join(relative);
-        let bytes = fs::read(&path).map_err(|_| "falta un archivo del paquete TTS".to_owned())?;
-        if bytes.len() as u64 != file.size {
-            return Err("el tamaño de un archivo TTS no coincide".to_owned());
+        let meta = fs::metadata(&path)
+            .map_err(|_| format!("falta el archivo del paquete TTS: {}", file.path))?;
+        if meta.len() != file.size {
+            return Err(format!(
+                "el tamaño del archivo TTS no coincide: {}",
+                file.path
+            ));
         }
-        let actual = sha256_hex(&bytes);
+        let actual = sha256_file(&path)
+            .map_err(|_| format!("no se pudo leer el archivo del paquete TTS: {}", file.path))?;
         if actual != file.sha256.to_lowercase() {
-            return Err("la huella SHA-256 de un archivo TTS no coincide".to_owned());
+            return Err(format!(
+                "la huella SHA-256 del archivo TTS no coincide: {}",
+                file.path
+            ));
         }
     }
     Ok(())
 }
 
 /// Calcula el resumen SHA-256 de `data` en hexadecimal minúscula.
-pub(crate) fn sha256_hex(data: &[u8]) -> String {
-    let digest = Sha256::digest(data);
+#[cfg(test)]
+fn sha256_hex(data: &[u8]) -> String {
+    hex_digest(&Sha256::digest(data))
+}
+
+/// Calcula el resumen SHA-256 de un archivo por bloques, sin cargarlo entero en memoria.
+pub(crate) fn sha256_file(path: &Path) -> io::Result<String> {
+    let mut file = fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let read = file.read(&mut buf)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buf[..read]);
+    }
+    Ok(hex_digest(&hasher.finalize()))
+}
+
+fn hex_digest(digest: &[u8]) -> String {
     digest
         .iter()
         .fold(String::with_capacity(digest.len() * 2), |mut out, byte| {

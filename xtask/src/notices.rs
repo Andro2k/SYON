@@ -142,10 +142,30 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    struct TempDir(std::path::PathBuf);
+
+    impl std::ops::Deref for TempDir {
+        type Target = Path;
+
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
     #[test]
     fn solo_lista_las_dependencias_externas_que_se_ejecutan() {
-        let dir = env::temp_dir().join(format!("syon-notices-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let count = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir =
+            TempDir(env::temp_dir().join(format!("syon-notices-{}-{count}", std::process::id())));
+        let _ = fs::remove_dir_all(&*dir);
+        fs::create_dir_all(&*dir).unwrap();
         fs::write(dir.join("LICENSE-MIT"), "texto de la licencia").unwrap();
         let package = |id: &str, source: Value| {
             json!({"id": id, "name": id, "version": "1.0.0", "license": "MIT", "source": source,
@@ -163,6 +183,5 @@ mod tests {
 
         assert!(text.contains("usada 1.0.0") && text.contains("texto de la licencia"));
         assert!(!text.contains("de-pruebas") && !text.contains("\nsyon 1.0.0"));
-        let _ = fs::remove_dir_all(dir);
     }
 }

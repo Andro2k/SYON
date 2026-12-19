@@ -1,7 +1,6 @@
 //! `cargo xtask package`: prepara los archivos, llama a Inno Setup y escribe `SHA256SUMS` (diseño 020).
 //! No compila SYON: antes hay que ejecutar `cargo build --release -p syon --locked`.
 
-use sha2::{Digest, Sha256};
 use std::{
     env,
     fmt::Write,
@@ -19,7 +18,7 @@ const DEFAULT_ISCC: &str = r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe";
 /// Bibliotecas sin las que la voz no arranca.
 const REQUIRED_DLLS: [&str; 2] = ["sherpa-onnx-c-api.dll", "onnxruntime.dll"];
 /// Release del que el instalador baja el modelo.
-const MODEL_RELEASES: &str = "https://github.com/Andro2k/syon/releases/download/modelo-voz-";
+const MODEL_RELEASES: &str = "https://github.com/Andro2k/SYON/releases/download/modelo-voz-";
 
 #[derive(serde::Deserialize)]
 struct Manifest {
@@ -169,12 +168,10 @@ fn write_checksums(dir: &Path) -> Result<(), String> {
         return Err(format!("no hay instalador en {}", dir.display()));
     }
     for path in files {
-        let bytes = fs::read(&path).map_err(|e| format!("no se pudo leer el instalador: {e}"))?;
-        for byte in Sha256::digest(bytes) {
-            let _ = write!(sums, "{byte:02x}");
-        }
+        let hash = crate::tts_bundle::sha256_file(&path)
+            .map_err(|e| format!("no se pudo leer el instalador: {e}"))?;
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let _ = writeln!(sums, "  {name}");
+        let _ = writeln!(sums, "{hash}  {name}");
     }
     fs::write(dir.join("SHA256SUMS"), sums)
         .map_err(|e| format!("no se pudo escribir SHA256SUMS: {e}"))
@@ -204,11 +201,32 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("..")
     }
 
-    fn temp(name: &str) -> PathBuf {
-        let dir = env::temp_dir().join(format!("syon-package-{name}-{}", std::process::id()));
+    struct TempDir(PathBuf);
+
+    impl std::ops::Deref for TempDir {
+        type Target = Path;
+
+        fn deref(&self) -> &Self::Target {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn temp(name: &str) -> TempDir {
+        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let count = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let dir = env::temp_dir().join(format!(
+            "syon-package-{name}-{}-{count}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        dir
+        TempDir(dir)
     }
 
     #[test]
@@ -267,7 +285,6 @@ mod tests {
         fs::write(dir.join("LICENSE"), b"x").unwrap();
         let error = stage_files(&dir, &dir, &dir, None, &dir.join("stage"));
         assert!(error.is_err());
-        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -279,6 +296,5 @@ mod tests {
             fs::read_to_string(dir.join("SHA256SUMS")).unwrap(),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  a.exe\n"
         );
-        let _ = fs::remove_dir_all(dir);
     }
 }
