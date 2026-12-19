@@ -98,11 +98,15 @@ impl Render for NotificationsView {
         };
         let empty = rows.is_empty();
         let header = h_flex()
+            .w_full()
+            .min_w(px(0.0))
             .items_center()
             .justify_between()
             .gap_3()
             .child(
                 v_flex()
+                    .flex_1()
+                    .min_w(px(0.0))
                     .gap_1()
                     .child(
                         div()
@@ -126,10 +130,12 @@ impl Render for NotificationsView {
                     ),
             )
             .child(
-                Button::new("notifications-clear")
-                    .label(t!("notifications-clear"))
-                    .disabled(empty)
-                    .on_click(cx.listener(|this, _, _, cx| this.clear(cx))),
+                div().flex_none().child(
+                    Button::new("notifications-clear")
+                        .label(t!("notifications-clear"))
+                        .disabled(empty)
+                        .on_click(cx.listener(|this, _, _, cx| this.clear(cx))),
+                ),
             );
         let body = if empty {
             v_flex()

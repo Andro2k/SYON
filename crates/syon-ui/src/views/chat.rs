@@ -888,13 +888,21 @@ impl Render for ChatView {
             .h_full()
             .min_w(px(0.0))
             .child(self.toolbar(cx))
-            .child(div().flex_1().min_h(px(0.0)).map(|area| {
+            .child(div().flex_1().min_h(px(0.0)).min_w(px(0.0)).map(|area| {
                 if empty {
                     area.flex()
                         .items_center()
                         .justify_center()
+                        .overflow_hidden()
+                        .px_4()
                         .text_color(muted)
-                        .child(t!("chat-empty"))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .text_center()
+                                .child(t!("chat-empty")),
+                        )
                 } else {
                     area.child(feed)
                 }
