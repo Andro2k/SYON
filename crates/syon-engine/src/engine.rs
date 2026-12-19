@@ -707,14 +707,16 @@ impl Engine {
         })
     }
 
-    /// Sustituye las reglas generales del chat (prefijo, tiempos y filtros); los comandos de `rules` se ignoran y se
-    /// conservan los del archivo.
+    /// Sustituye las reglas generales del chat (prefijo, tiempos y filtros); los comandos y temporizadores de `rules` se
+    /// ignoran y se conservan los del archivo.
     pub fn save_chat_rules(&mut self, rules: ChatSettings) -> Result<Vec<String>, String> {
         self.save_chat(|chat| {
             let commands = std::mem::take(&mut chat.commands);
+            let timers = std::mem::take(&mut chat.timers);
             let builtins = std::mem::take(&mut chat.builtins);
             *chat = ChatSettings {
                 commands,
+                timers,
                 builtins,
                 ..rules
             };

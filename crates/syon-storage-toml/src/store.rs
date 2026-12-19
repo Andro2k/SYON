@@ -898,6 +898,88 @@ mod tests {
     }
 
     #[test]
+    fn los_temporizadores_se_guardan_y_se_leen_igual() {
+        let dir = TempDir::new();
+        let store = TomlSettingsStore::new(dir.file());
+        let mut settings = Settings::default();
+        settings.chat.timers.push(syon_app::ChatTimer {
+            name: "redes".into(),
+            messages: vec!["sígueme en redes".into(), "usa el código SYON".into()],
+            interval_minutes: 20,
+            min_lines: 5,
+            platforms: vec![Platform::Twitch],
+            enabled: false,
+        });
+        settings.chat.timers.push(syon_app::ChatTimer::new("juego"));
+        settings.chat.timers[1].messages = vec!["hola".into()];
+        store.save(&settings).unwrap();
+        assert!(
+            fs::read_to_string(dir.file())
+                .unwrap()
+                .contains("[[chat.timers]]")
+        );
+        assert_eq!(store.load().unwrap().settings, settings);
+    }
+
+    #[test]
+    fn un_archivo_sin_temporizadores_da_una_lista_vacia_y_no_escribe_la_seccion() {
+        let dir = TempDir::new();
+        let store = TomlSettingsStore::new(dir.file());
+        fs::write(dir.file(), "[chat]\ncommand_cooldown_seconds = 9\n").unwrap();
+        assert!(store.load().unwrap().settings.chat.timers.is_empty());
+        store.save(&Settings::default()).unwrap();
+        assert!(!fs::read_to_string(dir.file()).unwrap().contains("timers"));
+    }
+
+    #[test]
+    fn un_temporizador_sin_plataformas_indicadas_envia_a_las_dos() {
+        let dir = TempDir::new();
+        let store = TomlSettingsStore::new(dir.file());
+        fs::write(
+            dir.file(),
+            "[[chat.timers]]\nname = \"a\"\nmessages = [\"x\"]\ninterval_minutes = 5\n",
+        )
+        .unwrap();
+        let timer = store.load().unwrap().settings.chat.timers.remove(0);
+        assert_eq!(timer.platforms, vec![Platform::Kick, Platform::Twitch]);
+        assert!(timer.enabled);
+        assert_eq!(timer.min_lines, 0);
+    }
+
+    #[test]
+    fn descarta_la_seccion_chat_con_un_temporizador_invalido() {
+        let base = "[[chat.timers]]\nname = \"a\"\nmessages = [\"x\"]\ninterval_minutes = 5\n";
+        for (content, expected) in [
+            (
+                "[[chat.timers]]\nname = \"a\"\nmessages = []\ninterval_minutes = 5\n".to_owned(),
+                "chat.timers.a: necesita al menos un mensaje",
+            ),
+            (
+                "[[chat.timers]]\nname = \"a\"\nmessages = [\"x\"]\ninterval_minutes = 0\n"
+                    .to_owned(),
+                "el intervalo debe estar entre 1 y 1440 minutos",
+            ),
+            (
+                format!("{base}platforms = [\"youtube\"]\n"),
+                "plataforma desconocida youtube",
+            ),
+            (
+                format!("{base}platforms = []\n"),
+                "elige al menos una plataforma",
+            ),
+            (
+                format!(
+                    "{base}[[chat.timers]]\nname = \"A\"\nmessages = [\"y\"]\ninterval_minutes = 5\n"
+                ),
+                "ya hay otro temporizador con ese nombre",
+            ),
+        ] {
+            let settings = assert_section_discarded(&content, "chat", expected);
+            assert_eq!(settings.chat, Default::default(), "{content}");
+        }
+    }
+
+    #[test]
     fn overlay_settings_round_trip() {
         use syon_app::{OverlayTheme, Widget};
         let dir = TempDir::new();
