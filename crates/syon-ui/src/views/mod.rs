@@ -10,6 +10,7 @@ pub(crate) mod dashboard;
 mod layout;
 pub(crate) mod logs;
 pub(crate) mod music;
+pub(crate) mod notifications;
 pub(crate) mod panel;
 mod playlist;
 pub(crate) mod reports;

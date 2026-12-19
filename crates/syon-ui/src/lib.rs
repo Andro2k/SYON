@@ -14,6 +14,7 @@ mod badge;
 pub mod bridge;
 mod i18n;
 pub mod models;
+pub mod notification_log;
 mod press;
 mod router;
 mod shell;

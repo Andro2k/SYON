@@ -19,6 +19,7 @@ use crate::{
         dashboard::DashboardView,
         logs::LogsView,
         music::MusicView,
+        notifications::NotificationsView,
         reports::ReportsView,
         rewards::RewardsView,
         settings::{AppInfo, SettingsView},
@@ -68,6 +69,7 @@ pub(crate) const fn icon(destination: Destination) -> IconName {
         Destination::Music => IconName::Play,
         Destination::Voice => IconName::Mic,
         Destination::Widgets => IconName::LayoutDashboard,
+        Destination::Notifications => IconName::Bell,
         Destination::Logs => IconName::FileText,
         Destination::Reports => IconName::TriangleAlert,
         Destination::Settings => IconName::Settings,
@@ -192,6 +194,7 @@ pub(crate) struct Shell {
     settings: Entity<SettingsView>,
     logs: Entity<LogsView>,
     reports: Entity<ReportsView>,
+    notifications: Entity<NotificationsView>,
     /// Los ajustes de la interfaz que ya se aplicaron (tema, idioma y segundo plano).
     applied_ui: UiSettings,
     /// El menú de bienvenida, mientras se muestra encima de la ventana.
@@ -272,6 +275,7 @@ impl Shell {
             let reports = bridge.reports();
             cx.new(|cx| ReportsView::new(reports, window, cx))
         };
+        let notifications = cx.new(|cx| NotificationsView::new(state.clone(), cx));
         let welcome_credentials = credentials.clone();
         let settings = {
             let bridge = Rc::clone(&bridge);
@@ -300,6 +304,7 @@ impl Shell {
             settings,
             logs,
             reports,
+            notifications,
             applied_ui,
             welcome,
             credentials: welcome_credentials,
@@ -422,6 +427,7 @@ impl Shell {
         // Ajustes es un elemento de menú igual a los de arriba, con el mismo aspecto, la misma alineación a la izquierda y
         // la misma columna de iconos al plegar; solo va en el pie.
         let settings = AnimatedMenu::new(vec![
+            self.item(Destination::Notifications, cx),
             self.item(Destination::Logs, cx),
             self.item(Destination::Reports, cx),
             self.item(Destination::Settings, cx),
@@ -555,6 +561,10 @@ impl Render for Shell {
             Destination::Widgets => div()
                 .size_full()
                 .child(self.widgets.clone())
+                .into_any_element(),
+            Destination::Notifications => div()
+                .size_full()
+                .child(self.notifications.clone())
                 .into_any_element(),
             Destination::Logs => div()
                 .size_full()

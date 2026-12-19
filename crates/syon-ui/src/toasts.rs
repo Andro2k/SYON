@@ -3,8 +3,9 @@
 //! Kit. El texto se resuelve al mostrar el aviso y no al crearlo, para que un cambio de idioma se vea (ADR-0040).
 
 use crate::i18n::t;
+use crate::notification_log::NotificationLog;
 use crate::views::connections::platform_name;
-use std::collections::VecDeque;
+use std::{collections::VecDeque, time::Instant};
 use syon_app::{ChatCommand, RewardMapping};
 use syon_domain::{Event, EventKind, Platform};
 
@@ -320,15 +321,18 @@ impl Toast {
     }
 }
 
-/// Avisos que esperan a que la ventana los recoja. Acotada: si la ventana tarda, se pierden los más antiguos.
+/// Avisos que esperan a que la ventana los recoja. Acotada: si la ventana tarda, se pierden los más antiguos. Cada
+/// aviso que entra también queda en el historial de notificaciones, que no se vacía al recogerlos.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ToastQueue {
     pending: VecDeque<Toast>,
+    log: NotificationLog,
 }
 
 impl ToastQueue {
-    /// Deja un aviso en espera; con la cola llena descarta el más antiguo.
+    /// Deja un aviso en espera y en el historial; con la cola llena descarta el más antiguo de la cola.
     pub fn push(&mut self, toast: Toast) {
+        self.log.record(toast.clone(), Instant::now());
         if self.pending.len() == MAX_PENDING {
             self.pending.pop_front();
         }
@@ -350,6 +354,21 @@ impl ToastQueue {
     /// `true` si no hay ningún aviso esperando.
     pub fn is_empty(&self) -> bool {
         self.pending.is_empty()
+    }
+
+    /// El historial de notificaciones: todo lo que avisó la ventana, aunque ya se haya cerrado el aviso.
+    pub fn log(&self) -> &NotificationLog {
+        &self.log
+    }
+
+    /// Borra una notificación del historial; `false` si ya no estaba.
+    pub fn dismiss(&mut self, id: u64) -> bool {
+        self.log.remove(id)
+    }
+
+    /// Borra todo el historial y dice cuántas había.
+    pub fn clear_log(&mut self) -> usize {
+        self.log.clear()
     }
 }
 
@@ -657,6 +676,30 @@ mod tests {
         assert_eq!(queue.take(), [followed("a"), followed("b")]);
         assert!(queue.is_empty());
         assert!(queue.take().is_empty());
+    }
+
+    #[test]
+    fn recoger_los_avisos_no_vacia_el_historial() {
+        let mut queue = ToastQueue::default();
+        queue.push(Toast::Updating);
+        queue.push(Toast::StreamEnded {
+            platform: Platform::Kick,
+        });
+        assert_eq!(queue.take().len(), 2);
+        assert!(queue.is_empty());
+        assert_eq!(queue.log().len(), 2, "siguen en el historial");
+    }
+
+    #[test]
+    fn el_historial_se_borra_de_uno_en_uno_y_entero_sin_tocar_la_cola() {
+        let mut queue = ToastQueue::default();
+        queue.push_all([Toast::Updating, Toast::Updating, Toast::Updating]);
+        let newest = queue.log().newest_first().next().map(|entry| entry.id);
+        assert!(queue.dismiss(newest.expect("hay avisos")));
+        assert_eq!(queue.log().len(), 2);
+        assert_eq!(queue.clear_log(), 2);
+        assert!(queue.log().is_empty());
+        assert_eq!(queue.take().len(), 3, "la cola de la ventana sigue igual");
     }
 
     #[test]

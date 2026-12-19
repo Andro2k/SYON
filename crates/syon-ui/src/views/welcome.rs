@@ -719,7 +719,10 @@ mod tests {
                 "{screen:?} se repite entre los objetivos"
             );
             assert!(
-                !matches!(screen, Destination::Settings | Destination::Logs),
+                !matches!(
+                    screen,
+                    Destination::Notifications | Destination::Settings | Destination::Logs
+                ),
                 "{screen:?} no es un objetivo de bienvenida"
             );
         }

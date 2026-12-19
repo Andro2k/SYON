@@ -19,6 +19,8 @@ pub(crate) enum Destination {
     Voice,
     /// Widgets del overlay para OBS: sugerencias, los once widgets y la configuración de cada uno.
     Widgets,
+    /// Notificaciones: los avisos de esta sesión, por si no se llegaron a ver.
+    Notifications,
     /// Registro de diagnóstico (`syon.log`).
     Logs,
     /// Reportes de errores y sugerencias.
@@ -49,6 +51,7 @@ impl Destination {
             Self::Music => t!("nav-music"),
             Self::Voice => t!("nav-voice"),
             Self::Widgets => t!("nav-widgets"),
+            Self::Notifications => t!("nav-notifications"),
             Self::Logs => t!("nav-logs"),
             Self::Reports => t!("nav-reports"),
             Self::Settings => t!("nav-settings"),
@@ -62,7 +65,9 @@ impl Destination {
             Self::Commands | Self::Rewards | Self::Music | Self::Voice | Self::Widgets => {
                 t!("group-content")
             }
-            Self::Logs | Self::Reports | Self::Settings => t!("group-app"),
+            Self::Notifications | Self::Logs | Self::Reports | Self::Settings => {
+                t!("group-app")
+            }
         }
     }
 }
@@ -127,7 +132,8 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
-    const APP: [Destination; 3] = [
+    const APP: [Destination; 4] = [
+        Destination::Notifications,
         Destination::Logs,
         Destination::Reports,
         Destination::Settings,
