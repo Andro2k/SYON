@@ -27,8 +27,8 @@ probar el menú de bienvenida), y que compilan y funcionan. Base: `158c39c` de `
 - `cargo xtask docs-check`: sin problemas sobre un clon limpio de `ui/design-system` con los dos parches aplicados con
   `git am` y un `target` propio. Se compiló con Rust 1.97.1 (`--ignore-rust-version`) porque el entorno no tiene la 1.100.1.
 - No se pudo comprobar nada de lo que el autor probó: el cierre se apoya solo en su confirmación.
-- P139 pedía además revisar `cargo xtask verify`: el autor dijo que compila y funciona, pero **no consta** que haya corrido
-  la orden completa; la fila lo dice así.
+- P139 pedía además revisar `cargo xtask verify`: el autor confirmó el 2026-12-19, después de la entrega, que salió en
+  verde; la fila lo recoge.
 
 ## Riesgos conocidos
 
