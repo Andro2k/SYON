@@ -125,6 +125,17 @@ pub fn all() -> PlatformCredentials {
     }
 }
 
+/// Clave con la que el servidor de reportes reconoce a SYON ([ADR-0057](../../../docs/adr/0057-envio-de-reportes-por-netlify-con-clave-incrustada.md)).
+/// La variable de entorno en ejecución pasa por delante de la incrustada al compilar; un valor vacío cuenta como ausente.
+pub fn report_key() -> Option<String> {
+    let runtime = env::var("SYON_REPORT_KEY").ok();
+    resolve_report_key(runtime.as_deref(), option_env!("SYON_REPORT_KEY"))
+}
+
+fn resolve_report_key(runtime: Option<&str>, embedded: Option<&str>) -> Option<String> {
+    present(runtime).or(present(embedded)).map(str::to_owned)
+}
+
 /// Configuración de `!gif` a partir de los valores de `SYON_GIPHY_API_KEY`, `SYON_GIPHY_RATING` y
 /// `SYON_GIPHY_MIN_ROLE`. Sin clave queda desactivado; un valor no reconocido es un error, para no relajar en
 /// silencio un filtro de contenido o de permisos.
@@ -178,6 +189,19 @@ mod tests {
     use super::*;
 
     const KICK: Platform = Platform::Kick;
+
+    #[test]
+    fn la_clave_de_reportes_del_entorno_gana_a_la_incrustada() {
+        assert_eq!(resolve_report_key(Some(" env "), Some("emb")), Some("env".to_owned()));
+        assert_eq!(resolve_report_key(None, Some("emb")), Some("emb".to_owned()));
+    }
+
+    #[test]
+    fn una_clave_de_reportes_en_blanco_cuenta_como_ausente() {
+        assert_eq!(resolve_report_key(Some("  "), None), None);
+        assert_eq!(resolve_report_key(Some(""), Some("emb")), Some("emb".to_owned()));
+        assert_eq!(resolve_report_key(None, Some(" ")), None);
+    }
 
     #[test]
     fn gif_sin_clave_queda_desactivado_y_un_rating_adulto_se_rechaza() {

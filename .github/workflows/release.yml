@@ -126,6 +126,7 @@ jobs:
           SYON_TWITCH_CLIENT_ID: ${{ secrets.SYON_TWITCH_CLIENT_ID }}
           SYON_TWITCH_CLIENT_SECRET: ${{ secrets.SYON_TWITCH_CLIENT_SECRET }}
           SYON_GIPHY_API_KEY: ${{ secrets.SYON_GIPHY_API_KEY }}
+          SYON_REPORT_KEY: ${{ secrets.SYON_REPORT_KEY }}
       - run: cargo xtask package
       - uses: actions/upload-artifact@v7
         with:

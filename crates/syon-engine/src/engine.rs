@@ -39,13 +39,14 @@ use std::{
 use syon_app::{
     AlertOverlay, AvatarKey, BuiltinCommand, BuiltinRule, CatalogError, ChatCommand, ChatSender,
     ChatSettings, ConnectionStatus, EmoteImage, GifConfig, ImageError, MinimumChatRole, NewReward,
-    OverlayEvent, OverlayPublisher, PlatformConnector, PlatformReward, Resolution, RewardCatalog,
-    RewardStore, Settings, SettingsStore as _, SystemVoice, TtsEngineKind, TtsError, TtsSettings,
-    VideoId, WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
+    OverlayEvent, OverlayPublisher, PlatformConnector, PlatformReward, ReportSink, Resolution,
+    RewardCatalog, RewardStore, Settings, SettingsStore as _, SystemVoice, TtsEngineKind, TtsError,
+    TtsSettings, VideoId, WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
 use syon_platform_twitch as twitch;
+use syon_report_http::HttpReportSink;
 use syon_storage_credentials::{TomlCredentialStore, TomlWebhookStore};
 use syon_storage_sqlite::SqliteRewardStore;
 use syon_storage_toml::TomlSettingsStore;
@@ -89,6 +90,8 @@ pub struct Engine {
     webhooks: Option<WebhookService>,
     images: ImageService,
     gifs: Option<GifService>,
+    /// A dónde se envían los reportes; `None` hasta que el binario entrega la clave con [`Engine::start_reports`].
+    report_sink: Option<Arc<dyn ReportSink>>,
     avatars: AvatarService,
     /// La sesión de Twitch, para saber de quién es.
     pub(crate) twitch_tokens: Mutex<Option<Arc<twitch::TokenManager>>>,
@@ -329,6 +332,7 @@ impl Engine {
             webhooks,
             images,
             gifs: None,
+            report_sink: None,
             avatars,
             twitch_tokens: Mutex::new(None),
             runtime,
@@ -499,8 +503,19 @@ impl Engine {
         self.tts.as_ref().map(TtsService::handle)
     }
 
-    /// Los reportes: armarlos, guardarlos como `.zip` y enviarlos (diseño 019). Mientras no haya un destino de
-    /// envío, solo se pueden guardar.
+    /// Activa el envío de reportes al servidor de SYON con `key` ([ADR-0057]). Sin llamarlo, los reportes solo se pueden
+    /// guardar como `.zip`.
+    ///
+    /// [ADR-0057]: ../../../docs/adr/0057-envio-de-reportes-por-netlify-con-clave-incrustada.md
+    pub fn start_reports(&mut self, key: &str) {
+        match HttpReportSink::official(key) {
+            Ok(sink) => self.report_sink = Some(Arc::new(sink)),
+            Err(error) => log::warn!("reportes: no se pudo preparar el envío: {error}"),
+        }
+    }
+
+    /// Los reportes: armarlos, guardarlos como `.zip` y enviarlos (diseño 019). Sin llamar antes a
+    /// [`Engine::start_reports`], solo se pueden guardar.
     #[must_use]
     pub fn reports(&self) -> Reports {
         let paths = self.paths();
@@ -509,7 +524,7 @@ impl Engine {
             self.runtime_handle(),
             paths.log_file(),
             save_dir.to_path_buf(),
-            None,
+            self.report_sink.clone(),
         )
     }
 

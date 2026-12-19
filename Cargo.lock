@@ -8330,6 +8330,7 @@ dependencies = [
  "syon-overlay-http",
  "syon-platform-kick",
  "syon-platform-twitch",
+ "syon-report-http",
  "syon-storage-credentials",
  "syon-storage-sqlite",
  "syon-storage-toml",

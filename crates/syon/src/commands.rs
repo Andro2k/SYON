@@ -92,6 +92,9 @@ pub fn ui() -> ExitCode {
                 Ok(None) => {}
                 Err(reason) => eprintln!("!gif desactivado: {reason}"),
             }
+            if let Some(key) = credentials::report_key() {
+                engine.start_reports(&key);
+            }
             syon_ui::run(engine, credentials::all(), env!("CARGO_PKG_VERSION"));
             ExitCode::SUCCESS
         }

@@ -119,8 +119,10 @@ SYON se distribuye como instalador de Windows ([diseño 020](designs/020-distrib
 ### Preparar una vez
 
 1. En GitHub, *Settings → Secrets and variables → Actions*, define `SYON_KICK_CLIENT_ID`,
-   `SYON_KICK_CLIENT_SECRET`, `SYON_TWITCH_CLIENT_ID`, `SYON_TWITCH_CLIENT_SECRET` y, para `!gif`,
-   `SYON_GIPHY_API_KEY`.
+   `SYON_KICK_CLIENT_SECRET`, `SYON_TWITCH_CLIENT_ID`, `SYON_TWITCH_CLIENT_SECRET`, para `!gif`,
+   `SYON_GIPHY_API_KEY` y, para enviar reportes desde la app, `SYON_REPORT_KEY` (la misma clave que la variable del mismo
+   nombre de la función de Netlify; [ADR-0057](adr/0057-envio-de-reportes-por-netlify-con-clave-incrustada.md)). Sin esa
+   clave la pantalla de Reportes solo ofrece guardar el `.zip`.
 2. Publica el modelo de voz con la etiqueta `modelo-voz-<modelo>` del
    [manifiesto](tts-package-manifest.example.json). Antes hay que cerrar P50 (licencia de los pesos). Sin ese release,
    el instalador instala SYON sin voz.
