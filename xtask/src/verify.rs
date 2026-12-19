@@ -54,11 +54,8 @@ fn run_steps(root: &Path, jobs: Option<&str>) -> bool {
         };
 
         if !output.status.success() {
-            let details = format!(
-                "{}\n{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
             eprintln!(
                 "verify [{}/{}]: `{}` falló (código {:?})",
                 index + 1,
@@ -66,7 +63,12 @@ fn run_steps(root: &Path, jobs: Option<&str>) -> bool {
                 cargo_command(step),
                 output.status.code()
             );
-            let excerpt = failure_excerpt(&details);
+            let excerpt = if step.name == "test" {
+                test_failure_excerpt(&stdout, &stderr)
+            } else {
+                let details = format!("{stdout}\n{stderr}");
+                failure_excerpt(&details)
+            };
             if !excerpt.is_empty() {
                 eprintln!("{excerpt}");
             }
@@ -151,9 +153,27 @@ fn failure_excerpt(output: &str) -> String {
     lines.join("\n")
 }
 
+/// En `cargo test`, omite líneas `... ok` de `stdout` y añade el cierre de `stderr`.
+fn test_failure_excerpt(stdout: &str, stderr: &str) -> String {
+    let stdout_lines: Vec<&str> = stdout
+        .trim_end()
+        .lines()
+        .filter(|line| !(line.starts_with("test ") && line.ends_with("... ok")))
+        .collect();
+    let start = stdout_lines.len().saturating_sub(80);
+    let stdout_tail = stdout_lines[start..].join("\n");
+    let stderr_tail = failure_excerpt(stderr);
+    match (stdout_tail.is_empty(), stderr_tail.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => stdout_tail,
+        (true, false) => stderr_tail,
+        (false, false) => format!("{stdout_tail}\n{stderr_tail}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{cargo_command, cargo_steps, failure_excerpt};
+    use super::{cargo_command, cargo_steps, failure_excerpt, test_failure_excerpt};
 
     #[test]
     fn cargo_checks_keep_the_required_order_and_arguments() {
@@ -197,6 +217,17 @@ mod tests {
                 .map(|line| format!("línea {line}"))
                 .collect::<Vec<_>>()
                 .join("\n")
+        );
+    }
+
+    #[test]
+    fn test_failure_excerpt_keeps_stdout_failures_and_stderr_tail() {
+        let stdout = "test a ... ok\nfailures:\npanicked\ntest result: FAILED.";
+        let stderr = "Running unittests\nerror: test failed";
+
+        assert_eq!(
+            test_failure_excerpt(stdout, stderr),
+            "failures:\npanicked\ntest result: FAILED.\nRunning unittests\nerror: test failed"
         );
     }
 
