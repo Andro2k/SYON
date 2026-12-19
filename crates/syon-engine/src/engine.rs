@@ -20,6 +20,7 @@ use crate::{
     rewards::{LogOverlay, RewardObserver, RewardService, load_book},
     settings_loading::{read_settings, recover, recover_sections},
     thumbnails,
+    timers::{SharedTimers, TimerStatus, lock as lock_timers},
     tts::VoiceChoices,
     tts::{TtsService, is_model_installed},
     updates::Updates,
@@ -34,14 +35,15 @@ use std::{
     path::PathBuf,
     sync::Arc,
     sync::{Mutex, PoisonError},
-    time::Instant,
+    time::{Duration, Instant},
 };
 use syon_app::{
     AlertOverlay, AvatarKey, BuiltinCommand, BuiltinRule, CatalogError, ChatCommand, ChatSender,
-    ChatSettings, ConnectionStatus, EmoteImage, GifConfig, ImageError, MinimumChatRole, NewReward,
-    OverlayEvent, OverlayPublisher, PlatformConnector, PlatformReward, ReportSink, Resolution,
-    RewardCatalog, RewardStore, Settings, SettingsStore as _, SystemVoice, TtsEngineKind, TtsError,
-    TtsSettings, VideoId, WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
+    ChatSettings, ChatTimer, ConnectionStatus, EmoteImage, GifConfig, ImageError, MinimumChatRole,
+    NewReward, OverlayEvent, OverlayPublisher, PlatformConnector, PlatformReward, ReportSink,
+    Resolution, RewardCatalog, RewardStore, Settings, SettingsStore as _, SystemVoice,
+    TtsEngineKind, TtsError, TtsSettings, VideoId, WebhookEndpoint, WebhookEndpointStore,
+    WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -55,6 +57,7 @@ use syon_webhook_reqwest::ReqwestWebhookSender;
 use tokio::{
     runtime::{Builder, Handle, Runtime},
     sync::{broadcast, watch},
+    time::MissedTickBehavior,
 };
 
 /// Hilos del runtime: la red de dos plataformas no necesita más y SYON es una aplicación de escritorio.
@@ -77,6 +80,8 @@ pub struct Engine {
     tts_settings: watch::Sender<TtsSettings>,
     reward_catalogs: RewardCatalogs,
     chat_worker: Option<tokio::task::JoinHandle<()>>,
+    /// Cuentas de los temporizadores de chat; las mueve el trabajador de chat y la pantalla las consulta.
+    timers: SharedTimers,
     tts: Option<TtsService>,
     /// Voz que solo sirve para las pruebas cuando `[tts] enabled` está apagado: no lee el chat.
     preview_tts: Option<TtsService>,
@@ -99,58 +104,175 @@ pub struct Engine {
     pub(crate) runtime: Runtime,
 }
 
-/// Arranca el trabajador de automatización de chat leyendo los ajustes vivos por `watch`.
+/// Cada cuánto despierta el trabajador de chat para ver si algún temporizador debe enviar.
+const TIMER_TICK: Duration = Duration::from_secs(5);
+
+/// Arranca el trabajador de automatización de chat leyendo los ajustes vivos por `watch`. Además de las
+/// respuestas a los comandos, cuenta las líneas del chat y envía los temporizadores que les toca.
 fn spawn_chat_worker(
     runtime: &Runtime,
     bus: &EventBus,
     chat: &SenderRegistry,
     settings: watch::Receiver<ChatSettings>,
+    timers: SharedTimers,
 ) -> tokio::task::JoinHandle<()> {
     let mut receiver = bus.subscribe("chat_automation", 256);
     let handle = ChatHandle::new(chat.clone(), runtime.handle().clone());
     runtime.spawn(async move {
         let mut automation = ChatAutomation::default();
-        while let Some(event) = receiver.recv().await {
-            let now = Instant::now();
-            let response = {
-                let current = settings.borrow();
-                if current.commands.is_empty() {
-                    continue;
+        let mut tick = tokio::time::interval(TIMER_TICK);
+        tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                event = receiver.recv() => {
+                    let Some(event) = event else {
+                        break;
+                    };
+                    let now = Instant::now();
+                    let response = {
+                        let current = settings.borrow();
+                        count_chat_line(&mut automation, &current, &timers, &event, now);
+                        if current.commands.is_empty() {
+                            continue;
+                        }
+                        automation.process(&current, &event, now)
+                    };
+                    let Some(response) = response else {
+                        continue;
+                    };
+                    for platform in &response.platforms {
+                        automation.register_send(*platform, &response.text, Instant::now());
+                    }
+                    // Decisión del autor (P3, 2026-12-02): el consumidor espera cada envío antes de
+                    // leer el siguiente evento. Los envíos a varias plataformas van en paralelo, pero
+                    // mientras uno está en vuelo (hasta su plazo de red) no se lee la cola; si se llena,
+                    // el bus descarta el evento nuevo y lo cuenta (ADR-0007). Véase el diseño 005, sección 5.
+                    for result in handle.send_async(&response.platforms, &response.text).await {
+                        let id = result
+                            .outcome
+                            .as_ref()
+                            .ok()
+                            .and_then(|message| message.id.as_ref());
+                        automation.complete_send(
+                            result.platform,
+                            &response.text,
+                            id,
+                            result.outcome.is_ok(),
+                        );
+                        if result.outcome.is_err() {
+                            automation.release_send_slot(result.platform, now);
+                            log::warn!(
+                                "engine: no se pudo enviar una respuesta automatizada a {:?}",
+                                result.platform
+                            );
+                        }
+                    }
                 }
-                automation.process(&current, &event, now)
-            };
-            let Some(response) = response else {
-                continue;
-            };
-            for platform in &response.platforms {
-                automation.register_send(*platform, &response.text, Instant::now());
-            }
-            // Decisión del autor (P3, 2026-12-02): el consumidor espera cada envío antes de
-            // leer el siguiente evento. Los envíos a varias plataformas van en paralelo, pero
-            // mientras uno está en vuelo (hasta su plazo de red) no se lee la cola; si se llena,
-            // el bus descarta el evento nuevo y lo cuenta (ADR-0007). Véase el diseño 005, sección 5.
-            for result in handle.send_async(&response.platforms, &response.text).await {
-                let id = result
-                    .outcome
-                    .as_ref()
-                    .ok()
-                    .and_then(|message| message.id.as_ref());
-                automation.complete_send(
-                    result.platform,
-                    &response.text,
-                    id,
-                    result.outcome.is_ok(),
-                );
-                if result.outcome.is_err() {
-                    automation.release_send_slot(result.platform, now);
-                    log::warn!(
-                        "engine: no se pudo enviar una respuesta automatizada a {:?}",
-                        result.platform
-                    );
+                _ = tick.tick() => {
+                    let current = settings.borrow().clone();
+                    send_due_timers(&handle, &mut automation, &current, &timers).await;
                 }
             }
         }
     })
+}
+
+/// Anota una línea de chat de una persona en los temporizadores que envían en su plataforma. No cuenta lo
+/// que SYON mismo mandó (sus respuestas y los temporizadores), que vuelve al chat como eco.
+fn count_chat_line(
+    automation: &mut ChatAutomation,
+    chat: &ChatSettings,
+    timers: &SharedTimers,
+    event: &syon_domain::Event,
+    now: Instant,
+) {
+    let syon_domain::EventKind::Chat(message) = &event.kind else {
+        return;
+    };
+    if chat.timers.is_empty()
+        || message.is_self == Some(true)
+        || automation.is_own_echo(event.platform, message, now)
+    {
+        return;
+    }
+    lock_timers(timers).count_line(&chat.timers, event.platform);
+}
+
+/// Envía los temporizadores a los que les toca, uno tras otro. Cada plataforma respeta la espera mínima
+/// entre mensajes propios (`chat.platform_interval_seconds`) que comparte con las respuestas de los
+/// comandos: si no toca todavía, el temporizador sigue pendiente y se vuelve a probar en el siguiente
+/// ciclo. Una plataforma sin conexión se salta; si el mensaje no sale por ninguna, espera para reintentar.
+async fn send_due_timers(
+    handle: &ChatHandle,
+    automation: &mut ChatAutomation,
+    chat: &ChatSettings,
+    timers: &SharedTimers,
+) {
+    if chat.timers.is_empty() {
+        lock_timers(timers).sync(&[], Instant::now());
+        return;
+    }
+    let due = {
+        let now = Instant::now();
+        let mut board = lock_timers(timers);
+        board.sync(&chat.timers, now);
+        board.due(&chat.timers, now)
+    };
+    for timer in due {
+        let decided_at = Instant::now();
+        let platforms: Vec<Platform> = timer
+            .platforms
+            .iter()
+            .copied()
+            .filter(|platform| {
+                automation.take_send_slot(*platform, chat.platform_interval_seconds, decided_at)
+            })
+            .collect();
+        if platforms.is_empty() {
+            continue;
+        }
+        for platform in &platforms {
+            automation.register_send(*platform, &timer.text, decided_at);
+        }
+        let mut sent = false;
+        for result in handle.send_async(&platforms, &timer.text).await {
+            let id = result
+                .outcome
+                .as_ref()
+                .ok()
+                .and_then(|message| message.id.as_ref());
+            automation.complete_send(result.platform, &timer.text, id, result.outcome.is_ok());
+            match &result.outcome {
+                Ok(_) => sent = true,
+                Err(error) => {
+                    automation.release_send_slot(result.platform, decided_at);
+                    if matches!(
+                        error,
+                        syon_app::SendError::NotRunning | syon_app::SendError::NotLoggedIn
+                    ) {
+                        log::debug!(
+                            "temporizadores: «{}» no salió a {:?}: {error}",
+                            timer.name,
+                            result.platform
+                        );
+                    } else {
+                        log::warn!(
+                            "temporizadores: «{}» no salió a {:?}: {error}",
+                            timer.name,
+                            result.platform
+                        );
+                    }
+                }
+            }
+        }
+        let mut board = lock_timers(timers);
+        if sent {
+            log::info!("temporizadores: «{}» enviado", timer.name);
+            board.mark_sent(&timer.name, Instant::now());
+        } else {
+            board.mark_failed(&timer.name, Instant::now());
+        }
+    }
 }
 
 /// Crea la música con los adaptadores reales y la suscribe al chat.
@@ -243,8 +365,18 @@ impl Engine {
             loaded.settings.overlay.widgets.clone(),
             loaded.settings.overlay.emote_explosion.clone(),
         ));
-        let chat_worker = (!loaded.settings.chat.commands.is_empty())
-            .then(|| spawn_chat_worker(&runtime, &bus, &chat, chat_settings.subscribe()));
+        let timers = SharedTimers::default();
+        let chat_worker = (!loaded.settings.chat.commands.is_empty()
+            || !loaded.settings.chat.timers.is_empty())
+        .then(|| {
+            spawn_chat_worker(
+                &runtime,
+                &bus,
+                &chat,
+                chat_settings.subscribe(),
+                SharedTimers::clone(&timers),
+            )
+        });
         let voice_choices = VoiceChoices::new(&loaded.settings.tts);
         let tts_engine = loaded.settings.tts.engine;
         let voice_library = VoiceLibrary::new(
@@ -321,6 +453,7 @@ impl Engine {
             tts_settings,
             reward_catalogs: RewardCatalogs::default(),
             chat_worker,
+            timers,
             tts,
             preview_tts: None,
             voice_library,
@@ -696,6 +829,24 @@ impl Engine {
         self.save_chat(|chat| chat.commands = commands)
     }
 
+    /// Sustituye los temporizadores de chat en `settings.toml` y los aplica al vuelo. Los comprueba antes de
+    /// escribir y devuelve el motivo de lo que no sea válido.
+    pub fn save_timers(&mut self, timers: Vec<ChatTimer>) -> Result<Vec<String>, String> {
+        syon_app::validate_timers(&timers).map_err(|(name, error)| {
+            if name.is_empty() {
+                error.to_string()
+            } else {
+                format!("«{name}»: {error}")
+            }
+        })?;
+        self.save_chat(|chat| chat.timers = timers)
+    }
+
+    /// Cuánto falta para el próximo envío de cada temporizador, en el orden de la lista.
+    pub fn timer_status(&self) -> Vec<TimerStatus> {
+        lock_timers(&self.timers).status(&self.settings.chat.timers, Instant::now())
+    }
+
     /// Guarda lo cambiado de un comando integrado.
     pub fn save_builtin_rule(
         &mut self,
@@ -808,12 +959,15 @@ impl Engine {
         if link_ducking {
             self.link_ducking();
         }
-        if self.chat_worker.is_none() && !self.settings.chat.commands.is_empty() {
+        if self.chat_worker.is_none()
+            && (!self.settings.chat.commands.is_empty() || !self.settings.chat.timers.is_empty())
+        {
             self.chat_worker = Some(spawn_chat_worker(
                 &self.runtime,
                 &self.bus,
                 &self.chat,
                 self.chat_settings.subscribe(),
+                SharedTimers::clone(&self.timers),
             ));
         }
         self.reload_rewards();
