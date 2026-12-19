@@ -296,10 +296,16 @@ impl LogsView {
             return;
         };
         let text = entry.to_text();
-        // Si el armazón ya no existe, la ventana se está cerrando y no hay a dónde ir.
-        self.shell
-            .update(cx, |shell, cx| shell.report_log_line(&text, window, cx))
-            .ok();
+        let shell = self.shell.clone();
+        // Se difiere para soltar antes el préstamo de `LogsView` que mantiene `cx.listener`:
+        // si `Shell::select` vuelve a actualizar `LogsView` (p. ej. al salir del Registro),
+        // llamarlo de forma síncrona provoca un pánico por reentrada en GPUI.
+        window.defer(cx, move |window, cx| {
+            // Si el armazón ya no existe, la ventana se está cerrando y no hay a dónde ir.
+            shell
+                .update(cx, |shell, cx| shell.report_log_line(&text, window, cx))
+                .ok();
+        });
     }
 
     /// Copia la entrada elegida o, si no hay ninguna, todas las que se ven.
