@@ -170,7 +170,7 @@ mod tests {
     #[test]
     fn cada_destino_aparece_una_sola_vez_en_la_barra_lateral() {
         let all = all();
-        assert_eq!(all.len(), 10);
+        assert_eq!(all.len(), 11);
         assert_eq!(all.iter().collect::<HashSet<_>>().len(), all.len());
     }
 
@@ -188,7 +188,7 @@ mod tests {
     #[test]
     fn los_titulos_son_distintos_y_no_estan_vacios() {
         let titles: HashSet<_> = all().into_iter().map(Destination::title).collect();
-        assert_eq!(titles.len(), 10);
+        assert_eq!(titles.len(), 11);
         assert!(titles.iter().all(|title| !title.is_empty()));
     }
 }
