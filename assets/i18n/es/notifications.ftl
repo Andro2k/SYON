@@ -103,6 +103,8 @@ toast-chat-send-failed-message = No se pudo lanzar el envío: { $error }
 
 toast-settings-failed-title = No se guardaron los ajustes
 toast-settings-failed-message = { $error }
+toast-import-failed-title = No se pudo importar el respaldo
+toast-import-failed-message = { $error }
 toast-rewards-failed-title = Error en las recompensas
 toast-rewards-failed-message = { $error }
 toast-webhook-failed-title = Error en los webhooks

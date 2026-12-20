@@ -47,6 +47,10 @@ Todo lo que se deja queda en el informe final con su motivo.
 - **D1. Dónde.** En Ajustes, una sección «Importar de MiniKick»: se elige el archivo, se ve una vista previa con las
   cantidades por categoría y una casilla para cada una, y se pulsa «Importar». El mismo caso de uso lo ofrece
   `syon import minikick <archivo>`, que por defecto solo muestra la vista previa y escribe con `--apply`.
+  *Actualización 2026-12-20, a petición del autor:* Ajustes solo tiene el botón «Elegir respaldo…»; la vista previa, las
+  casillas y el informe están en un diálogo que se abre al leer el respaldo, con el cuerpo desplazable y el pie
+  («Cancelar» e «Importar», o «Cerrar» al terminar) siempre a la vista. «Del respaldo no entran» y «No se importa» van
+  plegadas; «Avisos» abierta. Los fallos salen como aviso.
 - **D2. Conflictos.** Si ya existe algo con la misma clave (plataforma y título, nombre de comando, comando integrado o
   nombre de temporizador), **no se toca**: se cuenta como omitido. Una casilla «Reemplazar lo que ya existe» cambia eso.
 - **D3. Nada se escribe sin confirmar.** La vista previa lee el archivo y no toca nada. Antes de escribir, SYON copia

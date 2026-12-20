@@ -1,5 +1,8 @@
-# Sección «Importar de MiniKick» de Ajustes (diseño 030).
+# Importar de MiniKick: el grupo y el botón de Ajustes, y el diálogo que se abre con el respaldo (diseño 030).
 import-group = Importar de MiniKick
+import-item-title = Respaldo de MiniKick
+import-item-description = Elige el archivo JSON; se abre una ventana donde ves qué entra antes de importar.
+import-dialog-title = Importar de MiniKick
 import-group-description = Trae recompensas, comandos y temporizadores desde un respaldo JSON de MiniKick. Antes de escribir nada ves qué se añade, qué se sustituye y qué se omite, y SYON guarda una copia de settings.toml.
 import-choose = Elegir respaldo…
 import-reading = Leyendo el respaldo…
@@ -42,4 +45,4 @@ import-cancel = Cancelar
 import-done-title = Importación terminada
 import-done-backup = Copia de los ajustes anteriores: { $path }
 import-done-reload-failed = Se importó, pero no se pudieron aplicar los cambios al momento: { $error }. Cierra SYON y vuelve a abrirlo.
-import-another = Importar otro respaldo
+import-close = Cerrar

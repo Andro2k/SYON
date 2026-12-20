@@ -1,22 +1,27 @@
-//! Sección «Importar de MiniKick» de Ajustes (diseño 030, D1 a D4): se elige el respaldo, se ve qué entra y qué no con una
-//! casilla por categoría y, al confirmar, se aplica con copia de `settings.toml`. Leer, contar y escribir se hace en segundo
-//! plano con [`ImportAccess`]; lo que se puede decidir sin dibujar está en [`crate::import_edit`].
+//! Importación de MiniKick (diseño 030, D1 a D4): Ajustes tiene un botón que elige el respaldo y, una vez leído, se abre un
+//! diálogo con lo que entra y lo que no (una casilla por categoría) y, al confirmar, se aplica con copia de `settings.toml`.
+//! Leer, contar y escribir se hace en segundo plano con [`ImportAccess`]; lo que se puede decidir sin dibujar está en
+//! [`crate::import_edit`].
 
 use crate::{
     bridge::{EngineBridge, ImportAccess},
     i18n::t,
     import_edit::{CATEGORIES, can_apply, set_included, tally_of},
+    models::UiState,
     press::pressable,
+    toasts::Toast,
+    views::push_toast,
 };
+use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme as _, Disableable as _, Sizable as _, StyledExt as _,
+    ActiveTheme as _, Disableable as _, Icon, StyledExt as _, WindowExt as _,
     button::{Button, ButtonVariants as _},
     checkbox::Checkbox,
     h_flex, v_flex,
 };
 use gpui_kit::{
-    Context, IntoElement, ParentElement, PathPromptOptions, Render, SharedString, Styled, Window,
-    div, prelude::*,
+    Context, Div, Entity, IntoElement, ParentElement, PathPromptOptions, Render, SharedString,
+    Styled, Window, div, prelude::*, px,
 };
 use std::{path::PathBuf, rc::Rc, sync::Arc};
 use syon_app::{
@@ -26,6 +31,26 @@ use syon_app::{
 
 /// Líneas de «Del respaldo no entran» que se muestran antes del «y N más».
 const ISSUES_SHOWN: usize = 6;
+
+/// Ancho del diálogo.
+const DIALOG_WIDTH: f32 = 640.0;
+
+/// Alto máximo del cuerpo del diálogo; si el contenido lo pasa, el cuerpo se desplaza y el pie se queda a la vista.
+const BODY_MAX_HEIGHT: f32 = 420.0;
+
+/// Las secciones informativas que se pliegan.
+#[derive(Clone, Copy)]
+enum Section {
+    /// «Del respaldo no entran».
+    Issues = 0,
+    /// «No se importa».
+    LeftOut = 1,
+    /// «Avisos».
+    Notes = 2,
+}
+
+/// Qué secciones están abiertas al abrir el diálogo: solo los avisos.
+const OPEN_AT_START: [bool; 3] = [false, false, true];
 
 fn category_label(category: ImportCategory) -> String {
     match category {
@@ -66,11 +91,11 @@ fn left_out_line(left: LeftOut) -> String {
     }
 }
 
-/// Lo que se ve ahora en la sección.
+/// Lo que muestra el diálogo ahora.
 enum Stage {
     /// Sin respaldo elegido.
     Idle,
-    /// Leyendo el respaldo y contando lo que entraría.
+    /// Leyendo el respaldo y contando lo que entraría; el diálogo aún no está abierto.
     Reading,
     /// Vista previa, con las casillas.
     Preview(Box<Preview>),
@@ -88,56 +113,68 @@ struct Preview {
 struct Done {
     outcome: ImportOutcome,
     backup: Option<PathBuf>,
+    /// Por qué no se pudieron aplicar los cambios al momento, si no se pudo.
+    reload_error: Option<String>,
 }
 
-/// Sección «Importar de MiniKick».
+/// Contenido del diálogo «Importar de MiniKick»; Ajustes lo abre con [`ImportPanel::pick`].
 pub(crate) struct ImportPanel {
+    state: Entity<UiState>,
     bridge: Rc<EngineBridge>,
     stage: Stage,
     /// Hay un trabajo en segundo plano (contar con otras casillas o aplicar).
     busy: bool,
-    /// Por qué falló lo último que se intentó.
-    notice: Option<String>,
+    /// Qué secciones plegables están abiertas, en el orden de [`Section`].
+    open: [bool; 3],
 }
 
 impl ImportPanel {
-    pub(crate) fn new(bridge: Rc<EngineBridge>) -> Self {
+    pub(crate) fn new(state: Entity<UiState>, bridge: Rc<EngineBridge>) -> Self {
         Self {
+            state,
             bridge,
             stage: Stage::Idle,
             busy: false,
-            notice: None,
+            open: OPEN_AT_START,
         }
     }
 
-    /// Abre el selector de archivos y, si la persona elige uno, lo lee.
-    fn pick(&mut self, cx: &mut Context<Self>) {
+    /// Deja un fallo como aviso arriba a la derecha.
+    fn fail(&self, error: String, cx: &mut Context<Self>) {
+        push_toast(&self.state, Toast::ImportFailed { error }, cx);
+    }
+
+    /// Abre el selector de archivos y, si la persona elige uno, lo lee y abre el diálogo.
+    pub(crate) fn pick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.stage, Stage::Reading) || self.busy {
+            return;
+        }
         let picked = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
             multiple: false,
             prompt: None,
         });
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = picked.await else {
                 return;
             };
             let Some(path) = paths.into_iter().next() else {
                 return;
             };
-            let _ = this.update(cx, |this, cx| this.read(path, cx));
+            let _ = this.update_in(cx, |this, window, cx| this.read(path, window, cx));
         })
         .detach();
     }
 
-    /// Lee el respaldo y cuenta lo que entraría con todas las categorías marcadas.
-    fn read(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    /// Lee el respaldo y cuenta lo que entraría con todas las categorías marcadas. Si se puede leer, abre el diálogo; si no,
+    /// avisa del fallo y no abre nada.
+    fn read(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.stage = Stage::Reading;
-        self.notice = None;
         cx.notify();
         let access = self.bridge.import_access();
         let options = ImportOptions::default();
-        cx.spawn(async move |this, cx| {
+        cx.spawn_in(window, async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
@@ -150,7 +187,7 @@ impl ImportPanel {
                     Ok::<_, String>((file, plan, outcome))
                 })
                 .await;
-            let _ = this.update(cx, |this, cx| {
+            let _ = this.update_in(cx, |this, window, cx| {
                 match result {
                     Ok((file, plan, outcome)) => {
                         this.stage = Stage::Preview(Box::new(Preview {
@@ -159,16 +196,29 @@ impl ImportPanel {
                             options,
                             outcome,
                         }));
+                        this.open = OPEN_AT_START;
+                        this.open_dialog(window, cx);
                     }
                     Err(error) => {
                         this.stage = Stage::Idle;
-                        this.notice = Some(error);
+                        this.fail(error, cx);
                     }
                 }
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    /// Abre el diálogo con esta vista como contenido.
+    fn open_dialog(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let content = cx.entity();
+        window.open_dialog(cx, move |dialog, _, _| {
+            dialog
+                .title(SharedString::from(t!("import-dialog-title")))
+                .width(px(DIALOG_WIDTH))
+                .child(content.clone())
+        });
     }
 
     /// Cambia las opciones y vuelve a contar lo que entraría.
@@ -180,7 +230,6 @@ impl ImportPanel {
         let (plan, options) = (Arc::clone(&preview.plan), preview.options);
         let access = self.bridge.import_access();
         self.busy = true;
-        self.notice = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -191,7 +240,7 @@ impl ImportPanel {
                 this.busy = false;
                 match (result, &mut this.stage) {
                     (Ok(outcome), Stage::Preview(preview)) => preview.outcome = outcome,
-                    (Err(error), _) => this.notice = Some(error),
+                    (Err(error), _) => this.fail(error, cx),
                     _ => {}
                 }
                 cx.notify();
@@ -211,7 +260,6 @@ impl ImportPanel {
         let (plan, options) = (Arc::clone(&preview.plan), preview.options);
         let access = self.bridge.import_access();
         self.busy = true;
-        self.notice = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = cx
@@ -222,15 +270,16 @@ impl ImportPanel {
                 this.busy = false;
                 match result {
                     Ok(report) => {
-                        this.notice = this.bridge.reload_settings().err().map(|error| {
+                        let reload_error = this.bridge.reload_settings().err().map(|error| {
                             t!("import-done-reload-failed", error = error.to_string())
                         });
                         this.stage = Stage::Done(Box::new(Done {
                             outcome: report.outcome,
                             backup: report.backup,
+                            reload_error,
                         }));
                     }
-                    Err(error) => this.notice = Some(error),
+                    Err(error) => this.fail(error, cx),
                 }
                 cx.notify();
             });
@@ -238,25 +287,52 @@ impl ImportPanel {
         .detach();
     }
 
-    fn reset(&mut self, cx: &mut Context<Self>) {
+    /// Cierra el diálogo y deja la vista lista para otro respaldo.
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.stage = Stage::Idle;
-        self.notice = None;
         cx.notify();
+        window.close_dialog(cx);
     }
 
-    fn choose_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        pressable(
-            "press-import-choose",
-            Button::new("import-choose")
-                .primary()
-                .label(t!("import-choose"))
-                .on_click(cx.listener(|this, _, _, cx| this.pick(cx))),
-        )
+    /// Una sección que se despliega al pulsar su título; el título lleva cuántas líneas trae.
+    fn section(
+        &self,
+        section: Section,
+        title: String,
+        lines: Div,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let index = section as usize;
+        let open = self.open[index];
+        let muted = cx.theme().muted_foreground;
+        v_flex()
+            .gap_1()
+            .child(
+                h_flex()
+                    .id(("import-section", index))
+                    .gap_1()
+                    .items_center()
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.open[index] = !this.open[index];
+                        cx.notify();
+                    }))
+                    .child(
+                        Icon::new(if open {
+                            IconName::ChevronDown
+                        } else {
+                            IconName::ChevronRight
+                        })
+                        .size_3()
+                        .text_color(muted),
+                    )
+                    .child(div().font_semibold().child(SharedString::from(title))),
+            )
+            .when(open, |this| this.child(lines))
     }
 
     fn preview_body(&self, preview: &Preview, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let (muted, border) = (theme.muted_foreground, theme.border);
+        let muted = cx.theme().muted_foreground;
         let plan = &preview.plan;
         let source = match &plan.source_version {
             Some(version) => t!("import-source", version = version.as_str()),
@@ -335,9 +411,7 @@ impl ImportPanel {
             ))));
         }
         if !plan.issues.is_empty() {
-            let mut list = v_flex()
-                .gap_0p5()
-                .child(div().font_semibold().child(t!("import-issues-title")));
+            let mut list = v_flex().gap_0p5().pl_4();
             for issue in plan.issues.iter().take(ISSUES_SHOWN) {
                 list = list.child(
                     div()
@@ -352,12 +426,11 @@ impl ImportPanel {
                     count = plan.issues.len() - ISSUES_SHOWN
                 )));
             }
-            body = body.child(list);
+            let title = format!("{} ({})", t!("import-issues-title"), plan.issues.len());
+            body = body.child(self.section(Section::Issues, title, list, cx));
         }
         if !plan.left_out.is_empty() {
-            let mut list = v_flex()
-                .gap_0p5()
-                .child(div().font_semibold().child(t!("import-left-out-title")));
+            let mut list = v_flex().gap_0p5().pl_4();
             for left in &plan.left_out {
                 list = list.child(
                     div()
@@ -366,13 +439,13 @@ impl ImportPanel {
                         .child(SharedString::from(left_out_line(*left))),
                 );
             }
-            body = body.child(list);
+            let title = format!("{} ({})", t!("import-left-out-title"), plan.left_out.len());
+            body = body.child(self.section(Section::LeftOut, title, list, cx));
         }
         let notes: Vec<&String> = plan.warnings.iter().chain(&preview.outcome.notes).collect();
         if !notes.is_empty() {
-            let mut list = v_flex()
-                .gap_0p5()
-                .child(div().font_semibold().child(t!("import-notes-title")));
+            let title = format!("{} ({})", t!("import-notes-title"), notes.len());
+            let mut list = v_flex().gap_0p5().pl_4();
             for note in notes {
                 list = list.child(
                     div()
@@ -381,33 +454,38 @@ impl ImportPanel {
                         .child(SharedString::from(note.clone())),
                 );
             }
-            body = body.child(list);
+            body = body.child(self.section(Section::Notes, title, list, cx));
         }
         if !can_apply(&preview.outcome) {
             body = body.child(div().text_sm().child(t!("import-nothing")));
         }
-        body.child(
-            h_flex()
-                .gap_2()
-                .pt_2()
-                .border_t_1()
-                .border_color(border)
-                .child(pressable(
-                    "press-import-apply",
-                    Button::new("import-apply")
-                        .primary()
-                        .label(t!("import-apply"))
-                        .disabled(self.busy || !can_apply(&preview.outcome))
-                        .on_click(cx.listener(|this, _, _, cx| this.apply(cx))),
-                ))
-                .child(pressable(
-                    "press-import-cancel",
-                    Button::new("import-cancel")
-                        .label(t!("import-cancel"))
-                        .disabled(self.busy)
-                        .on_click(cx.listener(|this, _, _, cx| this.reset(cx))),
-                )),
-        )
+        body
+    }
+
+    /// El pie de la vista previa, siempre a la vista: cancelar e importar.
+    fn preview_footer(&self, preview: &Preview, cx: &mut Context<Self>) -> impl IntoElement {
+        let border = cx.theme().border;
+        h_flex()
+            .gap_2()
+            .pt_3()
+            .justify_end()
+            .border_t_1()
+            .border_color(border)
+            .child(pressable(
+                "press-import-cancel",
+                Button::new("import-cancel")
+                    .label(t!("import-cancel"))
+                    .disabled(self.busy)
+                    .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
+            ))
+            .child(pressable(
+                "press-import-apply",
+                Button::new("import-apply")
+                    .primary()
+                    .label(t!("import-apply"))
+                    .disabled(self.busy || !can_apply(&preview.outcome))
+                    .on_click(cx.listener(|this, _, _, cx| this.apply(cx))),
+            ))
     }
 
     fn done_body(&self, done: &Done, cx: &mut Context<Self>) -> impl IntoElement {
@@ -447,45 +525,70 @@ impl ImportPanel {
                     .child(SharedString::from(note.clone())),
             );
         }
-        body.child(pressable(
-            "press-import-another",
-            Button::new("import-another")
-                .small()
-                .label(t!("import-another"))
-                .on_click(cx.listener(|this, _, _, cx| this.reset(cx))),
-        ))
+        if let Some(error) = &done.reload_error {
+            let danger = cx.theme().danger;
+            body = body.child(
+                div()
+                    .text_sm()
+                    .text_color(danger)
+                    .child(SharedString::from(error.clone())),
+            );
+        }
+        body
+    }
+
+    /// El pie del resultado: cerrar.
+    fn done_footer(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let border = cx.theme().border;
+        h_flex()
+            .pt_3()
+            .justify_end()
+            .border_t_1()
+            .border_color(border)
+            .child(pressable(
+                "press-import-close",
+                Button::new("import-close")
+                    .primary()
+                    .label(t!("import-close"))
+                    .on_click(cx.listener(|this, _, window, cx| this.close(window, cx))),
+            ))
     }
 }
 
 impl Render for ImportPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let danger = cx.theme().danger;
-        let content = match &self.stage {
-            Stage::Idle => v_flex()
-                .items_start()
-                .child(self.choose_button(cx))
-                .into_any_element(),
-            Stage::Reading => div()
-                .text_sm()
-                .child(t!("import-reading"))
-                .into_any_element(),
-            Stage::Preview(preview) => self.preview_body(preview, cx).into_any_element(),
-            Stage::Done(done) => self.done_body(done, cx).into_any_element(),
+        let (body, footer) = match &self.stage {
+            Stage::Idle => (div().into_any_element(), None),
+            Stage::Reading => (
+                div()
+                    .text_sm()
+                    .child(t!("import-reading"))
+                    .into_any_element(),
+                None,
+            ),
+            Stage::Preview(preview) => (
+                self.preview_body(preview, cx).into_any_element(),
+                Some(self.preview_footer(preview, cx).into_any_element()),
+            ),
+            Stage::Done(done) => (
+                self.done_body(done, cx).into_any_element(),
+                Some(self.done_footer(cx).into_any_element()),
+            ),
         };
         v_flex()
-            .gap_2()
+            .gap_3()
             .w_full()
-            .child(content)
+            .child(
+                div()
+                    .id("import-body")
+                    .w_full()
+                    .max_h(px(BODY_MAX_HEIGHT))
+                    .overflow_y_scroll()
+                    .child(body),
+            )
             .when(self.busy, |this| {
                 this.child(div().text_sm().child(t!("import-working")))
             })
-            .when_some(self.notice.clone(), |this, notice| {
-                this.child(
-                    div()
-                        .text_sm()
-                        .text_color(danger)
-                        .child(SharedString::from(notice)),
-                )
-            })
+            .when_some(footer, |this, footer| this.child(footer))
     }
 }

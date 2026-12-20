@@ -205,6 +205,11 @@ pub enum Toast {
         /// Por qué.
         error: String,
     },
+    /// No se pudo leer, contar o aplicar un respaldo de MiniKick.
+    ImportFailed {
+        /// Por qué.
+        error: String,
+    },
     /// Falló una orden sobre las asociaciones de recompensas.
     RewardsFailed {
         /// Por qué.
@@ -286,6 +291,7 @@ impl Toast {
             | Self::ChatNoPlatform
             | Self::ChatSendFailed { .. }
             | Self::SettingsFailed { .. }
+            | Self::ImportFailed { .. }
             | Self::RewardsFailed { .. }
             | Self::WebhookFailed { .. } => ToastLevel::Warning,
             Self::Subscription { .. }
@@ -350,6 +356,7 @@ impl Toast {
             Self::ChatNoPlatform => t!("toast-chat-no-platform-title"),
             Self::ChatSendFailed { .. } => t!("toast-chat-send-failed-title"),
             Self::SettingsFailed { .. } => t!("toast-settings-failed-title"),
+            Self::ImportFailed { .. } => t!("toast-import-failed-title"),
             Self::RewardsFailed { .. } => t!("toast-rewards-failed-title"),
             Self::WebhookFailed { .. } => t!("toast-webhook-failed-title"),
             Self::LogCopied => t!("toast-log-copied-title"),
@@ -481,6 +488,7 @@ impl Toast {
             Self::ChatNoPlatform => t!("toast-chat-no-platform-message"),
             Self::ChatSendFailed { error } => t!("toast-chat-send-failed-message", error = error),
             Self::SettingsFailed { error } => t!("toast-settings-failed-message", error = error),
+            Self::ImportFailed { error } => t!("toast-import-failed-message", error = error),
             Self::RewardsFailed { error } => t!("toast-rewards-failed-message", error = error),
             Self::WebhookFailed { error } => t!("toast-webhook-failed-message", error = error),
             Self::LogCopied => t!("toast-log-copied-message"),
@@ -992,6 +1000,9 @@ mod tests {
                 error: "x".to_owned(),
             },
             Toast::SettingsFailed {
+                error: "x".to_owned(),
+            },
+            Toast::ImportFailed {
                 error: "x".to_owned(),
             },
             Toast::RewardsFailed {
