@@ -28,7 +28,7 @@ use crate::webhook_admin::{self, EditWebhook, NewWebhook, WebhookAdminError};
 use std::{
     future::Future,
     io,
-    path::PathBuf,
+    path::{Path, PathBuf},
     pin::Pin,
     sync::{
         Arc, Mutex, PoisonError, RwLock, RwLockReadGuard, TryLockError,
@@ -41,16 +41,53 @@ use std::{
 };
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ChatTimer, ConnectionStatus, Contributor,
-    EmoteImage, MappingEdit, NewMapping, NewReward, OverlaySettings, RepeatMode, RewardStore,
-    Settings, SystemVoice, Track, TtsEngineKind, TtsVoiceChoice, UiSettings, UpdateStatus, Version,
-    VideoId, VoiceEntry, WebhookEndpointStore, WidgetPlacement,
+    EmoteImage, ImportOptions, ImportOutcome, ImportPlan, MappingEdit, NewMapping, NewReward,
+    OverlaySettings, RepeatMode, RewardStore, Settings, SystemVoice, Track, TtsEngineKind,
+    TtsVoiceChoice, UiSettings, UpdateStatus, Version, VideoId, VoiceEntry, WebhookEndpointStore,
+    WidgetPlacement,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
-    Account, AppCredentials, BlockingMusic, Engine, LoginError, LoginOutcome, MusicHandle,
-    OverlayPage, PlatformCredentials, PlatformStart, PlaylistError, RewardOutcome, TimerStatus,
-    new_webhook_endpoint_id, overlay_urls,
+    Account, AppCredentials, BlockingMusic, Engine, ImportReport, LoginError, LoginOutcome,
+    MusicHandle, OverlayPage, PlatformCredentials, PlatformStart, PlaylistError, RewardOutcome,
+    TimerStatus, import_files, new_webhook_endpoint_id, overlay_urls, preview_files, read_minikick,
 };
+
+/// Lo que necesita la sección de importar de Ajustes para trabajar fuera del hilo de dibujo (diseño 030): dónde está
+/// `settings.toml` y el almacén de recompensas. Se clona y se lleva a otro hilo; los métodos `_blocking` no van en el de
+/// dibujo. Los errores se devuelven ya como texto para mostrarlos.
+#[derive(Clone)]
+pub struct ImportAccess {
+    settings_file: PathBuf,
+    rewards: Arc<dyn RewardStore>,
+}
+
+impl ImportAccess {
+    /// Lee un respaldo de MiniKick y lo traduce a un plan. No toca nada del usuario.
+    pub fn read_blocking(path: &Path) -> Result<ImportPlan, String> {
+        read_minikick(path).map_err(|error| error.to_string())
+    }
+
+    /// Cuenta lo que pasaría al importar `plan`, sin escribir nada.
+    pub fn preview_blocking(
+        &self,
+        plan: &ImportPlan,
+        options: ImportOptions,
+    ) -> Result<ImportOutcome, String> {
+        preview_files(plan, options, &self.settings_file, self.rewards.as_ref())
+            .map_err(|error| error.to_string())
+    }
+
+    /// Aplica `plan` (con copia de `settings.toml`). Después hay que pedir [`EngineBridge::reload_settings`].
+    pub fn apply_blocking(
+        &self,
+        plan: &ImportPlan,
+        options: ImportOptions,
+    ) -> Result<ImportReport, String> {
+        import_files(plan, options, &self.settings_file, self.rewards.as_ref())
+            .map_err(|error| error.to_string())
+    }
+}
 
 /// Pistas recientes que lee la pantalla de música.
 const RECENT_TRACKS: usize = 6;
@@ -872,6 +909,15 @@ impl EngineBridge {
     /// Guarda los temporizadores de chat y avisa igual que [`Self::save_commands`].
     pub fn save_timers(&self, timers: Vec<ChatTimer>) -> io::Result<()> {
         self.save_settings("temporizadores", |engine| engine.save_timers(timers))
+    }
+
+    /// El acceso a los archivos de SYON para importar un respaldo de MiniKick.
+    pub fn import_access(&self) -> ImportAccess {
+        let engine = self.engine.read().unwrap_or_else(PoisonError::into_inner);
+        ImportAccess {
+            settings_file: engine.paths().settings_file(),
+            rewards: engine.reward_store(),
+        }
     }
 
     /// Cuánto falta para el próximo envío de cada temporizador. Es una lectura breve que no espera al engine: si
