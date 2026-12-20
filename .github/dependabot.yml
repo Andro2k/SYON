@@ -2,20 +2,38 @@ version: 2
 updates:
   - package-ecosystem: "cargo"
     directory: "/"
+    target-branch: "ui/design-system"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 5
+    open-pull-requests-limit: 3
     commit-message:
       prefix: "chore(deps)"
     # `sherpa-onnx` se fija exacto junto con sus SHA-256 en `.github/workflows/ci.yml`.
     ignore:
       - dependency-name: "sherpa-onnx"
       - dependency-name: "sherpa-onnx-sys"
+    groups:
+      cargo-minor-patch:
+        patterns:
+          - "*"
+        # Fuera del grupo para que un cambio incompatible en 0.x no rompa la tanda semanal.
+        exclude-patterns:
+          - "windows"
+          - "gpui-kit"
+          - "tray-icon"
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: "ui/design-system"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 1
     commit-message:
       prefix: "chore(ci)"
+    groups:
+      actions:
+        patterns:
+          - "*"
