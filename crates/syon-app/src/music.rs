@@ -537,11 +537,6 @@ impl MusicQueue {
         self.upcoming.len()
     }
 
-    /// Verdadero si no suena nada ni espera nada.
-    pub fn is_idle(&self) -> bool {
-        self.current.is_none() && self.upcoming.is_empty()
-    }
-
     /// La pista que espera en esa posición, contada desde 1.
     pub fn entry_at(&self, position: usize) -> Option<&QueueEntry> {
         self.upcoming.get(position.checked_sub(1)?)
@@ -1289,11 +1284,9 @@ mod tests {
     #[test]
     fn start_next_pasa_la_siguiente_a_actual_y_no_pisa_la_que_suena() {
         let mut queue = queue();
-        assert!(queue.is_idle());
         assert!(queue.start_next().is_none());
         queue.enqueue(track(A, 100), None, at(0)).unwrap();
         queue.enqueue(track(B, 100), None, at(0)).unwrap();
-        assert!(!queue.is_idle());
         assert_eq!(queue.peek_next().map(|e| e.track.id.as_str()), Some(A));
         assert_eq!(queue.start_next().map(|e| e.track.id.as_str()), Some(A));
         assert_eq!(queue.current().map(|e| e.track.id.as_str()), Some(A));
@@ -1329,7 +1322,6 @@ mod tests {
             historial,
             [(B, PlayOutcome::Failed), (A, PlayOutcome::Skipped)]
         );
-        assert!(queue.is_idle());
     }
 
     #[test]
