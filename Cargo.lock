@@ -8325,6 +8325,7 @@ dependencies = [
  "syon-app",
  "syon-assets-http",
  "syon-domain",
+ "syon-import-minikick",
  "syon-music-rodio",
  "syon-music-youtube",
  "syon-overlay-http",

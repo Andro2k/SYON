@@ -7,6 +7,7 @@ mod cli;
 mod commands;
 mod credentials;
 mod events;
+mod import;
 mod rewards;
 mod tui;
 mod webhooks;
@@ -36,6 +37,7 @@ fn main() -> ExitCode {
         Command::Rewards(command) => commands::rewards(command),
         Command::Overlay(command) => commands::overlay(command),
         Command::Webhooks(command) => commands::webhooks(command),
+        Command::Import(command) => commands::import(command),
         Command::Version => {
             println!("syon {}", commands::VERSION);
             ExitCode::SUCCESS

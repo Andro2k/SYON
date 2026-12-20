@@ -2,7 +2,10 @@
 
 use crate::{
     chat_input,
-    cli::{MusicCommand, OverlayCommand, PlaylistCommand, RewardsCommand, WebhooksCommand},
+    cli::{
+        ImportCommand, MusicCommand, OverlayCommand, PlaylistCommand, RewardsCommand,
+        WebhooksCommand,
+    },
     credentials, events,
     rewards::available_list,
 };
@@ -510,6 +513,24 @@ pub fn overlay(command: OverlayCommand) -> ExitCode {
             }
         },
     }
+}
+
+/// `syon import minikick`: importa del respaldo de MiniKick sin arrancar el engine ni las plataformas. Un `syon run` o
+/// una interfaz abiertos no ven los cambios hasta reiniciarse.
+pub fn import(command: ImportCommand) -> ExitCode {
+    let Some(paths) = local_paths() else {
+        return failure();
+    };
+    let store = SqliteRewardStore::new(paths.database_file());
+    let ImportCommand::Minikick(minikick) = command;
+    let ok = crate::import::execute(
+        &minikick,
+        &paths.settings_file(),
+        &store,
+        &mut io::stdout().lock(),
+        &mut io::stderr().lock(),
+    );
+    if ok { ExitCode::SUCCESS } else { failure() }
 }
 
 /// `syon rewards list|add|remove`: gestiona `syon.sqlite3` sin arrancar el engine ni las plataformas.
