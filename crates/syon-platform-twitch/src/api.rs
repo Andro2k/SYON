@@ -61,35 +61,7 @@ pub struct SentChat {
     pub drop_reason: Option<String>,
 }
 
-/// Una suscripción de la lista que devuelve Twitch.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ListedSubscription {
-    /// Id de la suscripción.
-    pub id: String,
-    /// Nombre del tipo.
-    pub kind: String,
-    /// Versión del tipo.
-    pub version: String,
-    /// Estado de la suscripción (`enabled`, `websocket_disconnected`, `authorization_revoked`...).
-    pub status: String,
-    /// Coste de esta suscripción, si la respuesta lo trae.
-    pub cost: Option<u64>,
-}
-
-/// Una página de la lista de suscripciones.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SubscriptionList {
-    /// Suscripciones de esta página.
-    pub subscriptions: Vec<ListedSubscription>,
-    /// Suma del coste de todas las suscripciones, si la respuesta lo trae.
-    pub total_cost: Option<u64>,
-    /// Límite de coste de la aplicación, si la respuesta lo trae.
-    pub max_total_cost: Option<u64>,
-    /// Cursor de la página siguiente; `None` si no hay más.
-    pub next_cursor: Option<String>,
-}
-
-/// Cliente mínimo de la API de Twitch: validar un token y crear o listar suscripciones de EventSub.
+/// Cliente mínimo de la API de Twitch: validar un token y crear suscripciones de EventSub.
 /// No guarda tokens: cada llamada recibe el que debe usar (ver [`TokenManager`](crate::TokenManager)).
 #[derive(Debug, Clone)]
 pub struct TwitchApi {
@@ -181,46 +153,6 @@ impl TwitchApi {
             cost: created["cost"].as_u64(),
             total_cost: response["total_cost"].as_u64(),
             max_total_cost: response["max_total_cost"].as_u64(),
-        })
-    }
-
-    /// Lista las suscripciones de EventSub. `after` es el cursor de la página anterior; sin él se
-    /// pide la primera.
-    pub async fn list_subscriptions(
-        &self,
-        token: &str,
-        after: Option<&str>,
-    ) -> Result<SubscriptionList, ApiError> {
-        let mut request = self.helix(
-            token,
-            self.http
-                .get(format!("{}/eventsub/subscriptions", self.helix_url)),
-        );
-        if let Some(cursor) = after {
-            request = request.query(&[("after", cursor)]);
-        }
-        let response = read_json(request).await?;
-        let text = |value: &Value, key: &str| value[key].as_str().unwrap_or_default().to_owned();
-        Ok(SubscriptionList {
-            subscriptions: response["data"]
-                .as_array()
-                .map(|list| {
-                    list.iter()
-                        .filter_map(|item| {
-                            Some(ListedSubscription {
-                                id: item["id"].as_str()?.to_owned(),
-                                kind: text(item, "type"),
-                                version: text(item, "version"),
-                                status: text(item, "status"),
-                                cost: item["cost"].as_u64(),
-                            })
-                        })
-                        .collect()
-                })
-                .unwrap_or_default(),
-            total_cost: response["total_cost"].as_u64(),
-            max_total_cost: response["max_total_cost"].as_u64(),
-            next_cursor: response["pagination"]["cursor"].as_str().map(str::to_owned),
         })
     }
 
@@ -588,34 +520,5 @@ mod tests {
             .unwrap_err();
         assert!(matches!(&error, ApiError::Unreadable(_)));
         assert!(!error.to_string().contains("texto-secreto"));
-    }
-
-    #[tokio::test]
-    async fn listar_devuelve_las_suscripciones_los_costes_y_el_cursor() {
-        let listing = r#"{"data":[
-            {"id":"a","status":"enabled","type":"stream.online","version":"1","cost":1},
-            {"id":"b","status":"websocket_disconnected","type":"channel.follow","version":"2","cost":0},
-            {"status":"sin-id"}
-        ],"total":2,"total_cost":1,"max_total_cost":10,"pagination":{"cursor":"SIGUE"}}"#;
-        let server = fake_server(vec![
-            (200, listing),
-            (200, r#"{"data":[],"pagination":{}}"#),
-        ])
-        .await;
-        let api = TwitchApi::for_tests("cid", &server.url());
-
-        let first = api.list_subscriptions("T", None).await.unwrap();
-        assert_eq!(first.subscriptions.len(), 2);
-        assert_eq!(first.subscriptions[0].kind, "stream.online");
-        assert_eq!(first.subscriptions[1].status, "websocket_disconnected");
-        assert_eq!(first.total_cost, Some(1));
-        assert_eq!(first.max_total_cost, Some(10));
-        assert_eq!(first.next_cursor.as_deref(), Some("SIGUE"));
-
-        let second = api.list_subscriptions("T", Some("SIGUE")).await.unwrap();
-        assert!(second.subscriptions.is_empty() && second.next_cursor.is_none());
-        let requests = server.requests();
-        assert!(requests[0].starts_with("GET /helix/eventsub/subscriptions "));
-        assert!(requests[1].starts_with("GET /helix/eventsub/subscriptions?after=SIGUE "));
     }
 }
