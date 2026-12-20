@@ -280,7 +280,7 @@ impl Shell {
         let logs = {
             let path = info.paths.log_file();
             let shell = cx.weak_entity();
-            cx.new(|cx| LogsView::new(path, shell, window, cx))
+            cx.new(|cx| LogsView::new(path, shell, state.clone(), window, cx))
         };
         let reports = {
             let reports = bridge.reports();
