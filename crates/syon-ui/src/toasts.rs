@@ -6,7 +6,8 @@ use crate::i18n::t;
 use crate::notification_log::NotificationLog;
 use crate::views::connections::platform_name;
 use std::{collections::VecDeque, time::Instant};
-use syon_app::{ChatCommand, RewardMapping};
+use crate::models::WebhookRow;
+use syon_app::{ChatCommand, ChatTimer, RewardMapping, VoiceEntry};
 use syon_domain::{Event, EventKind, Platform};
 
 /// Avisos que se guardan como máximo mientras la ventana no los recoge. Una ráfaga (una raid con cientos de seguidores)
@@ -132,6 +133,73 @@ pub enum Toast {
         /// Qué se hizo.
         change: Change,
     },
+    /// Se creó, editó, eliminó, activó o desactivó un destino de los webhooks salientes.
+    WebhookChanged {
+        /// Nombre que le puso la persona.
+        name: String,
+        /// Qué se hizo.
+        change: Change,
+    },
+    /// Terminó el envío de prueba a un destino de los webhooks.
+    WebhookTested {
+        /// Nombre del destino.
+        name: String,
+        /// `true` si el destino respondió con un 2xx.
+        ok: bool,
+    },
+    /// Se creó, editó, eliminó, activó o desactivó un temporizador del chat.
+    TimerChanged {
+        /// Nombre del temporizador.
+        name: String,
+        /// Qué se hizo.
+        change: Change,
+    },
+    /// Una orden de música terminó; el texto ya viene en el idioma activo.
+    Music {
+        /// `true` si salió bien.
+        ok: bool,
+        /// Qué pasó, en una línea.
+        text: String,
+    },
+    /// Se terminó de descargar una voz.
+    VoiceDownloaded {
+        /// Nombre corto de la voz.
+        name: String,
+    },
+    /// Se borró una voz descargada.
+    VoiceRemoved {
+        /// Nombre corto de la voz.
+        name: String,
+    },
+    /// Falló una orden de voz.
+    VoiceFailed {
+        /// Por qué.
+        error: String,
+    },
+    /// Una plataforma se desconectó.
+    PlatformDisconnected {
+        /// Plataforma que se desconectó.
+        platform: Platform,
+    },
+    /// No se pudo crear o cambiar una recompensa en su plataforma.
+    RewardSaveFailed {
+        /// Por qué.
+        error: String,
+    },
+    /// Se copió al portapapeles una línea del registro.
+    LogCopied,
+    /// Se envió un reporte.
+    ReportSent,
+    /// Se guardó el `.zip` de un reporte.
+    ReportSaved {
+        /// Nombre del archivo.
+        name: String,
+    },
+    /// Falló el envío o el guardado de un reporte.
+    ReportFailed {
+        /// Por qué.
+        error: String,
+    },
 }
 
 impl Toast {
@@ -177,16 +245,33 @@ impl Toast {
             Self::Followed { .. }
             | Self::StreamEnded { .. }
             | Self::UpdateAvailable { .. }
-            | Self::Updating => ToastLevel::Info,
-            Self::UpdateFailed { .. } => ToastLevel::Warning,
+            | Self::Updating
+            | Self::PlatformDisconnected { .. }
+            | Self::LogCopied => ToastLevel::Info,
+            Self::UpdateFailed { .. }
+            | Self::VoiceRemoved { .. }
+            | Self::VoiceFailed { .. }
+            | Self::RewardSaveFailed { .. }
+            | Self::ReportFailed { .. } => ToastLevel::Warning,
             Self::Subscription { .. }
             | Self::GiftedSubs { .. }
             | Self::RewardRedeemed { .. }
             | Self::StreamStarted { .. }
-            | Self::PlatformConnected { .. } => ToastLevel::Success,
-            Self::CommandChanged { change, .. } | Self::RewardChanged { change, .. } => {
-                change.level()
+            | Self::PlatformConnected { .. }
+            | Self::VoiceDownloaded { .. }
+            | Self::ReportSent
+            | Self::ReportSaved { .. } => ToastLevel::Success,
+            Self::WebhookTested { ok, .. } | Self::Music { ok, .. } => {
+                if *ok {
+                    ToastLevel::Success
+                } else {
+                    ToastLevel::Warning
+                }
             }
+            Self::CommandChanged { change, .. }
+            | Self::RewardChanged { change, .. }
+            | Self::WebhookChanged { change, .. }
+            | Self::TimerChanged { change, .. } => change.level(),
         }
     }
 
@@ -203,6 +288,33 @@ impl Toast {
             Self::UpdateAvailable { .. } => t!("toast-update-title"),
             Self::Updating => t!("toast-updating-title"),
             Self::UpdateFailed { .. } => t!("toast-update-failed-title"),
+            Self::WebhookChanged { change, .. } => match change {
+                Change::Created => t!("toast-webhook-created-title"),
+                Change::Edited => t!("toast-webhook-edited-title"),
+                Change::Deleted => t!("toast-webhook-deleted-title"),
+                Change::Enabled => t!("toast-webhook-enabled-title"),
+                Change::Disabled => t!("toast-webhook-disabled-title"),
+            },
+            Self::WebhookTested { ok: true, .. } => t!("toast-webhook-test-ok-title"),
+            Self::WebhookTested { ok: false, .. } => t!("toast-webhook-test-failed-title"),
+            Self::TimerChanged { change, .. } => match change {
+                Change::Created => t!("toast-timer-created-title"),
+                Change::Edited => t!("toast-timer-edited-title"),
+                Change::Deleted => t!("toast-timer-deleted-title"),
+                Change::Enabled => t!("toast-timer-enabled-title"),
+                Change::Disabled => t!("toast-timer-disabled-title"),
+            },
+            Self::Music { ok: true, .. } => t!("toast-music-title"),
+            Self::Music { ok: false, .. } => t!("toast-music-failed-title"),
+            Self::VoiceDownloaded { .. } => t!("toast-voice-downloaded-title"),
+            Self::VoiceRemoved { .. } => t!("toast-voice-removed-title"),
+            Self::VoiceFailed { .. } => t!("toast-voice-failed-title"),
+            Self::PlatformDisconnected { .. } => t!("toast-disconnected-title"),
+            Self::RewardSaveFailed { .. } => t!("toast-reward-save-failed-title"),
+            Self::LogCopied => t!("toast-log-copied-title"),
+            Self::ReportSent => t!("toast-report-sent-title"),
+            Self::ReportSaved { .. } => t!("toast-report-saved-title"),
+            Self::ReportFailed { .. } => t!("toast-report-failed-title"),
             Self::CommandChanged { change, .. } => match change {
                 Change::Created => t!("toast-command-created-title"),
                 Change::Edited => t!("toast-command-edited-title"),
@@ -289,6 +401,41 @@ impl Toast {
             Self::UpdateAvailable { version } => t!("toast-update-message", version = version),
             Self::Updating => t!("toast-updating-message"),
             Self::UpdateFailed { error } => t!("toast-update-failed-message", error = error),
+            Self::WebhookChanged { name, change } => match change {
+                Change::Created => t!("toast-webhook-created-message", name = name),
+                Change::Edited => t!("toast-webhook-edited-message", name = name),
+                Change::Deleted => t!("toast-webhook-deleted-message", name = name),
+                Change::Enabled => t!("toast-webhook-enabled-message", name = name),
+                Change::Disabled => t!("toast-webhook-disabled-message", name = name),
+            },
+            Self::WebhookTested { name, ok: true } => {
+                t!("toast-webhook-test-ok-message", name = name)
+            }
+            Self::WebhookTested { name, ok: false } => {
+                t!("toast-webhook-test-failed-message", name = name)
+            }
+            Self::TimerChanged { name, change } => match change {
+                Change::Created => t!("toast-timer-created-message", name = name),
+                Change::Edited => t!("toast-timer-edited-message", name = name),
+                Change::Deleted => t!("toast-timer-deleted-message", name = name),
+                Change::Enabled => t!("toast-timer-enabled-message", name = name),
+                Change::Disabled => t!("toast-timer-disabled-message", name = name),
+            },
+            Self::Music { text, .. } => text.clone(),
+            Self::VoiceDownloaded { name } => t!("toast-voice-downloaded-message", name = name),
+            Self::VoiceRemoved { name } => t!("toast-voice-removed-message", name = name),
+            Self::VoiceFailed { error } => t!("toast-voice-failed-message", error = error),
+            Self::PlatformDisconnected { platform } => t!(
+                "toast-disconnected-message",
+                platform = platform_name(*platform)
+            ),
+            Self::RewardSaveFailed { error } => {
+                t!("toast-reward-save-failed-message", error = error)
+            }
+            Self::LogCopied => t!("toast-log-copied-message"),
+            Self::ReportSent => t!("toast-report-sent-message"),
+            Self::ReportSaved { name } => t!("toast-report-saved-message", name = name),
+            Self::ReportFailed { error } => t!("toast-report-failed-message", error = error),
             Self::CommandChanged { name, change } => match change {
                 Change::Created => t!("toast-command-created-message", name = name),
                 Change::Edited => t!("toast-command-edited-message", name = name),
@@ -431,6 +578,96 @@ pub fn mapping_changes(before: &[RewardMapping], after: &[RewardMapping]) -> Vec
     for old in before {
         if !after.iter().any(|new| new.key() == old.key()) {
             toasts.push(toast(old, Change::Deleted));
+        }
+    }
+    toasts
+}
+
+/// Qué destinos de webhooks se crearon, editaron, eliminaron, activaron o desactivaron entre dos listas, por
+/// identificador. Un cambio que solo invierte el interruptor es una activación o una desactivación; cualquier otro,
+/// una edición.
+pub fn webhook_changes(before: &[WebhookRow], after: &[WebhookRow]) -> Vec<Toast> {
+    toggle_changes(
+        before,
+        after,
+        |row: &WebhookRow| row.id.as_str(),
+        |row: &WebhookRow| row.name.as_str(),
+        |row: &WebhookRow| row.enabled,
+        |row: &mut WebhookRow, enabled| row.enabled = enabled,
+        |name, change| Toast::WebhookChanged { name, change },
+    )
+}
+
+/// Qué temporizadores se crearon, editaron, eliminaron, activaron o desactivaron entre dos listas, por nombre.
+/// Funciona igual que [`command_changes`].
+pub fn timer_changes(before: &[ChatTimer], after: &[ChatTimer]) -> Vec<Toast> {
+    toggle_changes(
+        before,
+        after,
+        |timer: &ChatTimer| timer.name.as_str(),
+        |timer: &ChatTimer| timer.name.as_str(),
+        |timer: &ChatTimer| timer.enabled,
+        |timer: &mut ChatTimer, enabled| timer.enabled = enabled,
+        |name, change| Toast::TimerChanged { name, change },
+    )
+}
+
+/// Qué voces descargables se bajaron o se borraron entre dos lecturas. Las del modelo vienen siempre instaladas y no
+/// cuentan.
+pub fn voice_changes(before: &[VoiceEntry], after: &[VoiceEntry]) -> Vec<Toast> {
+    after
+        .iter()
+        .filter(|voice| !voice.built_in)
+        .filter_map(|voice| {
+            let old = before.iter().find(|old| old.id == voice.id)?;
+            match (old.installed, voice.installed) {
+                (false, true) => Some(Toast::VoiceDownloaded {
+                    name: voice.name.clone(),
+                }),
+                (true, false) => Some(Toast::VoiceRemoved {
+                    name: voice.name.clone(),
+                }),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// Compara dos listas de elementos con interruptor: `key` los identifica, `label` es lo que se enseña, `enabled` y
+/// `set_enabled` leen y cambian el interruptor, y `toast` arma el aviso.
+fn toggle_changes<T: Clone + PartialEq>(
+    before: &[T],
+    after: &[T],
+    key: impl Fn(&T) -> &str,
+    label: impl Fn(&T) -> &str,
+    enabled: impl Fn(&T) -> bool,
+    set_enabled: impl Fn(&mut T, bool),
+    toast: impl Fn(String, Change) -> Toast,
+) -> Vec<Toast> {
+    let only_toggled = |old: &T, new: &T| {
+        let mut same = old.clone();
+        set_enabled(&mut same, enabled(new));
+        same == *new
+    };
+    let mut toasts = Vec::new();
+    for new in after {
+        let change = match before.iter().find(|old| key(old) == key(new)) {
+            None => Change::Created,
+            Some(old) if old == new => continue,
+            Some(old) if enabled(old) != enabled(new) && only_toggled(old, new) => {
+                if enabled(new) {
+                    Change::Enabled
+                } else {
+                    Change::Disabled
+                }
+            }
+            Some(_) => Change::Edited,
+        };
+        toasts.push(toast(label(new).to_owned(), change));
+    }
+    for old in before {
+        if !after.iter().any(|new| key(new) == key(old)) {
+            toasts.push(toast(label(old).to_owned(), Change::Deleted));
         }
     }
     toasts
@@ -646,6 +883,64 @@ mod tests {
             reward_toast("Hidratarse", Change::Edited),
             reward_toast("Hidratarse", Change::Deleted),
         ];
+        let mut toasts = toasts.to_vec();
+        for change in [
+            Change::Created,
+            Change::Edited,
+            Change::Deleted,
+            Change::Enabled,
+            Change::Disabled,
+        ] {
+            toasts.push(Toast::WebhookChanged {
+                name: "Discord".to_owned(),
+                change,
+            });
+            toasts.push(Toast::TimerChanged {
+                name: "redes".to_owned(),
+                change,
+            });
+        }
+        toasts.extend([
+            Toast::WebhookTested {
+                name: "Discord".to_owned(),
+                ok: true,
+            },
+            Toast::WebhookTested {
+                name: "Discord".to_owned(),
+                ok: false,
+            },
+            Toast::Music {
+                ok: true,
+                text: "Playlist lista".to_owned(),
+            },
+            Toast::Music {
+                ok: false,
+                text: "No hay música".to_owned(),
+            },
+            Toast::VoiceDownloaded {
+                name: "P01".to_owned(),
+            },
+            Toast::VoiceRemoved {
+                name: "P01".to_owned(),
+            },
+            Toast::VoiceFailed {
+                error: "sin red".to_owned(),
+            },
+            Toast::PlatformDisconnected {
+                platform: Platform::Twitch,
+            },
+            Toast::RewardSaveFailed {
+                error: "rechazada".to_owned(),
+            },
+            Toast::LogCopied,
+            Toast::ReportSent,
+            Toast::ReportSaved {
+                name: "syon-reporte.zip".to_owned(),
+            },
+            Toast::ReportFailed {
+                error: "sin red".to_owned(),
+            },
+        ]);
         for toast in toasts {
             // Una clave que falta se devuelve a sí misma: todas empiezan por `toast-`.
             assert!(!toast.title().starts_with("toast-"), "{toast:?}");
@@ -806,5 +1101,130 @@ mod tests {
         assert_eq!(Change::Enabled.level(), ToastLevel::Success);
         assert_eq!(Change::Disabled.level(), ToastLevel::Info);
         assert_eq!(Change::Edited.level(), ToastLevel::Info);
+    }
+
+    fn webhook(id: &str, name: &str, enabled: bool) -> WebhookRow {
+        WebhookRow {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            host: "discord.com".to_owned(),
+            https: true,
+            format: syon_app::WebhookFormat::Generic,
+            events: Vec::new(),
+            platforms: Vec::new(),
+            signed: false,
+            enabled,
+        }
+    }
+
+    fn timer(name: &str, enabled: bool) -> ChatTimer {
+        let mut timer = ChatTimer::new(name);
+        timer.messages = vec!["hola".to_owned()];
+        timer.enabled = enabled;
+        timer
+    }
+
+    fn voice(id: u32, built_in: bool, installed: bool) -> VoiceEntry {
+        VoiceEntry {
+            id,
+            name: format!("V{id}"),
+            gender: syon_app::VoiceGender::Female,
+            age: None,
+            built_in,
+            installed,
+        }
+    }
+
+    #[test]
+    fn los_webhooks_avisan_de_crear_editar_activar_desactivar_y_eliminar() {
+        let before = [webhook("a", "Uno", true), webhook("b", "Dos", true)];
+        let mut renamed = webhook("a", "Uno bis", true);
+        renamed.signed = true;
+        let after = [renamed, webhook("b", "Dos", false), webhook("c", "Tres", true)];
+        let changed = |name: &str, change| Toast::WebhookChanged {
+            name: name.to_owned(),
+            change,
+        };
+        assert_eq!(
+            webhook_changes(&before, &after),
+            [
+                changed("Uno bis", Change::Edited),
+                changed("Dos", Change::Disabled),
+                changed("Tres", Change::Created),
+            ]
+        );
+        assert_eq!(
+            webhook_changes(&after, &before[..1]),
+            [
+                changed("Uno", Change::Edited),
+                changed("Dos", Change::Deleted),
+                changed("Tres", Change::Deleted),
+            ]
+        );
+        assert!(webhook_changes(&before, &before).is_empty());
+    }
+
+    #[test]
+    fn los_temporizadores_avisan_igual_que_los_comandos() {
+        let before = [timer("redes", true), timer("agua", true)];
+        let mut edited = timer("redes", true);
+        edited.interval_minutes += 5;
+        let after = [edited, timer("agua", false), timer("nuevo", true)];
+        let changed = |name: &str, change| Toast::TimerChanged {
+            name: name.to_owned(),
+            change,
+        };
+        assert_eq!(
+            timer_changes(&before, &after),
+            [
+                changed("redes", Change::Edited),
+                changed("agua", Change::Disabled),
+                changed("nuevo", Change::Created),
+            ]
+        );
+        assert_eq!(
+            timer_changes(&after, &[]),
+            [
+                changed("redes", Change::Deleted),
+                changed("agua", Change::Deleted),
+                changed("nuevo", Change::Deleted),
+            ]
+        );
+    }
+
+    #[test]
+    fn las_voces_avisan_al_bajarse_o_borrarse_pero_no_las_del_modelo() {
+        let before = [voice(1, true, true), voice(2, false, false), voice(3, false, true)];
+        let after = [voice(1, true, true), voice(2, false, true), voice(3, false, false)];
+        assert_eq!(
+            voice_changes(&before, &after),
+            [
+                Toast::VoiceDownloaded {
+                    name: "V2".to_owned()
+                },
+                Toast::VoiceRemoved {
+                    name: "V3".to_owned()
+                },
+            ]
+        );
+        assert!(voice_changes(&before, &before).is_empty());
+    }
+
+    #[test]
+    fn el_tono_de_los_avisos_nuevos_distingue_lo_bueno_de_lo_que_falla() {
+        let tested = |ok| Toast::WebhookTested {
+            name: "x".to_owned(),
+            ok,
+        };
+        assert_eq!(tested(true).level(), ToastLevel::Success);
+        assert_eq!(tested(false).level(), ToastLevel::Warning);
+        let music = |ok| Toast::Music {
+            ok,
+            text: "x".to_owned(),
+        };
+        assert_eq!(music(true).level(), ToastLevel::Success);
+        assert_eq!(music(false).level(), ToastLevel::Warning);
+        assert_eq!(Toast::LogCopied.level(), ToastLevel::Info);
+        assert_eq!(Toast::ReportSent.level(), ToastLevel::Success);
     }
 }

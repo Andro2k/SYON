@@ -52,6 +52,58 @@ toast-updating-message = Descargando la nueva versión. SYON se cerrará y volve
 toast-update-failed-title = No se pudo actualizar
 toast-update-failed-message = { $error }
 
+toast-webhook-created-title = Webhook creado
+toast-webhook-created-message = Se añadió el destino «{ $name }».
+toast-webhook-edited-title = Webhook editado
+toast-webhook-edited-message = Se guardaron los cambios de «{ $name }».
+toast-webhook-deleted-title = Webhook eliminado
+toast-webhook-deleted-message = Se quitó el destino «{ $name }».
+toast-webhook-enabled-title = Webhook activado
+toast-webhook-enabled-message = «{ $name }» vuelve a recibir eventos.
+toast-webhook-disabled-title = Webhook desactivado
+toast-webhook-disabled-message = «{ $name }» dejó de recibir eventos.
+toast-webhook-test-ok-title = Prueba enviada
+toast-webhook-test-ok-message = «{ $name }» respondió bien a la prueba.
+toast-webhook-test-failed-title = La prueba falló
+toast-webhook-test-failed-message = «{ $name }» no respondió bien a la prueba. El detalle está en Webhooks.
+
+toast-timer-created-title = Temporizador creado
+toast-timer-created-message = Se creó { $name }.
+toast-timer-edited-title = Temporizador editado
+toast-timer-edited-message = Se guardaron los cambios de { $name }.
+toast-timer-deleted-title = Temporizador eliminado
+toast-timer-deleted-message = Se eliminó { $name }.
+toast-timer-enabled-title = Temporizador activado
+toast-timer-enabled-message = { $name } vuelve a enviar mensajes al chat.
+toast-timer-disabled-title = Temporizador desactivado
+toast-timer-disabled-message = { $name } dejó de enviar mensajes al chat.
+
+toast-music-title = Música
+toast-music-failed-title = No se pudo con la música
+
+toast-voice-downloaded-title = Voz descargada
+toast-voice-downloaded-message = La voz { $name } ya se puede usar.
+toast-voice-removed-title = Voz eliminada
+toast-voice-removed-message = Se borró la voz { $name } de este equipo.
+toast-voice-failed-title = Error con la voz
+toast-voice-failed-message = { $error }
+
+toast-disconnected-title = Plataforma desconectada
+toast-disconnected-message = { $platform } se desconectó.
+
+toast-reward-save-failed-title = No se pudo guardar la recompensa
+toast-reward-save-failed-message = { $error }
+
+toast-log-copied-title = Línea copiada
+toast-log-copied-message = La línea del registro está en el portapapeles.
+
+toast-report-sent-title = Reporte enviado
+toast-report-sent-message = Gracias: el reporte llegó a quien mantiene SYON.
+toast-report-saved-title = Reporte guardado
+toast-report-saved-message = Se guardó { $name }.
+toast-report-failed-title = El reporte falló
+toast-report-failed-message = { $error }
+
 # Pantalla de notificaciones: el historial de avisos de la sesión.
 notifications-title = Notificaciones
 notifications-lead = Aquí quedan los avisos de esta sesión por si no llegaste a verlos. Se vacían al cerrar SYON.
