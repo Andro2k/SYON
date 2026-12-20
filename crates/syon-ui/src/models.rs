@@ -1389,10 +1389,8 @@ impl UiState {
                     &settings.chat.commands,
                 );
                 self.toasts.push_all(toasts);
-                let toasts = timer_changes(
-                    &self.settings.settings.chat.timers,
-                    &settings.chat.timers,
-                );
+                let toasts =
+                    timer_changes(&self.settings.settings.chat.timers, &settings.chat.timers);
                 self.toasts.push_all(toasts);
                 self.settings = SettingsModel {
                     settings: *settings,

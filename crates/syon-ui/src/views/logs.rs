@@ -1,13 +1,7 @@
 //! Pantalla de Registro: muestra `syon.log` con filtros por ejecución, nivel, origen y texto. Lee en
 //! segundo plano y solo mientras está abierta.
 
-use crate::{
-    i18n::t,
-    models::UiState,
-    shell::Shell,
-    toasts::Toast,
-    views::push_toast,
-};
+use crate::{i18n::t, models::UiState, shell::Shell, toasts::Toast, views::push_toast};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     ActiveTheme, Icon, Selectable as _, Side, Sizable as _,

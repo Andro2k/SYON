@@ -3,10 +3,10 @@
 //! Kit. El texto se resuelve al mostrar el aviso y no al crearlo, para que un cambio de idioma se vea (ADR-0040).
 
 use crate::i18n::t;
+use crate::models::WebhookRow;
 use crate::notification_log::NotificationLog;
 use crate::views::connections::platform_name;
 use std::{collections::VecDeque, time::Instant};
-use crate::models::WebhookRow;
 use syon_app::{ChatCommand, ChatTimer, RewardMapping, VoiceEntry};
 use syon_domain::{Event, EventKind, Platform};
 
@@ -1140,7 +1140,11 @@ mod tests {
         let before = [webhook("a", "Uno", true), webhook("b", "Dos", true)];
         let mut renamed = webhook("a", "Uno bis", true);
         renamed.signed = true;
-        let after = [renamed, webhook("b", "Dos", false), webhook("c", "Tres", true)];
+        let after = [
+            renamed,
+            webhook("b", "Dos", false),
+            webhook("c", "Tres", true),
+        ];
         let changed = |name: &str, change| Toast::WebhookChanged {
             name: name.to_owned(),
             change,
@@ -1194,8 +1198,16 @@ mod tests {
 
     #[test]
     fn las_voces_avisan_al_bajarse_o_borrarse_pero_no_las_del_modelo() {
-        let before = [voice(1, true, true), voice(2, false, false), voice(3, false, true)];
-        let after = [voice(1, true, true), voice(2, false, true), voice(3, false, false)];
+        let before = [
+            voice(1, true, true),
+            voice(2, false, false),
+            voice(3, false, true),
+        ];
+        let after = [
+            voice(1, true, true),
+            voice(2, false, true),
+            voice(3, false, false),
+        ];
         assert_eq!(
             voice_changes(&before, &after),
             [

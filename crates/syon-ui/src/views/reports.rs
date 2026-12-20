@@ -2,9 +2,7 @@
 //! tres capturas. «Enviar» arma el reporte y enseña lo que saldrá antes de confirmar; «Guardar .zip» lo deja en disco
 //! sin enviar nada. Armar, guardar y enviar los hace el engine (`syon_engine::Reports`) en segundo plano.
 
-use crate::{
-    i18n::t, models::UiState, press::pressable, toasts::Toast, views::push_toast,
-};
+use crate::{i18n::t, models::UiState, press::pressable, toasts::Toast, views::push_toast};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     ActiveTheme, Disableable as _, Icon, Selectable as _, Sizable as _, StyledExt as _,
@@ -298,11 +296,7 @@ impl ReportsView {
                 this.phase = Phase::Editing;
                 this.notice = Some(match result {
                     Ok(()) => {
-                        push_toast(
-                            &this.state,
-                            Toast::ReportSaved { name: name.clone() },
-                            cx,
-                        );
+                        push_toast(&this.state, Toast::ReportSaved { name: name.clone() }, cx);
                         Notice::Saved(name)
                     }
                     Err(error) => {
