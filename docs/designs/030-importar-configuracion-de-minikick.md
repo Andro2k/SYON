@@ -1,6 +1,6 @@
 # Diseño 030: Importar la configuración de MiniKick
 
-- Estado: Aceptado
+- Estado: Implementado ([WT-0.10.1_27](../walkthroughs/WT-0.10.1_27.md); contrastado con un respaldo real por el autor el 2026-12-20, [WT-0.10.1_28](../walkthroughs/WT-0.10.1_28.md)); aceptado el 2026-12-19
 - Fecha: 2026-12-19
 - Fase: F9 (interfaz)
 
