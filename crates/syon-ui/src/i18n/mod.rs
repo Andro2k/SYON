@@ -167,25 +167,56 @@ fn bundle(language: Language) -> Bundle {
 mod tests {
     use super::*;
     use std::{
+        collections::BTreeMap,
         fs,
         path::{Path, PathBuf},
     };
 
-    /// Identificadores de mensaje que definen los `.ftl` de `language`: al principio de línea, un identificador y un `=`.
+    /// Identificador del mensaje que define `line`, si lo define: al principio de línea, un identificador y un `=`.
+    fn message_id(line: &'static str) -> Option<&'static str> {
+        let end = line
+            .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+            .unwrap_or(line.len());
+        let (id, rest) = line.split_at(end);
+        let named = id.starts_with(|c: char| c.is_ascii_alphabetic());
+        (named && rest.trim_start_matches(' ').starts_with('=')).then_some(id)
+    }
+
+    /// Identificadores de mensaje que definen los `.ftl` de `language`.
     fn ids(language: Language) -> Vec<&'static str> {
         language
             .sources()
             .iter()
             .flat_map(|&(_, source)| source.lines())
-            .filter_map(|line| {
-                let end = line
-                    .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-                    .unwrap_or(line.len());
-                let (id, rest) = line.split_at(end);
-                let named = id.starts_with(|c: char| c.is_ascii_alphabetic());
-                (named && rest.trim_start_matches(' ').starts_with('=')).then_some(id)
-            })
+            .filter_map(message_id)
             .collect()
+    }
+
+    /// Variables (`$nombre`) que usa cada mensaje de `language`. Un mensaje abarca desde la línea que lo define hasta la
+    /// del siguiente, así que cuenta también las líneas de sus selectores; los comentarios no cuentan.
+    fn variables(language: Language) -> BTreeMap<&'static str, BTreeSet<&'static str>> {
+        let mut found: BTreeMap<&'static str, BTreeSet<&'static str>> = BTreeMap::new();
+        for &(_, source) in language.sources() {
+            let mut current = None;
+            for line in source.lines().filter(|line| !line.starts_with('#')) {
+                if let Some(id) = message_id(line) {
+                    current = Some(id);
+                    found.entry(id).or_default();
+                }
+                let Some(id) = current else {
+                    continue;
+                };
+                for part in line.split('$').skip(1) {
+                    let end = part
+                        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+                        .unwrap_or(part.len());
+                    if end > 0 {
+                        found.entry(id).or_default().insert(&part[..end]);
+                    }
+                }
+            }
+        }
+        found
     }
 
     fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -199,23 +230,25 @@ mod tests {
         }
     }
 
-    /// Claves de las llamadas a `t!` que hay en `text`. El inicio de la llamada se arma en dos trozos para que este
-    /// mismo archivo no cuente como una llamada.
+    /// Claves de las llamadas a `t!` que hay en `text`, también las que `rustfmt` parte en varias líneas. El inicio de
+    /// la llamada se arma en dos trozos para que este mismo archivo no cuente como una llamada.
     fn keys_in(text: &str) -> Vec<String> {
-        let needle = ["t", "!(\""].concat();
+        let needle = ["t", "!("].concat();
         let mut keys = Vec::new();
         let mut rest = text;
         while let Some(at) = rest.find(&needle) {
             let before = rest[..at].chars().next_back();
             let after = &rest[at + needle.len()..];
-            let key = after.split('"').next().unwrap_or_default();
             let standalone = before.is_none_or(|c| !(c.is_alphanumeric() || c == '_'));
-            let looks_like_key = !key.is_empty()
-                && key
-                    .chars()
-                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_');
-            if standalone && looks_like_key {
-                keys.push(key.to_owned());
+            if standalone && let Some(literal) = after.trim_start().strip_prefix('"') {
+                let key = literal.split('"').next().unwrap_or_default();
+                let looks_like_key = !key.is_empty()
+                    && key.chars().all(|c| {
+                        c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_'
+                    });
+                if looks_like_key {
+                    keys.push(key.to_owned());
+                }
             }
             rest = after;
         }
@@ -256,31 +289,102 @@ mod tests {
         }
     }
 
-    #[test]
-    fn cada_clave_usada_existe_en_el_idioma_por_defecto() {
+    /// Claves de todas las llamadas a `t!` del código de este crate, con el archivo donde está cada una.
+    fn used_keys() -> Vec<(String, PathBuf)> {
         let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let mut files = Vec::new();
         rust_files(&src, &mut files);
-        let defined = ids(Language::DEFAULT);
-        let mut used = 0;
-        let mut missing = Vec::new();
+        let mut used = Vec::new();
         for file in files {
             let text = fs::read_to_string(&file).expect("se puede leer el archivo");
-            for key in keys_in(&text) {
-                used += 1;
-                if !defined.contains(&key.as_str()) {
-                    missing.push(format!("{key} ({})", file.display()));
-                }
-            }
+            used.extend(keys_in(&text).into_iter().map(|key| (key, file.clone())));
         }
-        assert!(used > 0, "no se encontró ninguna clave: la búsqueda falla");
+        assert!(
+            !used.is_empty(),
+            "no se encontró ninguna clave: la búsqueda falla"
+        );
+        used
+    }
+
+    #[test]
+    fn cada_clave_usada_existe_en_el_idioma_por_defecto() {
+        let defined = ids(Language::DEFAULT);
+        let missing: Vec<String> = used_keys()
+            .into_iter()
+            .filter(|(key, _)| !defined.contains(&key.as_str()))
+            .map(|(key, file)| format!("{key} ({})", file.display()))
+            .collect();
         assert!(missing.is_empty(), "claves sin texto: {missing:#?}");
+    }
+
+    /// Una clave que solo se arma en tiempo de ejecución no se encuentra aquí: para elegir entre varias, cada una se
+    /// escribe literal en su propia llamada a `t!`.
+    #[test]
+    fn cada_clave_del_idioma_por_defecto_se_usa_en_el_codigo() {
+        let used: BTreeSet<String> = used_keys().into_iter().map(|(key, _)| key).collect();
+        let unused: Vec<&str> = ids(Language::DEFAULT)
+            .into_iter()
+            .filter(|id| !used.contains(*id))
+            .collect();
+        assert!(
+            unused.is_empty(),
+            "claves que ningún `t!` usa (úsalas o bórralas de los .ftl): {unused:#?}"
+        );
+    }
+
+    #[test]
+    fn cada_idioma_tiene_las_mismas_claves_que_el_idioma_por_defecto() {
+        let base: BTreeSet<&str> = ids(Language::DEFAULT).into_iter().collect();
+        for language in Language::ALL {
+            let own: BTreeSet<&str> = ids(language).into_iter().collect();
+            let missing: Vec<_> = base.difference(&own).collect();
+            let extra: Vec<_> = own.difference(&base).collect();
+            assert!(
+                missing.is_empty(),
+                "{} no traduce estas claves: {missing:#?}",
+                language.id()
+            );
+            assert!(
+                extra.is_empty(),
+                "{} tiene claves que {} no tiene: {extra:#?}",
+                language.id(),
+                Language::DEFAULT.id()
+            );
+        }
+    }
+
+    #[test]
+    fn cada_mensaje_usa_las_mismas_variables_en_todos_los_idiomas() {
+        let base = variables(Language::DEFAULT);
+        for language in Language::ALL {
+            let own = variables(language);
+            let different: Vec<String> = base
+                .iter()
+                .filter_map(|(id, expected)| {
+                    let found = own.get(id)?;
+                    (found != expected).then(|| {
+                        format!(
+                            "{id}: {} usa {expected:?} y {} usa {found:?}",
+                            Language::DEFAULT.id(),
+                            language.id()
+                        )
+                    })
+                })
+                .collect();
+            assert!(different.is_empty(), "variables distintas: {different:#?}");
+        }
     }
 
     #[test]
     fn el_buscador_de_claves_ignora_otras_macros() {
         let sample = ["format", "!(\"hola\") y ", "t", "!(\"nav-chat\")"].concat();
         assert_eq!(keys_in(&sample), ["nav-chat"]);
+    }
+
+    #[test]
+    fn el_buscador_de_claves_encuentra_las_llamadas_partidas_en_varias_lineas() {
+        let sample = ["t", "!(\n    \"status-platform\",\n    platform = name\n)"].concat();
+        assert_eq!(keys_in(&sample), ["status-platform"]);
     }
 
     #[test]
@@ -304,6 +408,38 @@ mod tests {
         assert_eq!(
             t!("chat-count-with-evicted", shown = 10, evicted = 1),
             "10 mensajes · 1 antiguo descartado"
+        );
+    }
+
+    /// Texto de `key` en inglés con argumentos numéricos. Pide el idioma a `format` en vez de cambiar el activo, porque el
+    /// activo es global y las pruebas corren en paralelo.
+    fn english(key: &str, args: &[(&str, i64)]) -> String {
+        let mut fluent_args = FluentArgs::new();
+        for &(name, value) in args {
+            fluent_args.set(name, value);
+        }
+        format(Language::English, key, Some(&fluent_args)).expect("la clave existe en inglés")
+    }
+
+    #[test]
+    fn los_plurales_en_ingles_eligen_la_categoria_correcta() {
+        for (count, text) in [(0, "0 messages"), (1, "1 message"), (2, "2 messages")] {
+            assert_eq!(english("chat-count", &[("count", count)]), text);
+        }
+        for (days, text) in [(1, "1 day"), (7, "7 days")] {
+            assert_eq!(english("settings-log-days-option", &[("days", days)]), text);
+        }
+    }
+
+    #[test]
+    fn el_contador_en_ingles_concuerda_cada_numero() {
+        assert_eq!(
+            english("chat-count-with-evicted", &[("shown", 1), ("evicted", 2)]),
+            "1 message · 2 old ones discarded"
+        );
+        assert_eq!(
+            english("chat-count-with-evicted", &[("shown", 10), ("evicted", 1)]),
+            "10 messages · 1 old one discarded"
         );
     }
 
