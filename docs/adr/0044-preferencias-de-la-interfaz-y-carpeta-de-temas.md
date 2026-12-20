@@ -43,3 +43,10 @@ traiga tres por defecto.
   arranque.
 - Los tres temas por defecto llevan las licencias de sus autores (Catppuccin y Gruvbox, MIT; Tokyo Night, Apache-2.0; y
   los archivos de gpui-kit, Apache-2.0). `assets/themes/README.md` las menciona.
+
+## Actualización (2026-12-20)
+
+Por petición del autor se retiran los temas Tokyo Night, Tokyo Storm y Tokyo Moon (`tokyonight.json`), porque se parecían
+demasiado a los de Catppuccin. Los conjuntos que trae la aplicación son ahora cinco: Catppuccin, Gruvbox, macOS Classic,
+Mellifluous y Rosa Pastel. Quien tuviera elegido un tema Tokyo sigue al del sistema y el registro lo dice, como con
+cualquier tema que ya no existe. El texto original de este ADR se conserva como se aceptó.
