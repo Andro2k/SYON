@@ -3,7 +3,7 @@
 ## Contexto
 
 El autor pidió implementar el [diseño 030](../designs/030-importar-configuracion-de-minikick.md) para recompensas, comandos
-propios, comandos integrados y temporizadores. Claude-B dejó hechos los parches 1 a 3 (`5e9a664`, `cda0c8d`, `a793df0`) y, a
+propios, comandos integrados y temporizadores. Claude-B dejó hechos tres parches de código (`5e9a664`, `cda0d36`, `a793df0`) y, a
 petición del autor, Claude-C completó la sección de Ajustes y el cierre. Base de esta entrega: `a793df0`.
 
 ## Cambios por capa
