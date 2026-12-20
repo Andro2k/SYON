@@ -30,6 +30,7 @@ syon-report-http = { path = "crates/syon-report-http" }
 syon-assets-http = { path = "crates/syon-assets-http" }
 syon-ui = { path = "crates/syon-ui" }
 syon-update-github = { path = "crates/syon-update-github" }
+syon-import-minikick = { path = "crates/syon-import-minikick" }
 
 # Dependencias externas (ADR-0004): cada una tiene su fila en docs/deps.md.
 tokio = { version = "1", default-features = false, features = ["sync"] }

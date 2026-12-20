@@ -1,0 +1,17 @@
+[package]
+name = "syon-import-minikick"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "Adaptador de importación de SYON: lee el respaldo JSON de MiniKick y lo traduce a un plan de importación"
+
+[dependencies]
+syon-app.workspace = true
+syon-domain.workspace = true
+regex.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -8345,6 +8345,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "syon-import-minikick"
+version = "0.10.1"
+dependencies = [
+ "regex",
+ "serde_json",
+ "syon-app",
+ "syon-domain",
+]
+
+[[package]]
 name = "syon-music-rodio"
 version = "0.10.1"
 dependencies = [
