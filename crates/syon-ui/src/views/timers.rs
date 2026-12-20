@@ -295,10 +295,7 @@ impl Render for TimersView {
         let theme = cx.theme();
         let (muted, border, danger) = (theme.muted_foreground, theme.border, theme.danger);
         let timers = current(&self.state, cx);
-        let error = self
-            .error
-            .clone()
-            .or_else(|| self.state.read(cx).settings.reload_error.clone());
+        let error = self.error.clone();
         let statuses = self.bridge.timer_status();
         let full = timers.len() >= MAX_TIMERS;
 

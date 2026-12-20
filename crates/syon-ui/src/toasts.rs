@@ -186,6 +186,35 @@ pub enum Toast {
         /// Por qué.
         error: String,
     },
+    /// Un mensaje del chat no salió hacia una plataforma.
+    ChatNotSent {
+        /// Plataforma a la que no llegó.
+        platform: Platform,
+        /// Por qué.
+        reason: String,
+    },
+    /// Se intentó enviar un mensaje sin ninguna plataforma conectada.
+    ChatNoPlatform,
+    /// No se pudo ni lanzar el envío de un mensaje del chat.
+    ChatSendFailed {
+        /// Por qué.
+        error: String,
+    },
+    /// No se pudo guardar o releer `settings.toml`.
+    SettingsFailed {
+        /// Por qué.
+        error: String,
+    },
+    /// Falló una orden sobre las asociaciones de recompensas.
+    RewardsFailed {
+        /// Por qué.
+        error: String,
+    },
+    /// Falló una orden sobre los webhooks.
+    WebhookFailed {
+        /// Por qué.
+        error: String,
+    },
     /// Se copió al portapapeles una línea del registro.
     LogCopied,
     /// Se envió un reporte.
@@ -252,7 +281,13 @@ impl Toast {
             | Self::VoiceRemoved { .. }
             | Self::VoiceFailed { .. }
             | Self::RewardSaveFailed { .. }
-            | Self::ReportFailed { .. } => ToastLevel::Warning,
+            | Self::ReportFailed { .. }
+            | Self::ChatNotSent { .. }
+            | Self::ChatNoPlatform
+            | Self::ChatSendFailed { .. }
+            | Self::SettingsFailed { .. }
+            | Self::RewardsFailed { .. }
+            | Self::WebhookFailed { .. } => ToastLevel::Warning,
             Self::Subscription { .. }
             | Self::GiftedSubs { .. }
             | Self::RewardRedeemed { .. }
@@ -311,6 +346,12 @@ impl Toast {
             Self::VoiceFailed { .. } => t!("toast-voice-failed-title"),
             Self::PlatformDisconnected { .. } => t!("toast-disconnected-title"),
             Self::RewardSaveFailed { .. } => t!("toast-reward-save-failed-title"),
+            Self::ChatNotSent { .. } => t!("toast-chat-not-sent-title"),
+            Self::ChatNoPlatform => t!("toast-chat-no-platform-title"),
+            Self::ChatSendFailed { .. } => t!("toast-chat-send-failed-title"),
+            Self::SettingsFailed { .. } => t!("toast-settings-failed-title"),
+            Self::RewardsFailed { .. } => t!("toast-rewards-failed-title"),
+            Self::WebhookFailed { .. } => t!("toast-webhook-failed-title"),
             Self::LogCopied => t!("toast-log-copied-title"),
             Self::ReportSent => t!("toast-report-sent-title"),
             Self::ReportSaved { .. } => t!("toast-report-saved-title"),
@@ -432,6 +473,16 @@ impl Toast {
             Self::RewardSaveFailed { error } => {
                 t!("toast-reward-save-failed-message", error = error)
             }
+            Self::ChatNotSent { platform, reason } => t!(
+                "toast-chat-not-sent-message",
+                platform = platform_name(*platform),
+                reason = reason
+            ),
+            Self::ChatNoPlatform => t!("toast-chat-no-platform-message"),
+            Self::ChatSendFailed { error } => t!("toast-chat-send-failed-message", error = error),
+            Self::SettingsFailed { error } => t!("toast-settings-failed-message", error = error),
+            Self::RewardsFailed { error } => t!("toast-rewards-failed-message", error = error),
+            Self::WebhookFailed { error } => t!("toast-webhook-failed-message", error = error),
             Self::LogCopied => t!("toast-log-copied-message"),
             Self::ReportSent => t!("toast-report-sent-message"),
             Self::ReportSaved { name } => t!("toast-report-saved-message", name = name),
@@ -931,6 +982,23 @@ mod tests {
             },
             Toast::RewardSaveFailed {
                 error: "rechazada".to_owned(),
+            },
+            Toast::ChatNotSent {
+                platform: Platform::Kick,
+                reason: "sin sesión".to_owned(),
+            },
+            Toast::ChatNoPlatform,
+            Toast::ChatSendFailed {
+                error: "x".to_owned(),
+            },
+            Toast::SettingsFailed {
+                error: "x".to_owned(),
+            },
+            Toast::RewardsFailed {
+                error: "x".to_owned(),
+            },
+            Toast::WebhookFailed {
+                error: "x".to_owned(),
             },
             Toast::LogCopied,
             Toast::ReportSent,

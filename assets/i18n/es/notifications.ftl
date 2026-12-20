@@ -94,6 +94,20 @@ toast-disconnected-message = { $platform } se desconectó.
 toast-reward-save-failed-title = No se pudo guardar la recompensa
 toast-reward-save-failed-message = { $error }
 
+toast-chat-not-sent-title = Mensaje no enviado
+toast-chat-not-sent-message = No se envió a { $platform }: { $reason }
+toast-chat-no-platform-title = Sin plataformas conectadas
+toast-chat-no-platform-message = Conecta Kick o Twitch en Ajustes → Conexiones para enviar mensajes.
+toast-chat-send-failed-title = No se pudo enviar
+toast-chat-send-failed-message = No se pudo lanzar el envío: { $error }
+
+toast-settings-failed-title = No se guardaron los ajustes
+toast-settings-failed-message = { $error }
+toast-rewards-failed-title = Error en las recompensas
+toast-rewards-failed-message = { $error }
+toast-webhook-failed-title = Error en los webhooks
+toast-webhook-failed-message = { $error }
+
 toast-log-copied-title = Línea copiada
 toast-log-copied-message = La línea del registro está en el portapapeles.
 

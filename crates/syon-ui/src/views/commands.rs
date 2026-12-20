@@ -967,10 +967,7 @@ impl CommandsView {
 impl Render for CommandsView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (danger, muted) = (cx.theme().danger, cx.theme().muted_foreground);
-        let error = self
-            .error
-            .clone()
-            .or_else(|| self.state.read(cx).settings.reload_error.clone());
+        let error = self.error.clone();
         let delegate = self.table.read(cx).delegate();
         let count = t!(
             "commands-count",

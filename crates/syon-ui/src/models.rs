@@ -1343,6 +1343,9 @@ impl UiState {
                 true
             }
             UiMessage::RewardMappingFailed(reason) => {
+                self.toasts.push(Toast::RewardsFailed {
+                    error: reason.clone(),
+                });
                 self.rewards.set_error(reason);
                 true
             }
@@ -1359,6 +1362,9 @@ impl UiState {
                 true
             }
             UiMessage::WebhookFailed(reason) => {
+                self.toasts.push(Toast::WebhookFailed {
+                    error: reason.clone(),
+                });
                 self.webhooks.set_error(reason);
                 true
             }
@@ -1400,6 +1406,9 @@ impl UiState {
                 true
             }
             UiMessage::SettingsFailed(reason) => {
+                self.toasts.push(Toast::SettingsFailed {
+                    error: reason.clone(),
+                });
                 self.settings.reload_error = Some(reason);
                 true
             }
@@ -1482,6 +1491,16 @@ impl UiState {
             }
             UiMessage::Overlays(overlays) => replace(&mut self.overlays, overlays),
             UiMessage::ChatSent(reports) => {
+                self.toasts.push_all(reports.iter().filter_map(|report| {
+                    report
+                        .outcome
+                        .as_ref()
+                        .err()
+                        .map(|reason| Toast::ChatNotSent {
+                            platform: report.platform,
+                            reason: reason.clone(),
+                        })
+                }));
                 self.chat.set_last_send(reports);
                 true
             }
@@ -1887,6 +1906,32 @@ mod tests {
             1,
             "los ajustes activos se conservan"
         );
+    }
+
+    #[test]
+    fn los_fallos_de_envio_y_de_ordenes_se_avisan_con_un_aviso() {
+        let mut state = UiState::new(Settings::default());
+        state.apply(UiMessage::ChatSent(vec![
+            ChatSendReport {
+                platform: Platform::Kick,
+                outcome: Err("sin sesión".to_owned()),
+            },
+            ChatSendReport {
+                platform: Platform::Twitch,
+                outcome: Ok(()),
+            },
+        ]));
+        assert_eq!(
+            state.toasts.take(),
+            [Toast::ChatNotSent {
+                platform: Platform::Kick,
+                reason: "sin sesión".to_owned()
+            }]
+        );
+        state.apply(UiMessage::WebhookFailed("no".to_owned()));
+        state.apply(UiMessage::RewardMappingFailed("no".to_owned()));
+        state.apply(UiMessage::SettingsFailed("no".to_owned()));
+        assert_eq!(state.toasts.take().len(), 3);
     }
 
     #[test]

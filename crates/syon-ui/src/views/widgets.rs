@@ -1110,10 +1110,6 @@ impl WidgetDetail {
                 command(&overlay.widgets, widget).is_some(),
             )
         };
-        let reload_error = self
-            .sent
-            .as_ref()
-            .and(self.state.read(cx).settings.reload_error.clone());
         let rows = self.inputs.iter().map(|(field, input)| {
             v_flex()
                 .gap_1()
@@ -1256,13 +1252,6 @@ impl WidgetDetail {
             )
             .when_some(self.error.clone(), |this, error| {
                 this.child(div().text_color(danger).child(error))
-            })
-            .when_some(reload_error, |this, reason| {
-                this.child(
-                    div()
-                        .text_color(danger)
-                        .child(t!("widgets-save-failed", reason = reason.as_str())),
-                )
             })
             .child(
                 h_flex()
