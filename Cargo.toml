@@ -30,6 +30,7 @@ syon-report-http = { path = "crates/syon-report-http" }
 syon-assets-http = { path = "crates/syon-assets-http" }
 syon-ui = { path = "crates/syon-ui" }
 syon-update-github = { path = "crates/syon-update-github" }
+syon-import-minikick = { path = "crates/syon-import-minikick" }
 
 # Dependencias externas (ADR-0004): cada una tiene su fila en docs/deps.md.
 tokio = { version = "1", default-features = false, features = ["sync"] }
@@ -48,7 +49,7 @@ rustls = { version = "0.23", default-features = false }
 # PKCE de Kick (ADR-0014): hash SHA-256, base64 sin relleno y bytes aleatorios.
 sha2 = "0.11"
 # Firma de las actualizaciones (ADR-0054). 0.x, por eso va exacta; solo la conoce syon-update-github.
-minisign-verify = "=0.3.0"
+minisign-verify = "=0.3.2"
 # Firma HMAC-SHA256 de los webhooks salientes (ADR-0035), sobre el sha2 de arriba.
 hmac = "0.13"
 base64 = "0.23"
@@ -85,12 +86,12 @@ ratatui = "0.30"
 crossterm = "0.29"
 # Interfaz gráfica (ADR-0036): GPUI con su sistema de componentes, solo en syon-ui. Exacta porque es 0.x, su API cambia
 # entre versiones menores y fija la versión de GPUI que le corresponde.
-gpui-kit = "=0.13.0"
+gpui-kit = "=1.0.0"
 # Textos de la interfaz con Fluent (ADR-0040): solo en syon-ui.
 fluent-bundle = "0.16"
 unic-langid = "0.9"
 # Icono en la bandeja de Windows (ADR-0053): solo en syon-ui. Sin sus funciones por defecto, que son de Linux.
-tray-icon = { version = "0.27", default-features = false }
+tray-icon = { version = "0.28", default-features = false }
 # Reportes (ADR-0056): el `.zip` del reporte y la reducción de las capturas, solo en syon-engine. Ya estaban en Cargo.lock
 # (zip por sherpa-onnx-sys, image por GPUI); aquí se piden solo con lo que hace falta.
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }

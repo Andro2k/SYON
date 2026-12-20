@@ -342,10 +342,7 @@ impl Render for WebhooksPanel {
         let theme = cx.theme();
         let (muted, border, danger) = (theme.muted_foreground, theme.border, theme.danger);
         let webhooks = self.state.read(cx).webhooks.clone();
-        let error = webhooks
-            .error()
-            .map(str::to_owned)
-            .or_else(|| self.launch_error.clone());
+        let error = self.launch_error.clone();
 
         let toolbar = h_flex()
             .gap_2()

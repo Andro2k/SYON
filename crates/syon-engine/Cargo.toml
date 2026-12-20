@@ -26,6 +26,7 @@ syon-tts-rodio.workspace = true
 syon-webhook-reqwest.workspace = true
 syon-assets-http.workspace = true
 syon-update-github.workspace = true
+syon-import-minikick.workspace = true
 rustls = { workspace = true, features = ["aws_lc_rs"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 log.workspace = true

@@ -201,6 +201,39 @@ impl ChatAutomation {
         }
     }
 
+    /// Reserva el hueco de envío de `platform` para un mensaje que no es respuesta a un comando (un
+    /// temporizador): devuelve `false` si el último mensaje de SYON a esa plataforma salió hace menos de
+    /// `interval_seconds`. Con `true`, el hueco queda ocupado y, si el envío falla, se devuelve con
+    /// [`ChatAutomation::release_send_slot`].
+    pub(crate) fn take_send_slot(
+        &mut self,
+        platform: Platform,
+        interval_seconds: u64,
+        now: Instant,
+    ) -> bool {
+        let index = platform_index(platform);
+        let waiting = self.last_send[index].is_some_and(|at| {
+            now.saturating_duration_since(at) < Duration::from_secs(interval_seconds)
+        });
+        if waiting {
+            return false;
+        }
+        self.prior_send[index] = self.last_send[index];
+        self.last_send[index] = Some(now);
+        true
+    }
+
+    /// Si `message` es el eco de algo que SYON envió, sin consumirlo. Sirve para no contar como línea de
+    /// una persona lo que mandó un temporizador.
+    pub(crate) fn is_own_echo(
+        &self,
+        platform: Platform,
+        message: &ChatMessage,
+        now: Instant,
+    ) -> bool {
+        self.echo_index(platform, message, now).is_some()
+    }
+
     /// Registra el texto exacto antes de iniciar el envío para absorber ecos tempranos.
     pub(crate) fn register_send(&mut self, platform: Platform, text: &str, now: Instant) {
         self.echoes.push_back((
@@ -236,18 +269,23 @@ impl ChatAutomation {
         }
     }
 
-    fn consume_echo(&mut self, platform: Platform, message: &ChatMessage, now: Instant) -> bool {
-        self.echoes.retain(|(_, _, _, expires)| *expires > now);
-        // Con el id ya conocido solo vale el id; el texto solo sirve mientras el id está pendiente y
-        // no se sabe que el mensaje es ajeno, para no tragarse la copia de otra persona.
-        let index = self.echoes.iter().position(|(p, text, id, _)| {
+    /// Posición del eco de `message` entre los que aún no caducaron. Con el id ya conocido solo vale el
+    /// id; el texto solo sirve mientras el id está pendiente y no se sabe que el mensaje es ajeno, para
+    /// no tragarse la copia de otra persona.
+    fn echo_index(&self, platform: Platform, message: &ChatMessage, now: Instant) -> Option<usize> {
+        self.echoes.iter().position(|(p, text, id, expires)| {
             *p == platform
+                && *expires > now
                 && match id {
                     Some(known) => known == message.id.as_str(),
                     None => message.is_self != Some(false) && text == &message.text,
                 }
-        });
-        if let Some(index) = index {
+        })
+    }
+
+    fn consume_echo(&mut self, platform: Platform, message: &ChatMessage, now: Instant) -> bool {
+        self.echoes.retain(|(_, _, _, expires)| *expires > now);
+        if let Some(index) = self.echo_index(platform, message, now) {
             self.echoes.remove(index);
             true
         } else {
@@ -950,5 +988,50 @@ mod tests {
         );
         assert!(check_pattern("(").is_err());
         assert!(check_pattern("a*").is_err());
+    }
+
+    #[test]
+    fn el_hueco_de_envio_de_un_temporizador_respeta_el_intervalo_entre_mensajes_propios() {
+        let mut automation = ChatAutomation::default();
+        let now = Instant::now();
+        assert!(automation.take_send_slot(Platform::Kick, 5, now));
+        assert!(!automation.take_send_slot(Platform::Kick, 5, now + Duration::from_secs(4)));
+        // Otra plataforma tiene su propio hueco.
+        assert!(automation.take_send_slot(Platform::Twitch, 5, now + Duration::from_secs(4)));
+        assert!(automation.take_send_slot(Platform::Kick, 5, now + Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn un_envio_fallido_devuelve_el_hueco_del_temporizador() {
+        let mut automation = ChatAutomation::default();
+        let now = Instant::now();
+        assert!(automation.take_send_slot(Platform::Kick, 5, now));
+        automation.release_send_slot(Platform::Kick, now);
+        assert!(automation.take_send_slot(Platform::Kick, 5, now + Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn reconoce_el_eco_propio_sin_consumirlo() {
+        let mut automation = ChatAutomation::default();
+        let now = Instant::now();
+        automation.register_send(Platform::Twitch, "sígueme", now);
+        // Un mensaje que no se sabe si es propio: solo así vale el texto (ver `echo_index`).
+        let mut echo = event("sígueme", "e1", ChatRoles::default());
+        let EventKind::Chat(message) = &mut echo.kind else {
+            unreachable!()
+        };
+        message.is_self = None;
+        let message = message.clone();
+        let message = &message;
+        assert!(automation.is_own_echo(Platform::Twitch, message, now));
+        assert!(automation.is_own_echo(Platform::Twitch, message, now));
+        assert!(!automation.is_own_echo(Platform::Kick, message, now));
+        assert!(!automation.is_own_echo(Platform::Twitch, message, now + Duration::from_secs(31)));
+        assert!(
+            automation
+                .process(&ChatSettings::default(), &echo, now)
+                .is_none()
+        );
+        assert!(!automation.is_own_echo(Platform::Twitch, message, now));
     }
 }

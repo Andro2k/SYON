@@ -1,5 +1,8 @@
 use std::{path::PathBuf, time::Duration};
-use syon_app::{DurationChange, RewardPosition, WebhookEventType, WebhookFormat, WebhookPlatform};
+use syon_app::{
+    DurationChange, ImportCategory, RewardPosition, WebhookEventType, WebhookFormat,
+    WebhookPlatform,
+};
 use syon_domain::Platform;
 
 /// Lo que la persona pidió en la línea de comandos.
@@ -21,6 +24,8 @@ pub enum Command {
     Overlay(OverlayCommand),
     /// Gestionar los destinos de los webhooks salientes.
     Webhooks(WebhooksCommand),
+    /// Importar la configuración de otra aplicación.
+    Import(ImportCommand),
     /// Imprimir la versión.
     Version,
     /// Imprimir el uso.
@@ -64,6 +69,26 @@ pub enum PlaylistCommand {
         /// `--first`.
         first: bool,
     },
+}
+
+/// Origen de `syon import`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImportCommand {
+    /// El respaldo JSON de MiniKick.
+    Minikick(MinikickImport),
+}
+
+/// Datos de `syon import minikick`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MinikickImport {
+    /// Archivo de respaldo (`MiniKick_Backup_<fecha>.json`).
+    pub path: PathBuf,
+    /// `--apply`: escribir. Sin él solo se muestra la vista previa.
+    pub apply: bool,
+    /// `--replace`: sustituir lo que ya existe con la misma clave en lugar de omitirlo.
+    pub replace: bool,
+    /// `--only`: importar solo estas categorías; sin él, todas.
+    pub only: Option<Vec<ImportCategory>>,
 }
 
 /// Acción de `syon rewards`.
@@ -218,6 +243,11 @@ Uso:
   syon rewards available [kick|twitch]
                           lista las recompensas de puntos que ya tiene el canal (usa la sesión guardada;
                           sin plataforma, las activadas en los ajustes)
+  syon import minikick <archivo> [--only rewards,commands,builtins,timers] [--replace] [--apply]
+                          importa recompensas, comandos y temporizadores del respaldo JSON de MiniKick;
+                          sin --apply solo muestra la vista previa y no escribe nada. Lo que ya existe se
+                          omite, salvo con --replace. Antes de escribir copia settings.toml como
+                          settings.toml.antes-de-importar
   syon overlay urls       muestra las direcciones de las 14 páginas de overlay, con su token
   syon overlay token --regenerate
                           crea un token nuevo; las direcciones pegadas en OBS dejan de servir
@@ -245,8 +275,83 @@ where
         ["rewards", rest @ ..] => parse_rewards(rest).map(Command::Rewards),
         ["overlay", rest @ ..] => parse_overlay(rest).map(Command::Overlay),
         ["webhooks", rest @ ..] => parse_webhooks(rest).map(Command::Webhooks),
+        ["import", rest @ ..] => parse_import(rest).map(Command::Import),
         [other, ..] => Err(format!("argumento no reconocido: {}", show(other))),
     }
+}
+
+const IMPORT_USAGE: &str = "uso: syon import minikick <archivo> [--only rewards,commands,builtins,timers] \
+[--replace] [--apply]";
+
+/// Interpreta `syon import minikick <archivo> [--only <lista>] [--replace] [--apply]`.
+pub(crate) fn parse_import(args: &[&str]) -> Result<ImportCommand, String> {
+    match args {
+        [] => Err(format!("falta el origen: {IMPORT_USAGE}")),
+        ["minikick", rest @ ..] => parse_minikick_import(rest).map(ImportCommand::Minikick),
+        [other, ..] => Err(format!(
+            "origen desconocido: {} (por ahora solo minikick)",
+            show(other)
+        )),
+    }
+}
+
+fn parse_minikick_import(args: &[&str]) -> Result<MinikickImport, String> {
+    let mut path: Option<&str> = None;
+    let mut apply = false;
+    let mut replace = false;
+    let mut only: Option<Vec<ImportCategory>> = None;
+    let mut rest = args.iter().copied();
+    while let Some(arg) = rest.next() {
+        match arg {
+            "--apply" => apply = true,
+            "--replace" => replace = true,
+            "--only" => {
+                let value = rest
+                    .next()
+                    .ok_or_else(|| format!("--only necesita una lista: {IMPORT_USAGE}"))?;
+                if only.replace(parse_categories(value)?).is_some() {
+                    return Err("--only está repetida".to_owned());
+                }
+            }
+            option if option.starts_with("--") => {
+                return Err(format!("opción desconocida: {}", show(option)));
+            }
+            file => {
+                if path.replace(file).is_some() {
+                    return Err(format!(
+                        "sobra un argumento: {} ({IMPORT_USAGE})",
+                        show(file)
+                    ));
+                }
+            }
+        }
+    }
+    let path = path.ok_or_else(|| IMPORT_USAGE.to_owned())?;
+    Ok(MinikickImport {
+        path: PathBuf::from(path),
+        apply,
+        replace,
+        only,
+    })
+}
+
+fn parse_categories(value: &str) -> Result<Vec<ImportCategory>, String> {
+    let mut categories = Vec::new();
+    for item in value.split(',').map(str::trim) {
+        let category = ImportCategory::ALL
+            .into_iter()
+            .find(|category| category.key() == item.to_ascii_lowercase())
+            .ok_or_else(|| {
+                format!(
+                    "--only: {} no es una categoría (usa rewards, commands, builtins o timers)",
+                    show(item)
+                )
+            })?;
+        if !categories.contains(&category) {
+            categories.push(category);
+        }
+    }
+    Ok(categories)
 }
 
 const WEBHOOK_ADD_USAGE: &str = "uso: syon webhooks add <nombre> --events <lista> \
@@ -799,6 +904,82 @@ mod tests {
         assert!(error(&["remove", "rock"]).starts_with("uso: syon music playlist remove"));
         assert!(error(&["play", "rock", "--otra"]).contains("argumento no reconocido"));
         assert!(error(&["borrar"]).contains("acción desconocida"));
+    }
+
+    #[test]
+    fn import_minikick_por_defecto_solo_muestra_la_vista_previa() {
+        assert_eq!(
+            parse(["import", "minikick", "respaldo.json"]),
+            Ok(Command::Import(ImportCommand::Minikick(MinikickImport {
+                path: PathBuf::from("respaldo.json"),
+                apply: false,
+                replace: false,
+                only: None,
+            })))
+        );
+    }
+
+    #[test]
+    fn import_minikick_acepta_apply_replace_y_only_en_cualquier_orden() {
+        assert_eq!(
+            parse([
+                "import",
+                "minikick",
+                "--only",
+                "Rewards, timers,rewards",
+                "a b.json",
+                "--apply",
+                "--replace"
+            ]),
+            Ok(Command::Import(ImportCommand::Minikick(MinikickImport {
+                path: PathBuf::from("a b.json"),
+                apply: true,
+                replace: true,
+                only: Some(vec![ImportCategory::Rewards, ImportCategory::Timers]),
+            })))
+        );
+    }
+
+    #[test]
+    fn import_minikick_explica_lo_que_no_entiende() {
+        assert!(parse(["import"]).unwrap_err().contains("falta el origen"));
+        assert!(
+            parse(["import", "otra"])
+                .unwrap_err()
+                .contains("solo minikick")
+        );
+        assert!(
+            parse(["import", "minikick"])
+                .unwrap_err()
+                .contains("uso: syon import")
+        );
+        assert!(
+            parse(["import", "minikick", "a.json", "b.json"])
+                .unwrap_err()
+                .contains("sobra")
+        );
+        assert!(
+            parse(["import", "minikick", "a.json", "--ya"])
+                .unwrap_err()
+                .contains("opción desconocida")
+        );
+        assert!(
+            parse(["import", "minikick", "a.json", "--only"])
+                .unwrap_err()
+                .contains("necesita una lista")
+        );
+        assert!(
+            parse(["import", "minikick", "a.json", "--only", "spam"])
+                .unwrap_err()
+                .contains("no es una categoría")
+        );
+        assert!(
+            parse([
+                "import", "minikick", "a.json", "--only", "rewards", "--only", "timers"
+            ])
+            .unwrap_err()
+            .contains("repetida")
+        );
     }
 
     #[test]

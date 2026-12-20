@@ -30,6 +30,7 @@ const ADAPTER_PREFIXES: &[&str] = &[
     "syon-overlay-",
     "syon-assets-",
     "syon-update-",
+    "syon-import-",
 ];
 
 /// Papel de un crate según su nombre; `None` si la tabla no lo conoce.
@@ -405,6 +406,7 @@ mod tests {
             "syon-report-http",
             "syon-overlay-http",
             "syon-assets-http",
+            "syon-import-minikick",
         ] {
             assert_eq!(role_of(name), Some(Role::Adapter), "{name}");
         }

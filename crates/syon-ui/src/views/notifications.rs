@@ -97,13 +97,14 @@ impl Render for NotificationsView {
             )
         };
         let empty = rows.is_empty();
-        let header = h_flex()
-            .items_center()
-            .justify_between()
-            .gap_3()
+        // El botón queda a la altura del título y el texto ocupa todo el ancho, como en las demás pantallas.
+        let header = v_flex()
+            .gap_1()
             .child(
-                v_flex()
-                    .gap_1()
+                h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
                     .child(
                         div()
                             .text_2xl()
@@ -111,25 +112,25 @@ impl Render for NotificationsView {
                             .child(SharedString::from(t!("notifications-title"))),
                     )
                     .child(
-                        div()
-                            .text_color(muted)
-                            .child(SharedString::from(t!("notifications-lead"))),
-                    )
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(muted)
-                            .child(SharedString::from(t!(
-                                "notifications-count",
-                                count = rows.len()
-                            ))),
+                        Button::new("notifications-clear")
+                            .label(t!("notifications-clear"))
+                            .disabled(empty)
+                            .on_click(cx.listener(|this, _, _, cx| this.clear(cx))),
                     ),
             )
             .child(
-                Button::new("notifications-clear")
-                    .label(t!("notifications-clear"))
-                    .disabled(empty)
-                    .on_click(cx.listener(|this, _, _, cx| this.clear(cx))),
+                div()
+                    .text_color(muted)
+                    .child(SharedString::from(t!("notifications-lead"))),
+            )
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(muted)
+                    .child(SharedString::from(t!(
+                        "notifications-count",
+                        count = rows.len()
+                    ))),
             );
         let body = if empty {
             v_flex()
@@ -200,6 +201,8 @@ impl Render for NotificationsView {
             .id("notifications")
             .size_full()
             .overflow_y_scroll()
+            .px_4()
+            .pb_4()
             .gap_4()
             .child(header)
             .child(body)

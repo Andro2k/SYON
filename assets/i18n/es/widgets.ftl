@@ -67,7 +67,6 @@ widgets-copied = Copiada
 widgets-open-browser = Abrir en el navegador
 widgets-save = Guardar
 widgets-saved = Guardado. Se aplica de inmediato.
-widgets-save-failed = No se guardó: { $reason }
 widgets-launch-failed = No se pudo guardar: { $error }
 widgets-form-invalid-number = «{ $field }» debe ser un número entero.
 widgets-form-empty = «{ $field }» no puede quedar vacío.

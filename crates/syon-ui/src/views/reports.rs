@@ -2,7 +2,7 @@
 //! tres capturas. «Enviar» arma el reporte y enseña lo que saldrá antes de confirmar; «Guardar .zip» lo deja en disco
 //! sin enviar nada. Armar, guardar y enviar los hace el engine (`syon_engine::Reports`) en segundo plano.
 
-use crate::{i18n::t, press::pressable};
+use crate::{i18n::t, models::UiState, press::pressable, toasts::Toast, views::push_toast};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     ActiveTheme, Disableable as _, Icon, Selectable as _, Sizable as _, StyledExt as _,
@@ -53,6 +53,8 @@ enum Notice {
 
 pub(crate) struct ReportsView {
     reports: Reports,
+    /// El modelo de la interfaz, para dejar avisos arriba a la derecha.
+    state: Entity<UiState>,
     kind: ReportKind,
     description: Entity<TextareaState>,
     contact: Entity<InputState>,
@@ -65,10 +67,16 @@ pub(crate) struct ReportsView {
 }
 
 impl ReportsView {
-    pub(crate) fn new(reports: Reports, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(
+        reports: Reports,
+        state: Entity<UiState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let (description, contact, typed) = Self::fields(window, cx);
         Self {
             reports,
+            state,
             kind: ReportKind::Bug,
             description,
             contact,
@@ -200,8 +208,16 @@ impl ReportsView {
                 match built {
                     Ok(report) => this.phase = Phase::Review(Arc::new(report)),
                     Err(error) => {
+                        let error = error.to_string();
                         this.phase = Phase::Editing;
-                        this.notice = Some(Notice::Failed(error.to_string()));
+                        push_toast(
+                            &this.state,
+                            Toast::ReportFailed {
+                                error: error.clone(),
+                            },
+                            cx,
+                        );
+                        this.notice = Some(Notice::Failed(error));
                     }
                 }
                 cx.notify();
@@ -226,10 +242,21 @@ impl ReportsView {
                 .await;
             let _ = this.update(cx, |this, cx| {
                 match result {
-                    Ok(()) => this.phase = Phase::Sent,
+                    Ok(()) => {
+                        this.phase = Phase::Sent;
+                        push_toast(&this.state, Toast::ReportSent, cx);
+                    }
                     Err(error) => {
+                        let error = error.to_string();
                         this.phase = Phase::Editing;
-                        this.notice = Some(Notice::Failed(error.to_string()));
+                        push_toast(
+                            &this.state,
+                            Toast::ReportFailed {
+                                error: error.clone(),
+                            },
+                            cx,
+                        );
+                        this.notice = Some(Notice::Failed(error));
                     }
                 }
                 cx.notify();
@@ -268,8 +295,21 @@ impl ReportsView {
             let _ = this.update(cx, |this, cx| {
                 this.phase = Phase::Editing;
                 this.notice = Some(match result {
-                    Ok(()) => Notice::Saved(name),
-                    Err(error) => Notice::Failed(error.to_string()),
+                    Ok(()) => {
+                        push_toast(&this.state, Toast::ReportSaved { name: name.clone() }, cx);
+                        Notice::Saved(name)
+                    }
+                    Err(error) => {
+                        let error = error.to_string();
+                        push_toast(
+                            &this.state,
+                            Toast::ReportFailed {
+                                error: error.clone(),
+                            },
+                            cx,
+                        );
+                        Notice::Failed(error)
+                    }
                 });
                 cx.notify();
             });

@@ -10,6 +10,7 @@ mod avatar_resolver;
 mod avatar_store;
 mod backoff;
 mod builtin;
+mod builtin_activation;
 mod chat_content;
 mod chat_sender;
 mod command_names;
@@ -20,6 +21,7 @@ mod credential_store;
 mod event_sink;
 mod gif;
 mod image_store;
+mod import;
 mod music;
 mod music_player;
 mod music_source;
@@ -33,6 +35,7 @@ mod rewards;
 mod settings;
 mod settings_store;
 mod system_voice;
+mod timers;
 mod tts;
 mod ui_settings;
 mod update;
@@ -54,6 +57,7 @@ pub use avatar_store::{
 };
 pub use backoff::{Backoff, STABLE_AFTER};
 pub use builtin::{BuiltinCommand, BuiltinRule};
+pub use builtin_activation::{enable_commands_of_new_widgets, enable_tts_command, widget_command};
 pub use chat_content::{ChatSegment, emote_image_url, split_message};
 pub use chat_sender::{ChatSender, ChatText, MAX_CHAT_LENGTH, SendError, SendFuture, SentMessage};
 pub use command_names::resolve_command_names;
@@ -64,6 +68,10 @@ pub use credential_store::{CredentialError, CredentialStore, Credentials};
 pub use event_sink::EventSink;
 pub use gif::{GifConfig, GifError, GifFuture, GifRating, GifSearch, giphy_link_id};
 pub use image_store::{EmoteImage, ImageError, ImageFuture, ImageStore, MAX_IMAGE_BYTES};
+pub use import::{
+    ImportCategory, ImportIssue, ImportIssueKind, ImportOptions, ImportOutcome, ImportPlan,
+    LeftOut, LeftOutKind, Tally, apply_import, preview_import, roles_from_minimum,
+};
 pub use music::{
     EnqueueError, HISTORY_LIMIT, HistoryEntry, MAX_QUERY_CHARS, MusicLimits, MusicQuery,
     MusicQueue, PlayOutcome, QueryError, QueueEntry, RepeatMode, Requester, Track, VIDEO_ID_LEN,
@@ -108,6 +116,11 @@ pub use settings::{
 };
 pub use settings_store::{SettingsError, SettingsLoad, SettingsStore};
 pub use system_voice::{SharedVoiceChoice, SystemVoice};
+pub use timers::{
+    ChatTimer, MAX_TIMER_INTERVAL_MINUTES, MAX_TIMER_LINES, MAX_TIMER_MESSAGES,
+    MAX_TIMER_NAME_CHARS, MAX_TIMERS, MIN_TIMER_INTERVAL_MINUTES, TIMER_RETRY_AFTER, TimerClock,
+    TimerError, validate_timers,
+};
 pub use tts::{
     AudioClip, AudioPlayer, MAX_SPEECH_CHARS, PlayError, PlayFuture, SpeechText, SynthFuture,
     TtsEngine, TtsError,

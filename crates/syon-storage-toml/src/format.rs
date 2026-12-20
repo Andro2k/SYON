@@ -1,10 +1,10 @@
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use syon_app::{
-    BuiltinCommand, BuiltinRule, ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel,
-    LoggingSettings, MAX_COMMAND_COOLDOWN_SECONDS, MAX_SPEECH_CHARS, MinimumChatRole,
-    MusicSettings, OverlaySettings, Settings, SettingsLoad, TtsAudioSettings, TtsEngineKind,
-    TtsSettings, TtsSupertonicSettings, TtsVoiceChoice, TwitchSettings, UiSettings, check_command,
-    resolve_command_names,
+    BuiltinCommand, BuiltinRule, ChatCommand, ChatSettings, ChatTimer, ChatUserFilter,
+    KickSettings, LogLevel, LoggingSettings, MAX_COMMAND_COOLDOWN_SECONDS, MAX_SPEECH_CHARS,
+    MinimumChatRole, MusicSettings, OverlaySettings, Settings, SettingsLoad, TtsAudioSettings,
+    TtsEngineKind, TtsSettings, TtsSupertonicSettings, TtsVoiceChoice, TwitchSettings, UiSettings,
+    check_command, resolve_command_names, validate_timers,
 };
 use syon_domain::Platform;
 use toml::{Table, Value};
@@ -64,6 +64,8 @@ struct ChatSection {
     prefix: String,
     commands: Vec<CommandSection>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    timers: Vec<TimerSection>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     builtins: Vec<BuiltinSection>,
     ignored_users: Vec<UserFilterSection>,
     required_phrases: Vec<String>,
@@ -80,6 +82,7 @@ impl Default for ChatSection {
         Self {
             prefix: settings.prefix,
             commands: Vec::new(),
+            timers: Vec::new(),
             builtins: Vec::new(),
             ignored_users: Vec::new(),
             required_phrases: Vec::new(),
@@ -90,6 +93,66 @@ impl Default for ChatSection {
             platform_interval_seconds: settings.platform_interval_seconds,
         }
     }
+}
+
+/// `[[chat.timers]]`: un mensaje periódico del chat (diseño 031). Sin la sección, la lista queda vacía.
+#[derive(Serialize, Deserialize)]
+struct TimerSection {
+    name: String,
+    messages: Vec<String>,
+    interval_minutes: u32,
+    #[serde(default)]
+    min_lines: u32,
+    #[serde(default = "both_platforms")]
+    platforms: Vec<String>,
+    #[serde(default = "enabled_default")]
+    enabled: bool,
+}
+
+impl From<&ChatTimer> for TimerSection {
+    fn from(timer: &ChatTimer) -> Self {
+        Self {
+            name: timer.name.clone(),
+            messages: timer.messages.clone(),
+            interval_minutes: timer.interval_minutes,
+            min_lines: timer.min_lines,
+            platforms: timer.platforms.iter().map(platform_name).collect(),
+            enabled: timer.enabled,
+        }
+    }
+}
+
+impl TimerSection {
+    fn parse(self) -> Result<ChatTimer, String> {
+        let mut platforms = Vec::new();
+        for name in &self.platforms {
+            let platform = match name.as_str() {
+                "kick" => Platform::Kick,
+                "twitch" => Platform::Twitch,
+                _ => {
+                    return Err(format!(
+                        "chat.timers.{}.platforms: plataforma desconocida {name}",
+                        self.name
+                    ));
+                }
+            };
+            if !platforms.contains(&platform) {
+                platforms.push(platform);
+            }
+        }
+        Ok(ChatTimer {
+            name: self.name,
+            messages: self.messages,
+            interval_minutes: self.interval_minutes,
+            min_lines: self.min_lines,
+            platforms,
+            enabled: self.enabled,
+        })
+    }
+}
+
+fn both_platforms() -> Vec<String> {
+    vec!["kick".into(), "twitch".into()]
 }
 
 /// `[[chat.builtins]]`: lo cambiado de un comando integrado.
@@ -286,6 +349,7 @@ impl From<&ChatSettings> for ChatSection {
                     cooldown_seconds: Some(command.cooldown_seconds),
                 })
                 .collect(),
+            timers: settings.timers.iter().map(TimerSection::from).collect(),
             builtins: settings
                 .builtins
                 .iter()
@@ -412,6 +476,18 @@ impl TryFrom<ChatSection> for ChatSettings {
                 return Err("chat.ignored_users: cada filtro necesita author_id o name".into());
             }
         }
+        let timers = section
+            .timers
+            .into_iter()
+            .map(TimerSection::parse)
+            .collect::<Result<Vec<_>, _>>()?;
+        validate_timers(&timers).map_err(|(name, error)| {
+            if name.is_empty() {
+                format!("chat.timers: {error}")
+            } else {
+                format!("chat.timers.{name}: {error}")
+            }
+        })?;
         let builtins = section
             .builtins
             .into_iter()
@@ -420,6 +496,7 @@ impl TryFrom<ChatSection> for ChatSettings {
         Ok(Self {
             prefix,
             commands,
+            timers,
             builtins,
             ignored_users: section
                 .ignored_users

@@ -5,7 +5,10 @@
 //! alimenta con [`UiMessage`] y la capa de GPUI (`bridge::gpui_point`) los envuelve en una entidad.
 
 use crate::bridge::UiMessage;
-use crate::toasts::{Toast, ToastQueue, command_changes, mapping_changes};
+use crate::toasts::{
+    Toast, ToastQueue, command_changes, mapping_changes, timer_changes, voice_changes,
+    webhook_changes,
+};
 use std::{
     collections::{HashMap, VecDeque},
     fmt,
@@ -544,6 +547,17 @@ impl WebhooksModel {
     /// Cómo va la última prueba del destino `id`, si se probó.
     pub fn test(&self, id: &str) -> Option<&WebhookTestState> {
         self.tests.get(id)
+    }
+
+    /// El nombre del destino `id`, si está en la lista leída.
+    pub fn name_of(&self, id: &str) -> Option<&str> {
+        match &self.state {
+            WebhooksState::Loaded(rows) => rows
+                .iter()
+                .find(|row| row.id == id)
+                .map(|row| row.name.as_str()),
+            _ => None,
+        }
     }
 
     /// Anota cómo va la prueba del destino `id`.
@@ -1250,12 +1264,34 @@ impl UiState {
                     })
                     .map(|&(platform, _)| platform)
                     .collect();
+                // Solo una conexión que estaba viva y se cerró cuenta como desconexión: perder la red pasa por
+                // `Reconnecting` y no avisa. Una plataforma que el engine no informa está desconectada.
+                let newly_disconnected: Vec<Platform> = self
+                    .connections
+                    .entries()
+                    .iter()
+                    .filter(|entry| {
+                        matches!(
+                            entry.status,
+                            ConnectionStatus::Connected | ConnectionStatus::Reconnecting { .. }
+                        ) && statuses
+                            .iter()
+                            .find(|&&(platform, _)| platform == entry.platform)
+                            .is_none_or(|&(_, status)| status == ConnectionStatus::Disconnected)
+                    })
+                    .map(|entry| entry.platform)
+                    .collect();
                 let before = self.connections.clone();
                 self.connections.set_statuses(&statuses);
                 self.toasts.push_all(
                     newly_connected
                         .into_iter()
                         .map(|platform| Toast::PlatformConnected { platform }),
+                );
+                self.toasts.push_all(
+                    newly_disconnected
+                        .into_iter()
+                        .map(|platform| Toast::PlatformDisconnected { platform }),
                 );
                 self.connections != before
             }
@@ -1281,6 +1317,11 @@ impl UiState {
                 changed
             }
             UiMessage::RewardSaved(outcome) => {
+                if let Some(error) = &outcome.error {
+                    self.toasts.push(Toast::RewardSaveFailed {
+                        error: error.clone(),
+                    });
+                }
                 self.rewards.set_saved(outcome);
                 true
             }
@@ -1302,18 +1343,42 @@ impl UiState {
                 true
             }
             UiMessage::RewardMappingFailed(reason) => {
+                self.toasts.push(Toast::RewardsFailed {
+                    error: reason.clone(),
+                });
                 self.rewards.set_error(reason);
                 true
             }
             UiMessage::Webhooks(state) => {
+                // Solo se compara una lista leída con otra: la primera lectura no es un cambio.
+                let toasts = match (self.webhooks.state(), &state) {
+                    (WebhooksState::Loaded(before), WebhooksState::Loaded(after)) => {
+                        webhook_changes(before, after)
+                    }
+                    _ => Vec::new(),
+                };
+                self.toasts.push_all(toasts);
                 self.webhooks.set_state(state);
                 true
             }
             UiMessage::WebhookFailed(reason) => {
+                self.toasts.push(Toast::WebhookFailed {
+                    error: reason.clone(),
+                });
                 self.webhooks.set_error(reason);
                 true
             }
             UiMessage::WebhookTest { id, state } => {
+                if let WebhookTestState::Done(report) = &state {
+                    let name = self
+                        .webhooks
+                        .name_of(&id)
+                        .map_or_else(|| id.clone(), str::to_owned);
+                    self.toasts.push(Toast::WebhookTested {
+                        name,
+                        ok: report.ok,
+                    });
+                }
                 self.webhooks.set_test(id, state);
                 true
             }
@@ -1330,6 +1395,9 @@ impl UiState {
                     &settings.chat.commands,
                 );
                 self.toasts.push_all(toasts);
+                let toasts =
+                    timer_changes(&self.settings.settings.chat.timers, &settings.chat.timers);
+                self.toasts.push_all(toasts);
                 self.settings = SettingsModel {
                     settings: *settings,
                     warnings,
@@ -1338,6 +1406,9 @@ impl UiState {
                 true
             }
             UiMessage::SettingsFailed(reason) => {
+                self.toasts.push(Toast::SettingsFailed {
+                    error: reason.clone(),
+                });
                 self.settings.reload_error = Some(reason);
                 true
             }
@@ -1359,6 +1430,11 @@ impl UiState {
                 entries,
                 model_installed,
             } => {
+                // La primera lectura (lista vacía) no es un cambio.
+                if !self.voices.entries.is_empty() {
+                    self.toasts
+                        .push_all(voice_changes(&self.voices.entries, &entries));
+                }
                 self.voices.entries = entries;
                 self.voices.model_installed = model_installed;
                 true
@@ -1376,7 +1452,16 @@ impl UiState {
                 self.voices.system = Some((engine, result));
                 true
             }
-            UiMessage::VoiceError(error) => replace(&mut self.voices.error, error),
+            UiMessage::VoiceError(error) => {
+                if let Some(reason) = &error
+                    && self.voices.error.as_ref() != Some(reason)
+                {
+                    self.toasts.push(Toast::VoiceFailed {
+                        error: reason.clone(),
+                    });
+                }
+                replace(&mut self.voices.error, error)
+            }
             UiMessage::Update(update) => {
                 let was_downloading = self.update == UpdateState::Downloading;
                 match &update {
@@ -1397,11 +1482,25 @@ impl UiState {
                 true
             }
             UiMessage::MusicFeedback(feedback) => {
+                self.toasts.push(Toast::Music {
+                    ok: feedback.ok,
+                    text: feedback.text.clone(),
+                });
                 self.music_library.set_feedback(feedback);
                 true
             }
             UiMessage::Overlays(overlays) => replace(&mut self.overlays, overlays),
             UiMessage::ChatSent(reports) => {
+                self.toasts.push_all(reports.iter().filter_map(|report| {
+                    report
+                        .outcome
+                        .as_ref()
+                        .err()
+                        .map(|reason| Toast::ChatNotSent {
+                            platform: report.platform,
+                            reason: reason.clone(),
+                        })
+                }));
                 self.chat.set_last_send(reports);
                 true
             }
@@ -1678,7 +1777,7 @@ mod tests {
     }
 
     #[test]
-    fn conectar_una_plataforma_deja_un_aviso_solo_la_primera_vez() {
+    fn conectar_o_desconectar_una_plataforma_deja_un_aviso_solo_al_cambiar() {
         let mut state = UiState::new(Settings::default());
         let connected = vec![(Platform::Kick, ConnectionStatus::Connected)];
         state.apply(UiMessage::Connections(connected.clone()));
@@ -1691,9 +1790,16 @@ mod tests {
         // El mismo estado otra vez no es una conexión nueva.
         state.apply(UiMessage::Connections(connected));
         assert!(state.toasts.is_empty());
-        // Desconectar no avisa; volver a conectar sí.
+        // Desconectar avisa una vez; volver a conectar también.
         state.apply(UiMessage::Connections(Vec::new()));
-        assert!(state.toasts.is_empty());
+        assert_eq!(
+            state.toasts.take(),
+            [Toast::PlatformDisconnected {
+                platform: Platform::Kick
+            }]
+        );
+        state.apply(UiMessage::Connections(Vec::new()));
+        assert!(state.toasts.is_empty(), "ya estaba desconectada");
         state.apply(UiMessage::Connections(vec![(
             Platform::Kick,
             ConnectionStatus::Connected,
@@ -1800,6 +1906,32 @@ mod tests {
             1,
             "los ajustes activos se conservan"
         );
+    }
+
+    #[test]
+    fn los_fallos_de_envio_y_de_ordenes_se_avisan_con_un_aviso() {
+        let mut state = UiState::new(Settings::default());
+        state.apply(UiMessage::ChatSent(vec![
+            ChatSendReport {
+                platform: Platform::Kick,
+                outcome: Err("sin sesión".to_owned()),
+            },
+            ChatSendReport {
+                platform: Platform::Twitch,
+                outcome: Ok(()),
+            },
+        ]));
+        assert_eq!(
+            state.toasts.take(),
+            [Toast::ChatNotSent {
+                platform: Platform::Kick,
+                reason: "sin sesión".to_owned()
+            }]
+        );
+        state.apply(UiMessage::WebhookFailed("no".to_owned()));
+        state.apply(UiMessage::RewardMappingFailed("no".to_owned()));
+        state.apply(UiMessage::SettingsFailed("no".to_owned()));
+        assert_eq!(state.toasts.take().len(), 3);
     }
 
     #[test]

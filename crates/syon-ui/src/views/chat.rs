@@ -15,8 +15,10 @@ use crate::assets::brand;
 use crate::badge::icon_badge;
 use crate::i18n::t;
 use crate::press::pressable;
+use crate::toasts::Toast;
 use crate::views::chat_panel::{ChatSidePanel, mute};
 use crate::views::connections::platform_name;
+use crate::views::push_toast;
 use crate::{
     bridge::EngineBridge,
     models::{
@@ -43,7 +45,7 @@ use gpui_kit::{
 };
 use jiff::tz::TimeZone;
 use std::{path::Path, rc::Rc, sync::Arc};
-use syon_app::{AvatarFormat, AvatarKey, ChatSegment, EmoteImage, split_message};
+use syon_app::{AvatarFormat, AvatarKey, ChatSegment, ConnectionStatus, EmoteImage, split_message};
 use syon_domain::{ChatEmote, ChatRoles, Platform};
 
 /// Tiempo máximo entre dos mensajes seguidos del mismo usuario para agruparlos (2 minutos).
@@ -90,6 +92,19 @@ fn send_targets(filter: ChatFilter) -> Vec<Platform> {
         ChatFilter::All => PLATFORMS.to_vec(),
         ChatFilter::Only(platform) => vec![platform],
     }
+}
+
+/// De las plataformas del filtro, las que están conectadas y por tanto pueden recibir un mensaje.
+fn connected_targets(state: &UiState, filter: ChatFilter) -> Vec<Platform> {
+    send_targets(filter)
+        .into_iter()
+        .filter(|platform| {
+            state
+                .connections
+                .get(*platform)
+                .is_some_and(|entry| entry.status == ConnectionStatus::Connected)
+        })
+        .collect()
 }
 
 /// Qué muestra la etiqueta de destino junto al campo de texto.
@@ -627,8 +642,6 @@ pub(crate) struct ChatView {
     input: Entity<InputState>,
     panel: Entity<ChatSidePanel>,
     panel_open: bool,
-    /// Por qué no se pudo lanzar el último envío.
-    error: Option<String>,
     _observe: Subscription,
     _enter: Subscription,
 }
@@ -667,7 +680,6 @@ impl ChatView {
             synced,
             gifs,
             input,
-            error: None,
             _observe: observe,
             _enter: enter,
         }
@@ -716,19 +728,24 @@ impl ChatView {
         }
     }
 
-    /// Envía lo escrito a las plataformas del filtro y vacía el campo. El resultado de cada una llega después al
-    /// modelo y se dibuja bajo el campo.
+    /// Envía lo escrito a las plataformas conectadas del filtro y vacía el campo. Lo que salga mal se avisa con un aviso:
+    /// el resultado de cada plataforma llega después al modelo, que deja el suyo.
     fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.input.read(cx).value();
         if text.trim().is_empty() {
             return;
         }
         let filter = self.state.read(cx).chat.filter();
-        self.error = self
-            .bridge
-            .send_chat(send_targets(filter), text.to_string())
-            .err()
-            .map(|error| t!("chat-send-failed", error = error.to_string()));
+        let targets = connected_targets(self.state.read(cx), filter);
+        if targets.is_empty() {
+            push_toast(&self.state, Toast::ChatNoPlatform, cx);
+            return;
+        }
+        if let Err(error) = self.bridge.send_chat(targets, text.to_string()) {
+            let error = error.to_string();
+            push_toast(&self.state, Toast::ChatSendFailed { error }, cx);
+            return;
+        }
         self.input
             .update(cx, |input, cx| input.set_value("", window, cx));
         cx.notify();
@@ -779,24 +796,10 @@ impl ChatView {
 
     fn composer(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme();
-        let (danger, border) = (theme.danger, theme.border);
-        let chat = &self.state.read(cx).chat;
-        let current = chat.filter();
+        let border = theme.border;
+        let current = self.state.read(cx).chat.filter();
         let state = self.state.clone();
-        let failures: Vec<String> = chat
-            .last_send()
-            .iter()
-            .filter_map(|report| {
-                report.outcome.as_ref().err().map(|reason| {
-                    t!(
-                        "chat-not-sent-to",
-                        platform = platform_name(report.platform),
-                        reason = reason.to_string()
-                    )
-                })
-            })
-            .chain(self.error.clone())
-            .collect();
+        let can_send = !connected_targets(self.state.read(cx), current).is_empty();
         v_flex()
             .p_3()
             .gap_1()
@@ -814,6 +817,7 @@ impl ChatView {
                                 Button::new("send-now")
                                     .icon(IconName::ArrowRight)
                                     .label(t!("chat-send"))
+                                    .disabled(!can_send)
                                     .on_click(
                                         cx.listener(|this, _, window, cx| this.send(window, cx)),
                                     ),
@@ -839,12 +843,6 @@ impl ChatView {
                             }),
                     )),
             )
-            .children(failures.into_iter().map(|failure| {
-                div()
-                    .text_xs()
-                    .text_color(danger)
-                    .child(SharedString::from(failure))
-            }))
     }
 }
 
@@ -888,13 +886,21 @@ impl Render for ChatView {
             .h_full()
             .min_w(px(0.0))
             .child(self.toolbar(cx))
-            .child(div().flex_1().min_h(px(0.0)).map(|area| {
+            .child(div().flex_1().min_h(px(0.0)).min_w(px(0.0)).map(|area| {
                 if empty {
                     area.flex()
                         .items_center()
                         .justify_center()
+                        .overflow_hidden()
+                        .px_4()
                         .text_color(muted)
-                        .child(t!("chat-empty"))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .text_center()
+                                .child(t!("chat-empty")),
+                        )
                 } else {
                     area.child(feed)
                 }

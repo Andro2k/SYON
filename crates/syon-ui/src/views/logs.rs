@@ -1,10 +1,10 @@
 //! Pantalla de Registro: muestra `syon.log` con filtros por ejecución, nivel, origen y texto. Lee en
 //! segundo plano y solo mientras está abierta.
 
-use crate::{i18n::t, shell::Shell};
+use crate::{i18n::t, models::UiState, shell::Shell, toasts::Toast, views::push_toast};
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
-    ActiveTheme, Disableable as _, Icon, Selectable as _, Side, Sizable as _,
+    ActiveTheme, Icon, Selectable as _, Side, Sizable as _,
     button::{Button, ButtonVariants as _},
     date_picker::{DatePicker, DatePickerEvent, DatePickerState},
     h_flex,
@@ -60,6 +60,8 @@ pub(crate) struct LogsView {
     path: PathBuf,
     /// El armazón, para abrir la pantalla de Reportes con una línea ya incluida.
     shell: WeakEntity<Shell>,
+    /// El modelo de la interfaz, para dejar avisos arriba a la derecha.
+    state: Entity<UiState>,
     runs: Vec<Vec<LogEntry>>,
     /// Ejecuciones hacia atrás desde la actual, que es la 0.
     age: usize,
@@ -88,6 +90,7 @@ impl LogsView {
     pub(crate) fn new(
         path: PathBuf,
         shell: WeakEntity<Shell>,
+        state: Entity<UiState>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -117,6 +120,7 @@ impl LogsView {
         });
         Self {
             shell,
+            state,
             date,
             day: None,
             days,
@@ -308,19 +312,13 @@ impl LogsView {
         });
     }
 
-    /// Copia la entrada elegida o, si no hay ninguna, todas las que se ven.
+    /// Copia la entrada elegida; sin entrada elegida no hace nada.
     fn copy(&self, cx: &mut Context<Self>) {
-        let text = match &self.selected {
-            Some(entry) => entry.to_text(),
-            None => self
-                .visible
-                .iter()
-                .filter_map(|index| self.shown().get(*index))
-                .map(LogEntry::to_text)
-                .collect::<Vec<_>>()
-                .join("\n"),
+        let Some(entry) = &self.selected else {
+            return;
         };
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
+        cx.write_to_clipboard(ClipboardItem::new_string(entry.to_text()));
+        push_toast(&self.state, Toast::LogCopied, cx);
     }
 
     /// Las ejecuciones que se pueden elegir, de la más reciente a la más antigua y como su `age`: todas, o las
@@ -522,23 +520,6 @@ impl Render for LogsView {
                     })),
             )
             .child(
-                Button::new("logs-copy")
-                    .ghost()
-                    .small()
-                    .icon(Icon::new(LogsIcons::COPY))
-                    .tooltip(t!("logs-copy"))
-                    .on_click(cx.listener(|this, _, _, cx| this.copy(cx))),
-            )
-            .child(
-                Button::new("logs-report")
-                    .ghost()
-                    .small()
-                    .icon(Icon::new(LogsIcons::REPORT))
-                    .tooltip(t!("logs-report"))
-                    .disabled(self.selected.is_none())
-                    .on_click(cx.listener(|this, _, window, cx| this.report(window, cx))),
-            )
-            .child(
                 Button::new("logs-folder")
                     .ghost()
                     .small()
@@ -585,16 +566,46 @@ impl Render for LogsView {
             )
             .child(footer)
             .children(self.selected.as_ref().map(|entry| {
-                div()
-                    .id("logs-detail")
-                    .max_h(px(160.0))
-                    .overflow_y_scroll()
+                h_flex()
+                    .items_end()
+                    .gap_2()
                     .p_2()
                     .border_1()
                     .border_color(border)
                     .rounded_md()
-                    .text_sm()
-                    .child(entry.to_text())
+                    .child(
+                        div()
+                            .id("logs-detail")
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .max_h(px(160.0))
+                            .overflow_y_scroll()
+                            .text_sm()
+                            .child(entry.to_text()),
+                    )
+                    .child(
+                        h_flex()
+                            .flex_none()
+                            .gap_1()
+                            .child(
+                                Button::new("logs-copy")
+                                    .ghost()
+                                    .small()
+                                    .icon(Icon::new(LogsIcons::COPY))
+                                    .tooltip(t!("logs-copy"))
+                                    .on_click(cx.listener(|this, _, _, cx| this.copy(cx))),
+                            )
+                            .child(
+                                Button::new("logs-report")
+                                    .ghost()
+                                    .small()
+                                    .icon(Icon::new(LogsIcons::REPORT))
+                                    .tooltip(t!("logs-report"))
+                                    .on_click(
+                                        cx.listener(|this, _, window, cx| this.report(window, cx)),
+                                    ),
+                            ),
+                    )
             }))
     }
 }

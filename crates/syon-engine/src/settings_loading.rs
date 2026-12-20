@@ -189,7 +189,13 @@ impl Engine {
 
     /// Guarda `[tts] use_command` (leer solo lo pedido con `!tts`). Se aplica al mensaje siguiente.
     pub fn save_tts_use_command(&mut self, use_command: bool) -> Result<Vec<String>, String> {
-        self.save_edited(|settings| settings.tts.use_command = use_command)
+        self.save_edited(|settings| {
+            let was_on = std::mem::replace(&mut settings.tts.use_command, use_command);
+            // Activar `!tts` enciende su comando integrado, que una importación o un apagado manual pudo dejar apagado.
+            for notice in syon_app::enable_tts_command(settings, was_on) {
+                log::info!("engine: {notice}");
+            }
+        })
     }
 
     /// Guarda `[music] enabled` (activar o desactivar el servicio de música) y aplica el cambio al vuelo.
@@ -209,7 +215,13 @@ impl Engine {
     /// Los widgets, el chat y la música se aplican en vivo; el servidor (puerto, token) lee sus ajustes al
     /// arrancar y lo guardado se aplica al reiniciar SYON.
     pub fn save_overlay(&mut self, overlay: OverlaySettings) -> Result<Vec<String>, String> {
-        let warnings = self.save_edited(|settings| settings.overlay = overlay)?;
+        let warnings = self.save_edited(|settings| {
+            let before = std::mem::replace(&mut settings.overlay, overlay).widgets;
+            // Encender un widget enciende su comando integrado, que una importación o un apagado manual pudo dejar apagado.
+            for notice in syon_app::enable_commands_of_new_widgets(settings, &before) {
+                log::info!("engine: {notice}");
+            }
+        })?;
         // Los widgets, el chat y la música del overlay cambian en vivo.
         let overlay = &self.settings().overlay;
         self.widget_settings

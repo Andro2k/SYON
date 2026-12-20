@@ -29,8 +29,6 @@ chat-count-with-evicted =
 }
 
 # Errores de envío.
-chat-send-failed = No se pudo lanzar el envío: { $error }
-chat-not-sent-to = No se envió a { $platform }: { $reason }
 
 # Panel lateral del chat.
 chat-panel-open = Panel

@@ -4,7 +4,7 @@ use crate::{BuiltinCommand, Settings};
 use std::collections::HashSet;
 
 /// Nombre propio de `command`, o `None` si hoy no se puede invocar y por tanto no ocupa nombre.
-fn builtin_name(settings: &Settings, command: BuiltinCommand) -> Option<String> {
+pub(crate) fn builtin_name(settings: &Settings, command: BuiltinCommand) -> Option<String> {
     let rule = settings.chat.builtins.get(&command);
     if rule.is_some_and(|rule| !rule.enabled) {
         return None;

@@ -14,7 +14,7 @@ use std::{
 use syon_app::UiSettings;
 
 /// Conjuntos de temas que trae la aplicación: nombre de archivo y contenido.
-const DEFAULT_THEMES: [(&str, &str); 6] = [
+const DEFAULT_THEMES: [(&str, &str); 5] = [
     (
         "catppuccin.json",
         include_str!("../../../assets/themes/catppuccin.json"),
@@ -22,10 +22,6 @@ const DEFAULT_THEMES: [(&str, &str); 6] = [
     (
         "gruvbox.json",
         include_str!("../../../assets/themes/gruvbox.json"),
-    ),
-    (
-        "tokyonight.json",
-        include_str!("../../../assets/themes/tokyonight.json"),
     ),
     (
         "macos-classic.json",

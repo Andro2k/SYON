@@ -642,10 +642,7 @@ impl Render for RewardsView {
             MappingsState::Failed(reason) => (Vec::new(), Vec::new(), Some(reason.clone())),
             MappingsState::Idle => (Vec::new(), Vec::new(), None),
         };
-        let error = self
-            .error
-            .clone()
-            .or_else(|| model.error().map(str::to_owned));
+        let error = self.error.clone();
 
         let query = self.search.read(cx).value().to_string();
         let mut cards = vec![self.new_card(cx).into_any_element()];

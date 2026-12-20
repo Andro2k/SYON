@@ -14,6 +14,7 @@ use crate::{
         chat::image_format,
         connect_dialog::ConnectDialog,
         connections::{Tone, login_label, platform_name, start_lines, status_label},
+        import::ImportPanel,
         webhooks::WebhooksPanel,
     },
 };
@@ -196,6 +197,8 @@ pub(crate) struct SettingsView {
     outdated: Vec<Platform>,
     /// Los webhooks salientes: cuelgan de la página de conexiones, no tienen pantalla propia.
     webhooks: Entity<WebhooksPanel>,
+    /// La importación de un respaldo de MiniKick: Ajustes tiene el botón y el diálogo es de esta vista.
+    import: Entity<ImportPanel>,
     /// Redibuja la pantalla cuando cambian los modelos (el estado de las conexiones y los ajustes recargados).
     _changes: Subscription,
 }
@@ -228,6 +231,10 @@ impl SettingsView {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| WebhooksPanel::new(state, bridge, cx))
         };
+        let import = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|_| ImportPanel::new(state, bridge))
+        };
         let mut view = Self {
             state,
             bridge,
@@ -235,6 +242,7 @@ impl SettingsView {
             info,
             outdated: Vec::new(),
             webhooks,
+            import,
             _changes: changes,
         };
         view.check_permissions();
@@ -461,6 +469,27 @@ impl SettingsView {
                             t!("settings-show-file"),
                         ),
                     ]),
+            )
+            .group(
+                SettingGroup::new()
+                    .title(t!("import-group"))
+                    .description(t!("import-group-description"))
+                    .item(
+                        SettingItem::new(t!("import-item-title"), {
+                            let panel = self.import.clone();
+                            SettingField::render(move |_, _, _| {
+                                let panel = panel.clone();
+                                Button::new("import-choose")
+                                    .small()
+                                    .w(px(ACTION_BUTTON_WIDTH))
+                                    .label(t!("import-choose"))
+                                    .on_click(move |_, window, cx| {
+                                        panel.update(cx, |panel, cx| panel.pick(window, cx));
+                                    })
+                            })
+                        })
+                        .description(t!("import-item-description")),
+                    ),
             )
     }
 

@@ -97,6 +97,8 @@ pub struct ChatSettings {
     pub prefix: String,
     /// Comandos disponibles.
     pub commands: Vec<ChatCommand>,
+    /// Mensajes que SYON manda al chat cada cierto tiempo.
+    pub timers: Vec<crate::ChatTimer>,
     /// Lo cambiado de los comandos integrados.
     pub builtins: std::collections::BTreeMap<crate::BuiltinCommand, crate::BuiltinRule>,
     /// Usuarios que no pueden activar comandos, por id o nombre.
@@ -120,6 +122,7 @@ impl Default for ChatSettings {
         Self {
             prefix: "!".into(),
             commands: Vec::new(),
+            timers: Vec::new(),
             builtins: std::collections::BTreeMap::new(),
             ignored_users: Vec::new(),
             required_phrases: Vec::new(),
@@ -841,6 +844,7 @@ mod tests {
         let chat = ChatSettings::default();
         assert_eq!(chat.prefix, "!");
         assert!(chat.commands.is_empty());
+        assert!(chat.timers.is_empty());
         assert_eq!(chat.command_cooldown_seconds, 5);
         assert_eq!(chat.response_cooldown_seconds, 5);
         assert_eq!(chat.platform_interval_seconds, 1);

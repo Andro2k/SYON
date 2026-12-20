@@ -23,11 +23,13 @@ use crate::{
         reports::ReportsView,
         rewards::RewardsView,
         settings::{AppInfo, SettingsView},
+        timers::TimersView,
         voice::VoiceView,
         welcome::WelcomeView,
         widgets::WidgetsView,
     },
 };
+use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
     ActiveTheme, Collapsible, Disableable as _, Icon, IconName, Sizable as _, StyledExt, TitleBar,
     WindowExt as _,
@@ -60,11 +62,13 @@ fn title_bar() -> TitleBar {
 }
 
 /// Icono de cada destino en la barra lateral.
-pub(crate) const fn icon(destination: Destination) -> IconName {
-    match destination {
+pub(crate) fn icon(destination: Destination) -> Icon {
+    let named = match destination {
         Destination::Dashboard => IconName::ChartPie,
         Destination::Chat => IconName::Inbox,
         Destination::Commands => IconName::SquareTerminal,
+        // El reloj no está en `IconName`: sale del catálogo de GPUI Kit, que `assets.rs` ya incrusta.
+        Destination::Timers => return Icon::new(CatalogIcon::Clock),
         Destination::Rewards => IconName::Heart,
         Destination::Music => IconName::Play,
         Destination::Voice => IconName::Mic,
@@ -73,7 +77,8 @@ pub(crate) const fn icon(destination: Destination) -> IconName {
         Destination::Logs => IconName::FileText,
         Destination::Reports => IconName::TriangleAlert,
         Destination::Settings => IconName::Settings,
-    }
+    };
+    Icon::new(named)
 }
 
 /// La notificación de GPUI Kit que dibuja `toast`: aparece arriba a la derecha (la posición por defecto de GPUI Kit),
@@ -185,6 +190,7 @@ pub(crate) struct Shell {
     sidebar_mode: SidebarMode,
     chat: Entity<ChatView>,
     commands: Entity<CommandsView>,
+    timers: Entity<TimersView>,
     rewards: Entity<RewardsView>,
     music: Entity<MusicView>,
     voice: Entity<VoiceView>,
@@ -231,6 +237,10 @@ impl Shell {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| CommandsView::new(state, bridge, window, cx))
         };
+        let timers = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| TimersView::new(state, bridge, cx))
+        };
         let rewards = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| RewardsView::new(state, bridge, window, cx))
@@ -270,11 +280,11 @@ impl Shell {
         let logs = {
             let path = info.paths.log_file();
             let shell = cx.weak_entity();
-            cx.new(|cx| LogsView::new(path, shell, window, cx))
+            cx.new(|cx| LogsView::new(path, shell, state.clone(), window, cx))
         };
         let reports = {
             let reports = bridge.reports();
-            cx.new(|cx| ReportsView::new(reports, window, cx))
+            cx.new(|cx| ReportsView::new(reports, state.clone(), window, cx))
         };
         let notifications = cx.new(|cx| NotificationsView::new(state.clone(), cx));
         let welcome_credentials = credentials.clone();
@@ -292,6 +302,7 @@ impl Shell {
             sidebar_mode: SidebarMode::default(),
             chat,
             commands,
+            timers,
             rewards,
             music,
             voice,
@@ -558,6 +569,10 @@ impl Render for Shell {
             Destination::Commands => div()
                 .size_full()
                 .child(self.commands.clone())
+                .into_any_element(),
+            Destination::Timers => div()
+                .size_full()
+                .child(self.timers.clone())
                 .into_any_element(),
             Destination::Rewards => div()
                 .size_full()

@@ -566,10 +566,7 @@ impl Render for ChatSidePanel {
             Tab::Overlay => self.overlay(cx),
             Tab::View => self.view(cx),
         };
-        let failure = self
-            .error
-            .clone()
-            .or_else(|| self.state.read(cx).settings.reload_error.clone());
+        let failure = self.error.clone();
         let danger = cx.theme().danger;
         v_flex()
             .size_full()
