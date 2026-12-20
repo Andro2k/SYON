@@ -17,8 +17,8 @@ use crate::i18n::t;
 use crate::press::pressable;
 use crate::toasts::Toast;
 use crate::views::chat_panel::{ChatSidePanel, mute};
-use crate::views::push_toast;
 use crate::views::connections::platform_name;
+use crate::views::push_toast;
 use crate::{
     bridge::EngineBridge,
     models::{
@@ -45,9 +45,7 @@ use gpui_kit::{
 };
 use jiff::tz::TimeZone;
 use std::{path::Path, rc::Rc, sync::Arc};
-use syon_app::{
-    AvatarFormat, AvatarKey, ChatSegment, ConnectionStatus, EmoteImage, split_message,
-};
+use syon_app::{AvatarFormat, AvatarKey, ChatSegment, ConnectionStatus, EmoteImage, split_message};
 use syon_domain::{ChatEmote, ChatRoles, Platform};
 
 /// Tiempo máximo entre dos mensajes seguidos del mismo usuario para agruparlos (2 minutos).
