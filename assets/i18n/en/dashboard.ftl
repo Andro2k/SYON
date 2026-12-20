@@ -1,0 +1,20 @@
+# Home panel: session summary.
+dashboard-messages = Session messages
+dashboard-participants = Participants
+dashboard-command-uses = Commands requested
+dashboard-active-commands = Active commands
+dashboard-platform-messages = { $count } messages · { $percent }%
+dashboard-manage = Manage connection
+dashboard-top-chatters = Top chatters
+dashboard-top-commands = Most used commands
+dashboard-no-chatters = Nobody has written yet.
+dashboard-no-commands = No command has been requested yet.
+dashboard-summary = Session summary
+dashboard-activity = Messages per minute
+dashboard-no-activity = The chart will appear with the first chat message.
+dashboard-platforms = Platforms
+dashboard-reset-layout = Reset layout
+dashboard-account = Your account
+dashboard-player = Player
+dashboard-add-panel = Add panel
+dashboard-no-account = No account is connected yet.
