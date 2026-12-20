@@ -34,7 +34,7 @@ música y overlays. Es la reconstrucción de MiniKick.
 - **Overlays** para OBS: alertas, chat, música y widgets.
 - **Webhooks** salientes, también hacia Discord.
 
-El proyecto está en desarrollo: la interfaz (F9) y la distribución (F10) siguen en curso. El detalle está en
+El proyecto está en desarrollo: la interfaz (F9) está cerrada y la distribución (F10) sigue en curso. El detalle está en
 [docs/estado.md](docs/estado.md).
 
 ## Empezar desde el código
