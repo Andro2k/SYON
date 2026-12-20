@@ -1201,7 +1201,7 @@ impl Engine {
     ///
     /// Con el conector de Kick en marcha, una sesión de Kick lista pasa a ser la de sus servicios: se vuelve a
     /// identificar la cuenta y el emisor de chat y el catálogo de recompensas dejan los tokens de la cuenta
-    /// anterior (P11). Si la identificación falla, queda desconocida y `kick_identity` devuelve `None`.
+    /// anterior (P11). Si la identificación falla, la cuenta queda desconocida hasta el siguiente inicio de sesión.
     ///
     /// Bloquea sobre el runtime del engine, así que debe llamarse desde fuera de él (por ejemplo,
     /// desde el hilo principal) y no desde una tarea asíncrona.
@@ -1232,15 +1232,6 @@ impl Engine {
                 Err(LoginError::Failed(detail))
             }
         }
-    }
-
-    /// Id de la cuenta de Kick que atiende el chat, o `None` mientras no se conozca: sin conector de Kick, sin
-    /// sesión, identificándose tras iniciar sesión o si la identificación falló. La pantalla de conexiones lo
-    /// muestra; el conector lo usa para reconocer los mensajes de la propia cuenta.
-    pub fn kick_identity(&self) -> Option<u64> {
-        self.kick_session
-            .as_ref()
-            .and_then(KickSession::own_user_id)
     }
 
     /// Si la sesión guardada de `platform` no cubre todos los permisos que SYON pide ahora. Sin sesión guardada o

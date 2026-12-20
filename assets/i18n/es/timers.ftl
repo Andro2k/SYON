@@ -3,7 +3,6 @@ timers-count = { $total } de { $max } temporizadores
 timers-new = Nuevo temporizador
 timers-empty = Aún no hay temporizadores. Crea uno para que SYON mande un mensaje al chat cada cierto tiempo.
 timers-launch-failed = No se pudo lanzar la orden: { $error }
-timers-list-label = Lista de temporizadores
 
 timers-status-active = Activo
 timers-status-off = Apagado

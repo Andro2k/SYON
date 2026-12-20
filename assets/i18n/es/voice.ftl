@@ -9,7 +9,6 @@ voice-test = Probar la elegida
 voice-stop = Detener
 voice-try = Probar
 voice-use = Usar
-voice-in-use = En uso
 voice-download = Descargar
 voice-downloading = Descargando…
 voice-remove = Quitar
