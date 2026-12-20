@@ -1,6 +1,6 @@
 # Diseño 016: interfaz de escritorio con GPUI Kit (F9)
 
-- Estado: Aceptado (el autor lo aceptó el 2026-12-06 con D1 a D9 según la recomendación; el spike sigue siendo la puerta, sección 6)
+- Estado: Aceptado (el autor lo aceptó el 2026-12-06 con D1 a D9 según la recomendación; el autor superó la puerta del spike, sección 6, en Windows y en Linux el 2026-12-20, [WT-0.10.1_29](../walkthroughs/WT-0.10.1_29.md))
 - Fase: F9
 - Fecha: 2026-12-06
 - Origen: fase F9 del [roadmap](../roadmap.md). El autor dio por cerrada F4 el 2026-12-06 y pidió el plan de F9 con
@@ -147,7 +147,7 @@ estimación: las pantallas pueden agruparse o dividirse al implementarlas.
 2. `feat(ui)` (hecho, [WT-0.9.0_04](../walkthroughs/WT-0.9.0_04.md)): crate `syon-ui` con `gpui-kit =0.12.0`, ventana vacía y `syon ui`; fila en `docs/deps.md`, medición de
    `cargo deny`, de tiempo y de tamaño, y paquetes de sistema en la CI de Ubuntu. Si hace falta subir el toolchain o
    permitir una licencia nueva en `deny.toml`, va en un parche aparte y lo decide el autor.
-3. `feat(ui)` (código hecho, [WT-0.9.0_05](../walkthroughs/WT-0.9.0_05.md); falta lo que el autor aún no ha mirado, P72): **spike**: lista virtualizada con 10 000 mensajes sintéticos, campo de texto e iconos (criterios 3
+3. `feat(ui)` (código hecho, [WT-0.9.0_05](../walkthroughs/WT-0.9.0_05.md); el autor lo comprobó en Windows y en Linux el 2026-12-20, P72): **spike**: lista virtualizada con 10 000 mensajes sintéticos, campo de texto e iconos (criterios 3
    y 4) y medición de la compilación de lanzamiento (6).
 4. `docs(walkthrough)`: resultado del spike con una tabla de criterios y **la puerta de decisión** del autor.
 5. `feat(ui)`: puente con el engine (suscriptor del bus con canal acotado, contador de eventos perdidos) y arranque y
