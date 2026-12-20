@@ -134,8 +134,11 @@ fn custom(
     };
     // Un nombre o alias que no valga (vacío, largo, con prefijo) o una respuesta demasiado larga se rechazan con las
     // mismas reglas que usa SYON al guardar un comando.
-    check_command(PREFIX, &name, &aliases, &response, &mut HashSet::new())
-        .map_err(|reason| ImportIssueKind::Invalid(reason.replace("chat.commands.", "")))?;
+    check_command(PREFIX, &name, &aliases, &response, &mut HashSet::new()).map_err(|reason| {
+        // Los errores de SYON empiezan por la clave de `settings.toml`; al usuario le sobra.
+        let detail = reason.strip_prefix("chat.commands.").unwrap_or(&reason);
+        ImportIssueKind::Invalid(detail.to_owned())
+    })?;
     Ok(ChatCommand {
         name,
         aliases,
