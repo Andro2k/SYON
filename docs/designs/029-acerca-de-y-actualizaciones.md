@@ -24,7 +24,7 @@ el [diseño 016](016-interfaz-gpui-kit.md).
   muestran las iniciales.
 - **D4. Distribución de la página.** Cabecera; Actualizaciones (versión y estado, **Buscar**, buscar al abrir, instalar
   automáticamente); Novedades; Proyecto; Hecho con ♥ por; Créditos. «Buscar al abrir» se mueve de General a esta página.
-- **D5. Fuera de alcance.** El canal Estable/Beta necesita versiones con sufijo y listar releases: va aparte.
+- **D5. Fuera de alcance.** El canal Estable/Beta necesita versiones con sufijo y listar releases: va aparte. El autor lo canceló el 2026-12-20 (P125): no se hará.
 
 ## Riesgos
 
