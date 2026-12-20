@@ -284,7 +284,7 @@ impl Shell {
         };
         let reports = {
             let reports = bridge.reports();
-            cx.new(|cx| ReportsView::new(reports, window, cx))
+            cx.new(|cx| ReportsView::new(reports, state.clone(), window, cx))
         };
         let notifications = cx.new(|cx| NotificationsView::new(state.clone(), cx));
         let welcome_credentials = credentials.clone();
