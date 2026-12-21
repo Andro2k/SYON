@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 2026-12-20. Se actualiza en el mismo parche que completa un paso del
+Última actualización: 2026-12-21. Se actualiza en el mismo parche que completa un paso del
 plan (regla 7 de [AGENTS.md](../AGENTS.md)), para que cualquier persona o IA pueda retomar
 el trabajo sin depender de una conversación.
 
@@ -41,7 +41,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
-| Distribución (F10): preparar la versión 0.11.0 (versión del workspace y notas del release), a petición del autor | En curso (Claude-B) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.0.md`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.11.0_01 (reservado) | Claude-B |
+| Distribución (F10): preparar la versión 0.11.0 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.0_01](walkthroughs/WT-0.11.0_01.md)): falta verificar y publicar el borrador (lo hace el autor) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.0.md`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.11.0_01 | Claude-B |
 | Documentación: corregir cuatro textos atrasados de «Pendiente de decidir o verificar», a petición del autor | Cerrado ([WT-0.10.1_44](walkthroughs/WT-0.10.1_44.md)) | `docs/estado.md`, `docs/frentes-hechos.md` | Claude-C |
 | CI: nombrar los workflows por su función, a petición del autor | Cerrado ([WT-0.10.1_43](walkthroughs/WT-0.10.1_43.md)) | `.github/workflows/` | Claude-C |
 | CI: check `ci-ok` exigible en `master` y actions fijadas por SHA, a petición del autor | Cerrado ([WT-0.10.1_42](walkthroughs/WT-0.10.1_42.md)) | `.github/workflows/`, `docs/desarrollo.md` | Claude-C |
@@ -51,7 +51,6 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 | Interfaz (F9): cerrar P65 y la fase F9 tras confirmar el autor que cada pantalla funciona contra el engine real en Ubuntu, a petición del autor | Cerrado ([WT-0.10.1_37](walkthroughs/WT-0.10.1_37.md)) | `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, `README.md`, WT-0.10.1_37 | Claude-D |
 | Documentación: corregir los desfases de `docs/estado.md` que quedan del [issue #47](https://github.com/Andro2k/syon/issues/47) (las filas F9 y F10 citaban como faltantes P74, P80, P92, P114 y P115, ya cerrados, y la fecha de la última actualización), a petición del autor | Cerrado ([WT-0.10.1_36](walkthroughs/WT-0.10.1_36.md)): corregidas las filas F9 y F10 y la fecha; el repaso de los issues abiertos queda en el walkthrough | `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.1_36 (reservado) | Claude-B |
 | Limpieza de código muerto en `crates/`: quitar `MusicQueue::is_idle` y `thumbnail_file_name` de `syon-app` y `list_subscriptions` con sus tipos de `syon-platform-twitch`, que solo llaman las pruebas, a petición del autor | Cerrado ([WT-0.10.1_35](walkthroughs/WT-0.10.1_35.md)): quitadas `is_idle`, `thumbnail_file_name` y `list_subscriptions` con sus tipos; `syon-engine`, `syon-ui` y `syon` sin compilar | `syon-app` (`music.rs`, `rewards.rs`, `lib.rs`), `syon-platform-twitch` (`api.rs`, `lib.rs`, `README.md`), `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.1_35 (reservado) | Claude-B |
-| Interfaz (F9): pasar la importación de MiniKick de Ajustes a un diálogo (botón «Elegir respaldo…», cuerpo desplazable, pie fijo y secciones plegables), con los fallos como aviso, a petición del autor | Cerrado ([WT-0.10.1_34](walkthroughs/WT-0.10.1_34.md)): el autor lo probó el 2026-12-20 y funciona | `crates/syon-ui/src/{views/import.rs,views/settings.rs,toasts.rs}`, `assets/i18n/es/{import.ftl,notifications.ftl}`, `docs/designs/030-importar-configuracion-de-minikick.md`, WT-0.10.1_34 | Claude-C |
 
 ## Pendientes por tomar
 
