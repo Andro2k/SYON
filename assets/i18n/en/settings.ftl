@@ -83,6 +83,7 @@ settings-about-updates-group = Updates
 settings-about-notes-group = What's new
 settings-about-notes-new = What's new in version { $version }
 settings-about-notes-current = Installed version ({ $version })
+settings-about-notes-open = View what's new
 settings-about-notes-loading = Loading the release notes…
 settings-about-notes-empty = This version has no notes.
 settings-about-notes-failed = Could not load the notes. Check your connection.

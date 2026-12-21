@@ -21,7 +21,7 @@ use crate::{
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, Theme, ThemeConfig,
-    ThemeRegistry,
+    ThemeRegistry, WindowExt as _,
     avatar::Avatar,
     button::{Button, ButtonVariants as _},
     h_flex,
@@ -788,23 +788,58 @@ fn notes_body(notes: &Remote<String>) -> NotesBody {
     }
 }
 
-/// Una fila con el título de una versión y sus notas con formato.
+/// Ancho del diálogo de las novedades.
+const NOTES_DIALOG_WIDTH: f32 = 640.0;
+
+/// Alto máximo del cuerpo del diálogo de las novedades; si el texto lo pasa, se desplaza.
+const NOTES_BODY_MAX_HEIGHT: f32 = 420.0;
+
+/// Una fila con el título de una versión: con notas, un botón abre un diálogo que las muestra con formato; sin ellas,
+/// la fila dice por qué.
 fn notes_item(id: &'static str, title: String, body: NotesBody) -> SettingItem {
     SettingItem::render(move |_, _, cx| {
         let muted = cx.theme().muted_foreground;
-        let content = match &body {
-            NotesBody::Text(text) => TextView::markdown(id, text.clone()).into_any_element(),
-            NotesBody::Message(message) => div()
-                .text_sm()
-                .text_color(muted)
-                .child(message.clone())
+        match &body {
+            NotesBody::Text(text) => {
+                let (dialog_title, text) = (SharedString::from(title.clone()), text.clone());
+                h_flex()
+                    .w_full()
+                    .items_center()
+                    .justify_between()
+                    .gap_3()
+                    .child(div().font_semibold().child(title.clone()))
+                    .child(
+                        Button::new(id)
+                            .small()
+                            .label(t!("settings-about-notes-open"))
+                            .on_click(move |_, window, cx| {
+                                let (dialog_title, text) = (dialog_title.clone(), text.clone());
+                                window.open_dialog(cx, move |dialog, _, _| {
+                                    dialog
+                                        .title(dialog_title.clone())
+                                        .width(px(NOTES_DIALOG_WIDTH))
+                                        .child(
+                                            div()
+                                                .id("about-notes-body")
+                                                .max_h(px(NOTES_BODY_MAX_HEIGHT))
+                                                .overflow_y_scroll()
+                                                .child(TextView::markdown(
+                                                    "about-notes-text",
+                                                    text.clone(),
+                                                )),
+                                        )
+                                });
+                            }),
+                    )
+                    .into_any_element()
+            }
+            NotesBody::Message(message) => v_flex()
+                .w_full()
+                .gap_2()
+                .child(div().font_semibold().child(title.clone()))
+                .child(div().text_sm().text_color(muted).child(message.clone()))
                 .into_any_element(),
-        };
-        v_flex()
-            .w_full()
-            .gap_2()
-            .child(div().font_semibold().child(title.clone()))
-            .child(content)
+        }
     })
 }
 

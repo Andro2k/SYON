@@ -83,6 +83,7 @@ settings-about-updates-group = Actualizaciones
 settings-about-notes-group = Novedades
 settings-about-notes-new = Novedades de la versión { $version }
 settings-about-notes-current = Versión instalada ({ $version })
+settings-about-notes-open = Ver novedades
 settings-about-notes-loading = Cargando las notas de la versión…
 settings-about-notes-empty = Esta versión no trae notas.
 settings-about-notes-failed = No se pudieron cargar las notas. Comprueba tu conexión.
