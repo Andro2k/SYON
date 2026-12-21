@@ -106,7 +106,7 @@ Las pruebas automáticas no salen a internet ni oyen audio. Lo siguiente se comp
 
 | Workflow | Cuándo | Qué hace |
 |---|---|---|
-| [`ci.yml`](../.github/workflows/ci.yml) | PR y `master`, si cambia algo más que documentación | `cargo xtask verify` en Ubuntu y Windows |
+| [`ci.yml`](../.github/workflows/ci.yml) | PR y `master` | `cargo xtask verify` en Ubuntu y Windows si cambia algo más que documentación; `ci-ok` resume el resultado |
 | [`docs.yml`](../.github/workflows/docs.yml) | PR y `master`, si cambia Markdown | `cargo xtask docs-check` |
 | [`audit.yml`](../.github/workflows/audit.yml) | Cambios de Rust o dependencias, y cada lunes | `cargo deny` y `cargo machete` |
 | [`release.yml`](../.github/workflows/release.yml) | Versión o notas nuevas en `master`, o a mano | Instalador de Windows |

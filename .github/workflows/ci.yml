@@ -1,28 +1,12 @@
 name: ci
 
-# Compila y prueba el workspace. Los cambios que no pueden alterar el resultado no la activan: la documentación la
-# revisa `docs.yml` y las dependencias, `audit.yml`. Basta un archivo fuera de la lista para que corra entera.
-# Solo se ignora Markdown, no `docs/**`: las pruebas de xtask incrustan archivos de `docs/` (.json y .txt).
+# Compila y prueba el workspace. Arranca siempre para que `ci-ok`, el único check que se exige en `master`, llegue a
+# informar: con filtros de rutas en `on`, un PR de solo documentación lo dejaría pendiente para siempre. El job
+# `cambios` decide si hace falta compilar; la documentación la revisa `docs.yml` y las dependencias, `audit.yml`.
 on:
   push:
     branches: [master]
-    paths-ignore:
-      - "**/*.md"
-      - ".github/images/**"
-      - ".github/dependabot.yml"
-      - ".github/workflows/docs.yml"
-      - ".github/workflows/audit.yml"
-      - "LICENSE"
-      - "deny.toml"
   pull_request:
-    paths-ignore:
-      - "**/*.md"
-      - ".github/images/**"
-      - ".github/dependabot.yml"
-      - ".github/workflows/docs.yml"
-      - ".github/workflows/audit.yml"
-      - "LICENSE"
-      - "deny.toml"
   # Para relanzar la CI a mano desde la pestaña Actions sin tener que hacer un commit vacío.
   workflow_dispatch:
 
@@ -41,7 +25,37 @@ env:
   SHERPA_ONNX_VERSION: "2.0.4"
 
 jobs:
+  cambios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      codigo: ${{ steps.filtro.outputs.codigo }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # Basta un archivo fuera de la lista para que corra entera. Solo se ignora Markdown, no `docs/**`: las pruebas
+      # de xtask incrustan archivos de `docs/` (.json y .txt). Si no hay con qué comparar, también corre.
+      - name: Ver qué cambió
+        id: filtro
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          codigo=true
+          if [ -n "$BASE" ] && archivos=$(git diff --name-only --no-renames "$BASE...HEAD"); then
+            ignorados='\.md$|^\.github/images/|^\.github/dependabot\.yml$|^\.github/workflows/(docs|audit)\.yml$|^LICENSE$|^deny\.toml$'
+            if ! grep -qvE "$ignorados" <<< "$archivos"; then
+              codigo=false
+            fi
+          fi
+          echo "codigo=${codigo}" | tee -a "$GITHUB_OUTPUT"
+
   check:
+    needs: cambios
+    if: needs.cambios.outputs.codigo == 'true'
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -130,3 +144,13 @@ jobs:
             .
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - run: cargo xtask verify
+
+  ci-ok:
+    needs: [cambios, check]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # `check` omitido vale; un fallo o una cancelación, no.
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
