@@ -1,4 +1,4 @@
-name: release
+name: CD · Release del instalador
 
 # Construye el instalador de Windows (diseño 020).
 # Al subir la versión en `Cargo.toml` sobre `master` junto a `docs/releases/vX.Y.Z.md`, compila y

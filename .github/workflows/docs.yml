@@ -1,4 +1,4 @@
-name: docs
+name: Calidad · Documentación
 
 # Enlaces, índice de ADR y README de cada crate. Solo compila xtask, no el workspace.
 # Cuando también cambia código, `cargo xtask verify` (ci.yml) ya incluye esta comprobación.

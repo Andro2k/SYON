@@ -1,4 +1,4 @@
-name: audit
+name: Seguridad · Auditoría de dependencias
 
 # Licencias, avisos de seguridad (cargo-deny) y dependencias sin usar (cargo-machete). No compila nada.
 on:

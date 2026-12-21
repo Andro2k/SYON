@@ -1,4 +1,4 @@
-name: ci
+name: CI · Compilación y pruebas
 
 # Compila y prueba el workspace. Arranca siempre para que `ci-ok`, el único check que se exige en `master`, llegue a
 # informar: con filtros de rutas en `on`, un PR de solo documentación lo dejaría pendiente para siempre. El job

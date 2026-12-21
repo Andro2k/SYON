@@ -1,4 +1,4 @@
-name: modelo-voz
+name: CD · Modelo de voz
 
 # Publica una vez el modelo de voz que descarga el instalador (diseño 020, sección 3.1). Antes hay que cerrar P50.
 on:
