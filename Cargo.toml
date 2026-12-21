@@ -90,6 +90,9 @@ gpui-kit = "=1.0.0"
 # Textos de la interfaz con Fluent (ADR-0040): solo en syon-ui.
 fluent-bundle = "0.16"
 unic-langid = "0.9"
+# Idioma del sistema para «Sistema» en el selector de idioma (ADR-0040): solo en syon-ui. Ya estaba en Cargo.lock, porque
+# GPUI lo usa; aquí se pide como dependencia directa.
+sys-locale = "0.3"
 # Icono en la bandeja de Windows (ADR-0053): solo en syon-ui. Sin sus funciones por defecto, que son de Linux.
 tray-icon = { version = "0.28", default-features = false }
 # Reportes (ADR-0056): el `.zip` del reporte y la reducción de las capturas, solo en syon-engine. Ya estaban en Cargo.lock
