@@ -481,17 +481,6 @@ impl fmt::Display for ThumbnailError {
 
 impl Error for ThumbnailError {}
 
-/// Nombre del archivo de caché de la miniatura de un medio: 16 cifras hexadecimales de un hash FNV-1a
-/// de la ruta, más `.png`. Es estable entre versiones, y borrar la caché es seguro porque se regenera.
-pub fn thumbnail_file_name(media: &Path) -> String {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in media.as_os_str().as_encoded_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    format!("{hash:016x}.png")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -680,17 +669,6 @@ mod tests {
             Err(RewardReplaceError::Missing)
         );
         assert_eq!(book, before);
-    }
-
-    #[test]
-    fn el_nombre_de_la_miniatura_es_estable_y_distingue_rutas() {
-        let a = thumbnail_file_name(Path::new("C:/medios/a.png"));
-        assert_eq!(a, thumbnail_file_name(Path::new("C:/medios/a.png")));
-        assert_ne!(a, thumbnail_file_name(Path::new("C:/medios/b.png")));
-        assert!(a.ends_with(".png"));
-        assert_eq!(a.len(), 16 + ".png".len());
-        // Valor fijo: si cambia, la caché de miniaturas de quien ya la tiene deja de servir.
-        assert_eq!(thumbnail_file_name(Path::new("")), "cbf29ce484222325.png");
     }
 
     #[test]

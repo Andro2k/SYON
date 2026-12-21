@@ -103,7 +103,6 @@ pub use rewards::{
     AlertOverlay, MediaKind, OverlayError, RewardAlert, RewardBook, RewardDisplay, RewardError,
     RewardKey, RewardMapping, RewardPosition, RewardReplaceError, RewardStore, RewardStoreError,
     RewardsLoad, THUMBNAIL_MAX_SIZE, ThumbnailError, ThumbnailFuture, ThumbnailGenerator,
-    thumbnail_file_name,
 };
 pub use settings::{
     ChatCommand, ChatSettings, ChatUserFilter, KickSettings, LogLevel, LoggingSettings,

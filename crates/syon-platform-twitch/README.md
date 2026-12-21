@@ -34,7 +34,7 @@ flowchart LR
     conn --> tm
     conn --> api
     api -->|"validate"| oid
-    api -->|"create_subscription · list_subscriptions"| helix
+    api -->|"create_subscription"| helix
     conn <-->|"keepalive, notificaciones y session_reconnect"| ws
     conn -->|"traduce"| ev
     conn -->|"publish"| sink
@@ -146,7 +146,6 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
     permisos. El `user_id` es el id del canal que se escucha.
   - `create_subscription(token, petición, session_id)` crea una suscripción de EventSub por WebSocket y
     devuelve `cost`, `total_cost` y `max_total_cost` tal como los entrega Twitch (`None` si faltan).
-  - `list_subscriptions(token, cursor)` lista una página de suscripciones con su estado y coste.
 - Un 401 es `ApiError::Unauthorized`, para que quien llama renueve el token y reintente. Ningún error
   incluye el token ni el contenido de una respuesta ilegible.
 
@@ -175,8 +174,8 @@ Colores: morado, dominio · azul, puertos de `syon-app` · verde, adaptadores ·
 | `TokenManager::access_token()` / `force_refresh()` / `client_id()` | Token vigente, renovado si hace falta |
 | `TwitchConnector::start(&Handle, Arc<TokenManager>, Arc<dyn EventSink>)` | Abre EventSub y lo mantiene; `PlatformConnector` |
 | `SUBSCRIPTIONS` / `subscription_requests(user_id)` | Las ocho suscripciones y sus peticiones |
-| `TwitchApi::new(client_id)` | Cliente de Helix: `validate`, `create_subscription` y `list_subscriptions` |
-| `TokenInfo`, `SubscriptionRequest`, `CreatedSubscription`, `SubscriptionList` | Datos que entran y salen de la API |
+| `TwitchApi::new(client_id)` | Cliente de Helix: `validate` y `create_subscription` |
+| `TokenInfo`, `SubscriptionRequest`, `CreatedSubscription` | Datos que entran y salen de la API |
 | `OAuthError` / `ApiError` / `ConnectError` | Fallos tipados del inicio de sesión, de la API y de la preparación del conector |
 | `DEFAULT_REDIRECT_URI` / `DEFAULT_SCOPES` | Callback y permisos por defecto |
 

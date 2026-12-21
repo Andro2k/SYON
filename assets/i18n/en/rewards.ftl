@@ -1,0 +1,57 @@
+# Rewards screen.
+rewards-new = New link
+rewards-new-hint = Link a reward to a media file
+rewards-search = Search by title or file…
+rewards-filter-all = All
+rewards-no-matches = No link matches the search or the filter.
+rewards-refresh = Refresh
+rewards-section-activity = Recent redemptions
+rewards-loading = Reading the links…
+rewards-read-failed = Could not read the links: { $reason }
+rewards-discarded = A link was discarded: { $warning }
+rewards-edit = Edit
+rewards-remove = Remove
+rewards-remove-title = Remove the link for { $title }?
+rewards-remove-description = The reward stays on the platform; only the linked media is removed.
+rewards-cancel = Cancel
+rewards-save = Save
+rewards-launch-failed = Could not launch the command: { $error }
+
+rewards-kind-image = image
+rewards-kind-video = video
+rewards-kind-audio = audio
+rewards-summary = volume { $volume }, scale { $scale }, { $position }
+rewards-position-at = position { $x }, { $y }
+rewards-position-random = random position
+rewards-duration = for { $seconds } s
+
+rewards-activity-empty = Nothing has been redeemed yet in this session.
+
+rewards-form-new-title = New link
+rewards-form-edit-title = Edit link
+rewards-form-platform = Platform
+rewards-form-media = Media file (image, video or audio)
+rewards-form-pick = Choose…
+rewards-form-volume = Volume
+rewards-form-scale = Scale (greater than 0)
+rewards-form-reward = Platform reward
+rewards-form-choose = Choose a reward
+rewards-form-loading = Asking the platform…
+rewards-form-random = Random position every time
+rewards-form-x = Distance from the left edge (px)
+rewards-form-y = Distance from the top edge (px)
+rewards-form-media-hint = If the file does not exist right now, the redemption will show nothing until it does.
+rewards-form-invalid-number = The “{ $field }” field is not a valid number.
+rewards-form-empty-media = The media file is missing.
+rewards-form-existing = Use an existing one
+rewards-form-new = Create a new one
+rewards-create-title = Title of the new reward
+rewards-create-cost = Cost in points
+rewards-create-description = Description (optional)
+rewards-create-requires-input = Requires text from the viewer
+rewards-create-submit = Create on the platform
+rewards-create-invalid = Enter a title and a cost greater than 0.
+rewards-create-color = Color
+rewards-reward-title = Title
+rewards-form-readonly = { $cost } points. It was created outside SYON: Twitch only lets you edit it on its website.
+rewards-saved-local = The file, the volume and the scale were saved. The reward did not change: { $reason }

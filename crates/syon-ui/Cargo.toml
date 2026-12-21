@@ -14,6 +14,7 @@ syon-engine.workspace = true
 gpui-kit.workspace = true
 fluent-bundle.workspace = true
 unic-langid.workspace = true
+sys-locale.workspace = true
 log.workspace = true
 jiff.workspace = true
 

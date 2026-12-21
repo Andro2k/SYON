@@ -1,28 +1,12 @@
-name: ci
+name: CI · Compilación y pruebas
 
-# Compila y prueba el workspace. Los cambios que no pueden alterar el resultado no la activan: la documentación la
-# revisa `docs.yml` y las dependencias, `audit.yml`. Basta un archivo fuera de la lista para que corra entera.
-# Solo se ignora Markdown, no `docs/**`: las pruebas de xtask incrustan archivos de `docs/` (.json y .txt).
+# Compila y prueba el workspace. Arranca siempre para que `ci-ok`, el único check que se exige en `master`, llegue a
+# informar: con filtros de rutas en `on`, un PR de solo documentación lo dejaría pendiente para siempre. El job
+# `cambios` decide si hace falta compilar; la documentación la revisa `docs.yml` y las dependencias, `audit.yml`.
 on:
   push:
     branches: [master]
-    paths-ignore:
-      - "**/*.md"
-      - ".github/images/**"
-      - ".github/dependabot.yml"
-      - ".github/workflows/docs.yml"
-      - ".github/workflows/audit.yml"
-      - "LICENSE"
-      - "deny.toml"
   pull_request:
-    paths-ignore:
-      - "**/*.md"
-      - ".github/images/**"
-      - ".github/dependabot.yml"
-      - ".github/workflows/docs.yml"
-      - ".github/workflows/audit.yml"
-      - "LICENSE"
-      - "deny.toml"
   # Para relanzar la CI a mano desde la pestaña Actions sin tener que hacer un commit vacío.
   workflow_dispatch:
 
@@ -41,7 +25,37 @@ env:
   SHERPA_ONNX_VERSION: "2.0.4"
 
 jobs:
+  cambios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      codigo: ${{ steps.filtro.outputs.codigo }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # Basta un archivo fuera de la lista para que corra entera. Solo se ignora Markdown, no `docs/**`: las pruebas
+      # de xtask incrustan archivos de `docs/` (.json y .txt). Si no hay con qué comparar, también corre.
+      - name: Ver qué cambió
+        id: filtro
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          codigo=true
+          if [ -n "$BASE" ] && archivos=$(git diff --name-only --no-renames "$BASE...HEAD"); then
+            ignorados='\.md$|^\.github/images/|^\.github/dependabot\.yml$|^\.github/workflows/(docs|audit)\.yml$|^LICENSE$|^deny\.toml$'
+            if ! grep -qvE "$ignorados" <<< "$archivos"; then
+              codigo=false
+            fi
+          fi
+          echo "codigo=${codigo}" | tee -a "$GITHUB_OUTPUT"
+
   check:
+    needs: cambios
+    if: needs.cambios.outputs.codigo == 'true'
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -55,7 +69,7 @@ jobs:
             sherpa_sha256: 895a0160132486804490370626028fc97eac9c2fa3fcf6284b838ebbe4d15050
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # La salida de audio de rodio usa ALSA en Linux (ADR-0022); Windows no necesita nada. La interfaz con GPUI Kit
@@ -79,7 +93,7 @@ jobs:
           fi
       - name: Caché de bibliotecas nativas de sherpa-onnx
         id: sherpa_cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/sherpa-onnx-v${{ env.SHERPA_ONNX_VERSION }}-${{ matrix.sherpa_platform }}
           key: sherpa-lib-${{ matrix.os }}-${{ env.SHERPA_ONNX_VERSION }}-${{ matrix.sherpa_sha256 }}
@@ -122,7 +136,7 @@ jobs:
       - run: rustup toolchain install
       # `prefix-key` nuevo: descarta las cachés anteriores, que pueden traer `target/sherpa-onnx-prebuilt` a medias.
       # La clave lleva la versión de sherpa-onnx para que cambiarla vuelva a compilar.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: v1-rust
           key: sherpa-${{ env.SHERPA_ONNX_VERSION }}
@@ -130,3 +144,13 @@ jobs:
             .
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - run: cargo xtask verify
+
+  ci-ok:
+    needs: [cambios, check]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # `check` omitido vale; un fallo o una cancelación, no.
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

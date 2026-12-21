@@ -1,10 +1,5 @@
 [
     {
-        "label": "xtask verify",
-        "command": "cargo",
-        "args": ["xtask", "verify"],
-    },
-    {
         "label": "xtask verify (con aviso al terminar)",
         "command": "cargo",
         "args": ["xtask", "verify", "--notify"],

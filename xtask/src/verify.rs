@@ -3,7 +3,7 @@ use std::{
     env,
     path::Path,
     process::{Command, ExitCode},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 /// Ejecuta las comprobaciones del workspace. Con `announce`, avisa con una notificación del sistema al terminar, sea cual
@@ -23,11 +23,13 @@ pub fn run(root: &Path, jobs: Option<&str>, announce: bool) -> ExitCode {
 
 /// Ejecuta las comprobaciones principales del workspace, en orden y sin ruido de éxito; `true` si todas pasaron.
 fn run_steps(root: &Path, jobs: Option<&str>) -> bool {
+    let total_started = Instant::now();
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let steps = cargo_steps();
     let total = steps.len() + 2;
 
     for (index, step) in steps.iter().enumerate() {
+        let step_started = Instant::now();
         println!(
             "verify [{}/{}]: ejecutando {}...",
             index + 1,
@@ -44,20 +46,22 @@ fn run_steps(root: &Path, jobs: Option<&str>) -> bool {
             Ok(output) => output,
             Err(error) => {
                 eprintln!(
-                    "verify [{}/{}]: no se pudo ejecutar `{}`: {error}",
+                    "verify [{}/{}]: no se pudo ejecutar `{}` ({}): {error}",
                     index + 1,
                     total,
-                    cargo_command(step)
+                    cargo_command(step),
+                    format_duration(step_started.elapsed())
                 );
                 return false;
             }
         };
 
+        let elapsed = format_duration(step_started.elapsed());
         if !output.status.success() {
             let stdout = String::from_utf8_lossy(&output.stdout);
             let stderr = String::from_utf8_lossy(&output.stderr);
             eprintln!(
-                "verify [{}/{}]: `{}` falló (código {:?})",
+                "verify [{}/{}]: `{}` falló en {elapsed} (código {:?})",
                 index + 1,
                 total,
                 cargo_command(step),
@@ -75,38 +79,66 @@ fn run_steps(root: &Path, jobs: Option<&str>) -> bool {
             return false;
         }
 
-        println!("verify [{}/{}]: {} correcto", index + 1, total, step.name);
+        println!(
+            "verify [{}/{}]: {} correcto ({elapsed})",
+            index + 1,
+            total,
+            step.name
+        );
     }
 
     let docs_index = steps.len() + 1;
+    let docs_started = Instant::now();
     let doc_problems = docs_check::check(root);
+    let docs_elapsed = format_duration(docs_started.elapsed());
     if !doc_problems.is_empty() {
-        eprintln!("verify [{docs_index}/{total}]: docs-check encontró problemas");
+        eprintln!("verify [{docs_index}/{total}]: docs-check encontró problemas ({docs_elapsed})");
         for problem in doc_problems {
             eprintln!("  {problem}");
         }
         return false;
     }
-    println!("verify [{docs_index}/{total}]: docs-check correcto");
+    println!("verify [{docs_index}/{total}]: docs-check correcto ({docs_elapsed})");
 
     let arch_index = steps.len() + 2;
+    let arch_started = Instant::now();
     let members = match arch_check::load_members(root) {
         Ok(members) => members,
         Err(error) => {
-            eprintln!("verify [{arch_index}/{total}]: arch-check falló: {error}");
+            eprintln!(
+                "verify [{arch_index}/{total}]: arch-check falló ({}): {error}",
+                format_duration(arch_started.elapsed())
+            );
             return false;
         }
     };
     let arch_problems = arch_check::check(&members);
+    let arch_elapsed = format_duration(arch_started.elapsed());
     if !arch_problems.is_empty() {
-        eprintln!("verify [{arch_index}/{total}]: arch-check encontró problemas");
+        eprintln!("verify [{arch_index}/{total}]: arch-check encontró problemas ({arch_elapsed})");
         for problem in arch_problems {
             eprintln!("  {problem}");
         }
         return false;
     }
-    println!("verify [{arch_index}/{total}]: arch-check correcto");
+    println!("verify [{arch_index}/{total}]: arch-check correcto ({arch_elapsed})");
+    println!(
+        "verify: completado en {}",
+        format_duration(total_started.elapsed())
+    );
     true
+}
+
+/// Formatea una duración de forma legible (`240 ms`, `4.2 s`, `1 min 12 s`).
+fn format_duration(elapsed: Duration) -> String {
+    if elapsed.as_secs() >= 60 {
+        let secs = elapsed.as_secs();
+        format!("{} min {} s", secs / 60, secs % 60)
+    } else if elapsed.as_secs() >= 1 {
+        format!("{:.1} s", elapsed.as_secs_f64())
+    } else {
+        format!("{} ms", elapsed.as_millis())
+    }
 }
 
 /// Comandos Cargo que deben completarse antes de los chequeos documentales y arquitectónicos.
@@ -173,7 +205,10 @@ fn test_failure_excerpt(stdout: &str, stderr: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{cargo_command, cargo_steps, failure_excerpt, test_failure_excerpt};
+    use super::{
+        cargo_command, cargo_steps, failure_excerpt, format_duration, test_failure_excerpt,
+    };
+    use std::time::Duration;
 
     #[test]
     fn cargo_checks_keep_the_required_order_and_arguments() {
@@ -239,5 +274,12 @@ mod tests {
             cargo_command(clippy),
             "cargo clippy --workspace --all-targets --locked -- -D warnings"
         );
+    }
+
+    #[test]
+    fn format_duration_uses_ms_seconds_and_minutes() {
+        assert_eq!(format_duration(Duration::from_millis(240)), "240 ms");
+        assert_eq!(format_duration(Duration::from_millis(4200)), "4.2 s");
+        assert_eq!(format_duration(Duration::from_secs(72)), "1 min 12 s");
     }
 }

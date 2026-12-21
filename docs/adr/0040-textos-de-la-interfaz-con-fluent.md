@@ -45,5 +45,6 @@ Sonora, otro proyecto en GPUI, resuelve esto con archivos `.ftl` de Fluent, un c
 - Añadir un idioma es crear `locales/<idioma>/` con los mismos archivos, una variante en `Language` y su etiqueta en `tag`.
 - Hoy solo hay español: la prueba de claves detecta las que faltan, no las que faltan en otro idioma; con un segundo idioma
   conviene comparar los identificadores de cada uno con los del español, como hace Sonora.
-- No hay selector de idioma ni detección del idioma del sistema (Sonora usa `sys-locale`); `i18n::set` ya cambia el activo.
+- El selector de idioma de Ajustes ya existe. «Sistema» elige el idioma por la configuración regional del sistema, que se lee con
+  `sys-locale` como hace Sonora; si no coincide con ningún idioma de la aplicación, usa el español. `i18n::set` cambia el activo.
 - Los textos de otros crates (errores del engine y de las plataformas) siguen en español; los datos de ejemplo no se traducen.

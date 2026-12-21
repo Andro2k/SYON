@@ -25,10 +25,7 @@ mod test_support;
 mod token;
 
 pub use account::own_account;
-pub use api::{
-    CreatedSubscription, ListedSubscription, SentChat, SubscriptionList, SubscriptionRequest,
-    TokenInfo, TwitchApi,
-};
+pub use api::{CreatedSubscription, SentChat, SubscriptionRequest, TokenInfo, TwitchApi};
 pub use avatars::TwitchAvatarDirectory;
 pub use catalog::TwitchRewardCatalog;
 pub use config::{DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, TwitchAppConfig};
