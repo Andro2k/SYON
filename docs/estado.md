@@ -41,6 +41,9 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Documentación: corregir cuatro textos atrasados de «Pendiente de decidir o verificar», a petición del autor | Cerrado ([WT-0.10.1_44](walkthroughs/WT-0.10.1_44.md)) | `docs/estado.md`, `docs/frentes-hechos.md` | Claude-C |
+| CI: nombrar los workflows por su función, a petición del autor | Cerrado ([WT-0.10.1_43](walkthroughs/WT-0.10.1_43.md)) | `.github/workflows/` | Claude-C |
+| CI: check `ci-ok` exigible en `master` y actions fijadas por SHA, a petición del autor | Cerrado ([WT-0.10.1_42](walkthroughs/WT-0.10.1_42.md)) | `.github/workflows/`, `docs/desarrollo.md` | Claude-C |
 | Interfaz (F9): que «Sistema» en Ajustes → Idioma elija el idioma de la interfaz según el del sistema operativo, con `sys-locale`, a petición del autor | Cerrado ([WT-0.10.1_41](walkthroughs/WT-0.10.1_41.md)); falta compilar `syon-ui` y probarlo (lo hace el autor) | `crates/syon-ui/src/i18n/language.rs`, `crates/syon-ui/Cargo.toml`, `Cargo.toml`, `Cargo.lock`, `docs/deps.md`, `docs/adr/0040-textos-de-la-interfaz-con-fluent.md`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.1_41 | Claude-B |
 | Interfaz (F9): añadir el inglés a la interfaz (carpeta `assets/i18n/en/` y variante `English`) y pruebas que comparan cada idioma con el español, a petición del autor | Cerrado ([WT-0.10.1_40](walkthroughs/WT-0.10.1_40.md)); falta compilar `syon-ui` y probarlo (lo hace el autor) | `crates/syon-ui/src/i18n/`, `assets/i18n/en/`, `assets/README.md`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.1_40 | Claude-B |
 | Documentación: registrar las decisiones del autor del 2026-12-20 sobre los pendientes (P67, P97 y P116 para más adelante; P119 y P125 descartados) y anotar lo que queda por hacer en F10, a petición del autor | Cerrado ([WT-0.10.1_38](walkthroughs/WT-0.10.1_38.md)) | `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, `docs/designs/029-acerca-de-y-actualizaciones.md`, WT-0.10.1_38 | Claude-C |
@@ -48,9 +51,6 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 | Documentación: corregir los desfases de `docs/estado.md` que quedan del [issue #47](https://github.com/Andro2k/syon/issues/47) (las filas F9 y F10 citaban como faltantes P74, P80, P92, P114 y P115, ya cerrados, y la fecha de la última actualización), a petición del autor | Cerrado ([WT-0.10.1_36](walkthroughs/WT-0.10.1_36.md)): corregidas las filas F9 y F10 y la fecha; el repaso de los issues abiertos queda en el walkthrough | `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.1_36 (reservado) | Claude-B |
 | Limpieza de código muerto en `crates/`: quitar `MusicQueue::is_idle` y `thumbnail_file_name` de `syon-app` y `list_subscriptions` con sus tipos de `syon-platform-twitch`, que solo llaman las pruebas, a petición del autor | Cerrado ([WT-0.10.1_35](walkthroughs/WT-0.10.1_35.md)): quitadas `is_idle`, `thumbnail_file_name` y `list_subscriptions` con sus tipos; `syon-engine`, `syon-ui` y `syon` sin compilar | `syon-app` (`music.rs`, `rewards.rs`, `lib.rs`), `syon-platform-twitch` (`api.rs`, `lib.rs`, `README.md`), `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.1_35 (reservado) | Claude-B |
 | Interfaz (F9): pasar la importación de MiniKick de Ajustes a un diálogo (botón «Elegir respaldo…», cuerpo desplazable, pie fijo y secciones plegables), con los fallos como aviso, a petición del autor | Cerrado ([WT-0.10.1_34](walkthroughs/WT-0.10.1_34.md)): el autor lo probó el 2026-12-20 y funciona | `crates/syon-ui/src/{views/import.rs,views/settings.rs,toasts.rs}`, `assets/i18n/es/{import.ftl,notifications.ftl}`, `docs/designs/030-importar-configuracion-de-minikick.md`, WT-0.10.1_34 | Claude-C |
-| Interfaz (F9): retirar los temas Tokyo (Night, Storm y Moon) por parecerse a Catppuccin, a petición del autor | Cerrado ([WT-0.10.1_33](walkthroughs/WT-0.10.1_33.md)): el autor lo probó el 2026-12-20 | `crates/syon-ui/src/appearance.rs`, `assets/themes/` (`tokyonight.json` borrado, `README.md`), `assets/i18n/es/settings.ftl`, `docs/adr/0044-preferencias-de-la-interfaz-y-carpeta-de-temas.md`, WT-0.10.1_33 | Claude-C |
-| Interfaz (F9): avisar por toast los fallos de envío del chat y de las órdenes (ajustes, recompensas, webhooks) en lugar de líneas rojas dentro de la pantalla, y desactivar «Enviar» sin plataformas conectadas, a petición del autor | Cerrado ([WT-0.10.1_32](walkthroughs/WT-0.10.1_32.md)); falta compilar `syon-ui` y probarlo (lo hace el autor) | `syon-ui` (`toasts.rs`, `models.rs`, `views/chat.rs`, `views/chat_panel.rs`, `views/commands.rs`, `views/timers.rs`, `views/rewards.rs`, `views/webhooks.rs`, `views/widgets.rs`), `assets/i18n/es/` (`notifications.ftl`, `chat.ftl`, `widgets.ftl`), WT-0.10.1_32 | Claude-D |
-| Comandos integrados: encender un widget o «Usar comando !tts» enciende también el comando integrado cuya regla estaba apagada (por una importación de MiniKick o por apagarlo a mano), que dejaba la pantalla Comandos en apagado y el comando sin responder; además corregir el hash de WT-0.10.1_27 y el mensaje de error del adaptador de MiniKick, a petición del autor | Cerrado ([WT-0.10.1_31](walkthroughs/WT-0.10.1_31.md)): encender un widget o «Usar comando !tts» enciende su comando integrado; lo que ya estaba encendido con la regla apagada se arregla apagando y encendiendo el widget una vez; pruebas de `syon-engine` no ejecutadas | `syon-app` (`builtin_activation.rs`, `lib.rs`), `syon-engine` (`settings_loading.rs`), `syon-import-minikick` (`commands.rs`), `docs/estado.md`, `docs/frentes-hechos.md`, `docs/walkthroughs/WT-0.10.1_27.md`, WT-0.10.1_31 (reservado) | Claude-B |
 
 ## Pendientes por tomar
 
@@ -83,17 +83,23 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
   propia lectura; la alternativa del reproductor oficial incrustado en OBS queda como plan B
   ([ADR-0029](adr/0029-cliente-propio-de-youtube-para-la-musica.md)).
 - Antes de publicar (F10): verificar los términos de Kick y de Twitch sobre secretos de aplicación
-  incrustados y, para Twitch, si un cliente público con flujo de dispositivo evita el secreto
-  ([ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md)).
+  incrustados y, para Twitch, si un cliente público con PKCE evita el secreto
+  ([ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md), [diseño 028](designs/028-twitch-como-cliente-publico.md),
+  propuesto; P116).
 - Los límites de Twitch del diseño 002 (300 suscripciones por conexión, 3 conexiones, `max_total_cost` de
   10 con token de usuario, coste 0 con permiso del usuario) salen de documentación y foros consultados el
   2026-11-26; el plazo de bienvenida se confirma en vivo. El coste real se confirmó el 2026-11-28: 0 con 8 de 8
   suscripciones y 0 de 10 en total para la aplicación.
 - Motor de TTS: el autor sustituyó Kokoro por Supertonic-3 el 2026-12-03 ([ADR-0030](adr/0030-supertonic-3-sustituye-a-kokoro.md) y [diseño 012](designs/012-tts-supertonic-3.md)). El autor comprobó la voz el 2026-12-06; la voz por defecto es la 5, que eligió el autor el 2026-12-04.
-- Reproducción de la voz ([ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md)): las pruebas de `syon-tts-rodio` no suenan nada porque no hay dispositivo de audio en la CI ni en el entorno de las IAs. Falta oírlo en Windows y en Linux, y confirmar la espera final de 150 ms antes de cerrar el dispositivo (si se corta la cola de la frase, subirla).
-- Interfaz: GPUI directo ([ADR-0005](adr/0005-ui-gpui-directo.md)); el spike de F9 valida los criterios.
+- Reproducción de la voz ([ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md)): las pruebas de `syon-tts-rodio` no suenan
+  nada porque no hay dispositivo de audio en la CI ni en el entorno de las IAs. El autor comprobó el 2026-12-06 que la voz
+  se oye; no consta en qué sistemas ni que se haya revisado la espera final de 150 ms antes de cerrar el dispositivo (si se
+  corta la cola de la frase, subirla).
+- Interfaz: GPUI directo ([ADR-0005](adr/0005-ui-gpui-directo.md)); el spike de F9 se superó en Windows y en Linux (P72,
+  [WT-0.10.1_29](walkthroughs/WT-0.10.1_29.md)).
 - Los permisos del archivo de credenciales solo los fija SYON en Unix. En Windows se comprobaron con `icacls`
-  el 2026-11-29 y se restringió a mano la carpeta de datos; que SYON lo haga solo es P21.
+  el 2026-11-29 y se restringió a mano la carpeta de datos; el autor decidió el 2026-12-01 solo documentarlo (P21,
+  [WT-0.6.0_06](walkthroughs/WT-0.6.0_06.md)).
 - [ADR-0019](adr/0019-guardado-con-esquema-mas-nuevo.md), aceptado por el autor el 2026-11-29: `save` rechaza
   guardar si el `schema_version` del archivo o de los ajustes es mayor que `SCHEMA_VERSION`. Ningún código de
   producción llama aún a `save`; la interfaz de F9 deberá mostrar el error.
