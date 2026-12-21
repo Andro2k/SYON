@@ -5,6 +5,7 @@
 //! sin apilar un diálogo sobre otro. La lógica de los pasos ([`Progress`]) no usa GPUI y se prueba aparte.
 
 use crate::{
+    appearance,
     bridge::EngineBridge,
     i18n::t,
     models::UiState,
@@ -32,13 +33,11 @@ use syon_engine::PlatformCredentials;
 
 /// Ancho del panel.
 const CARD_WIDTH: f32 = 640.0;
-/// Ancho de cada tarjeta de objetivo.
-const GOAL_WIDTH: f32 = 190.0;
 
 /// Un paso del menú, en el orden en que se recorren.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
-    /// Elegir el tema.
+    /// Elegir el idioma y el tema.
     Theme,
     /// Conectar Kick y Twitch.
     Accounts,
@@ -272,6 +271,12 @@ impl WelcomeView {
             .ok();
     }
 
+    fn choose_language(&self, language: &str, cx: &mut Context<Self>) {
+        save(&self.state, &self.bridge, cx, |ui| {
+            language.clone_into(&mut ui.language);
+        });
+    }
+
     fn choose_theme(&self, theme: &str, cx: &mut Context<Self>) {
         save(&self.state, &self.bridge, cx, |ui| {
             theme.clone_into(&mut ui.theme);
@@ -294,7 +299,24 @@ impl WelcomeView {
     }
 
     fn theme_step(&self, cx: &mut Context<Self>) -> Div {
-        let current = ui_of(&self.state, cx).theme;
+        let settings = ui_of(&self.state, cx);
+        let (current, language) = (settings.theme, settings.language);
+        let muted = cx.theme().muted_foreground;
+        let caption = |text: String| {
+            div()
+                .text_sm()
+                .font_semibold()
+                .text_color(muted)
+                .child(SharedString::from(text))
+        };
+        let mut languages = h_flex().flex_wrap().gap_2();
+        for (index, (value, label)) in appearance::language_choices().into_iter().enumerate() {
+            let selected = &*value == language.as_str();
+            let button = Button::new(("welcome-language", index))
+                .label(label)
+                .on_click(cx.listener(move |this, _, _, cx| this.choose_language(&value, cx)));
+            languages = languages.child(if selected { button.primary() } else { button });
+        }
         let mut choices = vec![(UiSettings::SYSTEM.to_owned(), t!("welcome-theme-system"))];
         choices.extend(
             ThemeRegistry::global(cx)
@@ -303,15 +325,30 @@ impl WelcomeView {
                 .filter(|theme| !theme.is_default)
                 .map(|theme| (theme.name.to_string(), theme.name.to_string())),
         );
-        let mut row = h_flex().flex_wrap().gap_2();
+        let mut themes = h_flex().flex_wrap().gap_2();
         for (index, (value, label)) in choices.into_iter().enumerate() {
             let selected = value == current;
             let button = Button::new(("welcome-theme", index))
                 .label(label)
                 .on_click(cx.listener(move |this, _, _, cx| this.choose_theme(&value, cx)));
-            row = row.child(if selected { button.primary() } else { button });
+            themes = themes.child(if selected { button.primary() } else { button });
         }
-        Self::heading(t!("welcome-theme-title"), t!("welcome-theme-lead"), cx).child(row)
+        Self::heading(t!("welcome-theme-title"), t!("welcome-theme-lead"), cx).child(
+            v_flex()
+                .gap_4()
+                .child(
+                    v_flex()
+                        .gap_2()
+                        .child(caption(t!("welcome-language-label")))
+                        .child(languages),
+                )
+                .child(
+                    v_flex()
+                        .gap_2()
+                        .child(caption(t!("welcome-theme-label")))
+                        .child(themes),
+                ),
+        )
     }
 
     fn accounts_step(&self, cx: &mut Context<Self>) -> Div {
@@ -381,42 +418,49 @@ impl WelcomeView {
             let theme = cx.theme();
             (theme.primary, theme.border, theme.muted_foreground)
         };
-        let mut grid = h_flex().flex_wrap().gap_3();
-        for (index, goal) in Goal::ALL.into_iter().enumerate() {
-            let selected = self.progress.goals.contains(&goal);
-            grid = grid.child(
-                v_flex()
-                    .id(("welcome-goal", index))
-                    .w(px(GOAL_WIDTH))
-                    .gap_1()
-                    .p_3()
-                    .rounded_lg()
-                    .border_1()
-                    .border_color(if selected { primary } else { border })
-                    .cursor_pointer()
-                    .when(selected, |this| this.bg(primary.opacity(0.12)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.progress.toggle_goal(goal);
-                        cx.notify();
-                    }))
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .items_center()
-                            .child(Icon::new(icon(goal.destination())).small())
-                            .child(
-                                div()
-                                    .font_semibold()
-                                    .child(SharedString::from(goal.title())),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(muted)
-                            .child(SharedString::from(goal.hint())),
-                    ),
-            );
+        // Dos columnas de igual ancho; cada fila estira sus tarjetas a la misma altura aunque una pista ocupe más líneas.
+        let mut grid = v_flex().gap_3();
+        for (row, goals) in Goal::ALL.chunks(2).enumerate() {
+            let mut line = div().flex().flex_row().gap_3();
+            for (offset, goal) in goals.iter().copied().enumerate() {
+                let index = row * 2 + offset;
+                let selected = self.progress.goals.contains(&goal);
+                line = line.child(
+                    v_flex()
+                        .id(("welcome-goal", index))
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .gap_1()
+                        .p_3()
+                        .rounded_lg()
+                        .border_1()
+                        .border_color(if selected { primary } else { border })
+                        .cursor_pointer()
+                        .when(selected, |this| this.bg(primary.opacity(0.12)))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.progress.toggle_goal(goal);
+                            cx.notify();
+                        }))
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .items_center()
+                                .child(Icon::new(icon(goal.destination())).small())
+                                .child(
+                                    div()
+                                        .font_semibold()
+                                        .child(SharedString::from(goal.title())),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_sm()
+                                .text_color(muted)
+                                .child(SharedString::from(goal.hint())),
+                        ),
+                );
+            }
+            grid = grid.child(line);
         }
         Self::heading(t!("welcome-goals-title"), t!("welcome-goals-lead"), cx).child(grid)
     }

@@ -8,6 +8,8 @@ welcome-finish = Ir al Panel
 welcome-theme-title = Te damos la bienvenida a SYON
 welcome-theme-lead = Antes de empezar, elige cómo quieres ver la aplicación. Puedes cambiarlo luego en Ajustes.
 welcome-theme-system = Sistema
+welcome-language-label = Idioma
+welcome-theme-label = Tema
 
 welcome-accounts-title = Conecta tu canal
 welcome-accounts-lead = Inicia sesión en las plataformas donde transmites. Puedes conectar una, las dos o ninguna por ahora.
