@@ -31,7 +31,7 @@ jobs:
     outputs:
       codigo: ${{ steps.filtro.outputs.codigo }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -69,7 +69,7 @@ jobs:
             sherpa_sha256: 895a0160132486804490370626028fc97eac9c2fa3fcf6284b838ebbe4d15050
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       # La salida de audio de rodio usa ALSA en Linux (ADR-0022); Windows no necesita nada. La interfaz con GPUI Kit
@@ -93,7 +93,7 @@ jobs:
           fi
       - name: Caché de bibliotecas nativas de sherpa-onnx
         id: sherpa_cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/sherpa-onnx-v${{ env.SHERPA_ONNX_VERSION }}-${{ matrix.sherpa_platform }}
           key: sherpa-lib-${{ matrix.os }}-${{ env.SHERPA_ONNX_VERSION }}-${{ matrix.sherpa_sha256 }}
@@ -136,7 +136,7 @@ jobs:
       - run: rustup toolchain install
       # `prefix-key` nuevo: descarta las cachés anteriores, que pueden traer `target/sherpa-onnx-prebuilt` a medias.
       # La clave lleva la versión de sherpa-onnx para que cambiarla vuelva a compilar.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: v1-rust
           key: sherpa-${{ env.SHERPA_ONNX_VERSION }}
