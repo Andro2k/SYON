@@ -1489,6 +1489,10 @@ impl UiState {
                 self.music_library.set_feedback(feedback);
                 true
             }
+            UiMessage::MusicFeedbackQuiet(feedback) => {
+                self.music_library.set_feedback(feedback);
+                true
+            }
             UiMessage::Overlays(overlays) => replace(&mut self.overlays, overlays),
             UiMessage::ChatSent(reports) => {
                 self.toasts.push_all(reports.iter().filter_map(|report| {
@@ -2096,6 +2100,22 @@ mod tests {
             text: "no".to_owned(),
         }));
         assert_eq!(state.music_library.feedback().map(|f| f.ok), Some(false));
+    }
+
+    #[test]
+    fn lo_que_la_musica_pide_al_abrir_no_lanza_un_aviso_emergente() {
+        let mut state = UiState::new(Settings::default());
+        state.apply(UiMessage::MusicFeedbackQuiet(MusicFeedback {
+            ok: false,
+            text: "desactivada".to_owned(),
+        }));
+        assert!(state.toasts.take().is_empty());
+        assert_eq!(state.music_library.feedback().map(|f| f.ok), Some(false));
+        state.apply(UiMessage::MusicFeedback(MusicFeedback {
+            ok: false,
+            text: "no".to_owned(),
+        }));
+        assert_eq!(state.toasts.take().len(), 1);
     }
 
     #[test]

@@ -237,6 +237,9 @@ pub enum UiMessage {
     MusicLibrary(MusicLibraryData),
     /// Cómo salió la última orden de música.
     MusicFeedback(MusicFeedback),
+    /// Como `MusicFeedback`, pero sin aviso emergente: lo que la pantalla de Música pide sola al abrirse con la
+    /// música desactivada, donde la persona no ha hecho nada.
+    MusicFeedbackQuiet(MusicFeedback),
     /// Las voces que hay y si el modelo está instalado.
     Voices {
         /// Las del modelo y las descargables.
@@ -1155,7 +1158,7 @@ impl EngineBridge {
 
     /// Lee las pistas recientes y el ranking y avisa `MusicHistory`.
     pub fn load_music_history(&self) -> io::Result<()> {
-        self.music_task("musica-historial", |music, sender| {
+        self.quiet_music_task("musica-historial", |music, sender| {
             sender.send(UiMessage::MusicHistory(MusicHistoryData {
                 recent: music.recent_tracks(RECENT_TRACKS),
                 top: music.top_tracks(TOP_TRACKS),
@@ -1245,7 +1248,7 @@ impl EngineBridge {
 
     /// Lee las playlists y abre `selected`, si se da. Avisa `MusicLibrary`.
     pub fn load_music_library(&self, selected: Option<String>) -> io::Result<()> {
-        self.music_task("musica-playlists", move |music, sender| {
+        self.quiet_music_task("musica-playlists", move |music, sender| {
             sender.send(UiMessage::MusicLibrary(read_library(music, selected)));
         })
     }
@@ -1310,6 +1313,24 @@ impl EngineBridge {
         name: &str,
         task: impl FnOnce(&BlockingMusic, &UiSender) + Send + 'static,
     ) -> io::Result<()> {
+        self.music_task_as(name, true, task)
+    }
+
+    /// Como `music_task`, pero sin música activada avisa `MusicFeedbackQuiet`: para lo que la pantalla pide sola.
+    fn quiet_music_task(
+        &self,
+        name: &str,
+        task: impl FnOnce(&BlockingMusic, &UiSender) + Send + 'static,
+    ) -> io::Result<()> {
+        self.music_task_as(name, false, task)
+    }
+
+    fn music_task_as(
+        &self,
+        name: &str,
+        announce: bool,
+        task: impl FnOnce(&BlockingMusic, &UiSender) + Send + 'static,
+    ) -> io::Result<()> {
         self.spawn_task(name, move |engine, sender| {
             let music = engine
                 .read()
@@ -1318,10 +1339,15 @@ impl EngineBridge {
             match music {
                 Some(music) => task(&music, sender),
                 None => {
-                    sender.send(UiMessage::MusicFeedback(MusicFeedback {
+                    let feedback = MusicFeedback {
                         ok: false,
                         text: t!("music-feedback-disabled"),
-                    }));
+                    };
+                    sender.send(if announce {
+                        UiMessage::MusicFeedback(feedback)
+                    } else {
+                        UiMessage::MusicFeedbackQuiet(feedback)
+                    });
                 }
             }
         })
