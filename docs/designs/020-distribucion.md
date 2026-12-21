@@ -98,8 +98,9 @@ cuenta de GitHub. La firma sí. Al principio costaba un paso manual en cada rele
 
 ## 8. Bloqueos antes de publicar (autor)
 
-P50 (licencia del modelo, que también cubre publicar sus archivos), los términos de Kick y Twitch sobre secretos
-incrustados, los de YouTube, los avisos de licencias de terceros y el cierre de F9.
+P50 (licencia del modelo, que también cubre publicar sus archivos), los avisos de licencias de terceros y el cierre
+de F9. El 2026-12-21 el autor decidió que los términos de Kick, Twitch y YouTube no bloquean la publicación; siguen
+sin verificar ([ADR-0018](../adr/0018-credenciales-de-aplicacion-incrustadas.md)).
 
 ## 9. Plan de parches
 

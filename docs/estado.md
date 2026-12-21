@@ -22,7 +22,7 @@ Estados: **Cerrada** (terminada; lo que quede por comprobar va como pendiente `P
 | F7 · Música | Cerrada | `syon-music-youtube` (cliente propio de YouTube, sin `yt-dlp`, con el reproductor incrustado y un motor de JavaScript como Sonora, [ADR-0037](adr/0037-motor-de-javascript-para-el-reproductor-incrustado.md)), `syon-music-rodio`, `MusicService` con cola, comandos del chat, playlists, ducking, `syon music` y la página `music` del overlay ([diseño 011](designs/011-musica-y-playlists.md), [ADR-0029](adr/0029-cliente-propio-de-youtube-para-la-musica.md), [ADR-0031](adr/0031-reproduccion-de-musica-con-rodio-y-symphonia.md), [WT-0.7.0_09](walkthroughs/WT-0.7.0_09.md)); el cliente prueba otros perfiles de YouTube y dice el motivo real ([WT-0.7.0_10](walkthroughs/WT-0.7.0_10.md) y [WT-0.7.0_11](walkthroughs/WT-0.7.0_11.md)) | Nada; P97 solo si vuelve a fallar YouTube |
 | F8 · Webhooks salientes | Cerrada | [Diseño 014](designs/014-webhooks-salientes.md) aceptado por el autor el 2026-12-05 con D1 a D7 tal como se recomendaban (P53, [WT-0.8.0_01](walkthroughs/WT-0.8.0_01.md)); plan ejecutado en P54 ([WT-0.8.0_03](walkthroughs/WT-0.8.0_03.md)): `syon-webhook-reqwest`, `webhooks.toml` en `syon-storage-credentials`, el consumidor `webhooks` del engine con cola, carriles y reintentos, `syon webhooks` y `/webhooks` ([ADR-0035](adr/0035-webhooks-salientes-con-hmac-y-reqwest.md)) | Nada: el autor confirmó el 2026-12-13 que funcionan y registran todos los eventos |
 | F9 · Interfaz | Cerrada | [Diseño 016](designs/016-interfaz-gpui-kit.md) y [ADR-0036](adr/0036-gpui-kit-para-la-interfaz.md) aceptados por el autor el 2026-12-06 con D1 a D9 según la recomendación (P61); la elección es GPUI directo ([ADR-0005](adr/0005-ui-gpui-directo.md)) a través de GPUI Kit, con el spike superado por el autor en Windows y Linux (P72, [WT-0.10.1_29](walkthroughs/WT-0.10.1_29.md)); cerrada el 2026-12-20 ([WT-0.10.1_37](walkthroughs/WT-0.10.1_37.md)): el autor confirmó que cada pantalla funciona contra el engine real en Ubuntu | Nada |
-| F10 · Distribución | En curso | [Diseño 020](designs/020-distribucion.md) y [ADR-0050](adr/0050-instalador-inno-setup-y-actualizador-propio.md), aceptados | Ver el botón y los avisos de actualización (P121); antes de publicar, revisar los términos de YouTube, Kick y Twitch ([ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md)); Twitch sin secreto (P116) queda para más adelante por decisión del autor |
+| F10 · Distribución | En curso | [Diseño 020](designs/020-distribucion.md) y [ADR-0050](adr/0050-instalador-inno-setup-y-actualizador-propio.md), aceptados | Ver el botón y los avisos de actualización (P121); los términos de las plataformas no bloquean la publicación (decisión del autor, 2026-12-21); Twitch sin secreto (P116) queda para más adelante por decisión del autor |
 | Transversal | Cerrada | TUI de `syon run` ([diseño 013](designs/013-cli-tui-interactiva.md), [ADR-0032](adr/0032-tui-interactiva-con-ratatui-y-crossterm.md)), `cargo xtask verify` ([diseño 015](designs/015-verificacion-y-limpieza-del-prototipo.md), [WT-0.8.0_02](walkthroughs/WT-0.8.0_02.md)), registro `syon.log` ([ADR-0006](adr/0006-registro-de-diagnostico.md)) y licencia GPL-3.0-or-later ([ADR-0033](adr/0033-licencia-gpl-3-0-or-later.md)) | Nada |
 
 ## Frentes de trabajo
@@ -41,6 +41,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Documentación (F10): registrar que los términos de las plataformas no bloquean la publicación, a petición del autor | Cerrado ([WT-0.11.0_02](walkthroughs/WT-0.11.0_02.md)) | `docs/estado.md`, `docs/frentes-hechos.md`, `docs/adr/0018-credenciales-de-aplicacion-incrustadas.md`, `docs/designs/020-distribucion.md`, `docs/desarrollo.md`, WT-0.11.0_02 | Claude-B |
 | Distribución (F10): preparar la versión 0.11.0 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.0_01](walkthroughs/WT-0.11.0_01.md)): falta verificar y publicar el borrador (lo hace el autor) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.0.md`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.11.0_01 | Claude-B |
 | Documentación: corregir cuatro textos atrasados de «Pendiente de decidir o verificar», a petición del autor | Cerrado ([WT-0.10.1_44](walkthroughs/WT-0.10.1_44.md)) | `docs/estado.md`, `docs/frentes-hechos.md` | Claude-C |
 | CI: nombrar los workflows por su función, a petición del autor | Cerrado ([WT-0.10.1_43](walkthroughs/WT-0.10.1_43.md)) | `.github/workflows/` | Claude-C |
@@ -50,7 +51,6 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 | Documentación: registrar las decisiones del autor del 2026-12-20 sobre los pendientes (P67, P97 y P116 para más adelante; P119 y P125 descartados) y anotar lo que queda por hacer en F10, a petición del autor | Cerrado ([WT-0.10.1_38](walkthroughs/WT-0.10.1_38.md)) | `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, `docs/designs/029-acerca-de-y-actualizaciones.md`, WT-0.10.1_38 | Claude-C |
 | Interfaz (F9): cerrar P65 y la fase F9 tras confirmar el autor que cada pantalla funciona contra el engine real en Ubuntu, a petición del autor | Cerrado ([WT-0.10.1_37](walkthroughs/WT-0.10.1_37.md)) | `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, `README.md`, WT-0.10.1_37 | Claude-D |
 | Documentación: corregir los desfases de `docs/estado.md` que quedan del [issue #47](https://github.com/Andro2k/syon/issues/47) (las filas F9 y F10 citaban como faltantes P74, P80, P92, P114 y P115, ya cerrados, y la fecha de la última actualización), a petición del autor | Cerrado ([WT-0.10.1_36](walkthroughs/WT-0.10.1_36.md)): corregidas las filas F9 y F10 y la fecha; el repaso de los issues abiertos queda en el walkthrough | `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.1_36 (reservado) | Claude-B |
-| Limpieza de código muerto en `crates/`: quitar `MusicQueue::is_idle` y `thumbnail_file_name` de `syon-app` y `list_subscriptions` con sus tipos de `syon-platform-twitch`, que solo llaman las pruebas, a petición del autor | Cerrado ([WT-0.10.1_35](walkthroughs/WT-0.10.1_35.md)): quitadas `is_idle`, `thumbnail_file_name` y `list_subscriptions` con sus tipos; `syon-engine`, `syon-ui` y `syon` sin compilar | `syon-app` (`music.rs`, `rewards.rs`, `lib.rs`), `syon-platform-twitch` (`api.rs`, `lib.rs`, `README.md`), `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.1_35 (reservado) | Claude-B |
 
 ## Pendientes por tomar
 
@@ -79,13 +79,12 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
   2026-11-29 se vieron los seguidores de Twitch y de Kick y se hizo el inicio de sesión desde cero con
   navegador en las dos. El autor dio F2 por cerrada el 2026-11-29 y el 2026-12-17 indicó que no hace falta comprobar suscripciones, regalos ni raids (P7).
 - Música (F7): el cliente propio de YouTube usa su API interna y no documentada; el diseño 011 (sección 10) dice
-  qué evita el enfoque y qué no. Antes de publicar (F10), el autor revisa los términos de YouTube con su
-  propia lectura; la alternativa del reproductor oficial incrustado en OBS queda como plan B
+  qué evita el enfoque y qué no. El autor decidió el 2026-12-21 que la revisión de sus términos no bloquea la publicación;
+  la alternativa del reproductor oficial incrustado en OBS queda como plan B
   ([ADR-0029](adr/0029-cliente-propio-de-youtube-para-la-musica.md)).
-- Antes de publicar (F10): verificar los términos de Kick y de Twitch sobre secretos de aplicación
-  incrustados y, para Twitch, si un cliente público con PKCE evita el secreto
-  ([ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md), [diseño 028](designs/028-twitch-como-cliente-publico.md),
-  propuesto; P116).
+- Términos de Kick y de Twitch sobre secretos de aplicación incrustados: no verificados. El autor decidió el
+  2026-12-21 publicar sin cambiar código y dejarlo documentado
+  ([ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md)); P116 sigue para más adelante.
 - Los límites de Twitch del diseño 002 (300 suscripciones por conexión, 3 conexiones, `max_total_cost` de
   10 con token de usuario, coste 0 con permiso del usuario) salen de documentación y foros consultados el
   2026-11-26; el plazo de bienvenida se confirma en vivo. El coste real se confirmó el 2026-11-28: 0 con 8 de 8

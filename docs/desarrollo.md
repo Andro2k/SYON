@@ -139,8 +139,7 @@ SYON se distribuye como instalador de Windows ([diseño 020](designs/020-distrib
 
 ### Publicar una versión
 
-1. Comprueba los bloqueos abiertos en [estado.md](estado.md) (instalador sin probar, licencias y términos de las
-   plataformas).
+1. Comprueba los bloqueos abiertos en [estado.md](estado.md) (instalador sin probar y licencias).
 2. Sube `version` en `Cargo.toml` y actualiza `Cargo.lock` con `cargo check --workspace`.
 3. Escribe las notas en `docs/releases/vX.Y.Z.md`.
 4. Integra en `master`. `release.yml` compila, firma `SHA256SUMS` con tu clave y deja el release `SYON VX.Y.Z` en

@@ -68,6 +68,8 @@ que quien instala SYON no tenga que registrar nada. El detalle:
   distribuida.** Hay que revisarlos antes de F10. Para Twitch, según recuerdo, existe un tipo de cliente
   público con flujo de dispositivo que no usa secreto; contrastarlo con su documentación podría eliminar
   el riesgo en esa plataforma.
+- **Decisión del autor (2026-12-21):** la revisión de los términos no bloquea la publicación y no se cambia
+  código por ella. Siguen sin verificar; se asume que una plataforma podría limitar o revocar las credenciales.
 - Todas las instalaciones comparten la cuota y los límites de tasa de la aplicación del autor.
 - Cambiar una credencial exige publicar una versión nueva: no hay forma de actualizarla en caliente.
 - La ruta con credenciales solo se ejerce de verdad con las variables puestas. Las pruebas cubren la
