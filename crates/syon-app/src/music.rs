@@ -339,7 +339,12 @@ impl MusicQueue {
         }
     }
 
-    /// Los límites con que se creó la cola.
+    /// Cambia los límites. Lo que ya espera se queda, aunque pase del límite nuevo.
+    pub fn set_limits(&mut self, limits: MusicLimits) {
+        self.limits = limits;
+    }
+
+    /// Los límites puestos en la cola.
     pub fn limits(&self) -> &MusicLimits {
         &self.limits
     }

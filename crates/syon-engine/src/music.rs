@@ -17,7 +17,7 @@ use std::{
     ops::Deref,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
     time::{Duration, Instant, SystemTime},
 };
@@ -173,6 +173,11 @@ pub struct NowPlayingInfo {
     pub position: Option<Duration>,
 }
 
+/// El peso máximo de una pista, en bytes.
+fn track_bytes(settings: &MusicSettings) -> u64 {
+    settings.max_track_mb.saturating_mul(1024 * 1024)
+}
+
 /// Estado que comparten el manejador, el trabajador y el consumidor del chat.
 struct Core {
     source: Arc<dyn TrackSource>,
@@ -180,8 +185,8 @@ struct Core {
     store: Arc<dyn MusicStore>,
     overlay: Option<Arc<dyn OverlayPublisher>>,
     announce: Option<Announcer>,
-    max_track_bytes: u64,
-    persist_queue: bool,
+    max_track_bytes: AtomicU64,
+    persist_queue: AtomicBool,
     prefetch_delay: Duration,
     state: Mutex<State>,
     /// La voz está hablando: la música suena más bajo (diseño 011, D4).
@@ -226,8 +231,8 @@ impl Core {
             store: ports.store,
             overlay: ports.overlay,
             announce: ports.announce,
-            max_track_bytes: settings.max_track_mb.saturating_mul(1024 * 1024),
-            persist_queue: settings.persist_queue,
+            max_track_bytes: AtomicU64::new(track_bytes(settings)),
+            persist_queue: AtomicBool::new(settings.persist_queue),
             prefetch_delay,
             state: Mutex::new(State { queue, volume }),
             ducked: AtomicBool::new(false),
@@ -260,7 +265,7 @@ impl Core {
 
     /// Guarda el volumen y la cola (con la pista que suena la primera) si está activado.
     fn save(&self) {
-        if !self.persist_queue {
+        if !self.persist_queue.load(Ordering::Relaxed) {
             return;
         }
         let saved = {
@@ -317,7 +322,9 @@ impl Core {
         {
             return Ok(audio);
         }
-        self.source.open(track, self.max_track_bytes).await
+        self.source
+            .open(track, self.max_track_bytes.load(Ordering::Relaxed))
+            .await
     }
 
     fn stop_prefetch(&self) {
@@ -350,7 +357,11 @@ async fn prefetch_next(core: Arc<Core>) {
     let Some(track) = next else {
         return;
     };
-    match core.source.open(&track, core.max_track_bytes).await {
+    match core
+        .source
+        .open(&track, core.max_track_bytes.load(Ordering::Relaxed))
+        .await
+    {
         Ok(audio) => {
             *core
                 .prefetched
@@ -974,6 +985,17 @@ impl MusicService {
                 announce: Some(announcer),
             },
         )
+    }
+
+    /// Aplica los límites de `[music]` sin cortar lo que suena. El volumen y los comandos no se tocan.
+    pub(crate) fn apply_limits(&self, settings: &MusicSettings) {
+        let core = &self.handle.core;
+        core.state().queue.set_limits(MusicLimits::from(settings));
+        core.max_track_bytes
+            .store(track_bytes(settings), Ordering::Relaxed);
+        core.persist_queue
+            .store(settings.persist_queue, Ordering::Relaxed);
+        core.save();
     }
 
     /// Lanza el trabajador en `runtime`.

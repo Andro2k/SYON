@@ -7,6 +7,7 @@
 
 use crate::i18n::t;
 use crate::press::pressable;
+use crate::views::music_limits::MusicLimitsPanel;
 use crate::views::{
     grid_fillers,
     layout::{Missing, saved_grid},
@@ -192,6 +193,7 @@ pub(crate) struct MusicView {
     launch_error: Option<String>,
     /// La dirección del overlay se acaba de copiar.
     copied: bool,
+    limits: Entity<MusicLimitsPanel>,
     /// La pista que sonaba cuando se pidieron por última vez las recientes y el ranking (`None` si aún no se pidieron):
     /// cuando cambia, vuelven a pedirse.
     last_track: Option<Option<VideoId>>,
@@ -267,7 +269,12 @@ impl MusicView {
             ),
         ];
         let was_available = state.read(cx).music.available;
+        let limits = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| MusicLimitsPanel::new(state, bridge, cx))
+        };
         let mut view = Self {
+            limits,
             state,
             bridge,
             request,
@@ -1208,6 +1215,7 @@ impl Render for MusicView {
                 )),
         )
         .child(sizes)
+        .child(self.limits.clone())
         .child(grid)
         .into_any_element()
     }

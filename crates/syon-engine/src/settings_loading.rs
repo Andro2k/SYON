@@ -3,8 +3,8 @@ use std::{
     path::{Path, PathBuf},
 };
 use syon_app::{
-    OverlaySettings, Settings, SettingsError, SettingsStore, TtsEngineKind, TtsVoiceChoice,
-    UiSettings,
+    MusicSettings, OverlaySettings, Settings, SettingsError, SettingsStore, TtsEngineKind,
+    TtsSettings, TtsVoiceChoice, UiSettings,
 };
 use syon_domain::Platform;
 
@@ -198,6 +198,22 @@ impl Engine {
         })
     }
 
+    /// Cambia opciones de `[tts]` sobre lo que hay en el archivo y las aplica al vuelo.
+    pub fn save_tts_options(
+        &mut self,
+        edit: impl FnOnce(&mut TtsSettings),
+    ) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| edit(&mut settings.tts))
+    }
+
+    /// Cambia opciones de `[music]` sobre lo que hay en el archivo y las aplica al vuelo.
+    pub fn save_music_options(
+        &mut self,
+        edit: impl FnOnce(&mut MusicSettings),
+    ) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| edit(&mut settings.music))
+    }
+
     /// Guarda `[music] enabled` (activar o desactivar el servicio de música) y aplica el cambio al vuelo.
     pub fn save_music_enabled(&mut self, enabled: bool) -> Result<Vec<String>, String> {
         self.save_edited(|settings| settings.music.enabled = enabled)
@@ -209,6 +225,14 @@ impl Engine {
         logging: syon_app::LoggingSettings,
     ) -> Result<Vec<String>, String> {
         self.save_edited(|settings| settings.logging = logging)
+    }
+
+    /// Sustituye el token de los overlays: las direcciones pegadas en OBS dejan de servir cuando se
+    /// reinicie SYON, que es cuando el servidor lee el nuevo.
+    pub fn regenerate_overlay_token(&mut self) -> Result<Vec<String>, String> {
+        crate::overlay_token::load_or_create(self.paths(), true)
+            .map_err(|error| error.to_string())?;
+        self.reload_settings()
     }
 
     /// Guarda la sección `[overlay]` (servidor, apariencia y widgets) con las mismas garantías que [`Self::save_ui`].

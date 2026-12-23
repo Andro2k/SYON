@@ -41,10 +41,10 @@ use std::{
 };
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ChatTimer, ConnectionStatus, Contributor,
-    EmoteImage, ImportOptions, ImportOutcome, ImportPlan, MappingEdit, NewMapping, NewReward,
-    OverlaySettings, RepeatMode, RewardStore, Settings, SystemVoice, Track, TtsEngineKind,
-    TtsVoiceChoice, UiSettings, UpdateStatus, Version, VideoId, VoiceEntry, WebhookEndpointStore,
-    WidgetPlacement,
+    EmoteImage, ImportOptions, ImportOutcome, ImportPlan, MappingEdit, MusicSettings, NewMapping,
+    NewReward, OverlaySettings, RepeatMode, RewardStore, Settings, SystemVoice, Track,
+    TtsEngineKind, TtsSettings, TtsVoiceChoice, UiSettings, UpdateStatus, Version, VideoId,
+    VoiceEntry, WebhookEndpointStore, WidgetPlacement,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
@@ -963,6 +963,11 @@ impl EngineBridge {
         self.save_settings("overlays", |engine| engine.save_overlay(overlay))
     }
 
+    /// Sustituye el token de los overlays; se aplica al reiniciar.
+    pub fn regenerate_overlay_token(&self) -> io::Result<()> {
+        self.save_settings("overlays", Engine::regenerate_overlay_token)
+    }
+
     fn save_settings(
         &self,
         name: &str,
@@ -1525,6 +1530,22 @@ impl EngineBridge {
         self.save_settings("voz", move |engine| {
             engine.save_tts_use_command(use_command)
         })
+    }
+
+    /// Cambia opciones de la voz (filtros, volumen y límites) y avisa igual que [`Self::save_commands`].
+    pub fn save_tts_options(
+        &self,
+        edit: impl FnOnce(&mut TtsSettings) + Send + 'static,
+    ) -> io::Result<()> {
+        self.save_settings("voz", move |engine| engine.save_tts_options(edit))
+    }
+
+    /// Cambia opciones de la música (los límites de los pedidos) y avisa igual que [`Self::save_commands`].
+    pub fn save_music_options(
+        &self,
+        edit: impl FnOnce(&mut MusicSettings) + Send + 'static,
+    ) -> io::Result<()> {
+        self.save_settings("música", move |engine| engine.save_music_options(edit))
     }
 
     /// Activa o desactiva el servicio de música y aplica el cambio al vuelo.

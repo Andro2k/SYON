@@ -4,6 +4,7 @@
 //! el segundo plano se aplican cuando el engine avisa de que los ajustes se recargaron, así que el interruptor y el
 //! selector reflejan siempre lo guardado.
 
+use crate::views::overlay_server::OverlayServerPanel;
 use crate::{
     appearance,
     assets::{SYON_MARK, brand},
@@ -199,6 +200,7 @@ pub(crate) struct SettingsView {
     webhooks: Entity<WebhooksPanel>,
     /// La importación de un respaldo de MiniKick: Ajustes tiene el botón y el diálogo es de esta vista.
     import: Entity<ImportPanel>,
+    overlay_server: Entity<OverlayServerPanel>,
     /// Redibuja la pantalla cuando cambian los modelos (el estado de las conexiones y los ajustes recargados).
     _changes: Subscription,
 }
@@ -209,6 +211,7 @@ impl SettingsView {
         bridge: Rc<EngineBridge>,
         credentials: PlatformCredentials,
         info: AppInfo,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         // El archivo de credenciales solo se relee cuando cambia algún inicio de sesión.
@@ -235,7 +238,12 @@ impl SettingsView {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|_| ImportPanel::new(state, bridge))
         };
+        let overlay_server = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| OverlayServerPanel::new(state, bridge, window, cx))
+        };
         let mut view = Self {
+            overlay_server,
             state,
             bridge,
             credentials,
@@ -469,6 +477,15 @@ impl SettingsView {
                             t!("settings-show-file"),
                         ),
                     ]),
+            )
+            .group(
+                SettingGroup::new()
+                    .title(t!("overlay-server-group"))
+                    .description(t!("overlay-server-description"))
+                    .item(SettingItem::new(t!("overlay-server-item"), {
+                        let panel = self.overlay_server.clone();
+                        SettingField::render(move |_, _, _| panel.clone())
+                    })),
             )
             .group(
                 SettingGroup::new()

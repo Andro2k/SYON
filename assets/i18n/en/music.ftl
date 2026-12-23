@@ -69,3 +69,10 @@ music-playlist-count = { $count ->
     [one] { $count } song
    *[other] { $count } songs
 }
+music-limits = Request limits
+music-limit-queue = Maximum songs in the queue
+music-limit-user = Waiting songs per person
+music-limit-cooldown = Seconds between requests from one person
+music-limit-duration = Maximum minutes per song
+music-limit-size = Maximum size per song (MB)
+music-limit-persist = Keep the queue after closing SYON
