@@ -55,3 +55,5 @@ rewards-create-color = Color
 rewards-reward-title = Title
 rewards-form-readonly = { $cost } points. It was created outside SYON: Twitch only lets you edit it on its website.
 rewards-saved-local = The file, the volume and the scale were saved. The reward did not change: { $reason }
+rewards-overlay-copy = Copy overlay
+rewards-overlay-copied = Copied

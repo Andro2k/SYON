@@ -30,7 +30,7 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    AnyElement, App, Context, Entity, Hsla, IntoElement, ObjectFit, ParentElement,
+    AnyElement, App, ClipboardItem, Context, Entity, Hsla, IntoElement, ObjectFit, ParentElement,
     PathPromptOptions, Render, SharedString, Styled, Subscription, Window, div, img, prelude::*,
     px,
 };
@@ -267,6 +267,8 @@ pub(crate) struct RewardsView {
     error: Option<String>,
     search: Entity<InputState>,
     filter: Option<Platform>,
+    /// Se copió la dirección del overlay desde que se abrió la pantalla.
+    copied: bool,
     _observe: Subscription,
     _search: Subscription,
 }
@@ -294,6 +296,7 @@ impl RewardsView {
             error: None,
             search,
             filter: None,
+            copied: false,
             _observe: observe,
             _search: typed,
         };
@@ -408,6 +411,31 @@ impl RewardsView {
                     })),
             ));
         }
+        let overlays = &self.state.read(cx).overlays;
+        let address = overlays
+            .pages
+            .iter()
+            .find(|page| page.route == "rewards")
+            .map(|page| page.url.clone())
+            .filter(|_| overlays.enabled);
+        let copied = self.copied;
+        let copy = address.map(|address| {
+            pressable(
+                "press-reward-overlay-copy",
+                Button::new("reward-overlay-copy")
+                    .icon(Icon::new(CatalogIcon::Copy))
+                    .label(if copied {
+                        t!("rewards-overlay-copied")
+                    } else {
+                        t!("rewards-overlay-copy")
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        cx.write_to_clipboard(ClipboardItem::new_string(address.clone()));
+                        this.copied = true;
+                        cx.notify();
+                    })),
+            )
+        });
         Toolbar::new("rewards-toolbar")
             .w_full()
             .content(
@@ -429,6 +457,7 @@ impl RewardsView {
                         cx.notify();
                     })),
             ))
+            .when_some(copy, |toolbar, copy| toolbar.content(copy))
             .content(pressable(
                 "press-reward-history",
                 Button::new("reward-history")
