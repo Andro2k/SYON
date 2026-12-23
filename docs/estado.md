@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 2026-12-21. Se actualiza en el mismo parche que completa un paso del
+Última actualización: 2026-12-23. Se actualiza en el mismo parche que completa un paso del
 plan (regla 7 de [AGENTS.md](../AGENTS.md)), para que cualquier persona o IA pueda retomar
 el trabajo sin depender de una conversación.
 
@@ -41,6 +41,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Interfaz (F10): reorganizar los controles de la pantalla de Voz antes de la 0.11.1, a petición del autor | En curso | `crates/syon-ui/src/views/{voice,voice_options,controls}.rs`, `assets/i18n/{es,en}/voice.ftl`, WT-0.11.0_06 | Claude-B |
 | Interfaz (F10): copiar el overlay de Recompensas y editar desde la interfaz las opciones de voz, los límites de música y el servidor de overlays, a petición del autor | Cerrado ([WT-0.11.0_05](walkthroughs/WT-0.11.0_05.md)): `syon-ui` sin compilar | `syon-ui`, `syon-engine`, `syon-app` (cola de música), `syon-tts-rodio`, `assets/i18n/`, `docs/` | Claude-C |
 | Documentación (F10): cerrar la fase tras la prueba de actualización y anotar la publicación pendiente, a petición del autor | Cerrado ([WT-0.11.0_04](walkthroughs/WT-0.11.0_04.md)) | `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.11.0_04 | Claude-C |
 | Interfaz (F10): idioma en la bienvenida, tarjetas del paso 3 alineadas, novedades de «Acerca de» en un diálogo y sin aviso de música al abrir, a petición del autor | Cerrado ([WT-0.11.0_03](walkthroughs/WT-0.11.0_03.md)) | `crates/syon-ui` (`bridge.rs`, `models.rs`, `views/welcome.rs`, `views/settings.rs`), `assets/i18n/`, `docs/releases/v0.11.0.md` | Claude-C |
