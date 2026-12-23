@@ -6,4 +6,4 @@
 
 mod player;
 
-pub use player::RodioPlayer;
+pub use player::{RodioPlayer, VoiceVolume};

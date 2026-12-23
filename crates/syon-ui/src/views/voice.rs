@@ -5,6 +5,7 @@
 use crate::i18n::t;
 use crate::press::pressable;
 use crate::views::grid_fillers;
+use crate::views::voice_options::VoiceOptions;
 use crate::{bridge::EngineBridge, models::UiState};
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
@@ -189,6 +190,7 @@ pub(crate) struct VoiceView {
     filter: Filter,
     /// Por qué no se pudo lanzar la última orden (el hilo no arrancó).
     launch_error: Option<String>,
+    options: Entity<VoiceOptions>,
     _observe: Subscription,
     _sliders: [Subscription; 2],
 }
@@ -245,7 +247,12 @@ impl VoiceView {
             this.ensure_voices();
             cx.notify();
         });
+        let options = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| VoiceOptions::new(state, bridge, window, cx))
+        };
         let mut view = Self {
+            options,
             state,
             bridge,
             phrase,
@@ -740,6 +747,7 @@ impl Render for VoiceView {
         };
         page = page.child(self.header(head_voice, head_name, cx));
         page = page.child(self.tuning(muted, cx));
+        page = page.child(self.options.clone());
         for error in [&self.launch_error, &voices.error, &rejected]
             .into_iter()
             .flatten()

@@ -17,7 +17,7 @@ use std::{
     pin::pin,
     sync::{
         Arc, Mutex, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicU64, AtomicUsize, Ordering},
     },
     task::Poll,
     time::{Duration, Instant},
@@ -28,7 +28,7 @@ use syon_app::{
 };
 use syon_domain::{ChatEmote, Event, EventKind};
 use syon_tts_edge::EdgeEngine;
-use syon_tts_rodio::RodioPlayer;
+use syon_tts_rodio::{RodioPlayer, VoiceVolume};
 use syon_tts_supertonic::{SupertonicEngine, VoiceLibrary, is_model_complete};
 use syon_tts_windows::WindowsEngine;
 use tokio::{
@@ -108,7 +108,7 @@ impl Throttle {
 /// Estado que comparten el manejador y el trabajador.
 struct Shared {
     queue: Mutex<VecDeque<QueuedSpeech>>,
-    capacity: usize,
+    capacity: AtomicUsize,
     /// Despierta al trabajador cuando llega una frase; guarda un aviso si no estaba esperando.
     wake: Notify,
     /// Cada `stop` suma uno: el trabajador corta la frase en curso si el valor cambió desde que la
@@ -188,7 +188,7 @@ impl TtsHandle {
                 .queue
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
-            let displaced = queue.len() >= self.shared.capacity;
+            let displaced = queue.len() >= self.shared.capacity.load(Ordering::Relaxed);
             if displaced
                 && let Some(oldest) = queue.pop_front()
                 && let Some(completion) = oldest.completion
@@ -224,7 +224,7 @@ impl TtsHandle {
                 .queue
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
-            let displaced = queue.len() >= self.shared.capacity;
+            let displaced = queue.len() >= self.shared.capacity.load(Ordering::Relaxed);
             if displaced
                 && let Some(oldest) = queue.pop_front()
                 && let Some(old_completion) = oldest.completion
@@ -320,7 +320,7 @@ impl TtsService {
         let (speaking, _) = watch::channel(false);
         let shared = Arc::new(Shared {
             queue: Mutex::new(VecDeque::new()),
-            capacity: capacity.max(1),
+            capacity: AtomicUsize::new(capacity.max(1)),
             wake: Notify::new(),
             stop,
             speaking,
@@ -343,6 +343,7 @@ impl TtsService {
         cache_dir: &Path,
         voices: &VoiceLibrary,
         choices: &VoiceChoices,
+        volume: &VoiceVolume,
     ) -> Self {
         let _guard = runtime.enter();
         let timeout = Duration::from_secs(settings.timeout_seconds);
@@ -368,7 +369,7 @@ impl TtsService {
                 }
             },
         };
-        let player = Arc::new(RodioPlayer::new(&settings.audio));
+        let player = Arc::new(RodioPlayer::new(volume));
         Self::start(
             runtime,
             settings.queue_size,
@@ -410,6 +411,14 @@ impl TtsService {
                 }
             }
         }));
+    }
+
+    /// Cambia cuántas frases pueden esperar; las que ya esperan se quedan.
+    pub(crate) fn set_capacity(&self, capacity: usize) {
+        self.handle
+            .shared
+            .capacity
+            .store(capacity.max(1), Ordering::Relaxed);
     }
 
     pub(crate) fn handle(&self) -> TtsHandle {
@@ -780,6 +789,7 @@ mod tests {
             &cache,
             &library,
             &VoiceChoices::new(&settings),
+            &VoiceVolume::new(&settings.audio),
         );
         drop(service);
     }

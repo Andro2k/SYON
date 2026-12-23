@@ -3,8 +3,8 @@ use std::{
     path::{Path, PathBuf},
 };
 use syon_app::{
-    OverlaySettings, Settings, SettingsError, SettingsStore, TtsEngineKind, TtsVoiceChoice,
-    UiSettings,
+    OverlaySettings, Settings, SettingsError, SettingsStore, TtsEngineKind, TtsSettings,
+    TtsVoiceChoice, UiSettings,
 };
 use syon_domain::Platform;
 
@@ -196,6 +196,14 @@ impl Engine {
                 log::info!("engine: {notice}");
             }
         })
+    }
+
+    /// Cambia opciones de `[tts]` sobre lo que hay en el archivo y las aplica al vuelo.
+    pub fn save_tts_options(
+        &mut self,
+        edit: impl FnOnce(&mut TtsSettings),
+    ) -> Result<Vec<String>, String> {
+        self.save_edited(|settings| edit(&mut settings.tts))
     }
 
     /// Guarda `[music] enabled` (activar o desactivar el servicio de música) y aplica el cambio al vuelo.

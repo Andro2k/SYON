@@ -52,6 +52,7 @@ use syon_report_http::HttpReportSink;
 use syon_storage_credentials::{TomlCredentialStore, TomlWebhookStore};
 use syon_storage_sqlite::SqliteRewardStore;
 use syon_storage_toml::TomlSettingsStore;
+use syon_tts_rodio::VoiceVolume;
 use syon_tts_supertonic::VoiceLibrary;
 use syon_webhook_reqwest::ReqwestWebhookSender;
 use tokio::{
@@ -87,6 +88,7 @@ pub struct Engine {
     preview_tts: Option<TtsService>,
     voice_library: VoiceLibrary,
     voice_choices: VoiceChoices,
+    voice_volume: VoiceVolume,
     /// El motor con el que se crearon los servicios de voz.
     tts_engine: TtsEngineKind,
     rewards: RewardService,
@@ -378,6 +380,7 @@ impl Engine {
             )
         });
         let voice_choices = VoiceChoices::new(&loaded.settings.tts);
+        let voice_volume = VoiceVolume::new(&loaded.settings.tts.audio);
         let tts_engine = loaded.settings.tts.engine;
         let voice_library = VoiceLibrary::new(
             paths.cache_dir().join("tts").join("voices"),
@@ -391,6 +394,7 @@ impl Engine {
                 paths.cache_dir(),
                 &voice_library,
                 &voice_choices,
+                &voice_volume,
             );
             // Siempre suscrita: la lectura se enciende y se apaga en caliente desde la interfaz.
             service.read_chat(
@@ -458,6 +462,7 @@ impl Engine {
             preview_tts: None,
             voice_library,
             voice_choices,
+            voice_volume,
             tts_engine,
             rewards,
             music,
@@ -699,6 +704,7 @@ impl Engine {
                         self.paths.cache_dir(),
                         &self.voice_library,
                         &self.voice_choices,
+                        &self.voice_volume,
                     )
                 })
                 .handle()
@@ -752,6 +758,7 @@ impl Engine {
             self.paths.cache_dir(),
             &self.voice_library,
             &self.voice_choices,
+            &self.voice_volume,
         );
         service.read_chat(
             self.runtime.handle(),
@@ -901,7 +908,14 @@ impl Engine {
         if let Some(problem) = loaded.problem {
             return Err(problem.to_string());
         }
+        // El tiempo límite va dentro del motor de voz: si cambia, los servicios se crean de nuevo.
+        let timeout_changed =
+            self.settings.tts.timeout_seconds != loaded.settings.tts.timeout_seconds;
         self.settings = loaded.settings;
+        self.voice_volume.set(&self.settings.tts.audio);
+        for service in [&self.tts, &self.preview_tts].into_iter().flatten() {
+            service.set_capacity(self.settings.tts.queue_size);
+        }
         self.chat_settings.send_replace(self.settings.chat.clone());
         self.tts_settings.send_replace(self.settings.tts.clone());
         self.voice_library
@@ -912,8 +926,8 @@ impl Engine {
         );
         let mut link_ducking = false;
         self.voice_choices.set(&self.settings.tts);
-        if self.settings.tts.engine != self.tts_engine {
-            // Otro motor: los servicios se crean de nuevo, el encendido ahora mismo y el de prueba al usarlo.
+        if self.settings.tts.engine != self.tts_engine || timeout_changed {
+            // Otro motor u otro tiempo límite: los servicios se crean de nuevo, el encendido ahora mismo y el de prueba al usarlo.
             self.tts_engine = self.settings.tts.engine;
             self.tts = None;
             self.preview_tts = None;
@@ -926,6 +940,7 @@ impl Engine {
                 self.paths.cache_dir(),
                 &self.voice_library,
                 &self.voice_choices,
+                &self.voice_volume,
             );
             service.read_chat(
                 self.runtime.handle(),

@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
     thread,
     time::Duration,
@@ -23,20 +23,43 @@ const TAIL: Duration = Duration::from_millis(150);
 
 /// Reproductor de WAV sobre el dispositivo de salida por defecto.
 ///
-/// El volumen es fijo desde que se construye. Cada llamada a [`AudioPlayer::play`] abre el
+/// El volumen se lee de su [`VoiceVolume`] al empezar cada frase. Cada llamada a [`AudioPlayer::play`] abre el
 /// dispositivo, suena el archivo entero y lo cierra, así que no mantiene el equipo de audio
 /// ocupado entre frases. Sin dispositivo da [`PlayError::NoDevice`]; nunca entra en pánico.
 #[derive(Debug, Clone)]
 pub struct RodioPlayer {
-    volume: f32,
+    volume: VoiceVolume,
+}
+
+/// Volumen de la voz que se puede cambiar sin crear de nuevo el reproductor ni recargar el motor.
+/// Los clones comparten el valor.
+#[derive(Debug, Clone)]
+pub struct VoiceVolume(Arc<AtomicU32>);
+
+impl VoiceVolume {
+    /// Parte del volumen de `[tts.audio]`.
+    pub fn new(settings: &TtsAudioSettings) -> Self {
+        Self(Arc::new(AtomicU32::new(
+            clamp_volume(settings.volume).to_bits(),
+        )))
+    }
+
+    /// Cambia el volumen de las frases siguientes.
+    pub fn set(&self, settings: &TtsAudioSettings) {
+        self.0
+            .store(clamp_volume(settings.volume).to_bits(), Ordering::Relaxed);
+    }
+
+    fn get(&self) -> f32 {
+        f32::from_bits(self.0.load(Ordering::Relaxed))
+    }
 }
 
 impl RodioPlayer {
-    /// Crea el reproductor con `[tts.audio]`. No toca el dispositivo. Un volumen fuera de 0.0 a
-    /// 1.0, o que no sea un número, se lleva al rango; los ajustes ya lo validan al cargarse.
-    pub fn new(settings: &TtsAudioSettings) -> Self {
+    /// Crea el reproductor con el volumen compartido. No toca el dispositivo.
+    pub fn new(volume: &VoiceVolume) -> Self {
         Self {
-            volume: clamp_volume(settings.volume),
+            volume: volume.clone(),
         }
     }
 }
@@ -46,7 +69,7 @@ impl AudioPlayer for RodioPlayer {
     /// futuro se suelta antes (por ejemplo al parar la voz), el hilo corta el sonido.
     fn play<'a>(&'a self, clip: &'a AudioClip) -> PlayFuture<'a> {
         let path = clip.path.clone();
-        let volume = self.volume;
+        let volume = self.volume.get();
         Box::pin(async move { play_on_thread(path, volume).await })
     }
 }
@@ -200,7 +223,7 @@ mod tests {
     #[tokio::test]
     async fn play_reports_decode_without_opening_the_device() {
         let file = TempFile::with(b"esto no es audio");
-        let player = RodioPlayer::new(&TtsAudioSettings::default());
+        let player = RodioPlayer::new(&VoiceVolume::new(&TtsAudioSettings::default()));
         let clip = AudioClip {
             path: file.0.clone(),
         };
@@ -224,8 +247,8 @@ mod tests {
         assert_eq!(clamp_volume(-1.0), 0.0);
         assert_eq!(clamp_volume(3.0), 1.0);
         assert_eq!(clamp_volume(f32::NAN), 1.0);
-        let player = RodioPlayer::new(&TtsAudioSettings { volume: 0.25 });
-        assert_eq!(player.volume, 0.25);
+        let player = RodioPlayer::new(&VoiceVolume::new(&TtsAudioSettings { volume: 0.25 }));
+        assert_eq!(player.volume.get(), 0.25);
     }
 
     #[test]

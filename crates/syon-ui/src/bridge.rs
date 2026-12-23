@@ -43,8 +43,8 @@ use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ChatTimer, ConnectionStatus, Contributor,
     EmoteImage, ImportOptions, ImportOutcome, ImportPlan, MappingEdit, NewMapping, NewReward,
     OverlaySettings, RepeatMode, RewardStore, Settings, SystemVoice, Track, TtsEngineKind,
-    TtsVoiceChoice, UiSettings, UpdateStatus, Version, VideoId, VoiceEntry, WebhookEndpointStore,
-    WidgetPlacement,
+    TtsSettings, TtsVoiceChoice, UiSettings, UpdateStatus, Version, VideoId, VoiceEntry,
+    WebhookEndpointStore, WidgetPlacement,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
@@ -1525,6 +1525,14 @@ impl EngineBridge {
         self.save_settings("voz", move |engine| {
             engine.save_tts_use_command(use_command)
         })
+    }
+
+    /// Cambia opciones de la voz (filtros, volumen y límites) y avisa igual que [`Self::save_commands`].
+    pub fn save_tts_options(
+        &self,
+        edit: impl FnOnce(&mut TtsSettings) + Send + 'static,
+    ) -> io::Result<()> {
+        self.save_settings("voz", move |engine| engine.save_tts_options(edit))
     }
 
     /// Activa o desactiva el servicio de música y aplica el cambio al vuelo.
