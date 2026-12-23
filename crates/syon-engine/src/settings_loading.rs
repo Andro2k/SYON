@@ -227,6 +227,14 @@ impl Engine {
         self.save_edited(|settings| settings.logging = logging)
     }
 
+    /// Sustituye el token de los overlays: las direcciones pegadas en OBS dejan de servir cuando se
+    /// reinicie SYON, que es cuando el servidor lee el nuevo.
+    pub fn regenerate_overlay_token(&mut self) -> Result<Vec<String>, String> {
+        crate::overlay_token::load_or_create(self.paths(), true)
+            .map_err(|error| error.to_string())?;
+        self.reload_settings()
+    }
+
     /// Guarda la sección `[overlay]` (servidor, apariencia y widgets) con las mismas garantías que [`Self::save_ui`].
     /// Los widgets, el chat y la música se aplican en vivo; el servidor (puerto, token) lee sus ajustes al
     /// arrancar y lo guardado se aplica al reiniciar SYON.

@@ -290,7 +290,7 @@ impl Shell {
         let welcome_credentials = credentials.clone();
         let settings = {
             let bridge = Rc::clone(&bridge);
-            cx.new(|cx| SettingsView::new(state.clone(), bridge, credentials, info, cx))
+            cx.new(|cx| SettingsView::new(state.clone(), bridge, credentials, info, window, cx))
         };
         // La bienvenida se muestra hasta que se termina u omite una vez.
         let welcome = (!applied_ui.onboarding_done)

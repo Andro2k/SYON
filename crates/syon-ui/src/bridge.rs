@@ -963,6 +963,11 @@ impl EngineBridge {
         self.save_settings("overlays", |engine| engine.save_overlay(overlay))
     }
 
+    /// Sustituye el token de los overlays; se aplica al reiniciar.
+    pub fn regenerate_overlay_token(&self) -> io::Result<()> {
+        self.save_settings("overlays", Engine::regenerate_overlay_token)
+    }
+
     fn save_settings(
         &self,
         name: &str,

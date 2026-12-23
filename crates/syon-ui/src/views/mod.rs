@@ -14,6 +14,7 @@ pub(crate) mod logs;
 pub(crate) mod music;
 mod music_limits;
 pub(crate) mod notifications;
+mod overlay_server;
 pub(crate) mod panel;
 mod playlist;
 pub(crate) mod reports;
