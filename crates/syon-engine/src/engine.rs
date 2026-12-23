@@ -955,6 +955,9 @@ impl Engine {
             log::info!("engine: voz desactivada");
             self.tts = None;
         }
+        if let Some(music) = &self.music {
+            music.apply_limits(&self.settings.music);
+        }
         if self.settings.music.enabled && self.music.is_none() {
             log::info!("engine: música activada");
             self.music = Some(spawn_music(

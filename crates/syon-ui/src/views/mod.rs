@@ -12,6 +12,7 @@ pub(crate) mod import;
 mod layout;
 pub(crate) mod logs;
 pub(crate) mod music;
+mod music_limits;
 pub(crate) mod notifications;
 pub(crate) mod panel;
 mod playlist;

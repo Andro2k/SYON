@@ -41,10 +41,10 @@ use std::{
 };
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ChatTimer, ConnectionStatus, Contributor,
-    EmoteImage, ImportOptions, ImportOutcome, ImportPlan, MappingEdit, NewMapping, NewReward,
-    OverlaySettings, RepeatMode, RewardStore, Settings, SystemVoice, Track, TtsEngineKind,
-    TtsSettings, TtsVoiceChoice, UiSettings, UpdateStatus, Version, VideoId, VoiceEntry,
-    WebhookEndpointStore, WidgetPlacement,
+    EmoteImage, ImportOptions, ImportOutcome, ImportPlan, MappingEdit, MusicSettings, NewMapping,
+    NewReward, OverlaySettings, RepeatMode, RewardStore, Settings, SystemVoice, Track,
+    TtsEngineKind, TtsSettings, TtsVoiceChoice, UiSettings, UpdateStatus, Version, VideoId,
+    VoiceEntry, WebhookEndpointStore, WidgetPlacement,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
@@ -1533,6 +1533,14 @@ impl EngineBridge {
         edit: impl FnOnce(&mut TtsSettings) + Send + 'static,
     ) -> io::Result<()> {
         self.save_settings("voz", move |engine| engine.save_tts_options(edit))
+    }
+
+    /// Cambia opciones de la música (los límites de los pedidos) y avisa igual que [`Self::save_commands`].
+    pub fn save_music_options(
+        &self,
+        edit: impl FnOnce(&mut MusicSettings) + Send + 'static,
+    ) -> io::Result<()> {
+        self.save_settings("música", move |engine| engine.save_music_options(edit))
     }
 
     /// Activa o desactiva el servicio de música y aplica el cambio al vuelo.
