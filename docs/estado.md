@@ -41,7 +41,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
-| Distribución (F10): preparar la versión 0.11.1 (versión del workspace y notas del release), a petición del autor | En curso | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.1.md`, WT-0.11.1_01 | Claude-B |
+| Distribución (F10): preparar la versión 0.11.1 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.1_01](walkthroughs/WT-0.11.1_01.md)): falta la CI del PR y publicar el borrador (lo hace el autor) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.1.md`, WT-0.11.1_01 | Claude-B |
 | Interfaz (F10): reorganizar los controles de la pantalla de Voz antes de la 0.11.1, a petición del autor | Cerrado ([WT-0.11.0_06](walkthroughs/WT-0.11.0_06.md)): `syon-ui` sin compilar | `crates/syon-ui/src/views/{voice,voice_options,controls}.rs`, `assets/i18n/{es,en}/voice.ftl`, WT-0.11.0_06 | Claude-B |
 | Interfaz (F10): copiar el overlay de Recompensas y editar desde la interfaz las opciones de voz, los límites de música y el servidor de overlays, a petición del autor | Cerrado ([WT-0.11.0_05](walkthroughs/WT-0.11.0_05.md)): `syon-ui` sin compilar | `syon-ui`, `syon-engine`, `syon-app` (cola de música), `syon-tts-rodio`, `assets/i18n/`, `docs/` | Claude-C |
 | Documentación (F10): cerrar la fase tras la prueba de actualización y anotar la publicación pendiente, a petición del autor | Cerrado ([WT-0.11.0_04](walkthroughs/WT-0.11.0_04.md)) | `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.11.0_04 | Claude-C |
@@ -51,7 +51,6 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 | Documentación: corregir cuatro textos atrasados de «Pendiente de decidir o verificar», a petición del autor | Cerrado ([WT-0.10.1_44](walkthroughs/WT-0.10.1_44.md)) | `docs/estado.md`, `docs/frentes-hechos.md` | Claude-C |
 | CI: nombrar los workflows por su función, a petición del autor | Cerrado ([WT-0.10.1_43](walkthroughs/WT-0.10.1_43.md)) | `.github/workflows/` | Claude-C |
 | CI: check `ci-ok` exigible en `master` y actions fijadas por SHA, a petición del autor | Cerrado ([WT-0.10.1_42](walkthroughs/WT-0.10.1_42.md)) | `.github/workflows/`, `docs/desarrollo.md` | Claude-C |
-| Interfaz (F9): que «Sistema» en Ajustes → Idioma elija el idioma de la interfaz según el del sistema operativo, con `sys-locale`, a petición del autor | Cerrado ([WT-0.10.1_41](walkthroughs/WT-0.10.1_41.md)); falta compilar `syon-ui` y probarlo (lo hace el autor) | `crates/syon-ui/src/i18n/language.rs`, `crates/syon-ui/Cargo.toml`, `Cargo.toml`, `Cargo.lock`, `docs/deps.md`, `docs/adr/0040-textos-de-la-interfaz-con-fluent.md`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.1_41 | Claude-B |
 
 ## Pendientes por tomar
 
@@ -70,7 +69,7 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P67 | Voz (F4): decidir si la carga del modelo de Supertonic-3 sale del arranque (con el disco frío tardó unos 20 s) | Bloqueado: la voz funciona bien y el autor lo deja para más adelante (2026-12-20) | Autor | Medir el arranque con y sin la carga adelantada; si se decide moverla, es un parche de `syon-engine` o `syon-tts-supertonic` |
 | P97 | Música (F7): pasos 3 y 4 de la opción B de P66: (3) sesión por cookies y cliente `WEB_REMIX` (256 kbps con Premium); (4) PO token con un minter, que necesita un webview (D5, opción C, F9). El paso 2 (solver de yt-dlp/ejs y TV Samsung) está hecho en [WT-0.7.0_15](walkthroughs/WT-0.7.0_15.md); cada paso solo si el anterior no basta, según el registro nuevo de P66 | Bloqueado: no hace falta mientras la música suene (verificado el 2026-12-13); el autor lo deja para más adelante (2026-12-20) | | [ADR-0046](adr/0046-solver-de-yt-dlp-ejs.md) y diseño 011, D5 |
 | P116 | Distribución (F10): Twitch como cliente público con PKCE, sin `client_secret` en el instalador | Bloqueado: falta que el autor acepte el diseño y registre la aplicación «Public»; el autor lo deja para más adelante (2026-12-20) | — | [Diseño 028](designs/028-twitch-como-cliente-publico.md) |
-| P141 | Distribución (F10): publicar la release de 0.11.0 (hoy en borrador; ponerla como la última) y decidir si se publica el borrador de 0.10.1 o se borra | Autor | Autor | [WT-0.11.0_04](walkthroughs/WT-0.11.0_04.md) |
+| P141 | Distribución (F10): publicar la release de 0.11.1 (marcarla como la última) y decidir si se publican o se borran los borradores de 0.10.1 y 0.11.0 | Autor | Autor | [WT-0.11.1_01](walkthroughs/WT-0.11.1_01.md) |
 
 ## Pendiente de decidir o verificar
 
