@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 2026-12-23. Se actualiza en el mismo parche que completa un paso del
+Última actualización: 2026-12-24. Se actualiza en el mismo parche que completa un paso del
 plan (regla 7 de [AGENTS.md](../AGENTS.md)), para que cualquier persona o IA pueda retomar
 el trabajo sin depender de una conversación.
 
@@ -43,6 +43,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Interfaz (0.11.2): desplazamiento sin rueda, ventana aparte del chat, enlaces y avatares, a petición del autor | Cerrado ([WT-0.11.2_01](walkthroughs/WT-0.11.2_01.md)): falta probarlo en Windows | `syon-ui`, `syon-app` (`find_link`, tope de avatar), `chat.ftl`, ADR-0043, WT-0.11.2_01 | Claude-C |
 | Documentación: aligerar `docs/estado.md` para leerlo mejor (p. ej. en Obsidian), a petición del autor | Cerrado ([WT-0.11.1_02](walkthroughs/WT-0.11.1_02.md)) | `docs/estado.md`, `docs/fases.md`, `AGENTS.md`, `docs/frentes-hechos.md`, WT-0.11.1_02 | Claude-D |
 | Distribución (F10): preparar la versión 0.11.1 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.1_01](walkthroughs/WT-0.11.1_01.md)): falta la CI del PR y publicar el borrador (lo hace el autor) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.1.md`, WT-0.11.1_01 | Claude-B |
 | Interfaz (F10): reorganizar los controles de la pantalla de Voz antes de la 0.11.1, a petición del autor | Cerrado ([WT-0.11.0_06](walkthroughs/WT-0.11.0_06.md)): `syon-ui` sin compilar | `crates/syon-ui/src/views/{voice,voice_options,controls}.rs`, `assets/i18n/{es,en}/voice.ftl`, WT-0.11.0_06 | Claude-B |
@@ -52,7 +53,6 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 | Documentación (F10): registrar que los términos de las plataformas no bloquean la publicación, a petición del autor | Cerrado ([WT-0.11.0_02](walkthroughs/WT-0.11.0_02.md)) | `docs/estado.md`, `docs/frentes-hechos.md`, `docs/adr/0018-credenciales-de-aplicacion-incrustadas.md`, `docs/designs/020-distribucion.md`, `docs/desarrollo.md`, WT-0.11.0_02 | Claude-B |
 | Distribución (F10): preparar la versión 0.11.0 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.0_01](walkthroughs/WT-0.11.0_01.md)): falta verificar y publicar el borrador (lo hace el autor) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.0.md`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.11.0_01 | Claude-B |
 | Documentación: corregir cuatro textos atrasados de «Pendiente de decidir o verificar», a petición del autor | Cerrado ([WT-0.10.1_44](walkthroughs/WT-0.10.1_44.md)) | `docs/estado.md`, `docs/frentes-hechos.md` | Claude-C |
-| CI: nombrar los workflows por su función, a petición del autor | Cerrado ([WT-0.10.1_43](walkthroughs/WT-0.10.1_43.md)) | `.github/workflows/` | Claude-C |
 
 ## Pendientes por tomar
 
