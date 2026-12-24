@@ -7,6 +7,20 @@ y overlays. Reconstruye MiniKick con paridad funcional.
 Workspace de Cargo, edición 2024, resolver 3. Las reglas de este archivo valen
 para cualquier persona o herramienta que cambie el repositorio.
 
+## Atajos para IAs
+
+Léelos antes de explorar: evitan repetir en cada encargo lo que ya se sabe.
+
+- **Entorno.** `bash scripts/entorno-ia.sh && . "$HOME/.syon-entorno/env.sh"` deja Rust y las bibliotecas listos en
+  Ubuntu. No busques otra forma de instalarlos.
+- **Recursos limitados.** Las pruebas pesadas las ejecuta el autor: el workspace entero y las de `syon-engine`,
+  `syon-ui`, `syon` y `syon-tts-supertonic`. En esos crates basta `clippy --all-targets`, que compila sus pruebas.
+  Anótalas como «no ejecutadas» y no esperes por ellas.
+- **Rama.** Si el autor nombra una rama de trabajo, esa es la base de todo hasta que la cierre, aunque ya la haya
+  mezclado en otra. Si no nombra ninguna, `origin/master`.
+- **Fallos que solo se ven en la aplicación.** Pide las líneas de Registros (`~/.SYON/logs/syon.log`) antes de
+  suponer la causa. Si el fallo no deja rastro, añádelo.
+
 ## Dónde está cada cosa
 
 - [Guía de desarrollo](docs/desarrollo.md): entorno, herramientas, pruebas y despliegue.
@@ -143,7 +157,7 @@ crate cambiado (si el cambio no toca código, basta `docs-check`):
 ```text
 cargo fmt --all --check
 cargo clippy -p <crate> --all-targets --locked -- -D warnings
-cargo test -p <crate> --locked
+cargo test -p <crate> --locked          # no en los crates pesados (ver «Atajos para IAs»)
 cargo xtask docs-check
 cargo xtask arch-check
 ```
@@ -160,7 +174,7 @@ Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `carg
 
 ## Flujo de trabajo y entregas
 
-1. Antes de empezar, `git pull` en la rama activa.
+1. Antes de empezar, `git pull --ff-only` en la rama de trabajo.
 2. Los cambios se entregan como archivos `.patch` de `git format-patch`, numerados
    `0001-<slug>.patch`, `0002-<slug>.patch`, listos para `git am 00##.patch`.
 3. Autor de cada commit: `Andro2k <kirito100crack@gmail.com>`. Los trailers van al final del mensaje:
@@ -195,7 +209,7 @@ Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `carg
    `<IA>-sin-etiqueta` y dilo en la primera línea de tu mensaje. La etiqueta va en la columna de responsable
    de las dos tablas de `docs/estado.md`, en el trailer `Agente:` de cada commit y en la firma del
    walkthrough. Las personas firman con su nombre.
-9. Antes de empezar, con `origin/master` al día, busca tu tarea en `docs/estado.md`. Si otra etiqueta la
+9. Antes de empezar, con la rama de trabajo al día, busca tu tarea en `docs/estado.md`. Si otra etiqueta la
    tiene «En curso» o «Pausado», o un frente ajeno toca los mismos archivos, no empieces y dilo en la primera
    línea de tu mensaje: lo resuelve el autor. Si no te dieron una tarea concreta, toma el primer pendiente
    «Libre» de «Pendientes por tomar». Tu primer parche toca solo `docs/estado.md`: tu fila en «Frentes de

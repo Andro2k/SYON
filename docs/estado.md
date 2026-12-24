@@ -43,6 +43,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Interfaz (0.11.2): avatares que no salen y atajos para las IAs, a petición del autor | Pausado (Claude-C): falta la causa de los avatares, con las líneas `avatares:` de Registros del autor ([WT-0.11.2_02](walkthroughs/WT-0.11.2_02.md)) | avatares (`syon-app`, `syon-engine`, adaptadores), `scripts/`, `AGENTS.md`, guías, WT-0.11.2_02 | Claude-C |
 | Interfaz (0.11.2): desplazamiento sin rueda, ventana aparte del chat, enlaces y avatares, a petición del autor | Cerrado ([WT-0.11.2_01](walkthroughs/WT-0.11.2_01.md)): falta probarlo en Windows | `syon-ui`, `syon-app` (`find_link`, tope de avatar), `chat.ftl`, ADR-0043, WT-0.11.2_01 | Claude-C |
 | Documentación: reglas de `AGENTS.md` para después de la primera versión y cierre de P141, a petición del autor | Cerrado ([WT-0.11.1_03](walkthroughs/WT-0.11.1_03.md)) | `AGENTS.md`, `docs/estado.md`, `docs/fases.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.11.1_03 | Claude-D |
 | Documentación: aligerar `docs/estado.md` para leerlo mejor (p. ej. en Obsidian), a petición del autor | Cerrado ([WT-0.11.1_02](walkthroughs/WT-0.11.1_02.md)) | `docs/estado.md`, `docs/fases.md`, `AGENTS.md`, `docs/frentes-hechos.md`, WT-0.11.1_02 | Claude-D |
@@ -123,30 +124,13 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 2. Leer [AGENTS.md](../AGENTS.md), este archivo completo y el diseño de tu frente en `docs/designs/` (su
    sección «Plan de parches»). Si no te dieron una tarea concreta, elige un pendiente «Libre» de «Pendientes
    por tomar». Si el repositorio contradice lo que te dijeron, manda el repositorio.
-3. Recrear el entorno si falta Rust 1.100.1:
-   - Con rustup: `rustup toolchain install` (lee `rust-toolchain.toml`).
-   - En Ubuntu sin rustup: `apt` ya no trae esta versión. Instalar `build-essential pkg-config libasound2-dev` (la última,
-     para el audio de `rodio`; si apt no la encuentra, `apt-get update` antes) y el toolchain con `micromamba` desde
-     conda-forge (`micromamba create -p <ruta> -c conda-forge rust=1.100.1`) y `export PATH=<ruta>/bin:$PATH`.
-   - `cargo-deny` (verificado con 0.22.1 y 0.22.2) y `cargo-machete` (verificado con 0.10.1): binarios de
-     las versiones publicadas en GitHub de EmbarkStudios/cargo-deny y bnjbvr/cargo-machete. Con
-     `cargo install` no compilaban con Rust 1.91.1 (`cargo-deny` pedía 1.95 y `cargo-machete` fallaba con
-     `Path::is_empty`); con 1.100.1 deberían compilar, sin comprobar: con rustup, `cargo +stable install cargo-deny cargo-machete --locked` los compila con
-     el toolchain estable sin tocar el del repositorio.
-4. Partir de verde con las comprobaciones acotadas de [AGENTS.md](../AGENTS.md) (`cargo xtask verify` lo ejecuta el
-   autor y una IA no lo lanza; ver el README). Para auditar dependencias, ejecutar
-   `cargo deny --manifest-path Cargo.toml --all-features --log-level warn check` y `cargo machete .`.
-   Para entregar, repetir estas comprobaciones sobre un clon limpio de `origin/master` con los parches aplicados
-   con `git am` sin `-3` y con su propio `target`, nunca compartido con otra copia.
-5. Entregar según AGENTS.md. El autor aplica los parches con otro hash, así que antes de cada tanda hay
-   que hacer `git fetch` y `git reset --hard origin/master`, y la nueva tanda se numera desde `0001`, salvo
-   que el autor pida otra numeración. Si el autor todavía no aplicó la tanda anterior, la nueva se numera a
-   continuación y se indica cuáles aplicar.
+3. Preparar el entorno, comprobar y entregar como dice [AGENTS.md](../AGENTS.md) («Atajos para IAs»,
+   «Comprobaciones» y «Flujo de trabajo y entregas»). Para entregar, además, aplicar los parches con `git am` sin
+   `-3` sobre un clon limpio de la base.
+4. El autor aplica los parches con otro hash: antes de cada tanda, `git fetch` y partir de la rama remota.
 
 Convenciones que ya se han corregido más de una vez:
 
-- Los walkthroughs se llaman `WT-<versión>_<NN>.md` con la versión de la fase: F0 `0.1.0`, F1 `0.2.0`,
-  F2 `0.3.0`, F3 `0.4.0` (con los parches posteriores de la fase como `0.4.1` y `0.4.2`).
 - Una prueba que instala estado global del proceso (`Engine::start` instala el registro) va en su propio
   binario de `crates/<crate>/tests/`, con una sola función de prueba.
 - Los datos de las plataformas se contrastan con su documentación oficial; lo que salga de otras fuentes se
@@ -154,8 +138,7 @@ Convenciones que ya se han corregido más de una vez:
   binario ([ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md)) y todo cuelga de `~/.SYON`
   ([ADR-0020](adr/0020-carpeta-personal-punto-syon.md)).
 - Un parche que adelanta código de un diseño sin aceptar lo dice en el mensaje final y en este archivo.
-- En el entorno de Ubuntu sin rustup, `sh` no admite `set -o pipefail` (usar `bash`), y cada `target`
-  completo pesa varios GB: borrar los de copias anteriores antes de compilar otra.
+- En los entornos de IA, `sh` no admite `set -o pipefail` (usar `bash`) y cada `target` completo pesa varios GB.
 
 Notas del entorno: la API anónima de GitHub devuelve 403 al superar su límite de consultas, así
 que para ver el estado de la CI hay que abrir la pestaña Actions del repositorio.
@@ -170,11 +153,8 @@ con la etiqueta de esa IA, que da el autor para que dos no elijan la misma, y, s
 ```text
 Continúa el proyecto SYON (https://github.com/Andro2k/syon), una aplicación de escritorio para streamers escrita en Rust. El repositorio tiene todo el contexto; si algo de este mensaje lo contradice, manda el repositorio.
 
-1. Obtén el código con git clone (o git pull --ff-only si ya existe) y parte siempre de origin/master: el autor aplica los parches con otro hash.
-2. Lee en este orden: AGENTS.md, docs/estado.md completo y el «Plan de parches» del diseño que vayas a tocar en docs/designs/.
-3. Elige el trabajo. Si el final de este mensaje trae una tarea concreta, haz esa. Si no, toma de la tabla «Pendientes por tomar» de docs/estado.md el primero con estado «Libre» que puedas hacer sin el autor; los que dicen «Autor» o «Bloqueado» no son tuyos. Si no puedes ejecutar git ni compilar, dilo en tu primera línea y limítate a diseño, documentación o revisión, sin entregar parches sin validar.
-4. Antes de empezar, comprueba que nadie más tiene tu tarea: si otra etiqueta la tiene «En curso» o «Pausado», o un frente ajeno toca los mismos archivos, no empieces y dilo en tu primera línea. Si está libre, en tu primer parche (solo docs/estado.md, y entrégalo el primero) anota tu frente en «Frentes de trabajo» con el walkthrough que reservas y cambia el pendiente que tomas a «En curso» con tu etiqueta en «IA o persona»: la que trae el final de este mensaje (por ejemplo Claude-D) y, si no trae ninguna, <IA>-sin-etiqueta, avisándolo en tu primera línea. Solo edita tus filas y no toques los archivos de otros frentes.
-5. Entrega parches atómicos de git format-patch numerados 0001-..., con la autoría, el trailer «Agente: <tu etiqueta>» y la coautoría de AGENTS.md, validados con las comprobaciones acotadas de AGENTS.md (no ejecutes `cargo xtask verify`: lo ejecuta el autor y lo anotas como «no ejecutado») más la auditoría de dependencias y repetidos con git am sobre un clon limpio de origin/master con su propio target.
-6. Al terminar cada paso actualiza docs/estado.md: tu pendiente pasa a «Cerrado» con su walkthrough firmado y su fila se mueve entera a docs/pendientes-hechos.md (sección «Firma») y añades a la tabla los pendientes nuevos que descubras, con su estado y sin borrar los de otras IAs. Si queda un resto, ábrelo como pendiente nuevo en vez de dejar tu fila a medias.
-7. En tu mensaje final lista los parches y el hash base, las comprobaciones que pasaron con el número de pruebas, las que no pudiste ejecutar, las desviaciones del diseño y los cambios necesarios en otros crates. Si algo queda a medias, pon tu fila en «Pausado» con lo que falta y termina con un prompt de traspaso para la siguiente IA.
+1. Obtén el código con git clone (o git pull --ff-only si ya existe).
+2. Lee AGENTS.md, empezando por «Atajos para IAs», y docs/estado.md completo. Ahí están la rama base, el entorno, las comprobaciones y la forma de entregar.
+3. Haz la tarea que venga al final de este mensaje. Si no viene ninguna, toma de «Pendientes por tomar» el primero con estado «Libre» que puedas hacer sin el autor.
+4. Si algo queda a medias, pon tu fila en «Pausado» con lo que falta y termina con un prompt de traspaso.
 ```

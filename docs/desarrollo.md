@@ -64,15 +64,7 @@ En PowerShell: `$env:SYON_LOG = "debug"`.
 
 ### Mientras trabajas
 
-Solo lo que tocaste, con un `-p` por crate:
-
-```sh
-cargo fmt --all --check
-cargo clippy -p <crate> --all-targets --locked -- -D warnings
-cargo test -p <crate> --locked
-cargo xtask docs-check
-cargo xtask arch-check
-```
+Las comprobaciones acotadas a lo que tocaste están en [AGENTS.md](../AGENTS.md#comprobaciones).
 
 ### Antes de integrar
 
