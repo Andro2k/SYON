@@ -3,6 +3,7 @@
 
 use crate::i18n::t;
 use crate::press::{pressable, pressable_block};
+use crate::scroll::MiddleScroll;
 use crate::{
     app::{WINDOW_TITLE, confirm_exit},
     appearance,
@@ -201,6 +202,7 @@ pub(crate) struct Shell {
     logs: Entity<LogsView>,
     reports: Entity<ReportsView>,
     notifications: Entity<NotificationsView>,
+    middle_scroll: Entity<MiddleScroll>,
     /// Los ajustes de la interfaz que ya se aplicaron (tema, idioma y segundo plano).
     applied_ui: UiSettings,
     /// El menú de bienvenida, mientras se muestra encima de la ventana.
@@ -296,6 +298,7 @@ impl Shell {
         let welcome = (!applied_ui.onboarding_done)
             .then(|| Self::new_welcome(&state, &bridge, &welcome_credentials, cx));
         Self {
+            middle_scroll: cx.new(|_| MiddleScroll::default()),
             history: History::new(Destination::Dashboard),
             dashboard,
             collapsed: true,
@@ -660,6 +663,7 @@ impl Render for Shell {
                     .left(div().w(width_px).child(self.status.clone())),
             )
             .when_some(self.welcome.clone(), |this, welcome| this.child(welcome))
+            .child(self.middle_scroll.clone())
     }
 }
 

@@ -8,6 +8,7 @@ use crate::views::grid_fillers;
 use crate::views::voice_options::VoiceOptions;
 use crate::{bridge::EngineBridge, models::UiState};
 use gpui_kit::assets::IconName as CatalogIcon;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -771,7 +772,7 @@ impl Render for VoiceView {
         let mut page = v_flex()
             .id("voice")
             .size_full()
-            .overflow_y_scroll()
+            .overflow_y_scrollbar()
             .px_4()
             .pb_4()
             .gap_4();

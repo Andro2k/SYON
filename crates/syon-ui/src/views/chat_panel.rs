@@ -12,6 +12,7 @@ use crate::{
     },
 };
 use gpui_kit::assets::IconName as CatalogIcon;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme, Icon, Selectable as _, Sizable as _, StyledExt,
     button::{Button, ButtonVariants as _},
@@ -580,7 +581,7 @@ impl Render for ChatSidePanel {
                     .id("chat-panel-body")
                     .flex_1()
                     .min_h(px(0.0))
-                    .overflow_y_scroll()
+                    .overflow_y_scrollbar()
                     .px_3()
                     .pb_3()
                     .child(content),

@@ -4,6 +4,7 @@
 //! el segundo plano se aplican cuando el engine avisa de que los ajustes se recargaron, así que el interruptor y el
 //! selector reflejan siempre lo guardado.
 
+use crate::scroll::bounded;
 use crate::views::overlay_server::OverlayServerPanel;
 use crate::{
     appearance,
@@ -19,6 +20,7 @@ use crate::{
         webhooks::WebhooksPanel,
     },
 };
+use gpui_kit::ScrollHandle;
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, Theme, ThemeConfig,
@@ -831,20 +833,17 @@ fn notes_item(id: &'static str, title: String, body: NotesBody) -> SettingItem {
                             .label(t!("settings-about-notes-open"))
                             .on_click(move |_, window, cx| {
                                 let (dialog_title, text) = (dialog_title.clone(), text.clone());
+                                let scroll = ScrollHandle::new();
                                 window.open_dialog(cx, move |dialog, _, _| {
                                     dialog
                                         .title(dialog_title.clone())
                                         .width(px(NOTES_DIALOG_WIDTH))
-                                        .child(
-                                            div()
-                                                .id("about-notes-body")
-                                                .max_h(px(NOTES_BODY_MAX_HEIGHT))
-                                                .overflow_y_scroll()
-                                                .child(TextView::markdown(
-                                                    "about-notes-text",
-                                                    text.clone(),
-                                                )),
-                                        )
+                                        .child(bounded(
+                                            "about-notes-body",
+                                            NOTES_BODY_MAX_HEIGHT,
+                                            &scroll,
+                                            TextView::markdown("about-notes-text", text.clone()),
+                                        ))
                                 });
                             }),
                     )

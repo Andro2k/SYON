@@ -11,6 +11,7 @@ use crate::{
     timer_edit::{countdown, describe, parse_number, replace_or_push, split_messages},
 };
 use gpui_kit::assets::IconName as CatalogIcon;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     WindowExt as _,
@@ -356,7 +357,7 @@ impl Render for TimersView {
                     .id("timers-list")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
+                    .overflow_y_scrollbar()
                     .child(list),
             )
     }

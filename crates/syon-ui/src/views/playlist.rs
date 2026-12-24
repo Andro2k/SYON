@@ -4,11 +4,13 @@
 
 use crate::i18n::t;
 use crate::press::pressable;
+use crate::scroll::bounded;
 use crate::views::music::{clock, cover};
 use crate::{
     bridge::EngineBridge,
     models::{MusicFeedback, PlaylistContents, UiState},
 };
+use gpui_kit::ScrollHandle;
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
@@ -32,6 +34,7 @@ pub(super) struct PlaylistDialog {
     add_track: Entity<InputState>,
     /// El aviso que ya había al abrir: solo se muestran los posteriores.
     old_feedback: Option<MusicFeedback>,
+    scroll: ScrollHandle,
     launch_error: Option<String>,
     closed: bool,
     _subscriptions: [Subscription; 2],
@@ -71,6 +74,7 @@ impl PlaylistDialog {
         ];
         let old_feedback = state.read(cx).music_library.feedback().cloned();
         Self {
+            scroll: ScrollHandle::new(),
             state,
             bridge,
             name,
@@ -194,15 +198,11 @@ impl PlaylistDialog {
                     .child(t!("music-playlist-empty")),
             );
         }
-        let mut rows = v_flex()
-            .id("playlist-tracks")
-            .gap_2()
-            .max_h(px(420.0))
-            .overflow_y_scroll();
+        let mut rows = v_flex().gap_2();
         for (index, track) in open.tracks.iter().enumerate() {
             rows = rows.child(self.track_row(&open.name, index, track, cx));
         }
-        detail.child(rows)
+        detail.child(bounded("playlist-tracks", 420.0, &self.scroll, rows))
     }
 
     fn track_row(

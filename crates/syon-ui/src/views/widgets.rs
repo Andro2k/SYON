@@ -14,6 +14,7 @@ use crate::{
     models::{PLATFORMS, UiState},
 };
 use gpui_kit::assets::IconName as CatalogIcon;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme, Icon, IconName, Selectable as _, Sizable as _, StyledExt,
     button::{Button, ButtonVariants as _},
@@ -864,7 +865,7 @@ impl Render for WidgetsView {
         v_flex()
             .id("widgets")
             .size_full()
-            .overflow_y_scroll()
+            .overflow_y_scrollbar()
             .px_4()
             .pb_4()
             .gap_4()
@@ -1379,7 +1380,7 @@ impl Render for WidgetDetail {
         v_flex()
             .id("widget-detail")
             .size_full()
-            .overflow_y_scroll()
+            .overflow_y_scrollbar()
             .px_4()
             .pb_4()
             .gap_4()

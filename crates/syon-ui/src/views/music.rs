@@ -19,6 +19,7 @@ use crate::{
     models::{MusicFeedback, MusicModel, UiState},
 };
 use gpui_kit::assets::IconName as CatalogIcon;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, StyledExt as _,
     WindowExt as _,
@@ -1037,7 +1038,7 @@ impl Render for MusicView {
         let page = v_flex()
             .id("music")
             .size_full()
-            .overflow_y_scroll()
+            .overflow_y_scrollbar()
             .px_4()
             .pb_4()
             .gap_2();
