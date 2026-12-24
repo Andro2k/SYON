@@ -15,6 +15,7 @@ use gpui_kit::component::{
     input::{Input, InputState},
     slider::{Slider, SliderEvent, SliderState},
     switch::Switch,
+    tab::{Tab, TabBar},
     v_flex,
 };
 use gpui_kit::{
@@ -35,6 +36,10 @@ fn engine_speed(tts: &TtsSettings) -> f32 {
 
 /// Ancho mínimo de la tarjeta de una voz; crece hasta llenar la fila.
 const TILE_WIDTH: f32 = 220.0;
+
+/// Las pestañas de la pantalla: lo que depende del motor y lo que vale para los tres.
+const TAB_VOICE: usize = 0;
+const TAB_READING: usize = 1;
 
 /// Qué voces descargables se ven.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -182,8 +187,10 @@ pub(crate) struct VoiceView {
     bridge: Rc<EngineBridge>,
     phrase: Entity<InputState>,
     speed: Entity<SliderState>,
-    /// Motor, velocidad y pasos que muestran los deslizadores.
-    saved_tuning: (TtsEngineKind, f32, u32),
+    /// Motor, velocidad, pasos y volumen que muestran los deslizadores.
+    saved_tuning: (TtsEngineKind, f32, u32, f32),
+    volume: Entity<SliderState>,
+    tab: usize,
     /// El motor del que se pidieron las voces por última vez.
     voices_requested: Option<TtsEngineKind>,
     steps: Entity<SliderState>,
@@ -192,7 +199,7 @@ pub(crate) struct VoiceView {
     launch_error: Option<String>,
     options: Entity<VoiceOptions>,
     _observe: Subscription,
-    _sliders: [Subscription; 2],
+    _sliders: [Subscription; 3],
 }
 
 /// Límites de los pasos, como los del motor.
@@ -223,7 +230,19 @@ impl VoiceView {
                 .step(1.0)
                 .default_value(tts.steps as f32)
         });
-        let sliders = [&speed, &steps].map(|slider| {
+        let volume = cx.new(|_| {
+            SliderState::new()
+                .min(0.0)
+                .max(100.0)
+                .step(1.0)
+                .default_value(volume_percent(&settings))
+        });
+        let released = cx.subscribe(&volume, |this: &mut Self, _, event: &SliderEvent, cx| {
+            if let SliderEvent::Release(_) = event {
+                this.save_volume(cx);
+            }
+        });
+        let [speed_released, steps_released] = [&speed, &steps].map(|slider| {
             cx.subscribe(slider, |this: &mut Self, _, event: &SliderEvent, cx| {
                 // Se guarda al soltar, no en cada movimiento.
                 if let SliderEvent::Release(_) = event {
@@ -231,10 +250,16 @@ impl VoiceView {
                 }
             })
         });
+        let sliders = [speed_released, steps_released, released];
         // Si los ajustes cambian por otro lado (el archivo editado), los deslizadores los siguen.
         let observe = cx.observe_in(&state, window, |this, state, window, cx| {
             let tts = state.read(cx).settings.settings.tts.clone();
-            let saved = (tts.engine, engine_speed(&tts), tts.supertonic.steps);
+            let saved = (
+                tts.engine,
+                engine_speed(&tts),
+                tts.supertonic.steps,
+                volume_percent(&tts),
+            );
             if saved != this.saved_tuning {
                 this.saved_tuning = saved;
                 this.speed.update(cx, |slider, cx| {
@@ -242,6 +267,9 @@ impl VoiceView {
                 });
                 this.steps.update(cx, |slider, cx| {
                     slider.set_value(saved.2 as f32, window, cx);
+                });
+                this.volume.update(cx, |slider, cx| {
+                    slider.set_value(saved.3, window, cx);
                 });
             }
             this.ensure_voices();
@@ -256,7 +284,14 @@ impl VoiceView {
             state,
             bridge,
             phrase,
-            saved_tuning: (settings.engine, engine_speed(&settings), tts.steps),
+            saved_tuning: (
+                settings.engine,
+                engine_speed(&settings),
+                tts.steps,
+                volume_percent(&settings),
+            ),
+            volume,
+            tab: TAB_VOICE,
             voices_requested: None,
             speed,
             steps,
@@ -323,21 +358,34 @@ impl VoiceView {
         cx.notify();
     }
 
-    /// Velocidad y pasos, con lo que hace cada uno.
+    fn save_volume(&mut self, cx: &mut Context<Self>) {
+        let volume = self.volume.read(cx).value().start() / 100.0;
+        let result = self
+            .bridge
+            .save_tts_options(move |tts| tts.audio.volume = volume);
+        self.note(result);
+        cx.notify();
+    }
+
+    /// Velocidad y volumen; con el modelo local, también los pasos.
     fn tuning(&self, muted: Hsla, cx: &App) -> Div {
         let row = |label: String, slider: &Entity<SliderState>, value: String| {
             h_flex()
                 .gap_3()
                 .items_center()
                 .child(div().w(px(90.0)).text_sm().child(label))
-                .child(div().w(px(220.0)).child(Slider::new(slider)))
-                .child(div().w(px(48.0)).text_sm().child(value))
+                .child(div().flex_1().child(Slider::new(slider)))
+                .child(div().w(px(48.0)).text_sm().text_color(muted).child(value))
         };
         let speed = self.speed.read(cx).value().start();
         let steps = self.steps.read(cx).value().start().round();
+        let volume = self.volume.read(cx).value().start().round();
         v_flex()
+            .w_full()
+            .max_w(px(520.0))
             .gap_2()
             .child(row(t!("voice-speed"), &self.speed, format!("{speed:.2}×")))
+            .child(row(t!("voice-volume"), &self.volume, format!("{volume} %")))
             .when(self.state_engine() == TtsEngineKind::Supertonic, |this| {
                 this.child(row(t!("voice-steps"), &self.steps, format!("{steps}")))
                     .child(
@@ -349,9 +397,17 @@ impl VoiceView {
             })
     }
 
-    fn header(&self, selected: String, name: String, cx: &mut Context<Self>) -> Div {
+    /// La voz elegida: probarla y ajustar cómo suena, todo en una tarjeta.
+    fn deck(&self, selected: String, name: String, muted: Hsla, cx: &mut Context<Self>) -> Div {
+        let border = cx.theme().border;
         card(cx)
-            .child(div().child(t!("voice-current", name = name)))
+            .gap_3()
+            .p_4()
+            .child(
+                div()
+                    .font_semibold()
+                    .child(t!("voice-current", name = name)),
+            )
             .child(
                 h_flex()
                     .gap_2()
@@ -376,6 +432,8 @@ impl VoiceView {
                             })),
                     )),
             )
+            .child(div().h(px(1.0)).w_full().bg(border))
+            .child(self.tuning(muted, cx))
     }
 
     /// Una tarjeta grande por motor, con su nombre y lo que ofrece.
@@ -726,6 +784,32 @@ impl Render for VoiceView {
                     .child(Self::command_switch(use_command, muted, cx)),
             ),
         );
+        for error in [&self.launch_error, &voices.error, &rejected]
+            .into_iter()
+            .flatten()
+        {
+            page = page.child(
+                div()
+                    .text_sm()
+                    .text_color(danger)
+                    .child(SharedString::from(error.clone())),
+            );
+        }
+
+        let tabs = TabBar::new("voice-tabs")
+            .underline()
+            .selected_index(self.tab)
+            .child(Tab::new().label(t!("voice-tab-voice")))
+            .child(Tab::new().label(t!("voice-tab-reading")))
+            .on_click(cx.listener(|this, tab: &usize, _, cx| {
+                this.tab = *tab;
+                cx.notify();
+            }));
+        page = page.child(tabs);
+        if self.tab == TAB_READING {
+            return page.child(self.options.clone()).into_any_element();
+        }
+
         page = page.child(self.engine_picker(engine, muted, cx));
         if let Some(notice) = Self::notice(engine, loaded && !voices.model_installed, enabled, cx) {
             page = page.child(notice);
@@ -745,23 +829,12 @@ impl Render for VoiceView {
                 .map_or_else(|| t!("voice-system-default"), |voice| voice.name.clone());
             (chosen.clone(), name)
         };
-        page = page.child(self.header(head_voice, head_name, cx));
-        page = page.child(self.tuning(muted, cx));
-        page = page.child(self.options.clone());
-        for error in [&self.launch_error, &voices.error, &rejected]
-            .into_iter()
-            .flatten()
-        {
-            page = page.child(
-                div()
-                    .text_sm()
-                    .text_color(danger)
-                    .child(SharedString::from(error.clone())),
-            );
-        }
+        page = page.child(self.deck(head_voice, head_name, muted, cx));
 
         if engine != TtsEngineKind::Supertonic {
-            return page.child(self.system_voices(&chosen, system, muted, cx));
+            return page
+                .child(self.system_voices(&chosen, system, muted, cx))
+                .into_any_element();
         }
         let built_in: Vec<VoiceTile> = voices
             .entries
@@ -809,7 +882,13 @@ impl Render for VoiceView {
             .child(div().text_xs().text_color(muted).child(t!("voice-license")))
             .child(filters)
             .child(extra)
+            .into_any_element()
     }
+}
+
+/// El volumen de la voz en tanto por ciento.
+fn volume_percent(tts: &TtsSettings) -> f32 {
+    (tts.audio.volume * 100.0).round()
 }
 
 #[cfg(test)]

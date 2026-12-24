@@ -1,7 +1,11 @@
 //! Controles que comparten los paneles de opciones: filas de valores fijos y la ayuda bajo un título.
 
-use gpui_kit::component::{Selectable as _, Sizable as _, button::Button, h_flex, v_flex};
-use gpui_kit::{Context, Div, ParentElement, Styled, div};
+use gpui_kit::component::{
+    Selectable as _, Sizable as _,
+    button::{Button, ButtonVariants as _},
+    h_flex, v_flex,
+};
+use gpui_kit::{Context, Div, ParentElement, Styled, div, prelude::FluentBuilder as _};
 
 /// Una fila «título + un botón por valor»; queda marcado el valor puesto, si es uno de los ofrecidos.
 pub(crate) fn choice_row<V: 'static, T: Copy + PartialEq + 'static>(
@@ -18,6 +22,7 @@ pub(crate) fn choice_row<V: 'static, T: Copy + PartialEq + 'static>(
             Button::new((id, index))
                 .small()
                 .selected(value == current)
+                .when(value == current, |button| button.primary())
                 .label(text)
                 .on_click(cx.listener(move |this, _, _, cx| pick(this, value, cx))),
         );

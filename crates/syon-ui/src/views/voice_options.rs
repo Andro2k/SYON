@@ -1,4 +1,4 @@
-//! Opciones de la voz: volumen, qué mensajes se leen y los límites de la lectura.
+//! Lectura del chat: qué mensajes se leen y con qué límites. Vale para los tres motores.
 
 use crate::i18n::t;
 use crate::views::chat_panel::mute;
@@ -14,7 +14,6 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
-    slider::{Slider, SliderEvent, SliderState},
     switch::Switch,
     v_flex,
 };
@@ -34,12 +33,9 @@ const TIMEOUTS: [u64; 4] = [10, 20, 30, 60];
 pub(crate) struct VoiceOptions {
     state: Entity<UiState>,
     bridge: Rc<EngineBridge>,
-    volume: Entity<SliderState>,
-    /// El volumen que muestra el deslizador, en tanto por ciento.
-    shown_volume: f32,
     user: Entity<InputState>,
     error: Option<String>,
-    _subscriptions: [Subscription; 3],
+    _subscriptions: [Subscription; 2],
 }
 
 impl VoiceOptions {
@@ -49,44 +45,19 @@ impl VoiceOptions {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let shown_volume = percent(&state.read(cx).settings.settings.tts);
-        let volume = cx.new(|_| {
-            SliderState::new()
-                .min(0.0)
-                .max(100.0)
-                .step(1.0)
-                .default_value(shown_volume)
-        });
         let user = cx.new(|cx| InputState::new(window, cx).placeholder(t!("voice-ignored-hint")));
-        let released = cx.subscribe(&volume, |this: &mut Self, _, event: &SliderEvent, cx| {
-            // Se guarda al soltar, no en cada movimiento.
-            if let SliderEvent::Release(_) = event {
-                let volume = this.volume.read(cx).value().start() / 100.0;
-                this.save(move |tts| tts.audio.volume = volume, cx);
-            }
-        });
         let typed = cx.subscribe_in(&user, window, |this, _, event: &InputEvent, window, cx| {
             if matches!(event, InputEvent::PressEnter { .. }) {
                 this.add_user(window, cx);
             }
         });
-        let observe = cx.observe_in(&state, window, |this, state, window, cx| {
-            let volume = percent(&state.read(cx).settings.settings.tts);
-            if volume != this.shown_volume {
-                this.shown_volume = volume;
-                this.volume
-                    .update(cx, |slider, cx| slider.set_value(volume, window, cx));
-            }
-            cx.notify();
-        });
+        let observe = cx.observe(&state, |_, _, cx| cx.notify());
         Self {
             state,
             bridge,
-            volume,
-            shown_volume,
             user,
             error: None,
-            _subscriptions: [released, typed, observe],
+            _subscriptions: [typed, observe],
         }
     }
 
@@ -119,11 +90,13 @@ impl VoiceOptions {
         let mut buttons = h_flex().gap_1();
         for (index, platform) in PLATFORMS.into_iter().enumerate() {
             let next = toggled(current, platform);
+            let on = current.is_empty() || current.contains(&platform);
             buttons = buttons.child(
                 Button::new(("voice-platform", index))
                     .small()
                     .label(platform_name(platform))
-                    .selected(current.is_empty() || current.contains(&platform))
+                    .selected(on)
+                    .when(on, |button| button.primary())
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(wanted) = next.clone() {
                             this.save(move |tts| tts.platforms = wanted, cx);
@@ -192,20 +165,18 @@ impl Render for VoiceOptions {
             (t!("chat-role-moderator"), MinimumChatRole::Moderator),
             (t!("chat-role-broadcaster"), MinimumChatRole::Broadcaster),
         ];
-        v_flex()
-            .w_full()
-            .gap_3()
-            .p_3()
-            .border_1()
-            .border_color(border)
-            .rounded(radius)
-            .child(div().font_semibold().child(t!("voice-options")))
-            .child(
-                v_flex()
-                    .gap_1()
-                    .child(div().text_sm().child(t!("voice-volume")))
-                    .child(div().w(px(220.0)).child(Slider::new(&self.volume))),
-            )
+        let card = |title: String| {
+            v_flex()
+                .flex_1()
+                .min_w(px(360.0))
+                .gap_4()
+                .p_4()
+                .border_1()
+                .border_color(border)
+                .rounded(radius)
+                .child(div().font_semibold().child(title))
+        };
+        let who = card(t!("voice-options"))
             .child(self.platforms(&tts.platforms, cx))
             .child(choice_row(
                 "voice-role",
@@ -233,7 +204,8 @@ impl Render for VoiceOptions {
                         this.save(move |tts| tts.read_own_messages = checked, cx);
                     })),
             )
-            .child(self.ignored(&tts, cx))
+            .child(self.ignored(&tts, cx));
+        let limits = card(t!("voice-limits"))
             .child(choice_row(
                 "voice-max-chars",
                 t!("voice-max-chars"),
@@ -257,15 +229,21 @@ impl Render for VoiceOptions {
                 tts.timeout_seconds,
                 cx,
                 |this: &mut Self, value, cx| this.save(move |tts| tts.timeout_seconds = value, cx),
-            ))
+            ));
+        v_flex()
+            .gap_3()
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .items_start()
+                    .gap_4()
+                    .child(who)
+                    .child(limits),
+            )
             .when_some(self.error.clone(), |this, error| {
                 this.child(div().text_color(danger).child(SharedString::from(error)))
             })
     }
-}
-
-fn percent(tts: &TtsSettings) -> f32 {
-    (tts.audio.volume * 100.0).round()
 }
 
 /// Las plataformas tras marcar o desmarcar `platform`. Una lista vacía significa todas, así que no se
