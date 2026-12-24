@@ -58,7 +58,7 @@ pub use avatar_store::{
 pub use backoff::{Backoff, STABLE_AFTER};
 pub use builtin::{BuiltinCommand, BuiltinRule};
 pub use builtin_activation::{enable_commands_of_new_widgets, enable_tts_command, widget_command};
-pub use chat_content::{ChatSegment, emote_image_url, split_message};
+pub use chat_content::{ChatLink, ChatSegment, emote_image_url, find_link, split_message};
 pub use chat_sender::{ChatSender, ChatText, MAX_CHAT_LENGTH, SendError, SendFuture, SentMessage};
 pub use command_names::resolve_command_names;
 pub use command_rules::{MAX_COMMAND_COOLDOWN_SECONDS, check_command, check_commands};

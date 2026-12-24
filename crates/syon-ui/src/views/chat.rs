@@ -37,6 +37,7 @@ use gpui_kit::component::{
     message_scroller::{MessageScroller, MessageScrollerState},
     tag::Tag,
     v_flex,
+    tooltip::Tooltip,
 };
 use gpui_kit::{
     AnyElement, App, Context, Entity, Hsla, Image, ImageFormat, IntoElement, ObjectFit,
@@ -45,7 +46,10 @@ use gpui_kit::{
 };
 use jiff::tz::TimeZone;
 use std::{path::Path, rc::Rc, sync::Arc};
-use syon_app::{AvatarFormat, AvatarKey, ChatSegment, ConnectionStatus, EmoteImage, split_message};
+use syon_app::{
+    AvatarFormat, AvatarKey, ChatLink, ChatSegment, ConnectionStatus, EmoteImage, find_link,
+    split_message,
+};
 use syon_domain::{ChatEmote, ChatRoles, Platform};
 
 /// Tiempo máximo entre dos mensajes seguidos del mismo usuario para agruparlos (2 minutos).
@@ -240,10 +244,13 @@ fn emote_images(platform: Platform, emotes: &[ChatEmote]) -> Vec<EmoteImage> {
 /// línea y la selección normales.
 fn body_segments(text: &str, emotes: &[ChatEmote]) -> Option<Vec<ChatSegment>> {
     let segments = split_message(text, emotes);
-    let has_emote = segments
-        .iter()
-        .any(|segment| matches!(segment, ChatSegment::Emote { .. }));
-    has_emote.then_some(segments)
+    let needs_parts = segments.iter().any(|segment| match segment {
+        ChatSegment::Emote { .. } => true,
+        ChatSegment::Text(text) => text
+            .split_whitespace()
+            .any(|word| find_link(word).is_some()),
+    });
+    needs_parts.then_some(segments)
 }
 
 /// Lo que el scroller sabe del modelo: con qué filtro, cuántas filas y cuántas salieron ya por el tope.
@@ -349,11 +356,18 @@ fn message_body(
     muted: Hsla,
 ) -> impl IntoElement {
     let mut row = h_flex().flex_wrap().items_center().gap_x_1().min_w(px(0.0));
+    link_color: Option<Hsla>,
     for (position, segment) in segments.into_iter().enumerate() {
         match segment {
             ChatSegment::Text(text) => {
-                for word in text.split_whitespace() {
-                    row = row.child(SharedString::from(word.to_owned()));
+                for (index, word) in text.split_whitespace().enumerate() {
+                    row = row.child(match (link_color, find_link(word)) {
+                        (Some(color), Some(link)) => {
+                            let key = SharedString::from(format!("link-{line}-{position}-{index}"));
+                            link_word(key, word, link, color)
+                        }
+                        _ => SharedString::from(word.to_owned()).into_any_element(),
+                    });
                 }
             }
             ChatSegment::Emote { id, name } => {
@@ -368,6 +382,33 @@ fn message_body(
 /// Ancho de la columna del avatar; las filas que continúan un grupo dejan el mismo hueco.
 const AVATAR_COLUMN: f32 = 40.0;
 /// Separación entre el avatar y la burbuja.
+/// Una palabra con un enlace: al pulsarlo se abre el navegador.
+fn link_word(key: SharedString, word: &str, link: ChatLink, color: Hsla) -> AnyElement {
+    let part = |range: std::ops::Range<usize>| {
+        SharedString::from(word.get(range).unwrap_or_default().to_owned())
+    };
+    let url = SharedString::from(link.url);
+    let tooltip = url.clone();
+    h_flex()
+        .max_w_full()
+        .min_w(px(0.0))
+        .child(part(0..link.start))
+        .child(
+            div()
+                .id(key)
+                .min_w(px(0.0))
+                .role(Role::Link)
+                .cursor_pointer()
+                .underline()
+                .text_color(color)
+                .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+                .on_click(move |_, _, cx| cx.open_url(&url))
+                .child(part(link.start..link.end)),
+        )
+        .child(part(link.end..word.len()))
+        .into_any_element()
+}
+
 const AVATAR_GAP: f32 = 8.0;
 /// Ancho del panel lateral.
 const PANEL_WIDTH: f32 = 320.0;
@@ -395,7 +436,15 @@ fn chat_row(
         .min_w(px(0.0))
         .when(line.deleted, |this| this.line_through().text_color(muted));
     let text = match body_segments(&line.text, &line.emotes) {
-        Some(segments) => text.child(message_body(index, line.platform, segments, images, muted)),
+        Some(segments) => text.child(message_body(
+            index,
+            line.platform,
+            segments,
+            images,
+            muted,
+            // Lo de un mensaje borrado no se puede abrir.
+            (!line.deleted).then_some(theme.link),
+        )),
         None => text.child(SharedString::from(line.text.clone())),
     };
     let text = match &line.gif {
