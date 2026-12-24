@@ -43,7 +43,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
-| Documentación: aligerar `docs/estado.md` para leerlo mejor (p. ej. en Obsidian), a petición del autor | En curso | `docs/estado.md`, `docs/fases.md`, `AGENTS.md`, `docs/frentes-hechos.md`, WT-0.11.1_02 | Claude-D |
+| Documentación: aligerar `docs/estado.md` para leerlo mejor (p. ej. en Obsidian), a petición del autor | Cerrado ([WT-0.11.1_02](walkthroughs/WT-0.11.1_02.md)) | `docs/estado.md`, `docs/fases.md`, `AGENTS.md`, `docs/frentes-hechos.md`, WT-0.11.1_02 | Claude-D |
 | Distribución (F10): preparar la versión 0.11.1 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.1_01](walkthroughs/WT-0.11.1_01.md)): falta la CI del PR y publicar el borrador (lo hace el autor) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.1.md`, WT-0.11.1_01 | Claude-B |
 | Interfaz (F10): reorganizar los controles de la pantalla de Voz antes de la 0.11.1, a petición del autor | Cerrado ([WT-0.11.0_06](walkthroughs/WT-0.11.0_06.md)): `syon-ui` sin compilar | `crates/syon-ui/src/views/{voice,voice_options,controls}.rs`, `assets/i18n/{es,en}/voice.ftl`, WT-0.11.0_06 | Claude-B |
 | Interfaz (F10): copiar el overlay de Recompensas y editar desde la interfaz las opciones de voz, los límites de música y el servidor de overlays, a petición del autor | Cerrado ([WT-0.11.0_05](walkthroughs/WT-0.11.0_05.md)): `syon-ui` sin compilar | `syon-ui`, `syon-engine`, `syon-app` (cola de música), `syon-tts-rodio`, `assets/i18n/`, `docs/` | Claude-C |
@@ -53,7 +53,6 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 | Distribución (F10): preparar la versión 0.11.0 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.0_01](walkthroughs/WT-0.11.0_01.md)): falta verificar y publicar el borrador (lo hace el autor) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.0.md`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.11.0_01 | Claude-B |
 | Documentación: corregir cuatro textos atrasados de «Pendiente de decidir o verificar», a petición del autor | Cerrado ([WT-0.10.1_44](walkthroughs/WT-0.10.1_44.md)) | `docs/estado.md`, `docs/frentes-hechos.md` | Claude-C |
 | CI: nombrar los workflows por su función, a petición del autor | Cerrado ([WT-0.10.1_43](walkthroughs/WT-0.10.1_43.md)) | `.github/workflows/` | Claude-C |
-| CI: check `ci-ok` exigible en `master` y actions fijadas por SHA, a petición del autor | Cerrado ([WT-0.10.1_42](walkthroughs/WT-0.10.1_42.md)) | `.github/workflows/`, `docs/desarrollo.md` | Claude-C |
 
 ## Pendientes por tomar
 
