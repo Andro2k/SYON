@@ -26,7 +26,7 @@ almacenes SQLite ([ADR-0023](0023-almacen-sqlite-para-recompensas.md)), así que
    el guardado reemplaza una fila existente.
 6. **Plazos**: un avatar con 7 días o más se renueva; uno con 30 días o más se borra. Un usuario activo se renueva
    cada semana y no llega a los 30; uno que no vuelve desaparece solo.
-7. **Tope de 256 KiB por imagen.** Un avatar de 64 a 70 px pesa pocos kilobytes; lo que pase del tope no se guarda.
+7. **Tope de 1 MiB por imagen** (256 KiB hasta 0.11.1: las fotos grandes se descartaban). Un avatar de 64 a 70 px pesa pocos kilobytes; lo que pase del tope no se guarda.
 
 ## Alternativas
 

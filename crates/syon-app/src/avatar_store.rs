@@ -6,7 +6,7 @@ use std::{error::Error, fmt};
 use syon_domain::{Platform, Timestamp};
 
 /// Tamaño máximo de un avatar, en bytes. Uno de 64 a 70 px pesa pocos kilobytes; lo que pase de esto no se guarda.
-pub const MAX_AVATAR_BYTES: usize = 256 * 1024;
+pub const MAX_AVATAR_BYTES: usize = 1024 * 1024;
 
 /// Longitud máxima de un identificador de usuario.
 const MAX_USER_ID_LEN: usize = 64;
