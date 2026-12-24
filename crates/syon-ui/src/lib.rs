@@ -18,6 +18,7 @@ pub mod models;
 pub mod notification_log;
 mod press;
 mod router;
+mod scroll;
 mod shell;
 mod status;
 mod timer_edit;

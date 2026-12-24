@@ -3,6 +3,7 @@
 //! Leer, contar y escribir se hace en segundo plano con [`ImportAccess`]; lo que se puede decidir sin dibujar está en
 //! [`crate::import_edit`].
 
+use crate::scroll::bounded;
 use crate::{
     bridge::{EngineBridge, ImportAccess},
     i18n::t,
@@ -12,6 +13,7 @@ use crate::{
     toasts::Toast,
     views::push_toast,
 };
+use gpui_kit::ScrollHandle;
 use gpui_kit::assets::IconName;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, StyledExt as _, WindowExt as _,
@@ -126,6 +128,7 @@ pub(crate) struct ImportPanel {
     busy: bool,
     /// Qué secciones plegables están abiertas, en el orden de [`Section`].
     open: [bool; 3],
+    scroll: ScrollHandle,
 }
 
 impl ImportPanel {
@@ -136,6 +139,7 @@ impl ImportPanel {
             stage: Stage::Idle,
             busy: false,
             open: OPEN_AT_START,
+            scroll: ScrollHandle::new(),
         }
     }
 
@@ -578,14 +582,7 @@ impl Render for ImportPanel {
         v_flex()
             .gap_3()
             .w_full()
-            .child(
-                div()
-                    .id("import-body")
-                    .w_full()
-                    .max_h(px(BODY_MAX_HEIGHT))
-                    .overflow_y_scroll()
-                    .child(body),
-            )
+            .child(bounded("import-body", BODY_MAX_HEIGHT, &self.scroll, body))
             .when(self.busy, |this| {
                 this.child(div().text_sm().child(t!("import-working")))
             })

@@ -1,6 +1,7 @@
 //! Arranque de la interfaz: es el único sitio que abre la aplicación y la ventana de GPUI Kit.
 
 use crate::i18n::t;
+use crate::views::chat::popout;
 use crate::{
     appearance,
     bridge::{EngineBridge, Signal, gpui_point},
@@ -185,7 +186,8 @@ pub(crate) fn ask_to_quit(window: &mut Window, cx: &mut App) {
                 .ok_text(t!("app-quit-confirm"))
                 .ok_variant(ButtonVariant::Danger)
                 .cancel_text(t!("app-quit-cancel"))
-                .on_ok(|_, window, _| {
+                .on_ok(|_, window, cx| {
+                    popout::close(cx);
                     window.remove_window();
                     true
                 })

@@ -4,6 +4,7 @@
 
 use crate::{i18n::t, models::UiState, press::pressable, toasts::Toast, views::push_toast};
 use gpui_kit::assets::IconName;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme, Disableable as _, Icon, Selectable as _, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -471,7 +472,7 @@ impl Render for ReportsView {
         let mut page = v_flex()
             .id("reports-view")
             .size_full()
-            .overflow_y_scroll()
+            .overflow_y_scrollbar()
             .p_3()
             .gap_3()
             .child(div().text_sm().text_color(muted).child(t!("reports-intro")));

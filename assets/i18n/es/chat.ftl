@@ -68,3 +68,5 @@ chat-overlay-copied = Dirección copiada
 chat-overlay-connected = Pantallas de overlay conectadas: { $count }
 chat-overlay-off = El servidor de overlays está apagado. Actívalo en la sección [overlay] de settings.toml y reinicia SYON.
 chat-empty = Todavía no hay mensajes. Aparecerán aquí cuando alguien escriba.
+chat-popout = Ventana aparte
+chat-popout-title = Chat de SYON

@@ -68,3 +68,5 @@ chat-overlay-copied = Address copied
 chat-overlay-connected = Connected overlay screens: { $count }
 chat-overlay-off = The overlay server is off. Turn it on in the [overlay] section of settings.toml and restart SYON.
 chat-empty = There are no messages yet. They will appear here when someone writes.
+chat-popout = Pop out
+chat-popout-title = SYON chat

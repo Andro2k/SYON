@@ -20,6 +20,7 @@ use crate::{
 use gpui_kit::Image;
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::assets::IconName;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme, Disableable as _, ElementExt as _, Icon, Selectable as _, Sizable as _, StyledExt,
     button::{Button, ButtonVariants as _},
@@ -1006,7 +1007,7 @@ impl Render for DashboardView {
             .px_4()
             .pb_4()
             .gap_2()
-            .overflow_y_scroll()
+            .overflow_y_scrollbar()
             .child(
                 h_flex().justify_end().gap_2().child(menu).child(pressable(
                     "press-dashboard-reset",

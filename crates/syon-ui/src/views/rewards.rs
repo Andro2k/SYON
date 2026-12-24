@@ -15,6 +15,7 @@ use crate::{
     models::{CatalogState, MappingsState, PLATFORMS, RewardActivity, UiState},
 };
 use gpui_kit::assets::IconName as CatalogIcon;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme, Colorize as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
     StyledExt, WindowExt as _,
@@ -685,7 +686,7 @@ impl Render for RewardsView {
         v_flex()
             .id("rewards")
             .size_full()
-            .overflow_y_scroll()
+            .overflow_y_scrollbar()
             .px_4()
             .pb_4()
             .gap_2()

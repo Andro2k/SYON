@@ -2,6 +2,7 @@
 //! vaciarlos todos. Solo dibuja `UiState::toasts` y le manda borrar; los avisos los guarda `ToastQueue`.
 
 use crate::{i18n::t, models::UiState, notification_log::Age, toasts::ToastLevel};
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
@@ -200,7 +201,7 @@ impl Render for NotificationsView {
         v_flex()
             .id("notifications")
             .size_full()
-            .overflow_y_scroll()
+            .overflow_y_scrollbar()
             .px_4()
             .pb_4()
             .gap_4()
