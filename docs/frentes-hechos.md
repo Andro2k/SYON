@@ -7,6 +7,8 @@ solo el nombre de la IA y no se reescriben.
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Distribución (F10): preparar la versión 0.11.0 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.0_01](walkthroughs/WT-0.11.0_01.md)): falta verificar y publicar el borrador (lo hace el autor) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.0.md`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.11.0_01 | Claude-B |
+| Documentación: corregir cuatro textos atrasados de «Pendiente de decidir o verificar», a petición del autor | Cerrado ([WT-0.10.1_44](walkthroughs/WT-0.10.1_44.md)) | `docs/estado.md`, `docs/frentes-hechos.md` | Claude-C |
 | CI: nombrar los workflows por su función, a petición del autor | Cerrado ([WT-0.10.1_43](walkthroughs/WT-0.10.1_43.md)) | `.github/workflows/` | Claude-C |
 | CI: check `ci-ok` exigible en `master` y actions fijadas por SHA, a petición del autor | Cerrado ([WT-0.10.1_42](walkthroughs/WT-0.10.1_42.md)) | `.github/workflows/`, `docs/desarrollo.md` | Claude-C |
 | Interfaz (F9): que «Sistema» en Ajustes → Idioma elija el idioma de la interfaz según el del sistema operativo, con `sys-locale`, a petición del autor | Cerrado ([WT-0.10.1_41](walkthroughs/WT-0.10.1_41.md)); falta compilar `syon-ui` y probarlo (lo hace el autor) | `crates/syon-ui/src/i18n/language.rs`, `crates/syon-ui/Cargo.toml`, `Cargo.toml`, `Cargo.lock`, `docs/deps.md`, `docs/adr/0040-textos-de-la-interfaz-con-fluent.md`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.10.1_41 | Claude-B |
