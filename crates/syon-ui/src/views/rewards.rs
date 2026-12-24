@@ -5,6 +5,7 @@
 //! qué rango tiene el volumen, que no se pierda nada al guardar) son de `syon-app`. Lo que sí hay aquí, y se prueba
 //! sin GPUI, es convertir el texto de los campos en esos datos.
 
+use crate::confirm;
 use crate::i18n::t;
 use crate::press::pressable;
 use crate::views::connections::platform_name;
@@ -19,7 +20,7 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme, Colorize as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
     StyledExt, WindowExt as _,
-    button::{Button, ButtonVariant, ButtonVariants as _},
+    button::{Button, ButtonVariants as _},
     color_picker::{ColorPickerState, ColorSelect},
     h_flex,
     input::{Input, InputEvent, InputState, NumberInput},
@@ -353,14 +354,12 @@ impl RewardsView {
     ) {
         let (platform, title) = (mapping.key().platform(), mapping.key().title().to_owned());
         let view = cx.entity();
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, cx| {
             let (view, title) = (view.clone(), title.clone());
-            alert
+            confirm::destructive(alert, Icon::new(CatalogIcon::Trash), cx)
                 .title(t!("rewards-remove-title", title = title.as_str()))
                 .description(t!("rewards-remove-description"))
-                .confirm()
                 .ok_text(t!("rewards-remove"))
-                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(t!("rewards-cancel"))
                 .on_ok(move |_, _, cx| {
                     view.update(cx, |this, cx| {

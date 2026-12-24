@@ -6,6 +6,7 @@
 //! un destino nuevo se genera en el formulario y se ve ahí, una sola vez, para copiarlo en el receptor. Las reglas de qué
 //! es un destino válido y los cambios sobre el archivo están en [`crate::webhook_admin`].
 
+use crate::confirm;
 use crate::{
     bridge::EngineBridge,
     i18n::t,
@@ -17,7 +18,7 @@ use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Selectable as _, Sizable as _, StyledExt as _,
     WindowExt as _,
-    button::{Button, ButtonVariant, ButtonVariants as _},
+    button::{Button, ButtonVariants as _},
     checkbox::Checkbox,
     h_flex,
     input::{Input, InputState},
@@ -174,14 +175,12 @@ impl WebhooksPanel {
         cx: &mut Context<Self>,
     ) {
         let view = cx.entity();
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, cx| {
             let (view, id) = (view.clone(), id.clone());
-            alert
+            confirm::destructive(alert, Icon::new(CatalogIcon::Trash), cx)
                 .title(t!("webhooks-remove-title", name = name.as_str()))
                 .description(t!("webhooks-remove-description"))
-                .confirm()
                 .ok_text(t!("webhooks-remove"))
-                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(t!("webhooks-cancel"))
                 .on_ok(move |_, _, cx| {
                     view.update(cx, |this, cx| {

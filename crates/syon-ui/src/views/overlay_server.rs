@@ -2,12 +2,15 @@
 //! arranca con SYON, así que los tres cambios se aplican al reiniciar.
 
 use crate::bridge::EngineBridge;
+use crate::confirm;
 use crate::i18n::t;
 use crate::models::UiState;
 use crate::views::settings::{ACTION_BUTTON_WIDTH, divided};
+use gpui_kit::assets::IconName as CatalogIcon;
+use gpui_kit::component::Icon;
 use gpui_kit::component::{
     Sizable as _, WindowExt as _,
-    button::{Button, ButtonVariant},
+    button::Button,
     h_flex,
     input::{Input, InputState},
     setting::{SettingField, SettingGroup, SettingItem},
@@ -77,14 +80,12 @@ impl OverlayServerPanel {
     /// Pregunta antes de cambiar el token: las direcciones pegadas en OBS dejan de servir.
     fn confirm_token(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.entity();
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, cx| {
             let view = view.clone();
-            alert
+            confirm::destructive(alert, Icon::new(CatalogIcon::RefreshCw), cx)
                 .title(t!("overlay-server-token-title"))
                 .description(t!("overlay-server-token-description"))
-                .confirm()
                 .ok_text(t!("overlay-server-token"))
-                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(t!("overlay-server-cancel"))
                 .on_ok(move |_, _, cx| {
                     view.update(cx, |this, cx| {

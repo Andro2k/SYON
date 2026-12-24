@@ -20,7 +20,7 @@ use crate::{
         dashboard::DashboardView,
         logs::LogsView,
         music::MusicView,
-        notifications::NotificationsView,
+        notifications::{NotificationsView, PANEL_WIDTH},
         reports::ReportsView,
         rewards::RewardsView,
         settings::{AppInfo, SettingsView},
@@ -32,8 +32,8 @@ use crate::{
 };
 use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
-    ActiveTheme, Collapsible, Disableable as _, Icon, IconName, Sizable as _, StyledExt, TitleBar,
-    WindowExt as _,
+    ActiveTheme, Collapsible, Disableable as _, Icon, IconName, Sizable as _, StyledExt,
+    TITLE_BAR_HEIGHT, Theme, TitleBar, WindowExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
     notification::{Notification, NotificationType},
@@ -52,6 +52,23 @@ use syon_engine::PlatformCredentials;
 
 /// Ancho de la barra lateral desplegada.
 const SIDEBAR_WIDTH: f32 = 220.0;
+
+/// Distancia de los avisos emergentes al borde superior y al derecho: la misma a la que se abre la ventanita de
+/// notificaciones bajo la campana.
+const TOAST_TOP: f32 = 36.0;
+const TOAST_RIGHT: f32 = 12.0;
+
+/// Pone los avisos emergentes donde se abre la ventanita. Con barra de título propia bajan lo que ella mide.
+fn align_toasts(window: &Window, cx: &mut App) {
+    let title_bar = match window.window_decorations() {
+        Decorations::Client { .. } => TITLE_BAR_HEIGHT,
+        Decorations::Server => px(0.0),
+    };
+    let settings = &mut Theme::global_mut(cx).notification;
+    settings.width = px(PANEL_WIDTH);
+    settings.margins.top = title_bar + px(TOAST_TOP);
+    settings.margins.right = px(TOAST_RIGHT);
+}
 
 /// Barra de título propia, para cuando el sistema no pone la suya (GNOME sobre Wayland). Su botón de cerrar pasa por
 /// el mismo aviso que el cierre del sistema; sin `on_close_window` cerraría la ventana sin preguntar.
@@ -231,6 +248,7 @@ impl Shell {
             info,
         } = wiring;
         let version = info.version;
+        align_toasts(window, cx);
         let chat = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| ChatView::new(state, bridge, window, cx))
@@ -477,6 +495,7 @@ impl Shell {
         let panel = self.notifications.clone();
         Popover::new("notification-center")
             .anchor(Anchor::TopRight)
+            .w(px(PANEL_WIDTH))
             .trigger(
                 Button::new("notification-bell")
                     .ghost()

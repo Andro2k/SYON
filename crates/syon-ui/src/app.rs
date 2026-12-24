@@ -1,5 +1,6 @@
 //! Arranque de la interfaz: es el único sitio que abre la aplicación y la ventana de GPUI Kit.
 
+use crate::confirm;
 use crate::i18n::t;
 use crate::views::chat::popout;
 use crate::{
@@ -10,11 +11,9 @@ use crate::{
     tray::{Tray, TrayAction},
     views::settings::AppInfo,
 };
-use gpui_kit::component::{
-    ActiveTheme as _, Icon, IconName, Theme, WindowExt as _, button::ButtonVariant,
-};
+use gpui_kit::component::{Icon, IconName, Theme, WindowExt as _};
 use gpui_kit::{
-    App, AppContext as _, Bounds, SharedString, Styled as _, TitlebarOptions, Window, WindowBounds,
+    App, AppContext as _, Bounds, SharedString, TitlebarOptions, Window, WindowBounds,
     WindowOptions, px, size,
 };
 use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
@@ -174,17 +173,10 @@ pub(crate) fn ask_to_quit(window: &mut Window, cx: &mut App) {
     // Pedir salir con el aviso ya abierto no apila otro.
     if !window.has_active_dialog(cx) {
         window.open_alert_dialog(cx, |alert, _, cx| {
-            alert
-                .icon(
-                    Icon::new(IconName::TriangleAlert)
-                        .size_8()
-                        .text_color(cx.theme().warning),
-                )
+            confirm::destructive(alert, Icon::new(IconName::TriangleAlert), cx)
                 .title(t!("app-quit-title"))
                 .description(t!("app-quit-description"))
-                .confirm()
                 .ok_text(t!("app-quit-confirm"))
-                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(t!("app-quit-cancel"))
                 .on_ok(|_, window, cx| {
                     popout::close(cx);

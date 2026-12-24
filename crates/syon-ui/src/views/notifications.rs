@@ -13,8 +13,8 @@ use gpui_kit::{
     Subscription, Window, div, px,
 };
 
-/// Ancho de la ventanita.
-const PANEL_WIDTH: f32 = 360.0;
+/// Ancho de la ventanita y de los avisos emergentes, para que queden alineados.
+pub(crate) const PANEL_WIDTH: f32 = 384.0;
 /// Alto máximo de la lista; con más avisos se desplaza.
 const LIST_MAX_HEIGHT: f32 = 400.0;
 
@@ -178,10 +178,6 @@ impl Render for NotificationsView {
             }
             bounded("notifications-list", LIST_MAX_HEIGHT, &self.scroll, list).into_any_element()
         };
-        v_flex()
-            .w(px(PANEL_WIDTH))
-            .gap_3()
-            .child(header)
-            .child(body)
+        v_flex().w_full().gap_3().child(header).child(body)
     }
 }
