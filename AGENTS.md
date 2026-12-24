@@ -19,6 +19,7 @@ para cualquier persona o herramienta que cambie el repositorio.
 - [Recursos](assets/README.md): textos, iconos, fuentes y temas de la aplicación.
 - [Estado actual y traspaso](docs/estado.md): en qué paso está el trabajo, qué sigue y cómo
   recrear el entorno.
+- [Detalle de las fases](docs/fases.md): qué se hizo en cada fase; `docs/estado.md` solo lleva el resumen.
 - [Pendientes hechos](docs/pendientes-hechos.md): historial de los pendientes cerrados; la tabla de
   `docs/estado.md` solo lleva los abiertos.
 - [Frentes hechos](docs/frentes-hechos.md): historial de los frentes cerrados; la tabla de «Frentes de trabajo» de
