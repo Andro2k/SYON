@@ -43,7 +43,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
-| Interfaz (0.11.2): notificaciones en una ventanita, a petición del autor | En curso (Claude-B) | `syon-ui` (`shell.rs`, `router.rs`, `notifications.rs`, `welcome.rs`), `notifications.ftl`, `nav.ftl`, WT-0.11.2_04 | Claude-B |
+| Interfaz (0.11.2): notificaciones en una ventanita, a petición del autor | Cerrado ([WT-0.11.2_04](walkthroughs/WT-0.11.2_04.md)): falta compilarlo y probarlo | `syon-ui` (`shell.rs`, `router.rs`, `notifications.rs`, `welcome.rs`), `notifications.ftl`, `nav.ftl`, WT-0.11.2_04 | Claude-B |
 | Interfaz (0.11.2): organizar la pantalla de Ajustes, a petición del autor | Cerrado ([WT-0.11.2_03](walkthroughs/WT-0.11.2_03.md)): falta compilarlo y probarlo | `syon-ui` (`settings.rs`, `overlay_server.rs`, `appearance.rs`), `settings.ftl`, WT-0.11.2_03 | Claude-B |
 | Interfaz (0.11.2): avatares que no salen y atajos para las IAs, a petición del autor | Pausado (Claude-C): falta la causa de los avatares, con las líneas `avatares:` de Registros del autor ([WT-0.11.2_02](walkthroughs/WT-0.11.2_02.md)) | avatares (`syon-app`, `syon-engine`, adaptadores), `scripts/`, `AGENTS.md`, guías, WT-0.11.2_02 | Claude-C |
 | Interfaz (0.11.2): desplazamiento sin rueda, ventana aparte del chat, enlaces y avatares, a petición del autor | Cerrado ([WT-0.11.2_01](walkthroughs/WT-0.11.2_01.md)): falta probarlo en Windows | `syon-ui`, `syon-app` (`find_link`, tope de avatar), `chat.ftl`, ADR-0043, WT-0.11.2_01 | Claude-C |
@@ -54,7 +54,6 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 | Interfaz (F10): copiar el overlay de Recompensas y editar desde la interfaz las opciones de voz, los límites de música y el servidor de overlays, a petición del autor | Cerrado ([WT-0.11.0_05](walkthroughs/WT-0.11.0_05.md)): `syon-ui` sin compilar | `syon-ui`, `syon-engine`, `syon-app` (cola de música), `syon-tts-rodio`, `assets/i18n/`, `docs/` | Claude-C |
 | Documentación (F10): cerrar la fase tras la prueba de actualización y anotar la publicación pendiente, a petición del autor | Cerrado ([WT-0.11.0_04](walkthroughs/WT-0.11.0_04.md)) | `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.11.0_04 | Claude-C |
 | Interfaz (F10): idioma en la bienvenida, tarjetas del paso 3 alineadas, novedades de «Acerca de» en un diálogo y sin aviso de música al abrir, a petición del autor | Cerrado ([WT-0.11.0_03](walkthroughs/WT-0.11.0_03.md)) | `crates/syon-ui` (`bridge.rs`, `models.rs`, `views/welcome.rs`, `views/settings.rs`), `assets/i18n/`, `docs/releases/v0.11.0.md` | Claude-C |
-| Documentación (F10): registrar que los términos de las plataformas no bloquean la publicación, a petición del autor | Cerrado ([WT-0.11.0_02](walkthroughs/WT-0.11.0_02.md)) | `docs/estado.md`, `docs/frentes-hechos.md`, `docs/adr/0018-credenciales-de-aplicacion-incrustadas.md`, `docs/designs/020-distribucion.md`, `docs/desarrollo.md`, WT-0.11.0_02 | Claude-B |
 
 ## Pendientes por tomar
 
