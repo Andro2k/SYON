@@ -13,7 +13,8 @@ use gpui_kit::component::{
     setting::{SettingField, SettingGroup, SettingItem},
 };
 use gpui_kit::{
-    App, Context, Entity, ParentElement, SharedString, Styled, Subscription, Window, div, px,
+    App, AppContext as _, Context, Entity, ParentElement, SharedString, Styled, Subscription,
+    Window, div, px,
 };
 use std::rc::Rc;
 use syon_app::OverlaySettings;
