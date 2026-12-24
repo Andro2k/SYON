@@ -141,7 +141,10 @@ pub(crate) fn watch_themes(dir: PathBuf, cx: &mut App) {
 
 /// Aplica el tema, el idioma y el segundo plano de `ui` y redibuja las ventanas.
 pub(crate) fn apply(ui: &UiSettings, window: Option<&mut Window>, cx: &mut App) {
-    set_language(Language::from_setting(&ui.language));
+    let language = Language::from_setting(&ui.language);
+    set_language(language);
+    // Los textos propios de los componentes (como el buscador de Ajustes) siguen el mismo idioma.
+    gpui_kit::component::set_locale(language.id());
     cx.set_global(KeepInBackground(ui.keep_in_background));
     cx.set_global(CurrentUi(ui.clone()));
     apply_theme(ui, window, cx);
