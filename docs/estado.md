@@ -22,7 +22,7 @@ Estados: **Cerrada** (terminada; lo que quede por comprobar va como pendiente `P
 | F7 · Música | Cerrada | Nada; P97 solo si vuelve a fallar YouTube |
 | F8 · Webhooks salientes | Cerrada | Nada: el autor confirmó el 2026-12-13 que funcionan y registran todos los eventos |
 | F9 · Interfaz | Cerrada | Nada |
-| F10 · Distribución | Cerrada | Publicar la release de 0.11.1 (P141); Twitch sin secreto (P116) queda para más adelante |
+| F10 · Distribución | Cerrada | Nada; Twitch sin secreto (P116) queda para más adelante |
 | Transversal | Cerrada | Nada |
 
 Qué se hizo en cada fase, con sus diseños, ADR y walkthroughs: [fases.md](fases.md).
@@ -44,6 +44,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
 | Interfaz (0.11.2): desplazamiento sin rueda, ventana aparte del chat, enlaces y avatares, a petición del autor | Cerrado ([WT-0.11.2_01](walkthroughs/WT-0.11.2_01.md)): falta probarlo en Windows | `syon-ui`, `syon-app` (`find_link`, tope de avatar), `chat.ftl`, ADR-0043, WT-0.11.2_01 | Claude-C |
+| Documentación: reglas de `AGENTS.md` para después de la primera versión y cierre de P141, a petición del autor | Cerrado ([WT-0.11.1_03](walkthroughs/WT-0.11.1_03.md)) | `AGENTS.md`, `docs/estado.md`, `docs/fases.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.11.1_03 | Claude-D |
 | Documentación: aligerar `docs/estado.md` para leerlo mejor (p. ej. en Obsidian), a petición del autor | Cerrado ([WT-0.11.1_02](walkthroughs/WT-0.11.1_02.md)) | `docs/estado.md`, `docs/fases.md`, `AGENTS.md`, `docs/frentes-hechos.md`, WT-0.11.1_02 | Claude-D |
 | Distribución (F10): preparar la versión 0.11.1 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.1_01](walkthroughs/WT-0.11.1_01.md)): falta la CI del PR y publicar el borrador (lo hace el autor) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.1.md`, WT-0.11.1_01 | Claude-B |
 | Interfaz (F10): reorganizar los controles de la pantalla de Voz antes de la 0.11.1, a petición del autor | Cerrado ([WT-0.11.0_06](walkthroughs/WT-0.11.0_06.md)): `syon-ui` sin compilar | `crates/syon-ui/src/views/{voice,voice_options,controls}.rs`, `assets/i18n/{es,en}/voice.ftl`, WT-0.11.0_06 | Claude-B |
@@ -71,7 +72,6 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P67 | Voz (F4): decidir si la carga del modelo de Supertonic-3 sale del arranque (con el disco frío tardó unos 20 s) | Bloqueado: la voz funciona bien y el autor lo deja para más adelante (2026-12-20) | Autor | Medir el arranque con y sin la carga adelantada; si se decide moverla, es un parche de `syon-engine` o `syon-tts-supertonic` |
 | P97 | Música (F7): pasos 3 y 4 de la opción B de P66: (3) sesión por cookies y cliente `WEB_REMIX` (256 kbps con Premium); (4) PO token con un minter, que necesita un webview (D5, opción C, F9). El paso 2 (solver de yt-dlp/ejs y TV Samsung) está hecho en [WT-0.7.0_15](walkthroughs/WT-0.7.0_15.md); cada paso solo si el anterior no basta, según el registro nuevo de P66 | Bloqueado: no hace falta mientras la música suene (verificado el 2026-12-13); el autor lo deja para más adelante (2026-12-20) | | [ADR-0046](adr/0046-solver-de-yt-dlp-ejs.md) y diseño 011, D5 |
 | P116 | Distribución (F10): Twitch como cliente público con PKCE, sin `client_secret` en el instalador | Bloqueado: falta que el autor acepte el diseño y registre la aplicación «Public»; el autor lo deja para más adelante (2026-12-20) | — | [Diseño 028](designs/028-twitch-como-cliente-publico.md) |
-| P141 | Distribución (F10): publicar la release de 0.11.1 (marcarla como la última) y decidir si se publican o se borran los borradores de 0.10.1 y 0.11.0 | Autor | Autor | [WT-0.11.1_01](walkthroughs/WT-0.11.1_01.md) |
 
 ## Pendiente de decidir o verificar
 

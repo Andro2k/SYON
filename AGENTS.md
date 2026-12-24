@@ -79,8 +79,8 @@ de cada crate están en `xtask/src/arch_check.rs`; un crate nuevo cuyo nombre no
 
 ## Reglas
 
-- **Diseño antes que código.** Cada fase empieza con un documento en `docs/designs/`.
-  Una decisión duradera o una dependencia nueva lleva su ADR.
+- **Diseño antes que código.** Una función grande o un cambio de formato de datos empieza con un documento en
+  `docs/designs/`; un arreglo pequeño no lo necesita. Una decisión duradera o una dependencia nueva lleva su ADR.
 - **Inversión de dependencias.** La lógica conoce traits, no implementaciones. Cambiar
   una librería con errores toca un único adaptador.
 - **Separación de responsabilidades.** Datos, lógica y presentación en capas distintas;
@@ -105,6 +105,22 @@ de cada crate están en `xtask/src/arch_check.rs`; un crate nuevo cuyo nombre no
   proceso (el logger, el hook de pánico) se prueba en `crates/<crate>/tests/`, un binario aparte con
   una sola prueba, para no afectar a las demás.
 - **Código generado.** Se regenera, no se edita a mano.
+
+## Después de la primera versión
+
+SYON ya tiene usuarios (primera release publicada: 0.11.1), con datos que conservar.
+
+- **Los datos del usuario no se rompen.** Un cambio en `settings.toml`, las credenciales, los webhooks o las bases
+  SQLite lee lo que escribieron las versiones publicadas, lo migra y trae una prueba con datos antiguos.
+- **`master` es lo publicable.** Una versión o unas notas nuevas en `master` disparan `release.yml`. Una IA solo
+  cambia la versión o crea las notas de una versión cuando el autor lo pide.
+- **Versiones.** `0.11.x` para correcciones; `0.12.0` (la siguiente menor) para funciones nuevas o cambios de formato.
+  La etiqueta de una release publicada no se mueve ni se reutiliza.
+- **Notas para el usuario.** Todo cambio visible se anota en el mismo conjunto de parches, en el archivo de
+  `docs/releases/` de la versión que se está preparando. Si aún no existe, la línea propuesta va en el walkthrough.
+- **Correcciones urgentes.** Primero una prueba que reproduzca el fallo y después el arreglo mínimo, sin mezclar
+  refactors.
+- **Walkthroughs.** `<versión>` es la versión en la que saldrá el cambio; si solo es documentación, la última publicada.
 
 ## Estilo de código
 
