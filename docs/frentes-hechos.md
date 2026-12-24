@@ -7,6 +7,7 @@ solo el nombre de la IA y no se reescriben.
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Interfaz (F10): idioma en la bienvenida, tarjetas del paso 3 alineadas, novedades de «Acerca de» en un diálogo y sin aviso de música al abrir, a petición del autor | Cerrado ([WT-0.11.0_03](walkthroughs/WT-0.11.0_03.md)) | `crates/syon-ui` (`bridge.rs`, `models.rs`, `views/welcome.rs`, `views/settings.rs`), `assets/i18n/`, `docs/releases/v0.11.0.md` | Claude-C |
 | Documentación (F10): registrar que los términos de las plataformas no bloquean la publicación, a petición del autor | Cerrado ([WT-0.11.0_02](walkthroughs/WT-0.11.0_02.md)) | `docs/estado.md`, `docs/frentes-hechos.md`, `docs/adr/0018-credenciales-de-aplicacion-incrustadas.md`, `docs/designs/020-distribucion.md`, `docs/desarrollo.md`, WT-0.11.0_02 | Claude-B |
 | Distribución (F10): preparar la versión 0.11.0 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.0_01](walkthroughs/WT-0.11.0_01.md)): falta verificar y publicar el borrador (lo hace el autor) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.0.md`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.11.0_01 | Claude-B |
 | Documentación: corregir cuatro textos atrasados de «Pendiente de decidir o verificar», a petición del autor | Cerrado ([WT-0.10.1_44](walkthroughs/WT-0.10.1_44.md)) | `docs/estado.md`, `docs/frentes-hechos.md` | Claude-C |
