@@ -43,6 +43,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Interfaz (0.11.2): notificaciones en una ventanita, a petición del autor | En curso (Claude-B) | `syon-ui` (`shell.rs`, `router.rs`, `notifications.rs`, `welcome.rs`), `notifications.ftl`, `nav.ftl`, WT-0.11.2_04 | Claude-B |
 | Interfaz (0.11.2): organizar la pantalla de Ajustes, a petición del autor | Cerrado ([WT-0.11.2_03](walkthroughs/WT-0.11.2_03.md)): falta compilarlo y probarlo | `syon-ui` (`settings.rs`, `overlay_server.rs`, `appearance.rs`), `settings.ftl`, WT-0.11.2_03 | Claude-B |
 | Interfaz (0.11.2): avatares que no salen y atajos para las IAs, a petición del autor | Pausado (Claude-C): falta la causa de los avatares, con las líneas `avatares:` de Registros del autor ([WT-0.11.2_02](walkthroughs/WT-0.11.2_02.md)) | avatares (`syon-app`, `syon-engine`, adaptadores), `scripts/`, `AGENTS.md`, guías, WT-0.11.2_02 | Claude-C |
 | Interfaz (0.11.2): desplazamiento sin rueda, ventana aparte del chat, enlaces y avatares, a petición del autor | Cerrado ([WT-0.11.2_01](walkthroughs/WT-0.11.2_01.md)): falta probarlo en Windows | `syon-ui`, `syon-app` (`find_link`, tope de avatar), `chat.ftl`, ADR-0043, WT-0.11.2_01 | Claude-C |
