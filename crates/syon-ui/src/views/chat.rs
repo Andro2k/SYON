@@ -15,6 +15,7 @@ use crate::assets::brand;
 use crate::badge::icon_badge;
 use crate::i18n::t;
 use crate::press::pressable;
+use crate::scroll::MiddleScroll;
 use crate::toasts::Toast;
 use crate::views::chat_panel::{ChatSidePanel, mute};
 use crate::views::connections::platform_name;
@@ -36,13 +37,14 @@ use gpui_kit::component::{
     menu::PopupMenuItem,
     message_scroller::{MessageScroller, MessageScrollerState},
     tag::Tag,
-    v_flex,
     tooltip::Tooltip,
+    v_flex,
 };
 use gpui_kit::{
-    AnyElement, App, Context, Entity, Hsla, Image, ImageFormat, IntoElement, ObjectFit,
-    ParentElement, Render, Role, SharedString, StyleRefinement, Styled, Subscription, Window, div,
-    img, prelude::*, px, rgb,
+    AnyElement, AnyWindowHandle, App, Bounds, Context, Entity, Global, Hsla, Image, ImageFormat,
+    IntoElement, ObjectFit, ParentElement, Render, Role, SharedString, StyleRefinement, Styled,
+    Subscription, TitlebarOptions, Window, WindowBounds, WindowOptions, div, img, prelude::*, px,
+    rgb, size,
 };
 use jiff::tz::TimeZone;
 use std::{path::Path, rc::Rc, sync::Arc};
@@ -354,9 +356,9 @@ fn message_body(
     segments: Vec<ChatSegment>,
     images: &EmoteImagesModel,
     muted: Hsla,
+    link_color: Option<Hsla>,
 ) -> impl IntoElement {
     let mut row = h_flex().flex_wrap().items_center().gap_x_1().min_w(px(0.0));
-    link_color: Option<Hsla>,
     for (position, segment) in segments.into_iter().enumerate() {
         match segment {
             ChatSegment::Text(text) => {
@@ -380,8 +382,6 @@ fn message_body(
 }
 
 /// Ancho de la columna del avatar; las filas que continúan un grupo dejan el mismo hueco.
-const AVATAR_COLUMN: f32 = 40.0;
-/// Separación entre el avatar y la burbuja.
 /// Una palabra con un enlace: al pulsarlo se abre el navegador.
 fn link_word(key: SharedString, word: &str, link: ChatLink, color: Hsla) -> AnyElement {
     let part = |range: std::ops::Range<usize>| {
@@ -409,6 +409,8 @@ fn link_word(key: SharedString, word: &str, link: ChatLink, color: Hsla) -> AnyE
         .into_any_element()
 }
 
+const AVATAR_COLUMN: f32 = 40.0;
+/// Separación entre el avatar y la burbuja.
 const AVATAR_GAP: f32 = 8.0;
 /// Ancho del panel lateral.
 const PANEL_WIDTH: f32 = 320.0;
@@ -691,6 +693,8 @@ pub(crate) struct ChatView {
     input: Entity<InputState>,
     panel: Entity<ChatSidePanel>,
     panel_open: bool,
+    /// Esta vista vive en la ventana aparte, que no ofrece abrir otra.
+    popped: bool,
     _observe: Subscription,
     _enter: Subscription,
 }
@@ -723,6 +727,7 @@ impl ChatView {
         Self {
             panel,
             panel_open: true,
+            popped: false,
             state,
             bridge,
             scroller,
@@ -822,25 +827,41 @@ impl ChatView {
                     .text_color(muted)
                     .child(SharedString::from(target)),
             )
-            .child(pressable(
-                "press-chat-panel",
-                Button::new("chat-panel")
-                    .ghost()
-                    .small()
-                    .icon(if self.panel_open {
-                        IconName::PanelRightClose
-                    } else {
-                        IconName::PanelRightOpen
-                    })
-                    .label(t!("chat-panel-open"))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.panel_open = !this.panel_open;
-                        // Al cambiar el ancho de la lista cambia el alto de las filas.
-                        this.scroller
-                            .update(cx, |scroller, cx| scroller.remeasure(cx));
-                        cx.notify();
-                    })),
-            ))
+            .when(!self.popped, |this| {
+                this.child(pressable(
+                    "press-chat-popout",
+                    Button::new("chat-popout")
+                        .ghost()
+                        .small()
+                        .ml_auto()
+                        .icon(IconName::ExternalLink)
+                        .label(t!("chat-popout"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            popout::open(this.state.clone(), this.bridge.clone(), cx);
+                        })),
+                ))
+            })
+            .when(!self.popped, |this| {
+                this.child(pressable(
+                    "press-chat-panel",
+                    Button::new("chat-panel")
+                        .ghost()
+                        .small()
+                        .icon(if self.panel_open {
+                            IconName::PanelRightClose
+                        } else {
+                            IconName::PanelRightOpen
+                        })
+                        .label(t!("chat-panel-open"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.panel_open = !this.panel_open;
+                            // Al cambiar el ancho de la lista cambia el alto de las filas.
+                            this.scroller
+                                .update(cx, |scroller, cx| scroller.remeasure(cx));
+                            cx.notify();
+                        })),
+                ))
+            })
     }
 
     fn composer(&self, cx: &mut Context<Self>) -> impl IntoElement {
@@ -970,6 +991,86 @@ impl Render for ChatView {
                         .child(self.panel.clone()),
                 )
             })
+    }
+}
+
+/// La ventana aparte del chat: la misma conversación y el mismo campo de envío que en la principal.
+pub(crate) mod popout {
+    use super::*;
+
+    const WIDTH: f32 = 420.0;
+    const HEIGHT: f32 = 640.0;
+    const MIN_WIDTH: f32 = 340.0;
+    const MIN_HEIGHT: f32 = 360.0;
+
+    struct Open(AnyWindowHandle);
+
+    impl Global for Open {}
+
+    struct ChatWindow {
+        chat: Entity<ChatView>,
+        middle_scroll: Entity<MiddleScroll>,
+    }
+
+    impl Render for ChatWindow {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .size_full()
+                .bg(cx.theme().background)
+                .text_color(cx.theme().foreground)
+                .child(self.chat.clone())
+                .child(self.middle_scroll.clone())
+        }
+    }
+
+    /// Abre la ventana o, si ya está abierta, la trae al frente.
+    pub(super) fn open(state: Entity<UiState>, bridge: Rc<EngineBridge>, cx: &mut App) {
+        if let Some(handle) = cx.try_global::<Open>().map(|open| open.0)
+            && handle
+                .update(cx, |_, window, _| window.activate_window())
+                .is_ok()
+        {
+            return;
+        }
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
+                None,
+                size(px(WIDTH), px(HEIGHT)),
+                cx,
+            ))),
+            window_min_size: Some(size(px(MIN_WIDTH), px(MIN_HEIGHT))),
+            titlebar: Some(TitlebarOptions {
+                title: Some(SharedString::from(t!("chat-popout-title"))),
+                ..TitlebarOptions::default()
+            }),
+            ..WindowOptions::default()
+        };
+        let task = gpui_kit::open_window(options, cx, move |window, cx| {
+            let chat = cx.new(|cx| {
+                let mut view = ChatView::new(state, bridge, window, cx);
+                view.popped = true;
+                view.panel_open = false;
+                view
+            });
+            let middle_scroll = cx.new(|_| MiddleScroll::default());
+            cx.new(|_| ChatWindow {
+                chat,
+                middle_scroll,
+            })
+        });
+        cx.spawn(async move |cx| match task.await {
+            Ok((handle, _)) => cx.update(|cx| cx.set_global(Open(handle))),
+            Err(error) => log::warn!("chat: no se pudo abrir la ventana aparte: {error}"),
+        })
+        .detach();
+    }
+
+    /// Cierra la ventana aparte; al salir, si no, SYON seguiría abierto solo con ella.
+    pub(crate) fn close(cx: &mut App) {
+        if let Some(handle) = cx.try_global::<Open>().map(|open| open.0) {
+            // Si ya estaba cerrada no hay nada que hacer.
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
     }
 }
 
