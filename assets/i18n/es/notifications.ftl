@@ -120,14 +120,11 @@ toast-report-saved-message = Se guardó { $name }.
 toast-report-failed-title = El reporte falló
 toast-report-failed-message = { $error }
 
-# Pantalla de notificaciones: el historial de avisos de la sesión.
+# Centro de notificaciones: el historial de avisos de la sesión.
 notifications-title = Notificaciones
-notifications-lead = Aquí quedan los avisos de esta sesión por si no llegaste a verlos. Se vacían al cerrar SYON.
-notifications-count = Avisos guardados: { $count }
 notifications-clear = Vaciar todas
 notifications-dismiss = Quitar
 notifications-empty-title = No hay notificaciones
-notifications-empty-lead = Cuando llegue un aviso (seguidores, suscripciones, canjes…) lo verás aquí aunque se haya cerrado solo.
 notifications-age-now = Ahora mismo
 notifications-age-minutes = Hace { $count } min
 notifications-age-hours = Hace { $count } h

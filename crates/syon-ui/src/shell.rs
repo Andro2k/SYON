@@ -37,13 +37,14 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants as _},
     h_flex,
     notification::{Notification, NotificationType},
+    popover::Popover,
     sidebar::{Sidebar, SidebarGroup, SidebarItem, SidebarMenuItem, SidebarToggleButton},
     status_bar::StatusBar,
     v_flex,
 };
 use gpui_kit::{
-    App, Context, Decorations, ElementId, Entity, IntoElement, ParentElement, Render, SharedString,
-    Styled, Subscription, Task, Window, div, prelude::*, px,
+    Anchor, App, Context, Decorations, ElementId, Entity, IntoElement, ParentElement, Render,
+    SharedString, Styled, Subscription, Task, Window, div, prelude::*, px,
 };
 use std::rc::Rc;
 use syon_app::UiSettings;
@@ -74,7 +75,6 @@ pub(crate) fn icon(destination: Destination) -> Icon {
         Destination::Music => IconName::Play,
         Destination::Voice => IconName::Mic,
         Destination::Widgets => IconName::LayoutDashboard,
-        Destination::Notifications => IconName::Bell,
         Destination::Logs => IconName::FileText,
         Destination::Reports => IconName::TriangleAlert,
         Destination::Settings => IconName::Settings,
@@ -454,7 +454,6 @@ impl Shell {
         // Ajustes es un elemento de menú igual a los de arriba, con el mismo aspecto, la misma alineación a la izquierda y
         // la misma columna de iconos al plegar; solo va en el pie.
         let settings = AnimatedMenu::new(vec![
-            self.item(Destination::Notifications, cx),
             self.item(Destination::Logs, cx),
             self.item(Destination::Reports, cx),
             self.item(Destination::Settings, cx),
@@ -471,6 +470,21 @@ impl Shell {
             // Sin `SidebarFooter`: ese componente dibuja su propio recuadro con relleno y resalte, y deja el icono
             // descentrado respecto a los de arriba. El `Sidebar` ya da al pie el mismo relleno que a los grupos.
             .footer(div().w_full().child(settings))
+    }
+
+    /// La campana: abre encima de la pantalla la ventanita con los avisos de la sesión.
+    fn notification_center(&self) -> Popover {
+        let panel = self.notifications.clone();
+        Popover::new("notification-center")
+            .anchor(Anchor::TopRight)
+            .trigger(
+                Button::new("notification-bell")
+                    .ghost()
+                    .small()
+                    .icon(IconName::Bell)
+                    .accessibility_label(t!("notifications-title")),
+            )
+            .content(move |_, _, _| panel.clone())
     }
 
     /// Barra de estado de arriba: botón de plegar, divisor y miga de pan (SYON, el grupo y la pantalla).
@@ -547,8 +561,9 @@ impl Shell {
                     .child(separator())
                     .child(div().text_color(foreground).child(destination.title())),
             )
-            // La esquina derecha queda para el aviso de una versión nueva.
+            // La esquina derecha queda para el aviso de una versión nueva y la campana.
             .right(self.update_button.clone())
+            .right(self.notification_center())
     }
 }
 
@@ -592,10 +607,6 @@ impl Render for Shell {
             Destination::Widgets => div()
                 .size_full()
                 .child(self.widgets.clone())
-                .into_any_element(),
-            Destination::Notifications => div()
-                .size_full()
-                .child(self.notifications.clone())
                 .into_any_element(),
             Destination::Logs => div()
                 .size_full()

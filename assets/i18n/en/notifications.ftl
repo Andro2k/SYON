@@ -120,14 +120,11 @@ toast-report-saved-message = { $name } was saved.
 toast-report-failed-title = The report failed
 toast-report-failed-message = { $error }
 
-# Notifications screen: the history of this session's alerts.
+# Notification center: the history of this session's alerts.
 notifications-title = Notifications
-notifications-lead = Here you will find this session's alerts in case you did not get to see them. They are cleared when you close SYON.
-notifications-count = Saved alerts: { $count }
 notifications-clear = Clear all
 notifications-dismiss = Remove
 notifications-empty-title = There are no notifications
-notifications-empty-lead = When an alert arrives (followers, subscriptions, redemptions…) you will see it here even if it closed by itself.
 notifications-age-now = Just now
 notifications-age-minutes = { $count } min ago
 notifications-age-hours = { $count } h ago
