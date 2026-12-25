@@ -22,6 +22,7 @@ syon-overlay-http.workspace = true
 syon-tts-edge.workspace = true
 syon-tts-supertonic.workspace = true
 syon-tts-windows.workspace = true
+syon-media-windows.workspace = true
 syon-tts-rodio.workspace = true
 syon-webhook-reqwest.workspace = true
 syon-assets-http.workspace = true

@@ -43,6 +43,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Música (0.11.2): controles multimedia de Windows y salida de audio elegible, a petición del autor | Cerrado ([WT-0.11.2_06](walkthroughs/WT-0.11.2_06.md)): falta probarlo en Windows | `syon-media-windows` (nuevo), `syon-app`, adaptadores de audio, `syon-engine`, `syon-ui` (`voice.rs`, `music.rs`), ADR-0059, WT-0.11.2_06 | Claude-C |
 | Interfaz (0.11.2): alinear avisos y notificaciones y mejorar las confirmaciones, a petición del autor | Cerrado ([WT-0.11.2_05](walkthroughs/WT-0.11.2_05.md)): falta compilarlo y probarlo | `syon-ui` (`shell.rs`, `confirm.rs`, diálogos de confirmación, `notifications.rs`), WT-0.11.2_05 | Claude-B |
 | Interfaz (0.11.2): notificaciones en una ventanita, a petición del autor | Cerrado ([WT-0.11.2_04](walkthroughs/WT-0.11.2_04.md)): falta compilarlo y probarlo | `syon-ui` (`shell.rs`, `router.rs`, `notifications.rs`, `welcome.rs`), `notifications.ftl`, `nav.ftl`, WT-0.11.2_04 | Claude-B |
 | Interfaz (0.11.2): organizar la pantalla de Ajustes, a petición del autor | Cerrado ([WT-0.11.2_03](walkthroughs/WT-0.11.2_03.md)): falta compilarlo y probarlo | `syon-ui` (`settings.rs`, `overlay_server.rs`, `appearance.rs`), `settings.ftl`, WT-0.11.2_03 | Claude-B |
@@ -53,7 +54,6 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 | Distribución (F10): preparar la versión 0.11.1 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.1_01](walkthroughs/WT-0.11.1_01.md)): falta la CI del PR y publicar el borrador (lo hace el autor) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.1.md`, WT-0.11.1_01 | Claude-B |
 | Interfaz (F10): reorganizar los controles de la pantalla de Voz antes de la 0.11.1, a petición del autor | Cerrado ([WT-0.11.0_06](walkthroughs/WT-0.11.0_06.md)): `syon-ui` sin compilar | `crates/syon-ui/src/views/{voice,voice_options,controls}.rs`, `assets/i18n/{es,en}/voice.ftl`, WT-0.11.0_06 | Claude-B |
 | Interfaz (F10): copiar el overlay de Recompensas y editar desde la interfaz las opciones de voz, los límites de música y el servidor de overlays, a petición del autor | Cerrado ([WT-0.11.0_05](walkthroughs/WT-0.11.0_05.md)): `syon-ui` sin compilar | `syon-ui`, `syon-engine`, `syon-app` (cola de música), `syon-tts-rodio`, `assets/i18n/`, `docs/` | Claude-C |
-| Documentación (F10): cerrar la fase tras la prueba de actualización y anotar la publicación pendiente, a petición del autor | Cerrado ([WT-0.11.0_04](walkthroughs/WT-0.11.0_04.md)) | `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.11.0_04 | Claude-C |
 
 ## Pendientes por tomar
 

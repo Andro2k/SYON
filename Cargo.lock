@@ -8164,6 +8164,7 @@ dependencies = [
  "syon-assets-http",
  "syon-domain",
  "syon-import-minikick",
+ "syon-media-windows",
  "syon-music-rodio",
  "syon-music-youtube",
  "syon-overlay-http",
@@ -8191,6 +8192,15 @@ dependencies = [
  "serde_json",
  "syon-app",
  "syon-domain",
+]
+
+[[package]]
+name = "syon-media-windows"
+version = "0.11.2"
+dependencies = [
+ "log",
+ "syon-app",
+ "windows 0.62.2",
 ]
 
 [[package]]

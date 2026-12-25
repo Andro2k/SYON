@@ -23,6 +23,7 @@ mod event_sink;
 mod gif;
 mod image_store;
 mod import;
+mod media;
 mod music;
 mod music_player;
 mod music_source;
@@ -74,6 +75,7 @@ pub use import::{
     ImportCategory, ImportIssue, ImportIssueKind, ImportOptions, ImportOutcome, ImportPlan,
     LeftOut, LeftOutKind, Tally, apply_import, preview_import, roles_from_minimum,
 };
+pub use media::{MediaCommand, MediaSession};
 pub use music::{
     EnqueueError, HISTORY_LIMIT, HistoryEntry, MAX_QUERY_CHARS, MusicLimits, MusicQuery,
     MusicQueue, PlayOutcome, QueryError, QueueEntry, RepeatMode, Requester, Track, VIDEO_ID_LEN,

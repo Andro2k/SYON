@@ -59,6 +59,7 @@ crates/
   syon-tts-rodio/       adaptador de reproducción: suena el WAV de la voz con rodio
   syon-music-youtube/   adaptador de la fuente de música: cliente propio de YouTube
   syon-music-rodio/     adaptador de reproducción de la música con rodio y symphonia
+  syon-media-windows/   adaptador de los controles multimedia de Windows (ADR-0059)
   syon-overlay-http/    adaptador del servidor local de overlays: páginas, medios y WebSocket en 127.0.0.1 (Axum sobre Hyper)
   syon-webhook-reqwest/ adaptador de los webhooks salientes: da formato a la carga (genérica o de Discord), la firma con HMAC-SHA256 y la envía con reqwest
   syon-update-github/   adaptador de actualizaciones: pregunta a GitHub Releases por la última versión publicada
