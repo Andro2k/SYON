@@ -3,6 +3,7 @@
 
 use gpui_kit::MouseButton;
 use gpui_kit::assets::IconName;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme, Icon, StyledExt,
     grid_layout::{GridItem, GridLayoutState, grid_drag_handle},
@@ -66,13 +67,18 @@ pub(crate) fn panel(
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .flex_1()
                         .min_h(px(0.0))
-                        .overflow_y_scroll()
-                        .p_3()
                         .rounded(theme.radius)
                         .border_1()
                         .border_color(theme.border)
                         .bg(theme.background)
-                        .child(content),
+                        .child(
+                            div()
+                                .size_full()
+                                .p_3()
+                                .child(content)
+                                .overflow_y_scrollbar()
+                                .id(SharedString::from(format!("{id}-scroll"))),
+                        ),
                 ),
         )
 }

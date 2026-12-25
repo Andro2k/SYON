@@ -2,17 +2,21 @@
 //!
 //! Se abre desde su portada en Música y se redibuja con el estado; si la playlist se borra, se cierra.
 
+use crate::confirm;
 use crate::i18n::t;
 use crate::press::pressable;
+use crate::scroll::bounded;
 use crate::views::music::{clock, cover};
 use crate::{
     bridge::EngineBridge,
     models::{MusicFeedback, PlaylistContents, UiState},
 };
+use gpui_kit::ScrollHandle;
 use gpui_kit::assets::IconName as CatalogIcon;
+use gpui_kit::component::Icon;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
-    button::{Button, ButtonVariant, ButtonVariants as _},
+    button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
     v_flex,
@@ -32,6 +36,7 @@ pub(super) struct PlaylistDialog {
     add_track: Entity<InputState>,
     /// El aviso que ya había al abrir: solo se muestran los posteriores.
     old_feedback: Option<MusicFeedback>,
+    scroll: ScrollHandle,
     launch_error: Option<String>,
     closed: bool,
     _subscriptions: [Subscription; 2],
@@ -71,6 +76,7 @@ impl PlaylistDialog {
         ];
         let old_feedback = state.read(cx).music_library.feedback().cloned();
         Self {
+            scroll: ScrollHandle::new(),
             state,
             bridge,
             name,
@@ -103,14 +109,12 @@ impl PlaylistDialog {
 
     fn confirm_delete(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.entity();
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, cx| {
             let (view, name_to_delete) = (view.clone(), name.clone());
-            alert
+            confirm::destructive(alert, Icon::new(CatalogIcon::Trash), cx)
                 .title(t!("music-delete-title", name = name.as_str()))
                 .description(t!("music-delete-description"))
-                .confirm()
                 .ok_text(t!("music-delete"))
-                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(t!("music-cancel"))
                 .on_ok(move |_, _, cx| {
                     view.update(cx, |this, cx| {
@@ -194,15 +198,11 @@ impl PlaylistDialog {
                     .child(t!("music-playlist-empty")),
             );
         }
-        let mut rows = v_flex()
-            .id("playlist-tracks")
-            .gap_2()
-            .max_h(px(420.0))
-            .overflow_y_scroll();
+        let mut rows = v_flex().gap_2();
         for (index, track) in open.tracks.iter().enumerate() {
             rows = rows.child(self.track_row(&open.name, index, track, cx));
         }
-        detail.child(rows)
+        detail.child(bounded("playlist-tracks", 420.0, &self.scroll, rows))
     }
 
     fn track_row(

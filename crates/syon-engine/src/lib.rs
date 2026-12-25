@@ -72,6 +72,7 @@ pub use platforms::{
 pub use reports::{ReportDraft, Reports};
 pub use rewards::{LogOverlay, RewardObserver, RewardOutcome, RewardService};
 pub use subscriber::SubscriberStats;
+pub use syon_tts_rodio::output_device_names as audio_output_devices;
 pub use timers::TimerStatus;
 pub use tts::TtsHandle;
 pub use updates::Updates;

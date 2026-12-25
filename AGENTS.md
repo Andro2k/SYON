@@ -7,6 +7,20 @@ y overlays. Reconstruye MiniKick con paridad funcional.
 Workspace de Cargo, edición 2024, resolver 3. Las reglas de este archivo valen
 para cualquier persona o herramienta que cambie el repositorio.
 
+## Atajos para IAs
+
+Léelos antes de explorar: evitan repetir en cada encargo lo que ya se sabe.
+
+- **Entorno.** `bash scripts/entorno-ia.sh && . "$HOME/.syon-entorno/env.sh"` deja Rust y las bibliotecas listos en
+  Ubuntu. No busques otra forma de instalarlos.
+- **Recursos limitados.** Las pruebas pesadas las ejecuta el autor: el workspace entero y las de `syon-engine`,
+  `syon-ui`, `syon` y `syon-tts-supertonic`. En esos crates basta `clippy --all-targets`, que compila sus pruebas.
+  Anótalas como «no ejecutadas» y no esperes por ellas.
+- **Rama.** Si el autor nombra una rama de trabajo, esa es la base de todo hasta que la cierre, aunque ya la haya
+  mezclado en otra. Si no nombra ninguna, `origin/master`.
+- **Fallos que solo se ven en la aplicación.** Pide las líneas de Registros (`~/.SYON/logs/syon.log`) antes de
+  suponer la causa. Si el fallo no deja rastro, añádelo.
+
 ## Dónde está cada cosa
 
 - [Guía de desarrollo](docs/desarrollo.md): entorno, herramientas, pruebas y despliegue.
@@ -19,6 +33,7 @@ para cualquier persona o herramienta que cambie el repositorio.
 - [Recursos](assets/README.md): textos, iconos, fuentes y temas de la aplicación.
 - [Estado actual y traspaso](docs/estado.md): en qué paso está el trabajo, qué sigue y cómo
   recrear el entorno.
+- [Detalle de las fases](docs/fases.md): qué se hizo en cada fase; `docs/estado.md` solo lleva el resumen.
 - [Pendientes hechos](docs/pendientes-hechos.md): historial de los pendientes cerrados; la tabla de
   `docs/estado.md` solo lleva los abiertos.
 - [Frentes hechos](docs/frentes-hechos.md): historial de los frentes cerrados; la tabla de «Frentes de trabajo» de
@@ -44,6 +59,7 @@ crates/
   syon-tts-rodio/       adaptador de reproducción: suena el WAV de la voz con rodio
   syon-music-youtube/   adaptador de la fuente de música: cliente propio de YouTube
   syon-music-rodio/     adaptador de reproducción de la música con rodio y symphonia
+  syon-media-windows/   adaptador de los controles multimedia de Windows (ADR-0059)
   syon-overlay-http/    adaptador del servidor local de overlays: páginas, medios y WebSocket en 127.0.0.1 (Axum sobre Hyper)
   syon-webhook-reqwest/ adaptador de los webhooks salientes: da formato a la carga (genérica o de Discord), la firma con HMAC-SHA256 y la envía con reqwest
   syon-update-github/   adaptador de actualizaciones: pregunta a GitHub Releases por la última versión publicada
@@ -78,8 +94,8 @@ de cada crate están en `xtask/src/arch_check.rs`; un crate nuevo cuyo nombre no
 
 ## Reglas
 
-- **Diseño antes que código.** Cada fase empieza con un documento en `docs/designs/`.
-  Una decisión duradera o una dependencia nueva lleva su ADR.
+- **Diseño antes que código.** Una función grande o un cambio de formato de datos empieza con un documento en
+  `docs/designs/`; un arreglo pequeño no lo necesita. Una decisión duradera o una dependencia nueva lleva su ADR.
 - **Inversión de dependencias.** La lógica conoce traits, no implementaciones. Cambiar
   una librería con errores toca un único adaptador.
 - **Separación de responsabilidades.** Datos, lógica y presentación en capas distintas;
@@ -105,6 +121,22 @@ de cada crate están en `xtask/src/arch_check.rs`; un crate nuevo cuyo nombre no
   una sola prueba, para no afectar a las demás.
 - **Código generado.** Se regenera, no se edita a mano.
 
+## Después de la primera versión
+
+SYON ya tiene usuarios (primera release publicada: 0.11.1), con datos que conservar.
+
+- **Los datos del usuario no se rompen.** Un cambio en `settings.toml`, las credenciales, los webhooks o las bases
+  SQLite lee lo que escribieron las versiones publicadas, lo migra y trae una prueba con datos antiguos.
+- **`master` es lo publicable.** Una versión o unas notas nuevas en `master` disparan `release.yml`. Una IA solo
+  cambia la versión o crea las notas de una versión cuando el autor lo pide.
+- **Versiones.** `0.11.x` para correcciones; `0.12.0` (la siguiente menor) para funciones nuevas o cambios de formato.
+  La etiqueta de una release publicada no se mueve ni se reutiliza.
+- **Notas para el usuario.** Todo cambio visible se anota en el mismo conjunto de parches, en el archivo de
+  `docs/releases/` de la versión que se está preparando. Si aún no existe, la línea propuesta va en el walkthrough.
+- **Correcciones urgentes.** Primero una prueba que reproduzca el fallo y después el arreglo mínimo, sin mezclar
+  refactors.
+- **Walkthroughs.** `<versión>` es la versión en la que saldrá el cambio; si solo es documentación, la última publicada.
+
 ## Estilo de código
 
 - Identificadores en inglés; documentación, comentarios y mensajes de log y de error
@@ -126,7 +158,7 @@ crate cambiado (si el cambio no toca código, basta `docs-check`):
 ```text
 cargo fmt --all --check
 cargo clippy -p <crate> --all-targets --locked -- -D warnings
-cargo test -p <crate> --locked
+cargo test -p <crate> --locked          # no en los crates pesados (ver «Atajos para IAs»)
 cargo xtask docs-check
 cargo xtask arch-check
 ```
@@ -143,7 +175,7 @@ Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `carg
 
 ## Flujo de trabajo y entregas
 
-1. Antes de empezar, `git pull` en la rama activa.
+1. Antes de empezar, `git pull --ff-only` en la rama de trabajo.
 2. Los cambios se entregan como archivos `.patch` de `git format-patch`, numerados
    `0001-<slug>.patch`, `0002-<slug>.patch`, listos para `git am 00##.patch`.
 3. Autor de cada commit: `Andro2k <kirito100crack@gmail.com>`. Los trailers van al final del mensaje:
@@ -178,7 +210,7 @@ Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `carg
    `<IA>-sin-etiqueta` y dilo en la primera línea de tu mensaje. La etiqueta va en la columna de responsable
    de las dos tablas de `docs/estado.md`, en el trailer `Agente:` de cada commit y en la firma del
    walkthrough. Las personas firman con su nombre.
-9. Antes de empezar, con `origin/master` al día, busca tu tarea en `docs/estado.md`. Si otra etiqueta la
+9. Antes de empezar, con la rama de trabajo al día, busca tu tarea en `docs/estado.md`. Si otra etiqueta la
    tiene «En curso» o «Pausado», o un frente ajeno toca los mismos archivos, no empieces y dilo en la primera
    línea de tu mensaje: lo resuelve el autor. Si no te dieron una tarea concreta, toma el primer pendiente
    «Libre» de «Pendientes por tomar». Tu primer parche toca solo `docs/estado.md`: tu fila en «Frentes de

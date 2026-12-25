@@ -17,6 +17,7 @@ use crate::{
         settings::{save, ui_of},
     },
 };
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, IconName, Sizable as _, StyledExt as _, ThemeRegistry,
     button::{Button, ButtonVariants as _},
@@ -665,7 +666,7 @@ impl Render for WelcomeView {
                     .id("welcome-body")
                     .flex_1()
                     .min_h(px(0.0))
-                    .overflow_y_scroll()
+                    .overflow_y_scrollbar()
                     .px_6()
                     .py_4()
                     .child(body),
@@ -763,10 +764,7 @@ mod tests {
                 "{screen:?} se repite entre los objetivos"
             );
             assert!(
-                !matches!(
-                    screen,
-                    Destination::Notifications | Destination::Settings | Destination::Logs
-                ),
+                !matches!(screen, Destination::Settings | Destination::Logs),
                 "{screen:?} no es un objetivo de bienvenida"
             );
         }

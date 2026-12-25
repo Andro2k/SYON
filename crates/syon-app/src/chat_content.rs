@@ -57,6 +57,61 @@ pub fn split_message(text: &str, emotes: &[ChatEmote]) -> Vec<ChatSegment> {
     segments
 }
 
+/// Un enlace dentro de una palabra del chat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChatLink {
+    /// Byte de la palabra donde empieza el texto del enlace.
+    pub start: usize,
+    /// Byte de la palabra donde termina.
+    pub end: usize,
+    /// La dirección que se abre; siempre `http://` o `https://`.
+    pub url: String,
+}
+
+/// Busca un enlace en `word`, una palabra sin espacios. Solo cuenta lo que empieza por `http://`, `https://` o
+/// `www.`; la puntuación que lo rodea queda fuera. Se descarta lo que lleve usuario antes del dominio
+/// (`https://twitch.tv@otro.example`), que sirve para aparentar otro destino.
+#[must_use]
+pub fn find_link(word: &str) -> Option<ChatLink> {
+    let start = word.len()
+        - word
+            .trim_start_matches(['(', '[', '{', '<', '"', '\'', '¿', '¡', '«', '“'])
+            .len();
+    let mut text = word.get(start..)?;
+    while let Some(last) = text.chars().last() {
+        let closes_own = last == ')' && text.matches('(').count() >= text.matches(')').count();
+        if closes_own || !".,;:!?)]}>\"'»”".contains(last) {
+            break;
+        }
+        text = text.get(..text.len() - last.len_utf8())?;
+    }
+    let lower = text.to_ascii_lowercase();
+    let (scheme, skip) = if lower.starts_with("https://") {
+        ("", "https://".len())
+    } else if lower.starts_with("http://") {
+        ("", "http://".len())
+    } else if lower.starts_with("www.") {
+        ("https://", 0)
+    } else {
+        return None;
+    };
+    let host = lower.get(skip..)?.split(['/', '?', '#']).next()?;
+    let valid = host.contains('.')
+        && !host.starts_with('.')
+        && !host.ends_with('.')
+        && host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-.:".contains(&b));
+    if !valid || text.chars().any(char::is_control) {
+        return None;
+    }
+    Some(ChatLink {
+        start,
+        end: start + text.len(),
+        url: format!("{scheme}{text}"),
+    })
+}
+
 /// URL de la imagen de un emote en el CDN fijo de su plataforma. Solo se arma con un identificador de letras,
 /// cifras, guion y guion bajo: nada que escriba un espectador pasa a ser una URL.
 #[must_use]
@@ -76,6 +131,29 @@ pub fn emote_image_url(platform: Platform, id: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn los_enlaces_se_reconocen_sin_la_puntuacion_que_los_rodea() {
+        let url = |word: &str| super::find_link(word).map(|link| link.url);
+        assert_eq!(
+            url("(https://a.example/x)."),
+            Some("https://a.example/x".into())
+        );
+        assert_eq!(url("www.a.example,"), Some("https://www.a.example".into()));
+        assert_eq!(
+            url("https://a.example/Rust_(juego)"),
+            Some("https://a.example/Rust_(juego)".into())
+        );
+        for word in [
+            "hola",
+            "https://",
+            "https://localhost",
+            "file:///C:/x",
+            "https://a.example@b.example",
+        ] {
+            assert_eq!(url(word), None, "{word}");
+        }
+    }
+
     use super::*;
 
     fn emote(id: &str, text: &str, start: usize, end: usize) -> ChatEmote {

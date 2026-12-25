@@ -8,6 +8,7 @@ license.workspace = true
 description = "Adaptador de reproducción de SYON: suena un WAV con rodio"
 
 [dependencies]
+log.workspace = true
 syon-app.workspace = true
 rodio.workspace = true
 tokio.workspace = true

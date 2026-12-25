@@ -565,6 +565,7 @@ struct SupertonicSection {
 #[serde(default)]
 struct AudioSection {
     volume: f64,
+    output_device: String,
 }
 
 impl Default for TtsSection {
@@ -662,6 +663,7 @@ impl From<&TtsAudioSettings> for AudioSection {
     fn from(settings: &TtsAudioSettings) -> Self {
         Self {
             volume: f32_to_f64(settings.volume),
+            output_device: settings.output_device.clone(),
         }
     }
 }
@@ -755,7 +757,10 @@ impl TryFrom<TtsSection> for TtsSettings {
                 speed: supertonic_speed,
                 steps: section.supertonic.steps,
             },
-            audio: TtsAudioSettings { volume },
+            audio: TtsAudioSettings {
+                volume,
+                output_device: section.audio.output_device,
+            },
             engine,
             windows,
             edge,

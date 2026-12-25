@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 2026-12-23. Se actualiza en el mismo parche que completa un paso del
+Última actualización: 2026-12-24. Se actualiza en el mismo parche que completa un paso del
 plan (regla 7 de [AGENTS.md](../AGENTS.md)), para que cualquier persona o IA pueda retomar
 el trabajo sin depender de una conversación.
 
@@ -8,22 +8,24 @@ el trabajo sin depender de una conversación.
 
 Estados: **Cerrada** (terminada; lo que quede por comprobar va como pendiente `P#`), **En curso**,
 **En diseño** y **Pendiente**. El detalle de cada pendiente (`P#`) está en
-[«Pendientes por tomar»](#pendientes-por-tomar) y el de cada cambio, en su walkthrough.
+[«Pendientes por tomar»](#pendientes-por-tomar) el detalle de cada fase, en [fases.md](fases.md) y el de cada cambio, en su walkthrough.
 
-| Fase | Estado | Qué está hecho | Qué falta |
-| --- | --- | --- | --- |
-| F0 · Base del repo | Cerrada | Workspace de Cargo, CI en Linux y Windows, `rustfmt`, `clippy`, `deny.toml`, `docs-check` ([WT-0.1.0_02](walkthroughs/WT-0.1.0_02.md)) | Nada |
-| F1 · Núcleo | Cerrada | `syon-domain`, `syon-app`, bus de eventos, rutas y registro del engine, `syon-storage-toml`, `arch-check`; `Engine::start` aparta un `settings.toml` inválido ([ADR-0010](adr/0010-arranque-del-engine.md)); todo cuelga de `~/.SYON` ([ADR-0020](adr/0020-carpeta-personal-punto-syon.md)) ([diseño 001](designs/001-nucleo-dominio-eventos.md), [WT-0.2.0_01](walkthroughs/WT-0.2.0_01.md)) | Nada |
-| F2 · Plataformas | Cerrada | `syon-platform-kick`, `syon-platform-twitch`, OAuth (`syon login`), `syon run`, `syon-storage-credentials` ([diseño 002](designs/002-plataformas-kick-twitch.md), [diseño 003](designs/003-arranque-de-plataformas-y-binario.md), [WT-0.3.0_01](walkthroughs/WT-0.3.0_01.md)); contrastada en vivo el 2026-11-28 y 29: sesión, chat, envío, canjes, seguidores e inicio de sesión desde cero | Nada |
-| F3 · Chat y comandos | Cerrada | Chat unificado y envío ([diseño 004](designs/004-chat-unificado-y-envio.md)), comandos, filtros y antispam ([diseño 005](designs/005-comandos-filtros-antispam.md), [WT-0.4.0_01](walkthroughs/WT-0.4.0_01.md), [WT-0.4.1_01](walkthroughs/WT-0.4.1_01.md)) e identidad propia de Kick ([diseño 007](designs/007-identidad-propia-de-kick.md), [WT-0.4.2_04](walkthroughs/WT-0.4.2_04.md)); contrastada en vivo el 2026-11-28; revisión cruzada hecha (P2, [WT-0.4.2_07](walkthroughs/WT-0.4.2_07.md) y [WT-0.4.2_09](walkthroughs/WT-0.4.2_09.md)) | Nada para el cierre; el filtro del chat por plataforma y renovar la identidad de Kick al cambiar de cuenta (P11) se siguen en F9 |
-| F4 · TTS | Cerrada | `syon-tts-supertonic` (Supertonic-3 local dentro del proceso, español nativo; sustituyó a Kokoro, [ADR-0030](adr/0030-supertonic-3-sustituye-a-kokoro.md) y [diseño 012](designs/012-tts-supertonic-3.md)), `syon-tts-rodio` ([ADR-0022](adr/0022-reproduccion-de-audio-con-rodio.md)), cola y trabajador, `syon tts`, `read_own_messages`, emotes sin leer y ajustes de límite, hilos y frases ([WT-0.6.0_13](walkthroughs/WT-0.6.0_13.md)); voz 5 por defecto, elegida por el autor; el autor la dio por cerrada el 2026-12-06 tras comprobarla | Nada: el autor comprobó el 2026-12-06 que la voz se oye y funciona, `read_own_messages` incluido (P57); el paquete de Windows (P41) y la licencia OpenRAIL-M (P50) están cerrados |
-| F5 · Recompensas | Cerrada | `syon-storage-sqlite` (`rewards.sqlite3`, [ADR-0023](adr/0023-almacen-sqlite-para-recompensas.md) y [ADR-0024](adr/0024-biblioteca-sqlite-para-recompensas.md)), `RewardService`, `syon rewards list\|add\|edit\|remove\|available`, `/rewards available` y `#N` en la TUI ([ADR-0034](adr/0034-listado-de-recompensas-de-las-plataformas.md)), aviso del canje en `syon run` ([diseño 008](designs/008-recompensas.md)) | Nada para el cierre |
-| F6 · Overlays | Cerrada | `syon-overlay-http` (Axum, 14 páginas, WebSocket, `widgets.sqlite3`, `syon overlay`) ([diseño 009](designs/009-servidor-de-overlays.md), [WT-0.6.0_05](walkthroughs/WT-0.6.0_05.md)); contrastada en OBS el 2026-12-04 (P51) | Nada; el avatar del shoutout queda fuera por decisión del autor (P52) |
-| F7 · Música | Cerrada | `syon-music-youtube` (cliente propio de YouTube, sin `yt-dlp`, con el reproductor incrustado y un motor de JavaScript como Sonora, [ADR-0037](adr/0037-motor-de-javascript-para-el-reproductor-incrustado.md)), `syon-music-rodio`, `MusicService` con cola, comandos del chat, playlists, ducking, `syon music` y la página `music` del overlay ([diseño 011](designs/011-musica-y-playlists.md), [ADR-0029](adr/0029-cliente-propio-de-youtube-para-la-musica.md), [ADR-0031](adr/0031-reproduccion-de-musica-con-rodio-y-symphonia.md), [WT-0.7.0_09](walkthroughs/WT-0.7.0_09.md)); el cliente prueba otros perfiles de YouTube y dice el motivo real ([WT-0.7.0_10](walkthroughs/WT-0.7.0_10.md) y [WT-0.7.0_11](walkthroughs/WT-0.7.0_11.md)) | Nada; P97 solo si vuelve a fallar YouTube |
-| F8 · Webhooks salientes | Cerrada | [Diseño 014](designs/014-webhooks-salientes.md) aceptado por el autor el 2026-12-05 con D1 a D7 tal como se recomendaban (P53, [WT-0.8.0_01](walkthroughs/WT-0.8.0_01.md)); plan ejecutado en P54 ([WT-0.8.0_03](walkthroughs/WT-0.8.0_03.md)): `syon-webhook-reqwest`, `webhooks.toml` en `syon-storage-credentials`, el consumidor `webhooks` del engine con cola, carriles y reintentos, `syon webhooks` y `/webhooks` ([ADR-0035](adr/0035-webhooks-salientes-con-hmac-y-reqwest.md)) | Nada: el autor confirmó el 2026-12-13 que funcionan y registran todos los eventos |
-| F9 · Interfaz | Cerrada | [Diseño 016](designs/016-interfaz-gpui-kit.md) y [ADR-0036](adr/0036-gpui-kit-para-la-interfaz.md) aceptados por el autor el 2026-12-06 con D1 a D9 según la recomendación (P61); la elección es GPUI directo ([ADR-0005](adr/0005-ui-gpui-directo.md)) a través de GPUI Kit, con el spike superado por el autor en Windows y Linux (P72, [WT-0.10.1_29](walkthroughs/WT-0.10.1_29.md)); cerrada el 2026-12-20 ([WT-0.10.1_37](walkthroughs/WT-0.10.1_37.md)): el autor confirmó que cada pantalla funciona contra el engine real en Ubuntu | Nada |
-| F10 · Distribución | Cerrada | [Diseño 020](designs/020-distribucion.md) y [ADR-0050](adr/0050-instalador-inno-setup-y-actualizador-propio.md), aceptados; instalación y actualización de 0.10.1 a 0.11.0 probadas en Windows por el autor el 2026-12-21 (P121, [WT-0.11.0_04](walkthroughs/WT-0.11.0_04.md)); los términos de las plataformas no bloquean la publicación (decisión del autor, 2026-12-21) | Publicar la release de 0.11.0 (P141); Twitch sin secreto (P116) queda para más adelante por decisión del autor |
-| Transversal | Cerrada | TUI de `syon run` ([diseño 013](designs/013-cli-tui-interactiva.md), [ADR-0032](adr/0032-tui-interactiva-con-ratatui-y-crossterm.md)), `cargo xtask verify` ([diseño 015](designs/015-verificacion-y-limpieza-del-prototipo.md), [WT-0.8.0_02](walkthroughs/WT-0.8.0_02.md)), registro `syon.log` ([ADR-0006](adr/0006-registro-de-diagnostico.md)) y licencia GPL-3.0-or-later ([ADR-0033](adr/0033-licencia-gpl-3-0-or-later.md)) | Nada |
+| Fase | Estado | Qué falta |
+| --- | --- | --- |
+| F0 · Base del repo | Cerrada | Nada |
+| F1 · Núcleo | Cerrada | Nada |
+| F2 · Plataformas | Cerrada | Nada |
+| F3 · Chat y comandos | Cerrada | Nada para el cierre; el filtro del chat por plataforma y renovar la identidad de Kick al cambiar de cuenta (P11) se siguen en F9 |
+| F4 · TTS | Cerrada | Nada: el autor comprobó el 2026-12-06 que la voz se oye y funciona, `read_own_messages` incluido (P57); el paquete de Windows (P41) y la licencia OpenRAIL-M (P50) están cerrados |
+| F5 · Recompensas | Cerrada | Nada para el cierre |
+| F6 · Overlays | Cerrada | Nada; el avatar del shoutout queda fuera por decisión del autor (P52) |
+| F7 · Música | Cerrada | Nada; P97 solo si vuelve a fallar YouTube |
+| F8 · Webhooks salientes | Cerrada | Nada: el autor confirmó el 2026-12-13 que funcionan y registran todos los eventos |
+| F9 · Interfaz | Cerrada | Nada |
+| F10 · Distribución | Cerrada | Nada; Twitch sin secreto (P116) queda para más adelante |
+| Transversal | Cerrada | Nada |
+
+Qué se hizo en cada fase, con sus diseños, ADR y walkthroughs: [fases.md](fases.md).
 
 ## Frentes de trabajo
 
@@ -41,16 +43,16 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Distribución (F10): preparar la versión 0.11.2 (notas del release y copia de ajustes como `.bak`), a petición del autor | Cerrado ([WT-0.11.2_07](walkthroughs/WT-0.11.2_07.md)): falta la CI del PR, mezclar en `master` y publicar el borrador | `syon-engine` (`import.rs`), `syon` (`cli.rs`), diseño 030, `v0.11.2.md`, WT-0.11.2_07 | Claude-C |
+| Música (0.11.2): controles multimedia de Windows y salida de audio elegible, a petición del autor | Cerrado ([WT-0.11.2_06](walkthroughs/WT-0.11.2_06.md)): falta probarlo en Windows | `syon-media-windows` (nuevo), `syon-app`, adaptadores de audio, `syon-engine`, `syon-ui` (`voice.rs`, `music.rs`), ADR-0059, WT-0.11.2_06 | Claude-C |
+| Interfaz (0.11.2): alinear avisos y notificaciones y mejorar las confirmaciones, a petición del autor | Cerrado ([WT-0.11.2_05](walkthroughs/WT-0.11.2_05.md)): falta compilarlo y probarlo | `syon-ui` (`shell.rs`, `confirm.rs`, diálogos de confirmación, `notifications.rs`), WT-0.11.2_05 | Claude-B |
+| Interfaz (0.11.2): notificaciones en una ventanita, a petición del autor | Cerrado ([WT-0.11.2_04](walkthroughs/WT-0.11.2_04.md)): falta compilarlo y probarlo | `syon-ui` (`shell.rs`, `router.rs`, `notifications.rs`, `welcome.rs`), `notifications.ftl`, `nav.ftl`, WT-0.11.2_04 | Claude-B |
+| Interfaz (0.11.2): organizar la pantalla de Ajustes, a petición del autor | Cerrado ([WT-0.11.2_03](walkthroughs/WT-0.11.2_03.md)): falta compilarlo y probarlo | `syon-ui` (`settings.rs`, `overlay_server.rs`, `appearance.rs`), `settings.ftl`, WT-0.11.2_03 | Claude-B |
+| Interfaz (0.11.2): avatares que no salen y atajos para las IAs, a petición del autor | Cerrado ([WT-0.11.2_02](walkthroughs/WT-0.11.2_02.md)): el autor confirma que las fotos ya se ven | avatares (`syon-app`, `syon-engine`, adaptadores), `scripts/`, `AGENTS.md`, guías, WT-0.11.2_02 | Claude-C |
+| Interfaz (0.11.2): desplazamiento sin rueda, ventana aparte del chat, enlaces y avatares, a petición del autor | Cerrado ([WT-0.11.2_01](walkthroughs/WT-0.11.2_01.md)): falta probarlo en Windows | `syon-ui`, `syon-app` (`find_link`, tope de avatar), `chat.ftl`, ADR-0043, WT-0.11.2_01 | Claude-C |
+| Documentación: reglas de `AGENTS.md` para después de la primera versión y cierre de P141, a petición del autor | Cerrado ([WT-0.11.1_03](walkthroughs/WT-0.11.1_03.md)) | `AGENTS.md`, `docs/estado.md`, `docs/fases.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.11.1_03 | Claude-D |
+| Documentación: aligerar `docs/estado.md` para leerlo mejor (p. ej. en Obsidian), a petición del autor | Cerrado ([WT-0.11.1_02](walkthroughs/WT-0.11.1_02.md)) | `docs/estado.md`, `docs/fases.md`, `AGENTS.md`, `docs/frentes-hechos.md`, WT-0.11.1_02 | Claude-D |
 | Distribución (F10): preparar la versión 0.11.1 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.1_01](walkthroughs/WT-0.11.1_01.md)): falta la CI del PR y publicar el borrador (lo hace el autor) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.1.md`, WT-0.11.1_01 | Claude-B |
-| Interfaz (F10): reorganizar los controles de la pantalla de Voz antes de la 0.11.1, a petición del autor | Cerrado ([WT-0.11.0_06](walkthroughs/WT-0.11.0_06.md)): `syon-ui` sin compilar | `crates/syon-ui/src/views/{voice,voice_options,controls}.rs`, `assets/i18n/{es,en}/voice.ftl`, WT-0.11.0_06 | Claude-B |
-| Interfaz (F10): copiar el overlay de Recompensas y editar desde la interfaz las opciones de voz, los límites de música y el servidor de overlays, a petición del autor | Cerrado ([WT-0.11.0_05](walkthroughs/WT-0.11.0_05.md)): `syon-ui` sin compilar | `syon-ui`, `syon-engine`, `syon-app` (cola de música), `syon-tts-rodio`, `assets/i18n/`, `docs/` | Claude-C |
-| Documentación (F10): cerrar la fase tras la prueba de actualización y anotar la publicación pendiente, a petición del autor | Cerrado ([WT-0.11.0_04](walkthroughs/WT-0.11.0_04.md)) | `docs/estado.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.11.0_04 | Claude-C |
-| Interfaz (F10): idioma en la bienvenida, tarjetas del paso 3 alineadas, novedades de «Acerca de» en un diálogo y sin aviso de música al abrir, a petición del autor | Cerrado ([WT-0.11.0_03](walkthroughs/WT-0.11.0_03.md)) | `crates/syon-ui` (`bridge.rs`, `models.rs`, `views/welcome.rs`, `views/settings.rs`), `assets/i18n/`, `docs/releases/v0.11.0.md` | Claude-C |
-| Documentación (F10): registrar que los términos de las plataformas no bloquean la publicación, a petición del autor | Cerrado ([WT-0.11.0_02](walkthroughs/WT-0.11.0_02.md)) | `docs/estado.md`, `docs/frentes-hechos.md`, `docs/adr/0018-credenciales-de-aplicacion-incrustadas.md`, `docs/designs/020-distribucion.md`, `docs/desarrollo.md`, WT-0.11.0_02 | Claude-B |
-| Distribución (F10): preparar la versión 0.11.0 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.0_01](walkthroughs/WT-0.11.0_01.md)): falta verificar y publicar el borrador (lo hace el autor) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.0.md`, `docs/estado.md`, `docs/frentes-hechos.md`, WT-0.11.0_01 | Claude-B |
-| Documentación: corregir cuatro textos atrasados de «Pendiente de decidir o verificar», a petición del autor | Cerrado ([WT-0.10.1_44](walkthroughs/WT-0.10.1_44.md)) | `docs/estado.md`, `docs/frentes-hechos.md` | Claude-C |
-| CI: nombrar los workflows por su función, a petición del autor | Cerrado ([WT-0.10.1_43](walkthroughs/WT-0.10.1_43.md)) | `.github/workflows/` | Claude-C |
-| CI: check `ci-ok` exigible en `master` y actions fijadas por SHA, a petición del autor | Cerrado ([WT-0.10.1_42](walkthroughs/WT-0.10.1_42.md)) | `.github/workflows/`, `docs/desarrollo.md` | Claude-C |
 
 ## Pendientes por tomar
 
@@ -69,7 +71,6 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 | P67 | Voz (F4): decidir si la carga del modelo de Supertonic-3 sale del arranque (con el disco frío tardó unos 20 s) | Bloqueado: la voz funciona bien y el autor lo deja para más adelante (2026-12-20) | Autor | Medir el arranque con y sin la carga adelantada; si se decide moverla, es un parche de `syon-engine` o `syon-tts-supertonic` |
 | P97 | Música (F7): pasos 3 y 4 de la opción B de P66: (3) sesión por cookies y cliente `WEB_REMIX` (256 kbps con Premium); (4) PO token con un minter, que necesita un webview (D5, opción C, F9). El paso 2 (solver de yt-dlp/ejs y TV Samsung) está hecho en [WT-0.7.0_15](walkthroughs/WT-0.7.0_15.md); cada paso solo si el anterior no basta, según el registro nuevo de P66 | Bloqueado: no hace falta mientras la música suene (verificado el 2026-12-13); el autor lo deja para más adelante (2026-12-20) | | [ADR-0046](adr/0046-solver-de-yt-dlp-ejs.md) y diseño 011, D5 |
 | P116 | Distribución (F10): Twitch como cliente público con PKCE, sin `client_secret` en el instalador | Bloqueado: falta que el autor acepte el diseño y registre la aplicación «Public»; el autor lo deja para más adelante (2026-12-20) | — | [Diseño 028](designs/028-twitch-como-cliente-publico.md) |
-| P141 | Distribución (F10): publicar la release de 0.11.1 (marcarla como la última) y decidir si se publican o se borran los borradores de 0.10.1 y 0.11.0 | Autor | Autor | [WT-0.11.1_01](walkthroughs/WT-0.11.1_01.md) |
 
 ## Pendiente de decidir o verificar
 
@@ -121,30 +122,13 @@ diseño nuevo toma el siguiente número libre de `docs/designs/`, que se anota e
 2. Leer [AGENTS.md](../AGENTS.md), este archivo completo y el diseño de tu frente en `docs/designs/` (su
    sección «Plan de parches»). Si no te dieron una tarea concreta, elige un pendiente «Libre» de «Pendientes
    por tomar». Si el repositorio contradice lo que te dijeron, manda el repositorio.
-3. Recrear el entorno si falta Rust 1.100.1:
-   - Con rustup: `rustup toolchain install` (lee `rust-toolchain.toml`).
-   - En Ubuntu sin rustup: `apt` ya no trae esta versión. Instalar `build-essential pkg-config libasound2-dev` (la última,
-     para el audio de `rodio`; si apt no la encuentra, `apt-get update` antes) y el toolchain con `micromamba` desde
-     conda-forge (`micromamba create -p <ruta> -c conda-forge rust=1.100.1`) y `export PATH=<ruta>/bin:$PATH`.
-   - `cargo-deny` (verificado con 0.22.1 y 0.22.2) y `cargo-machete` (verificado con 0.10.1): binarios de
-     las versiones publicadas en GitHub de EmbarkStudios/cargo-deny y bnjbvr/cargo-machete. Con
-     `cargo install` no compilaban con Rust 1.91.1 (`cargo-deny` pedía 1.95 y `cargo-machete` fallaba con
-     `Path::is_empty`); con 1.100.1 deberían compilar, sin comprobar: con rustup, `cargo +stable install cargo-deny cargo-machete --locked` los compila con
-     el toolchain estable sin tocar el del repositorio.
-4. Partir de verde con las comprobaciones acotadas de [AGENTS.md](../AGENTS.md) (`cargo xtask verify` lo ejecuta el
-   autor y una IA no lo lanza; ver el README). Para auditar dependencias, ejecutar
-   `cargo deny --manifest-path Cargo.toml --all-features --log-level warn check` y `cargo machete .`.
-   Para entregar, repetir estas comprobaciones sobre un clon limpio de `origin/master` con los parches aplicados
-   con `git am` sin `-3` y con su propio `target`, nunca compartido con otra copia.
-5. Entregar según AGENTS.md. El autor aplica los parches con otro hash, así que antes de cada tanda hay
-   que hacer `git fetch` y `git reset --hard origin/master`, y la nueva tanda se numera desde `0001`, salvo
-   que el autor pida otra numeración. Si el autor todavía no aplicó la tanda anterior, la nueva se numera a
-   continuación y se indica cuáles aplicar.
+3. Preparar el entorno, comprobar y entregar como dice [AGENTS.md](../AGENTS.md) («Atajos para IAs»,
+   «Comprobaciones» y «Flujo de trabajo y entregas»). Para entregar, además, aplicar los parches con `git am` sin
+   `-3` sobre un clon limpio de la base.
+4. El autor aplica los parches con otro hash: antes de cada tanda, `git fetch` y partir de la rama remota.
 
 Convenciones que ya se han corregido más de una vez:
 
-- Los walkthroughs se llaman `WT-<versión>_<NN>.md` con la versión de la fase: F0 `0.1.0`, F1 `0.2.0`,
-  F2 `0.3.0`, F3 `0.4.0` (con los parches posteriores de la fase como `0.4.1` y `0.4.2`).
 - Una prueba que instala estado global del proceso (`Engine::start` instala el registro) va en su propio
   binario de `crates/<crate>/tests/`, con una sola función de prueba.
 - Los datos de las plataformas se contrastan con su documentación oficial; lo que salga de otras fuentes se
@@ -152,8 +136,7 @@ Convenciones que ya se han corregido más de una vez:
   binario ([ADR-0018](adr/0018-credenciales-de-aplicacion-incrustadas.md)) y todo cuelga de `~/.SYON`
   ([ADR-0020](adr/0020-carpeta-personal-punto-syon.md)).
 - Un parche que adelanta código de un diseño sin aceptar lo dice en el mensaje final y en este archivo.
-- En el entorno de Ubuntu sin rustup, `sh` no admite `set -o pipefail` (usar `bash`), y cada `target`
-  completo pesa varios GB: borrar los de copias anteriores antes de compilar otra.
+- En los entornos de IA, `sh` no admite `set -o pipefail` (usar `bash`) y cada `target` completo pesa varios GB.
 
 Notas del entorno: la API anónima de GitHub devuelve 403 al superar su límite de consultas, así
 que para ver el estado de la CI hay que abrir la pestaña Actions del repositorio.
@@ -168,11 +151,8 @@ con la etiqueta de esa IA, que da el autor para que dos no elijan la misma, y, s
 ```text
 Continúa el proyecto SYON (https://github.com/Andro2k/syon), una aplicación de escritorio para streamers escrita en Rust. El repositorio tiene todo el contexto; si algo de este mensaje lo contradice, manda el repositorio.
 
-1. Obtén el código con git clone (o git pull --ff-only si ya existe) y parte siempre de origin/master: el autor aplica los parches con otro hash.
-2. Lee en este orden: AGENTS.md, docs/estado.md completo y el «Plan de parches» del diseño que vayas a tocar en docs/designs/.
-3. Elige el trabajo. Si el final de este mensaje trae una tarea concreta, haz esa. Si no, toma de la tabla «Pendientes por tomar» de docs/estado.md el primero con estado «Libre» que puedas hacer sin el autor; los que dicen «Autor» o «Bloqueado» no son tuyos. Si no puedes ejecutar git ni compilar, dilo en tu primera línea y limítate a diseño, documentación o revisión, sin entregar parches sin validar.
-4. Antes de empezar, comprueba que nadie más tiene tu tarea: si otra etiqueta la tiene «En curso» o «Pausado», o un frente ajeno toca los mismos archivos, no empieces y dilo en tu primera línea. Si está libre, en tu primer parche (solo docs/estado.md, y entrégalo el primero) anota tu frente en «Frentes de trabajo» con el walkthrough que reservas y cambia el pendiente que tomas a «En curso» con tu etiqueta en «IA o persona»: la que trae el final de este mensaje (por ejemplo Claude-D) y, si no trae ninguna, <IA>-sin-etiqueta, avisándolo en tu primera línea. Solo edita tus filas y no toques los archivos de otros frentes.
-5. Entrega parches atómicos de git format-patch numerados 0001-..., con la autoría, el trailer «Agente: <tu etiqueta>» y la coautoría de AGENTS.md, validados con las comprobaciones acotadas de AGENTS.md (no ejecutes `cargo xtask verify`: lo ejecuta el autor y lo anotas como «no ejecutado») más la auditoría de dependencias y repetidos con git am sobre un clon limpio de origin/master con su propio target.
-6. Al terminar cada paso actualiza docs/estado.md: tu pendiente pasa a «Cerrado» con su walkthrough firmado y su fila se mueve entera a docs/pendientes-hechos.md (sección «Firma») y añades a la tabla los pendientes nuevos que descubras, con su estado y sin borrar los de otras IAs. Si queda un resto, ábrelo como pendiente nuevo en vez de dejar tu fila a medias.
-7. En tu mensaje final lista los parches y el hash base, las comprobaciones que pasaron con el número de pruebas, las que no pudiste ejecutar, las desviaciones del diseño y los cambios necesarios en otros crates. Si algo queda a medias, pon tu fila en «Pausado» con lo que falta y termina con un prompt de traspaso para la siguiente IA.
+1. Obtén el código con git clone (o git pull --ff-only si ya existe).
+2. Lee AGENTS.md, empezando por «Atajos para IAs», y docs/estado.md completo. Ahí están la rama base, el entorno, las comprobaciones y la forma de entregar.
+3. Haz la tarea que venga al final de este mensaje. Si no viene ninguna, toma de «Pendientes por tomar» el primero con estado «Libre» que puedas hacer sin el autor.
+4. Si algo queda a medias, pon tu fila en «Pausado» con lo que falta y termina con un prompt de traspaso.
 ```

@@ -2,19 +2,22 @@
 //! arranca con SYON, así que los tres cambios se aplican al reiniciar.
 
 use crate::bridge::EngineBridge;
+use crate::confirm;
 use crate::i18n::t;
 use crate::models::UiState;
+use crate::views::settings::{ACTION_BUTTON_WIDTH, divided};
+use gpui_kit::assets::IconName as CatalogIcon;
+use gpui_kit::component::Icon;
 use gpui_kit::component::{
-    ActiveTheme, Sizable as _, WindowExt as _,
-    button::{Button, ButtonVariant},
+    Sizable as _, WindowExt as _,
+    button::Button,
     h_flex,
     input::{Input, InputState},
-    switch::Switch,
-    v_flex,
+    setting::{SettingField, SettingGroup, SettingItem},
 };
 use gpui_kit::{
-    Context, Entity, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
-    Window, div, prelude::*, px,
+    App, AppContext as _, Context, Entity, ParentElement, SharedString, Styled, Subscription,
+    Window, div, px,
 };
 use std::rc::Rc;
 use syon_app::OverlaySettings;
@@ -77,14 +80,12 @@ impl OverlayServerPanel {
     /// Pregunta antes de cambiar el token: las direcciones pegadas en OBS dejan de servir.
     fn confirm_token(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.entity();
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, cx| {
             let view = view.clone();
-            alert
+            confirm::destructive(alert, Icon::new(CatalogIcon::RefreshCw), cx)
                 .title(t!("overlay-server-token-title"))
                 .description(t!("overlay-server-token-description"))
-                .confirm()
                 .ok_text(t!("overlay-server-token"))
-                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(t!("overlay-server-cancel"))
                 .on_ok(move |_, _, cx| {
                     view.update(cx, |this, cx| {
@@ -95,50 +96,76 @@ impl OverlayServerPanel {
                 })
         });
     }
-}
 
-impl Render for OverlayServerPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
-        let enabled = self.state.read(cx).settings.settings.overlay.enabled;
-        v_flex()
-            .gap_2()
-            .items_end()
-            .child(
-                Switch::new("overlay-server-enabled")
-                    .label(t!("overlay-server-enabled"))
-                    .checked(enabled)
-                    .on_click(cx.listener(|this, checked: &bool, _, cx| {
-                        let checked = *checked;
-                        this.save(|overlay| overlay.enabled = checked, cx);
-                    })),
-            )
-            .child(
-                h_flex()
-                    .gap_2()
-                    .items_center()
-                    .child(div().text_sm().child(t!("overlay-server-port")))
-                    .child(div().w(px(100.0)).child(Input::new(&self.port)))
-                    .child(
-                        Button::new("overlay-server-port-save")
-                            .small()
-                            .label(t!("overlay-server-save"))
-                            .on_click(cx.listener(|this, _, _, cx| this.save_port(cx))),
-                    ),
-            )
-            .child(
-                Button::new("overlay-server-token")
-                    .small()
-                    .label(t!("overlay-server-token"))
-                    .on_click(cx.listener(|this, _, window, cx| this.confirm_token(window, cx))),
-            )
-            .when_some(self.notice.clone(), |this, notice| {
-                this.child(
-                    div()
-                        .text_xs()
-                        .text_color(muted)
-                        .child(SharedString::from(notice)),
-                )
-            })
+    /// Añade a `group` una fila por control (encendido, puerto y token) y, si lo hay, el aviso al pie.
+    pub(crate) fn rows(panel: &Entity<Self>, group: SettingGroup, cx: &App) -> SettingGroup {
+        let enabled = SettingItem::new(
+            t!("overlay-server-item"),
+            SettingField::switch(
+                {
+                    let panel = panel.clone();
+                    move |cx: &App| {
+                        let state = panel.read(cx).state.read(cx);
+                        state.settings.settings.overlay.enabled
+                    }
+                },
+                {
+                    let panel = panel.clone();
+                    move |value: bool, cx: &mut App| {
+                        panel.update(cx, |this, cx| {
+                            this.save(|overlay| overlay.enabled = value, cx);
+                        });
+                    }
+                },
+            ),
+        );
+        let port = SettingItem::new(
+            t!("overlay-server-port"),
+            SettingField::render({
+                let panel = panel.clone();
+                move |_, _, cx| {
+                    let input = Input::new(&panel.read(cx).port);
+                    let panel = panel.clone();
+                    h_flex()
+                        .gap_2()
+                        .items_center()
+                        .child(div().w(px(100.0)).child(input))
+                        .child(
+                            Button::new("overlay-server-port-save")
+                                .small()
+                                .w(px(ACTION_BUTTON_WIDTH))
+                                .label(t!("overlay-server-save"))
+                                .on_click(move |_, _, cx| {
+                                    panel.update(cx, |this, cx| this.save_port(cx));
+                                }),
+                        )
+                }
+            }),
+        );
+        let token = SettingItem::new(
+            t!("overlay-server-token-row"),
+            SettingField::render({
+                let panel = panel.clone();
+                move |_, _, _| {
+                    let panel = panel.clone();
+                    Button::new("overlay-server-token")
+                        .small()
+                        .w(px(ACTION_BUTTON_WIDTH))
+                        .label(t!("overlay-server-token"))
+                        .on_click(move |_, window, cx| {
+                            panel.update(cx, |this, cx| this.confirm_token(window, cx));
+                        })
+                }
+            }),
+        )
+        .description(t!("overlay-server-token-row-description"));
+        let group = group.items(divided([enabled, port, token]));
+        match panel.read(cx).notice.clone() {
+            Some(notice) => {
+                let notice = SharedString::from(notice);
+                group.footer(move |_, _| div().child(notice.clone()))
+            }
+            None => group,
+        }
     }
 }

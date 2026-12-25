@@ -8,6 +8,7 @@ license.workspace = true
 description = "Adaptador de reproducción de música de SYON: suena AAC en MP4 desde memoria con rodio y symphonia"
 
 [dependencies]
+log.workspace = true
 syon-app.workspace = true
 # Los códecs AAC e isomp4 de symphonia los pide solo este crate (ADR-0031); el workspace ya activa
 # `playback` y `hound` para la voz.

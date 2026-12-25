@@ -9,6 +9,7 @@ use crate::toasts::{
     Toast, ToastQueue, command_changes, mapping_changes, timer_changes, voice_changes,
     webhook_changes,
 };
+use std::time::{Duration, Instant};
 use std::{
     collections::{HashMap, VecDeque},
     fmt,
@@ -943,15 +944,20 @@ pub enum AvatarState {
     Loading,
     /// Ya está.
     Ready(AvatarImage),
-    /// No hay avatar (el usuario no tiene, o no se pudo obtener). No se vuelve a pedir en esta sesión: el engine ya
-    /// reintenta por su cuenta.
+    /// No hay avatar (el usuario no tiene, o no se pudo obtener). Se vuelve a pedir pasado [`AVATAR_RETRY`] cuando
+    /// escriba otra vez: el engine solo reintenta si se lo piden.
     Missing,
 }
+
+/// Espera antes de volver a pedir un avatar que no llegó.
+const AVATAR_RETRY: Duration = Duration::from_secs(2 * 60);
 
 /// Avatares de los usuarios que el chat ha pedido.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AvatarsModel {
     avatars: HashMap<AvatarKey, AvatarState>,
+    /// Desde cuándo falta cada avatar, para volver a pedirlo pasado [`AVATAR_RETRY`].
+    missing_since: HashMap<AvatarKey, Instant>,
 }
 
 impl AvatarsModel {
@@ -971,9 +977,22 @@ impl AvatarsModel {
     /// Marca como `Loading` a los usuarios de `wanted` que aún no se han pedido y los devuelve, sin repetidos, para
     /// que quien llama los pida al engine.
     pub fn request(&mut self, wanted: impl IntoIterator<Item = AvatarKey>) -> Vec<AvatarKey> {
+        self.request_at(wanted, Instant::now())
+    }
+
+    fn request_at(
+        &mut self,
+        wanted: impl IntoIterator<Item = AvatarKey>,
+        now: Instant,
+    ) -> Vec<AvatarKey> {
         let mut to_fetch = Vec::new();
         for key in wanted {
-            if !self.avatars.contains_key(&key) {
+            let retry = self.avatars.get(&key) == Some(&AvatarState::Missing)
+                && self
+                    .missing_since
+                    .get(&key)
+                    .is_none_or(|since| now.saturating_duration_since(*since) >= AVATAR_RETRY);
+            if retry || !self.avatars.contains_key(&key) {
                 self.avatars.insert(key.clone(), AvatarState::Loading);
                 to_fetch.push(key);
             }
@@ -984,6 +1003,11 @@ impl AvatarsModel {
     /// Anota el resultado de pedir `key`: `Some` si llegó una imagen y `None` si no hay. `true` si cambió algo.
     pub fn set(&mut self, key: AvatarKey, image: Option<AvatarImage>) -> bool {
         let state = image.map_or(AvatarState::Missing, AvatarState::Ready);
+        if state == AvatarState::Missing {
+            self.missing_since.insert(key.clone(), Instant::now());
+        } else {
+            self.missing_since.remove(&key);
+        }
         self.avatars.insert(key, state.clone()) != Some(state)
     }
 }
@@ -1968,6 +1992,12 @@ mod tests {
     #[test]
     fn los_avatares_se_piden_una_sola_vez_y_guardan_su_resultado() {
         let mut avatars = AvatarsModel::default();
+        let late = AvatarKey::new(Platform::Kick, "9").expect("clave");
+        let now = Instant::now();
+        assert_eq!(avatars.request_at([late.clone()], now).len(), 1);
+        avatars.set(late.clone(), None);
+        assert!(avatars.request_at([late.clone()], now).is_empty());
+        assert_eq!(avatars.request_at([late], now + AVATAR_RETRY * 2).len(), 1);
         let kick = user(Platform::Kick, "7");
         let twitch = user(Platform::Twitch, "7");
         assert_eq!(avatars.state(&kick), None);

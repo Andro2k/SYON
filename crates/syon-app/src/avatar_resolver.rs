@@ -169,7 +169,14 @@ impl AvatarResolver {
             }
             Ok(None) => {
                 self.retry_after(key, now, MISSING_RETRY_MS);
-                Resolution::of(stored)
+                Resolution {
+                    warning: Some(format!(
+                        "{:?} no dio una foto utilizable para el usuario {}",
+                        key.platform(),
+                        key.user_id()
+                    )),
+                    ..Resolution::of(stored)
+                }
             }
             Err(warning) => {
                 self.retry_after(key, now, FAILURE_RETRY_MS);
@@ -455,7 +462,11 @@ mod tests {
         let resolver = resolver(&store, &directory, &fetcher);
 
         let first = block_on(resolver.resolve(&key(), at(0)));
-        assert_eq!(first, Resolution::of(None));
+        assert_eq!(first.avatar, None);
+        assert!(
+            first.warning.is_some_and(|text| text.contains('7')),
+            "deja dicho de quién no hay foto"
+        );
         block_on(resolver.resolve(&key(), at(MISSING_RETRY_MS - 1)));
         assert_eq!(
             directory.calls(),

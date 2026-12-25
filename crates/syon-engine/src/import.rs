@@ -21,7 +21,7 @@ use syon_storage_toml::TomlSettingsStore;
 pub use syon_import_minikick::ReadError;
 
 /// Sufijo de la copia de `settings.toml` que se hace antes de escribir (diseño 030, D3).
-const BACKUP_SUFFIX: &str = ".antes-de-importar";
+const BACKUP_SUFFIX: &str = ".bak";
 
 /// Lee un respaldo de MiniKick y lo traduce a un plan. No toca nada del usuario.
 ///
@@ -168,7 +168,7 @@ fn current(
     Ok((loaded.settings, book, warnings))
 }
 
-/// Copia `settings.toml` como `settings.toml.antes-de-importar`, sustituyendo una copia anterior. Sin archivo no hay
+/// Copia `settings.toml` como `settings.toml.bak`, sustituyendo una copia anterior. Sin archivo no hay
 /// nada que copiar.
 fn copy_settings(file: &Path) -> Result<Option<PathBuf>, ImportError> {
     let mut name: OsString = file.file_name().unwrap_or_default().to_owned();
@@ -296,7 +296,7 @@ mod tests {
         assert_eq!(saved.chat.timers[0].name, "Redes");
         assert_eq!(dir.rewards().load().unwrap().mappings.len(), 1);
         let backup = report.backup.expect("había un settings.toml que copiar");
-        assert!(backup.ends_with("settings.toml.antes-de-importar"));
+        assert!(backup.ends_with("settings.toml.bak"));
         assert_eq!(fs::read_to_string(backup).unwrap(), original);
     }
 
@@ -372,6 +372,6 @@ mod tests {
             fs::read_to_string(dir.0.join("settings.toml")).unwrap(),
             before
         );
-        assert!(!dir.0.join("settings.toml.antes-de-importar").exists());
+        assert!(!dir.0.join("settings.toml.bak").exists());
     }
 }

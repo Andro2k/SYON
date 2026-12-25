@@ -3,6 +3,7 @@
 //! al engine, que la valida, la guarda y la aplica; lo que se puede decidir sin dibujar está en [`crate::timer_edit`].
 
 use super::connections::platform_name;
+use crate::confirm;
 use crate::{
     bridge::EngineBridge,
     i18n::t,
@@ -11,10 +12,11 @@ use crate::{
     timer_edit::{countdown, describe, parse_number, replace_or_push, split_messages},
 };
 use gpui_kit::assets::IconName as CatalogIcon;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     WindowExt as _,
-    button::{Button, ButtonVariant, ButtonVariants as _},
+    button::{Button, ButtonVariants as _},
     checkbox::Checkbox,
     h_flex,
     input::{Input, InputState, NumberInput, Textarea, TextareaState},
@@ -155,14 +157,12 @@ impl TimersView {
             return;
         };
         let view = cx.entity();
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, cx| {
             let view = view.clone();
-            alert
+            confirm::destructive(alert, Icon::new(CatalogIcon::Trash), cx)
                 .title(t!("timers-remove-title", name = name.as_str()))
                 .description(t!("timers-remove-description"))
-                .confirm()
                 .ok_text(t!("timers-remove"))
-                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(t!("timers-cancel"))
                 .on_ok(move |_, _, cx| {
                     view.update(cx, |this, cx| {
@@ -356,7 +356,7 @@ impl Render for TimersView {
                     .id("timers-list")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
+                    .overflow_y_scrollbar()
                     .child(list),
             )
     }

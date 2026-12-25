@@ -320,6 +320,7 @@ impl Fixture {
                 player: Arc::clone(&player) as Arc<dyn MusicPlayer>,
                 store: Arc::clone(&store) as Arc<dyn MusicStore>,
                 overlay: Some(Arc::clone(&overlay) as Arc<dyn OverlayPublisher>),
+                media: None,
                 announce: Some(announcer),
             },
             Duration::from_millis(10),

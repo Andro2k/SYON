@@ -1,8 +1,11 @@
 //! Pantalla de Registro: muestra `syon.log` con filtros por ejecución, nivel, origen y texto. Lee en
 //! segundo plano y solo mientras está abierta.
 
+use crate::scroll::bounded;
 use crate::{i18n::t, models::UiState, shell::Shell, toasts::Toast, views::push_toast};
+use gpui_kit::ScrollHandle;
 use gpui_kit::assets::IconName;
+use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme, Icon, Selectable as _, Side, Sizable as _,
     button::{Button, ButtonVariants as _},
@@ -81,6 +84,7 @@ pub(crate) struct LogsView {
     days: Arc<Mutex<BTreeSet<Date>>>,
     _picked: Subscription,
     scroll: UniformListScrollHandle,
+    detail_scroll: ScrollHandle,
     /// Tarea de lectura; soltarla la detiene.
     watcher: Option<Task<()>>,
     _typed: Subscription,
@@ -136,6 +140,7 @@ impl LogsView {
             error: None,
             search,
             scroll: UniformListScrollHandle::new(),
+            detail_scroll: ScrollHandle::new(),
             watcher: None,
             _typed: typed,
         }
@@ -562,7 +567,9 @@ impl Render for LogsView {
                     .border_1()
                     .border_color(border)
                     .rounded_md()
-                    .child(list),
+                    .relative()
+                    .child(list)
+                    .vertical_scrollbar(&self.scroll),
             )
             .child(footer)
             .children(self.selected.as_ref().map(|entry| {
@@ -573,16 +580,12 @@ impl Render for LogsView {
                     .border_1()
                     .border_color(border)
                     .rounded_md()
-                    .child(
-                        div()
-                            .id("logs-detail")
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .max_h(px(160.0))
-                            .overflow_y_scroll()
-                            .text_sm()
-                            .child(entry.to_text()),
-                    )
+                    .child(div().flex_1().min_w(px(0.0)).text_sm().child(bounded(
+                        "logs-detail",
+                        160.0,
+                        &self.detail_scroll,
+                        entry.to_text(),
+                    )))
                     .child(
                         h_flex()
                             .flex_none()

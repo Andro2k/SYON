@@ -89,6 +89,13 @@ impl AvatarService {
             if let Some(warning) = &resolution.warning {
                 log::warn!("avatares: {warning}");
             }
+            if resolution.updated {
+                log::info!(
+                    "avatares: foto guardada de {:?} {}",
+                    key.platform(),
+                    key.user_id()
+                );
+            }
             done(resolution);
         });
     }

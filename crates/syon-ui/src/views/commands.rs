@@ -2,6 +2,7 @@
 //! arma la lista nueva y se la entrega al engine, que la valida, la guarda y la aplica.
 
 use super::widgets::{widget_description, widget_title};
+use crate::confirm;
 use crate::i18n::t;
 use crate::press::pressable;
 use crate::{
@@ -14,7 +15,7 @@ use gpui_kit::assets::IconName as CatalogIcon;
 use gpui_kit::component::{
     ActiveTheme, Disableable as _, ElementExt as _, Icon, IconName, IndexPath, Selectable as _,
     Sizable as _, StyledExt, WindowExt as _,
-    button::{Button, ButtonVariant, ButtonVariants as _},
+    button::{Button, ButtonVariants as _},
     checkbox::Checkbox,
     combobox::{Combobox, ComboboxState},
     h_flex,
@@ -942,14 +943,12 @@ impl CommandsView {
             return;
         };
         let view = cx.entity();
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, cx| {
             let (view, name) = (view.clone(), name.clone());
-            alert
+            confirm::destructive(alert, Icon::new(CatalogIcon::Trash), cx)
                 .title(t!("commands-delete-title", name = name.as_str()))
                 .description(t!("commands-delete-description"))
-                .confirm()
                 .ok_text(t!("commands-delete"))
-                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(t!("commands-cancel"))
                 .on_ok(move |_, _, cx| {
                     view.update(cx, |this, cx| {

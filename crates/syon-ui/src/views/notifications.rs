@@ -1,16 +1,22 @@
-//! Pantalla de Notificaciones: el historial de avisos de la sesión, con un botón para quitar cada uno y otro para
-//! vaciarlos todos. Solo dibuja `UiState::toasts` y le manda borrar; los avisos los guarda `ToastQueue`.
+//! Centro de notificaciones: la ventanita que abre la campana, con el historial de avisos de la sesión, un botón para
+//! quitar cada uno y otro para vaciarlos todos. Solo dibuja `UiState::toasts` y le manda borrar; los avisos los guarda
+//! `ToastQueue`.
 
-use crate::{i18n::t, models::UiState, notification_log::Age, toasts::ToastLevel};
+use crate::{i18n::t, models::UiState, notification_log::Age, scroll::bounded, toasts::ToastLevel};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex, v_flex,
 };
 use gpui_kit::{
-    Context, Entity, Hsla, IntoElement, ParentElement, Render, SharedString, Styled, Subscription,
-    Window, div, prelude::*, px,
+    Context, Entity, Hsla, IntoElement, ParentElement, Render, ScrollHandle, SharedString, Styled,
+    Subscription, Window, div, px,
 };
+
+/// Ancho de la ventanita y de los avisos emergentes, para que queden alineados.
+pub(crate) const PANEL_WIDTH: f32 = 384.0;
+/// Alto máximo de la lista; con más avisos se desplaza.
+const LIST_MAX_HEIGHT: f32 = 400.0;
 
 /// Una notificación lista para dibujar: ya con el texto en el idioma activo.
 struct Row {
@@ -31,18 +37,20 @@ fn age_label(age: Age) -> String {
     }
 }
 
-/// La pantalla de notificaciones.
+/// El contenido de la ventanita de notificaciones.
 pub(crate) struct NotificationsView {
     state: Entity<UiState>,
+    scroll: ScrollHandle,
     _observe: Subscription,
 }
 
 impl NotificationsView {
     pub(crate) fn new(state: Entity<UiState>, cx: &mut Context<Self>) -> Self {
-        // Se redibuja con cada cambio del modelo: un aviso nuevo aparece sin salir de la pantalla.
+        // Se redibuja con cada cambio del modelo: un aviso nuevo aparece con la ventanita abierta.
         let observe = cx.observe(&state, |_, _, cx| cx.notify());
         Self {
             state,
+            scroll: ScrollHandle::new(),
             _observe: observe,
         }
     }
@@ -97,58 +105,35 @@ impl Render for NotificationsView {
             )
         };
         let empty = rows.is_empty();
-        // El botón queda a la altura del título y el texto ocupa todo el ancho, como en las demás pantallas.
-        let header = v_flex()
-            .gap_1()
-            .child(
-                h_flex()
-                    .items_center()
-                    .justify_between()
-                    .gap_3()
-                    .child(
-                        div()
-                            .text_2xl()
-                            .font_semibold()
-                            .child(SharedString::from(t!("notifications-title"))),
-                    )
-                    .child(
-                        Button::new("notifications-clear")
-                            .label(t!("notifications-clear"))
-                            .disabled(empty)
-                            .on_click(cx.listener(|this, _, _, cx| this.clear(cx))),
-                    ),
-            )
+        let header = h_flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
             .child(
                 div()
-                    .text_color(muted)
-                    .child(SharedString::from(t!("notifications-lead"))),
+                    .font_semibold()
+                    .child(SharedString::from(t!("notifications-title"))),
             )
             .child(
-                div()
-                    .text_sm()
-                    .text_color(muted)
-                    .child(SharedString::from(t!(
-                        "notifications-count",
-                        count = rows.len()
-                    ))),
+                Button::new("notifications-clear")
+                    .small()
+                    .label(t!("notifications-clear"))
+                    .disabled(empty)
+                    .on_click(cx.listener(|this, _, _, cx| this.clear(cx))),
             );
         let body = if empty {
             v_flex()
                 .items_center()
                 .gap_2()
-                .py_10()
+                .py_6()
                 .text_color(muted)
-                .child(Icon::new(IconName::Inbox).size_8())
-                .child(
-                    div()
-                        .font_semibold()
-                        .child(SharedString::from(t!("notifications-empty-title"))),
-                )
+                .child(Icon::new(IconName::Inbox).size_6())
                 .child(
                     div()
                         .text_sm()
-                        .child(SharedString::from(t!("notifications-empty-lead"))),
+                        .child(SharedString::from(t!("notifications-empty-title"))),
                 )
+                .into_any_element()
         } else {
             let mut list = v_flex().gap_2();
             for (index, row) in rows.into_iter().enumerate() {
@@ -160,10 +145,10 @@ impl Render for NotificationsView {
                 let id = row.id;
                 list = list.child(
                     h_flex()
-                        .items_center()
-                        .gap_3()
-                        .p_3()
-                        .rounded_lg()
+                        .items_start()
+                        .gap_2()
+                        .p_2()
+                        .rounded_md()
                         .border_1()
                         .border_color(border)
                         .child(div().flex_none().text_color(tint).child(Icon::new(glyph)))
@@ -171,40 +156,28 @@ impl Render for NotificationsView {
                             v_flex()
                                 .flex_1()
                                 .min_w(px(0.0))
+                                .text_sm()
                                 .child(div().font_semibold().child(SharedString::from(row.title)))
+                                .child(div().child(SharedString::from(row.message)))
                                 .child(
                                     div()
-                                        .text_sm()
+                                        .text_xs()
                                         .text_color(muted)
-                                        .child(SharedString::from(row.message)),
+                                        .child(SharedString::from(row.age)),
                                 ),
-                        )
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_xs()
-                                .text_color(muted)
-                                .child(SharedString::from(row.age)),
                         )
                         .child(
                             Button::new(("notification-dismiss", index))
                                 .ghost()
-                                .small()
-                                .label(t!("notifications-dismiss"))
+                                .xsmall()
+                                .icon(IconName::Close)
+                                .accessibility_label(t!("notifications-dismiss"))
                                 .on_click(cx.listener(move |this, _, _, cx| this.dismiss(id, cx))),
                         ),
                 );
             }
-            list
+            bounded("notifications-list", LIST_MAX_HEIGHT, &self.scroll, list).into_any_element()
         };
-        v_flex()
-            .id("notifications")
-            .size_full()
-            .overflow_y_scroll()
-            .px_4()
-            .pb_4()
-            .gap_4()
-            .child(header)
-            .child(body)
+        v_flex().w_full().gap_3().child(header).child(body)
     }
 }
