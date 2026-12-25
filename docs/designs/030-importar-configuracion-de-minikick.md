@@ -54,7 +54,7 @@ Todo lo que se deja queda en el informe final con su motivo.
 - **D2. Conflictos.** Si ya existe algo con la misma clave (plataforma y título, nombre de comando, comando integrado o
   nombre de temporizador), **no se toca**: se cuenta como omitido. Una casilla «Reemplazar lo que ya existe» cambia eso.
 - **D3. Nada se escribe sin confirmar.** La vista previa lee el archivo y no toca nada. Antes de escribir, SYON copia
-  `settings.toml` junto a sí mismo como `settings.toml.antes-de-importar` (las recompensas solo se añaden).
+  `settings.toml` junto a sí mismo como `settings.toml.bak` (las recompensas solo se añaden).
 - **D4. Datos de otro equipo.** Las rutas de los medios se conservan tal cual (en el respaldo son `C:/Users/…`) y la vista
   previa marca las que no existen en este equipo. Importar no copia ningún archivo.
 - **D5. Dónde vive.** Un crate adaptador nuevo, `syon-import-minikick` (prefijo `syon-import-` en `arch-check`), lee el
