@@ -27,7 +27,7 @@ Base: `4846eb1` de `ui/0.11.2`. Agente: Claude-C.
 
 ## Riesgos conocidos
 
-Las fotos de perfil de algunas cuentas pueden seguir sin verse: falta la causa (WT-0.11.2_02). Los controles
+El autor confirmó después que las fotos de perfil ya se ven. Los controles
 multimedia y la elección de salida no se han probado en Windows. Una copia `settings.toml.antes-de-importar`
 anterior se queda donde está.
 
