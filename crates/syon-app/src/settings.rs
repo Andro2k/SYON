@@ -276,15 +276,20 @@ impl Default for TtsSupertonicSettings {
 }
 
 /// Ajustes de la reproducción de la voz.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TtsAudioSettings {
     /// Volumen del reproductor, entre 0.0 y 1.0.
     pub volume: f32,
+    /// Dispositivo de salida de la voz; vacío es el predeterminado.
+    pub output_device: String,
 }
 
 impl Default for TtsAudioSettings {
     fn default() -> Self {
-        Self { volume: 1.0 }
+        Self {
+            volume: 1.0,
+            output_device: String::new(),
+        }
     }
 }
 
@@ -292,6 +297,8 @@ impl Default for TtsAudioSettings {
 /// comandos de música del chat.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MusicSettings {
+    /// Dispositivo de salida de la música; vacío es el predeterminado.
+    pub output_device: String,
     /// Enciende la música.
     pub enabled: bool,
     /// Volumen inicial, de 0 a 100.
@@ -315,6 +322,7 @@ pub struct MusicSettings {
 impl Default for MusicSettings {
     fn default() -> Self {
         Self {
+            output_device: String::new(),
             enabled: false,
             volume: 50,
             max_queue_size: 50,

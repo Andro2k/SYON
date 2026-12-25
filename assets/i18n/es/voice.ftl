@@ -61,3 +61,5 @@ voice-ignored-add = Añadir
 voice-max-chars = Máximo de caracteres por mensaje
 voice-queue-size = Mensajes en espera como máximo
 voice-timeout = Segundos máximos para generar la voz
+audio-output = Salida
+audio-output-default = Predeterminada del sistema

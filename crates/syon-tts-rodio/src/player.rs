@@ -10,8 +10,9 @@ use std::{
     time::Duration,
 };
 
-use rodio::{Decoder, DeviceSinkBuilder, DeviceSinkError, Player};
-use syon_app::{AudioClip, AudioPlayer, PlayError, PlayFuture, TtsAudioSettings};
+use rodio::cpal::traits::{DeviceTrait as _, HostTrait as _};
+use rodio::{Decoder, DeviceSinkBuilder, DeviceSinkError, MixerDeviceSink, Player, cpal};
+use syon_app::{AudioClip, AudioPlayer, OutputSelection, PlayError, PlayFuture, TtsAudioSettings};
 use tokio::sync::oneshot;
 
 /// Cada cuánto el hilo de audio mira si terminó el sonido o si hay que cortarlo.
@@ -29,6 +30,7 @@ const TAIL: Duration = Duration::from_millis(150);
 #[derive(Debug, Clone)]
 pub struct RodioPlayer {
     volume: VoiceVolume,
+    output: OutputSelection,
 }
 
 /// Volumen de la voz que se puede cambiar sin crear de nuevo el reproductor ni recargar el motor.
@@ -57,9 +59,10 @@ impl VoiceVolume {
 
 impl RodioPlayer {
     /// Crea el reproductor con el volumen compartido. No toca el dispositivo.
-    pub fn new(volume: &VoiceVolume) -> Self {
+    pub fn new(volume: &VoiceVolume, output: &OutputSelection) -> Self {
         Self {
             volume: volume.clone(),
+            output: output.clone(),
         }
     }
 }
@@ -70,7 +73,8 @@ impl AudioPlayer for RodioPlayer {
     fn play<'a>(&'a self, clip: &'a AudioClip) -> PlayFuture<'a> {
         let path = clip.path.clone();
         let volume = self.volume.get();
-        Box::pin(async move { play_on_thread(path, volume).await })
+        let device = self.output.get();
+        Box::pin(async move { play_on_thread(path, volume, device).await })
     }
 }
 
@@ -83,7 +87,11 @@ impl Drop for CancelOnDrop {
     }
 }
 
-async fn play_on_thread(path: PathBuf, volume: f32) -> Result<(), PlayError> {
+async fn play_on_thread(
+    path: PathBuf,
+    volume: f32,
+    device: Option<String>,
+) -> Result<(), PlayError> {
     let cancel = Arc::new(AtomicBool::new(false));
     // Si el futuro se suelta mientras espera, la guarda corta el sonido.
     let _guard = CancelOnDrop(Arc::clone(&cancel));
@@ -93,7 +101,12 @@ async fn play_on_thread(path: PathBuf, volume: f32) -> Result<(), PlayError> {
         .name("syon-audio".to_owned())
         .spawn(move || {
             // Si nadie espera ya, el envío falla y no hay nada que hacer.
-            let _ = tx.send(play_blocking(&path, volume, &worker_cancel));
+            let _ = tx.send(play_blocking(
+                &path,
+                volume,
+                device.as_deref(),
+                &worker_cancel,
+            ));
         })
         .map_err(|err| PlayError::Failed(format!("no se pudo crear el hilo de audio: {err}")))?;
     rx.await.unwrap_or_else(|_| {
@@ -105,9 +118,14 @@ async fn play_on_thread(path: PathBuf, volume: f32) -> Result<(), PlayError> {
 
 /// Decodifica, abre el dispositivo y suena el archivo. El archivo se valida antes de abrir el
 /// dispositivo, para que un WAV dañado no dependa de que haya audio.
-fn play_blocking(path: &Path, volume: f32, cancel: &AtomicBool) -> Result<(), PlayError> {
+fn play_blocking(
+    path: &Path,
+    volume: f32,
+    device: Option<&str>,
+    cancel: &AtomicBool,
+) -> Result<(), PlayError> {
     let source = load(path)?;
-    let mut sink = DeviceSinkBuilder::open_default_sink().map_err(device_error)?;
+    let mut sink = open_sink(device).map_err(device_error)?;
     // Al soltar el dispositivo `rodio` escribe un aviso en la salida de errores, que ensucia la TUI. Aquí se
     // suelta a propósito al terminar de sonar la frase.
     sink.log_on_drop(false);
@@ -126,6 +144,40 @@ fn play_blocking(path: &Path, volume: f32, cancel: &AtomicBool) -> Result<(), Pl
 }
 
 /// Abre el archivo y lo decodifica como WAV.
+/// Nombres de los dispositivos de salida que hay ahora.
+#[must_use]
+pub fn output_device_names() -> Vec<String> {
+    let Ok(devices) = cpal::default_host().output_devices() else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = devices
+        .filter_map(|device| Some(device.description().ok()?.name().to_owned()))
+        .collect();
+    names.dedup();
+    names
+}
+
+/// Abre el dispositivo llamado `name`; si no está o no se puede abrir, el predeterminado.
+fn open_sink(name: Option<&str>) -> Result<MixerDeviceSink, DeviceSinkError> {
+    if let Some(name) = name {
+        let chosen = cpal::default_host()
+            .output_devices()
+            .ok()
+            .and_then(|mut devices| {
+                devices.find(|device| device.description().is_ok_and(|found| found.name() == name))
+            });
+        match chosen.map(|device| {
+            DeviceSinkBuilder::from_device(device)
+                .and_then(|builder| builder.open_sink_or_fallback())
+        }) {
+            Some(Ok(sink)) => return Ok(sink),
+            Some(Err(error)) => log::warn!("audio: no se pudo abrir «{name}»: {error}"),
+            None => log::warn!("audio: «{name}» no está conectado; suena en el predeterminado"),
+        }
+    }
+    DeviceSinkBuilder::open_default_sink()
+}
+
 fn load(path: &Path) -> Result<Decoder<BufReader<File>>, PlayError> {
     let file = File::open(path).map_err(|_| PlayError::Decode)?;
     Decoder::try_from(file).map_err(|_| PlayError::Decode)
@@ -223,7 +275,10 @@ mod tests {
     #[tokio::test]
     async fn play_reports_decode_without_opening_the_device() {
         let file = TempFile::with(b"esto no es audio");
-        let player = RodioPlayer::new(&VoiceVolume::new(&TtsAudioSettings::default()));
+        let player = RodioPlayer::new(
+            &VoiceVolume::new(&TtsAudioSettings::default()),
+            &OutputSelection::default(),
+        );
         let clip = AudioClip {
             path: file.0.clone(),
         };
@@ -247,7 +302,13 @@ mod tests {
         assert_eq!(clamp_volume(-1.0), 0.0);
         assert_eq!(clamp_volume(3.0), 1.0);
         assert_eq!(clamp_volume(f32::NAN), 1.0);
-        let player = RodioPlayer::new(&VoiceVolume::new(&TtsAudioSettings { volume: 0.25 }));
+        let player = RodioPlayer::new(
+            &VoiceVolume::new(&TtsAudioSettings {
+                volume: 0.25,
+                ..TtsAudioSettings::default()
+            }),
+            &OutputSelection::default(),
+        );
         assert_eq!(player.volume.get(), 0.25);
     }
 

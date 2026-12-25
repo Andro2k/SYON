@@ -3,6 +3,7 @@
 
 #![warn(missing_docs)]
 
+mod audio_output;
 mod auth_page;
 mod avatar_directory;
 mod avatar_fetcher;
@@ -44,6 +45,7 @@ mod webhooks;
 mod widget_layout;
 mod widgets;
 
+pub use audio_output::OutputSelection;
 pub use auth_page::{AuthPage, auth_page};
 pub use avatar_directory::{
     AvatarDirectory, AvatarLookupError, AvatarLookupFuture, AvatarUrl, MAX_LOOKUP_BATCH,

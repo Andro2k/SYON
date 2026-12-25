@@ -5,6 +5,7 @@
 use crate::i18n::t;
 use crate::press::pressable;
 use crate::views::grid_fillers;
+use crate::views::output_device::output_device_picker;
 use crate::views::voice_options::VoiceOptions;
 use crate::{bridge::EngineBridge, models::UiState};
 use gpui_kit::assets::IconName as CatalogIcon;
@@ -368,6 +369,31 @@ impl VoiceView {
         cx.notify();
     }
 
+    /// Por dónde suena la voz.
+    fn output_row(&self, cx: &App) -> Div {
+        let current = self
+            .state
+            .read(cx)
+            .settings
+            .settings
+            .tts
+            .audio
+            .output_device
+            .clone();
+        let bridge = self.bridge.clone();
+        h_flex()
+            .gap_3()
+            .items_center()
+            .child(div().w(px(90.0)).text_sm().child(t!("audio-output")))
+            .child(output_device_picker("voice-output", current, move |name| {
+                if let Err(error) =
+                    bridge.save_tts_options(move |tts| tts.audio.output_device = name)
+                {
+                    log::warn!("voz: no se pudo guardar la salida de audio: {error}");
+                }
+            }))
+    }
+
     /// Velocidad y volumen; con el modelo local, también los pasos.
     fn tuning(&self, muted: Hsla, cx: &App) -> Div {
         let row = |label: String, slider: &Entity<SliderState>, value: String| {
@@ -387,6 +413,7 @@ impl VoiceView {
             .gap_2()
             .child(row(t!("voice-speed"), &self.speed, format!("{speed:.2}×")))
             .child(row(t!("voice-volume"), &self.volume, format!("{volume} %")))
+            .child(self.output_row(cx))
             .when(self.state_engine() == TtsEngineKind::Supertonic, |this| {
                 this.child(row(t!("voice-steps"), &self.steps, format!("{steps}")))
                     .child(

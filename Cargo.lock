@@ -8197,6 +8197,7 @@ dependencies = [
 name = "syon-music-rodio"
 version = "0.11.2"
 dependencies = [
+ "log",
  "rodio",
  "syon-app",
  "tokio",
@@ -8321,6 +8322,7 @@ dependencies = [
 name = "syon-tts-rodio"
 version = "0.11.2"
 dependencies = [
+ "log",
  "rodio",
  "syon-app",
  "tokio",

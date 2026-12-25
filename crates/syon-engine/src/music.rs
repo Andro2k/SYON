@@ -24,10 +24,10 @@ use std::{
 use syon_app::{
     BuiltinCommand, ChatSettings, EnqueueError, HISTORY_LIMIT, MAX_PLAYLIST_TRACKS, MAX_VOLUME,
     MinimumChatRole, MusicLimits, MusicPlayer, MusicPlayerError, MusicQuery, MusicSettings,
-    MusicState, MusicStore, MusicStoreError, NowPlaying, OverlayEvent, OverlayPublisher,
-    PlayOutcome, Playlist, PlaylistNameError, PlaylistSummary, QueryError, QueueEntry, RepeatMode,
-    Requester, TopTrack, Track, TrackAudio, TrackSource, TrackSourceError, TrackSourceFuture,
-    VideoId, classify_music_query,
+    MusicState, MusicStore, MusicStoreError, NowPlaying, OutputSelection, OverlayEvent,
+    OverlayPublisher, PlayOutcome, Playlist, PlaylistNameError, PlaylistSummary, QueryError,
+    QueueEntry, RepeatMode, Requester, TopTrack, Track, TrackAudio, TrackSource, TrackSourceError,
+    TrackSourceFuture, VideoId, classify_music_query,
 };
 use syon_domain::{ChatRoles, Event, EventKind, Platform, Timestamp};
 use syon_music_rodio::RodioMusicPlayer;
@@ -957,6 +957,7 @@ impl MusicService {
         paths: &AppPaths,
         overlay: Option<Arc<dyn OverlayPublisher>>,
         chat: &ChatHandle,
+        output: &OutputSelection,
     ) -> Self {
         let source: Arc<dyn TrackSource> = match YoutubeClient::new() {
             Ok(client) => Arc::new(client),
@@ -979,7 +980,7 @@ impl MusicService {
             settings,
             MusicPorts {
                 source,
-                player: Arc::new(RodioMusicPlayer::new()),
+                player: Arc::new(RodioMusicPlayer::with_output(output.clone())),
                 store: Arc::new(SqliteMusicStore::new(paths.database_file())),
                 overlay,
                 announce: Some(announcer),

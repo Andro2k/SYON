@@ -16,6 +16,7 @@ pub(super) struct MusicSection {
     max_song_duration_minutes: i64,
     max_track_mb: i64,
     persist_queue: bool,
+    output_device: String,
     commands: CommandsSection,
 }
 
@@ -48,6 +49,7 @@ impl From<&MusicSettings> for MusicSection {
     fn from(settings: &MusicSettings) -> Self {
         Self {
             enabled: settings.enabled,
+            output_device: settings.output_device.clone(),
             volume: i64::from(settings.volume),
             max_queue_size: to_i64(settings.max_queue_size),
             max_user_songs: to_i64(settings.max_user_songs),
@@ -79,6 +81,7 @@ impl TryFrom<MusicSection> for MusicSettings {
 
     fn try_from(section: MusicSection) -> Result<Self, Self::Error> {
         Ok(Self {
+            output_device: section.output_device,
             enabled: section.enabled,
             volume: bounded(section.volume, 0, 100, "music.volume")?,
             max_queue_size: bounded(section.max_queue_size, 1, 500, "music.max_queue_size")?,
