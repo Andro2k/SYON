@@ -3,6 +3,7 @@
 
 #![warn(missing_docs)]
 
+mod audio_output;
 mod auth_page;
 mod avatar_directory;
 mod avatar_fetcher;
@@ -22,6 +23,7 @@ mod event_sink;
 mod gif;
 mod image_store;
 mod import;
+mod media;
 mod music;
 mod music_player;
 mod music_source;
@@ -44,6 +46,7 @@ mod webhooks;
 mod widget_layout;
 mod widgets;
 
+pub use audio_output::OutputSelection;
 pub use auth_page::{AuthPage, auth_page};
 pub use avatar_directory::{
     AvatarDirectory, AvatarLookupError, AvatarLookupFuture, AvatarUrl, MAX_LOOKUP_BATCH,
@@ -72,6 +75,7 @@ pub use import::{
     ImportCategory, ImportIssue, ImportIssueKind, ImportOptions, ImportOutcome, ImportPlan,
     LeftOut, LeftOutKind, Tally, apply_import, preview_import, roles_from_minimum,
 };
+pub use media::{MediaCommand, MediaSession};
 pub use music::{
     EnqueueError, HISTORY_LIMIT, HistoryEntry, MAX_QUERY_CHARS, MusicLimits, MusicQuery,
     MusicQueue, PlayOutcome, QueryError, QueueEntry, RepeatMode, Requester, Track, VIDEO_ID_LEN,

@@ -23,8 +23,9 @@ use std::{
     time::{Duration, Instant},
 };
 use syon_app::{
-    AudioClip, AudioPlayer, BuiltinCommand, ChatSettings, MAX_SPEECH_CHARS, PlayError,
-    SharedVoiceChoice, SpeechText, SynthFuture, TtsEngine, TtsEngineKind, TtsError, TtsSettings,
+    AudioClip, AudioPlayer, BuiltinCommand, ChatSettings, MAX_SPEECH_CHARS, OutputSelection,
+    PlayError, SharedVoiceChoice, SpeechText, SynthFuture, TtsEngine, TtsEngineKind, TtsError,
+    TtsSettings,
 };
 use syon_domain::{ChatEmote, Event, EventKind};
 use syon_tts_edge::EdgeEngine;
@@ -344,6 +345,7 @@ impl TtsService {
         voices: &VoiceLibrary,
         choices: &VoiceChoices,
         volume: &VoiceVolume,
+        output: &OutputSelection,
     ) -> Self {
         let _guard = runtime.enter();
         let timeout = Duration::from_secs(settings.timeout_seconds);
@@ -369,7 +371,7 @@ impl TtsService {
                 }
             },
         };
-        let player = Arc::new(RodioPlayer::new(volume));
+        let player = Arc::new(RodioPlayer::new(volume, output));
         Self::start(
             runtime,
             settings.queue_size,
@@ -790,6 +792,7 @@ mod tests {
             &library,
             &VoiceChoices::new(&settings),
             &VoiceVolume::new(&settings.audio),
+            &OutputSelection::default(),
         );
         drop(service);
     }

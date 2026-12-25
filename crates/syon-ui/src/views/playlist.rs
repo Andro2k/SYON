@@ -2,6 +2,7 @@
 //!
 //! Se abre desde su portada en Música y se redibuja con el estado; si la playlist se borra, se cierra.
 
+use crate::confirm;
 use crate::i18n::t;
 use crate::press::pressable;
 use crate::scroll::bounded;
@@ -12,9 +13,10 @@ use crate::{
 };
 use gpui_kit::ScrollHandle;
 use gpui_kit::assets::IconName as CatalogIcon;
+use gpui_kit::component::Icon;
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Sizable as _, WindowExt as _,
-    button::{Button, ButtonVariant, ButtonVariants as _},
+    button::{Button, ButtonVariants as _},
     h_flex,
     input::{Input, InputEvent, InputState},
     v_flex,
@@ -107,14 +109,12 @@ impl PlaylistDialog {
 
     fn confirm_delete(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
         let view = cx.entity();
-        window.open_alert_dialog(cx, move |alert, _, _| {
+        window.open_alert_dialog(cx, move |alert, _, cx| {
             let (view, name_to_delete) = (view.clone(), name.clone());
-            alert
+            confirm::destructive(alert, Icon::new(CatalogIcon::Trash), cx)
                 .title(t!("music-delete-title", name = name.as_str()))
                 .description(t!("music-delete-description"))
-                .confirm()
                 .ok_text(t!("music-delete"))
-                .ok_variant(ButtonVariant::Danger)
                 .cancel_text(t!("music-cancel"))
                 .on_ok(move |_, _, cx| {
                     view.update(cx, |this, cx| {

@@ -10,6 +10,7 @@ use crate::{
     commands::{authorized, filtered, may_give_commands, parse_command, plain},
     tts::until_stopped,
 };
+use std::sync::{OnceLock, Weak};
 use std::{
     collections::{HashMap, HashSet},
     error::Error,
@@ -23,11 +24,11 @@ use std::{
 };
 use syon_app::{
     BuiltinCommand, ChatSettings, EnqueueError, HISTORY_LIMIT, MAX_PLAYLIST_TRACKS, MAX_VOLUME,
-    MinimumChatRole, MusicLimits, MusicPlayer, MusicPlayerError, MusicQuery, MusicSettings,
-    MusicState, MusicStore, MusicStoreError, NowPlaying, OverlayEvent, OverlayPublisher,
-    PlayOutcome, Playlist, PlaylistNameError, PlaylistSummary, QueryError, QueueEntry, RepeatMode,
-    Requester, TopTrack, Track, TrackAudio, TrackSource, TrackSourceError, TrackSourceFuture,
-    VideoId, classify_music_query,
+    MediaCommand, MediaSession, MinimumChatRole, MusicLimits, MusicPlayer, MusicPlayerError,
+    MusicQuery, MusicSettings, MusicState, MusicStore, MusicStoreError, NowPlaying,
+    OutputSelection, OverlayEvent, OverlayPublisher, PlayOutcome, Playlist, PlaylistNameError,
+    PlaylistSummary, QueryError, QueueEntry, RepeatMode, Requester, TopTrack, Track, TrackAudio,
+    TrackSource, TrackSourceError, TrackSourceFuture, VideoId, classify_music_query,
 };
 use syon_domain::{ChatRoles, Event, EventKind, Platform, Timestamp};
 use syon_music_rodio::RodioMusicPlayer;
@@ -68,6 +69,7 @@ pub(crate) struct MusicPorts {
     pub(crate) player: Arc<dyn MusicPlayer>,
     pub(crate) store: Arc<dyn MusicStore>,
     pub(crate) overlay: Option<Arc<dyn OverlayPublisher>>,
+    pub(crate) media: Option<Box<dyn MediaSession>>,
     pub(crate) announce: Option<Announcer>,
 }
 
@@ -174,6 +176,25 @@ pub struct NowPlayingInfo {
 }
 
 /// El peso máximo de una pista, en bytes.
+/// Traduce lo que se pulsa en los controles del sistema. La referencia es débil para no alargar la vida de la música.
+fn media_handler(target: Arc<OnceLock<Weak<Core>>>) -> Box<dyn Fn(MediaCommand) + Send + Sync> {
+    Box::new(move |command| {
+        let Some(core) = target.get().and_then(Weak::upgrade) else {
+            return;
+        };
+        let music = MusicHandle { core };
+        let applied = match command {
+            MediaCommand::Play => music.resume(),
+            MediaCommand::Pause => music.pause(),
+            MediaCommand::Next => music.skip(),
+            MediaCommand::Previous => music.previous(),
+        };
+        if !applied {
+            log::debug!("música: el control {command:?} del sistema no tenía a qué aplicarse");
+        }
+    })
+}
+
 fn track_bytes(settings: &MusicSettings) -> u64 {
     settings.max_track_mb.saturating_mul(1024 * 1024)
 }
@@ -184,6 +205,7 @@ struct Core {
     player: Arc<dyn MusicPlayer>,
     store: Arc<dyn MusicStore>,
     overlay: Option<Arc<dyn OverlayPublisher>>,
+    media: Option<Box<dyn MediaSession>>,
     announce: Option<Announcer>,
     max_track_bytes: AtomicU64,
     persist_queue: AtomicBool,
@@ -230,6 +252,7 @@ impl Core {
             player: ports.player,
             store: ports.store,
             overlay: ports.overlay,
+            media: ports.media,
             announce: ports.announce,
             max_track_bytes: AtomicU64::new(track_bytes(settings)),
             persist_queue: AtomicBool::new(settings.persist_queue),
@@ -287,6 +310,9 @@ impl Core {
     }
 
     fn publish(&self, playing: Option<NowPlaying>) {
+        if let Some(media) = &self.media {
+            media.update(playing.as_ref());
+        }
         let Some(overlay) = &self.overlay else {
             return;
         };
@@ -957,6 +983,7 @@ impl MusicService {
         paths: &AppPaths,
         overlay: Option<Arc<dyn OverlayPublisher>>,
         chat: &ChatHandle,
+        output: &OutputSelection,
     ) -> Self {
         let source: Arc<dyn TrackSource> = match YoutubeClient::new() {
             Ok(client) => Arc::new(client),
@@ -974,17 +1001,24 @@ impl MusicService {
                 });
             }) as Announcer
         };
-        Self::start(
+        // Los controles del sistema nacen antes que la música: la referencia se rellena al arrancarla.
+        let target: Arc<OnceLock<Weak<Core>>> = Arc::default();
+        let media = syon_media_windows::media_session(media_handler(Arc::clone(&target)));
+        let service = Self::start(
             runtime,
             settings,
             MusicPorts {
                 source,
-                player: Arc::new(RodioMusicPlayer::new()),
+                player: Arc::new(RodioMusicPlayer::with_output(output.clone())),
+                media,
                 store: Arc::new(SqliteMusicStore::new(paths.database_file())),
                 overlay,
                 announce: Some(announcer),
             },
-        )
+        );
+        // Solo se rellena aquí, una vez: el valor no puede estar ya puesto.
+        let _ = target.set(Arc::downgrade(&service.handle.core));
+        service
     }
 
     /// Aplica los límites de `[music]` sin cortar lo que suena. El volumen y los comandos no se tocan.

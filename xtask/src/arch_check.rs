@@ -25,6 +25,7 @@ const ADAPTER_PREFIXES: &[&str] = &[
     "syon-platform-",
     "syon-tts-",
     "syon-music-",
+    "syon-media-",
     "syon-webhook-",
     "syon-report-",
     "syon-overlay-",

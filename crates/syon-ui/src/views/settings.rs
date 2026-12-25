@@ -27,7 +27,9 @@ use gpui_kit::component::{
     ThemeRegistry, WindowExt as _,
     avatar::Avatar,
     button::{Button, ButtonVariants as _},
+    group_box::GroupBoxVariant,
     h_flex,
+    separator::Separator,
     setting::{SettingField, SettingGroup, SettingItem, SettingPage, Settings},
     tag::Tag,
     text::TextView,
@@ -67,7 +69,10 @@ pub(crate) struct AppInfo {
 }
 
 /// Ancho de los botones de acción de las filas de Ajustes («Abrir», «Abrir carpeta»…), para que sean todos iguales.
-const ACTION_BUTTON_WIDTH: f32 = 132.0;
+pub(crate) const ACTION_BUTTON_WIDTH: f32 = 132.0;
+
+/// Ancho máximo de la columna de Ajustes, para que cada control quede cerca de su texto en ventanas anchas.
+const COLUMN_MAX_WIDTH: f32 = 760.0;
 
 /// Tamaño de la maqueta de cada tema en la galería.
 const MOCKUP_WIDTH: f32 = 152.0;
@@ -190,6 +195,26 @@ fn platform_card(card: &PlatformCard, actions: &ConnectionActions, cx: &App) -> 
     panel
 }
 
+/// Un grupo de Ajustes: una tarjeta centrada en la columna.
+fn group() -> SettingGroup {
+    SettingGroup::new()
+        .w_full()
+        .max_w(px(COLUMN_MAX_WIDTH))
+        .mx_auto()
+}
+
+/// Las filas con una línea entre cada par. Las líneas no tienen palabras clave, así que al buscar desaparecen.
+pub(crate) fn divided(items: impl IntoIterator<Item = SettingItem>) -> Vec<SettingItem> {
+    let mut rows = Vec::new();
+    for item in items {
+        if !rows.is_empty() {
+            rows.push(SettingItem::render(|_, _, _| Separator::horizontal()));
+        }
+        rows.push(item);
+    }
+    rows
+}
+
 /// Vista de la pantalla de ajustes.
 pub(crate) struct SettingsView {
     state: Entity<UiState>,
@@ -205,6 +230,8 @@ pub(crate) struct SettingsView {
     overlay_server: Entity<OverlayServerPanel>,
     /// Redibuja la pantalla cuando cambian los modelos (el estado de las conexiones y los ajustes recargados).
     _changes: Subscription,
+    /// El aviso del servidor de overlays se dibuja aquí, así que sus cambios también redibujan la pantalla.
+    _overlay_changes: Subscription,
 }
 
 impl SettingsView {
@@ -244,8 +271,10 @@ impl SettingsView {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| OverlayServerPanel::new(state, bridge, window, cx))
         };
+        let overlay_changes = cx.observe(&overlay_server, |_, _, cx| cx.notify());
         let mut view = Self {
             overlay_server,
+            _overlay_changes: overlay_changes,
             state,
             bridge,
             credentials,
@@ -319,13 +348,15 @@ impl SettingsView {
         SettingPage::new(t!("settings-page-connections"))
             .icon(IconName::Network)
             .group(
-                SettingGroup::new()
+                group()
+                    .variant(GroupBoxVariant::Normal)
                     .title(t!("settings-connections-group"))
                     .description(t!("settings-connections-description"))
                     .items(items),
             )
             .group(
-                SettingGroup::new()
+                group()
+                    .variant(GroupBoxVariant::Normal)
                     .title(t!("settings-webhooks-group"))
                     .description(t!("settings-webhooks-description"))
                     .item(SettingItem::render({
@@ -362,20 +393,16 @@ impl SettingsView {
         SettingPage::new(t!("settings-page-appearance"))
             .icon(IconName::Palette)
             .group(
-                SettingGroup::new()
+                group()
                     .title(t!("settings-theme-group"))
                     .description(t!("settings-theme-description"))
                     .item(gallery),
             )
-            .group(
-                SettingGroup::new()
-                    .title(t!("settings-language-group"))
-                    .item(language),
-            )
+            .group(group().title(t!("settings-language-group")).item(language))
     }
 
     /// El segundo plano y el botón para salir de verdad.
-    fn general_page(&self) -> SettingPage {
+    fn general_page(&self, cx: &App) -> SettingPage {
         let paths = &self.info.paths;
         let background = SettingItem::new(
             t!("settings-background-title"),
@@ -398,6 +425,7 @@ impl SettingsView {
             SettingField::render(|_, _, _| {
                 Button::new("settings-quit")
                     .small()
+                    .w(px(ACTION_BUTTON_WIDTH))
                     .danger()
                     .label(t!("settings-quit-button"))
                     .on_click(|_, window, cx| crate::app::ask_to_quit(window, cx))
@@ -412,6 +440,7 @@ impl SettingsView {
                     let (state, bridge) = (state.clone(), Rc::clone(&bridge));
                     Button::new("settings-welcome")
                         .small()
+                        .w(px(ACTION_BUTTON_WIDTH))
                         .label(t!("settings-welcome-button"))
                         .on_click(move |_, _, cx| {
                             // El armazón ve el cambio y vuelve a mostrar el menú.
@@ -440,26 +469,22 @@ impl SettingsView {
         SettingPage::new(t!("settings-page-general"))
             .icon(IconName::Settings)
             .group(
-                SettingGroup::new()
+                group()
                     .title(t!("settings-window-group"))
-                    .items([background, quit]),
+                    .items(divided([background, quit])),
             )
+            .group(group().title(t!("settings-welcome-group")).item(welcome))
             .group(
-                SettingGroup::new()
-                    .title(t!("settings-welcome-group"))
-                    .item(welcome),
-            )
-            .group(
-                SettingGroup::new()
+                group()
                     .title(t!("settings-log-group"))
                     .description(t!("settings-log-description"))
-                    .items([keep_days, max_size]),
+                    .items(divided([keep_days, max_size])),
             )
             .group(
-                SettingGroup::new()
+                group()
                     .title(t!("settings-files-group"))
                     .description(t!("settings-files-description"))
-                    .items([
+                    .items(divided([
                         self.file_item(
                             "settings-open-config",
                             t!("settings-files-config-title"),
@@ -478,19 +503,17 @@ impl SettingsView {
                             paths.log_file(),
                             t!("settings-show-file"),
                         ),
-                    ]),
+                    ])),
             )
-            .group(
-                SettingGroup::new()
+            .group(OverlayServerPanel::rows(
+                &self.overlay_server,
+                group()
                     .title(t!("overlay-server-group"))
-                    .description(t!("overlay-server-description"))
-                    .item(SettingItem::new(t!("overlay-server-item"), {
-                        let panel = self.overlay_server.clone();
-                        SettingField::render(move |_, _, _| panel.clone())
-                    })),
-            )
+                    .description(t!("overlay-server-description")),
+                cx,
+            ))
             .group(
-                SettingGroup::new()
+                group()
                     .title(t!("import-group"))
                     .description(t!("import-group-description"))
                     .item(
@@ -719,26 +742,26 @@ impl SettingsView {
         ));
         SettingPage::new(t!("settings-page-about"))
             .icon(IconName::Info)
-            .group(SettingGroup::new().item(header))
+            .group(group().variant(GroupBoxVariant::Normal).item(header))
             .group(
-                SettingGroup::new()
+                group()
                     .title(t!("settings-about-updates-group"))
-                    .items([
+                    .items(divided([
                         version_item,
                         self.update_item(cx),
                         check_updates,
                         auto_install_updates,
-                    ]),
+                    ])),
             )
             .group(
-                SettingGroup::new()
+                group()
                     .title(t!("settings-about-notes-group"))
-                    .items(notes),
+                    .items(divided(notes)),
             )
             .group(
-                SettingGroup::new()
+                group()
                     .title(t!("settings-about-links-group"))
-                    .items([
+                    .items(divided([
                         link_item(
                             "settings-about-repository",
                             t!("settings-about-repository-title"),
@@ -757,17 +780,17 @@ impl SettingsView {
                             t!("settings-about-license-description"),
                             LICENSE_URL,
                         ),
-                    ]),
+                    ])),
             )
             .group(
-                SettingGroup::new()
+                group()
                     .title(t!("settings-about-contributors-group"))
                     .item(contributors_item(&about.contributors)),
             )
             .group(
-                SettingGroup::new()
+                group()
                     .title(t!("settings-about-credits-group"))
-                    .items([
+                    .items(divided([
                         link_item(
                             "settings-about-ui",
                             t!("settings-about-ui-title"),
@@ -780,9 +803,13 @@ impl SettingsView {
                             t!("settings-about-themes-description"),
                             THEMES_URL,
                         ),
-                    ]),
+                    ])),
             )
-            .group(SettingGroup::new().item(copyright_item()))
+            .group(
+                group()
+                    .variant(GroupBoxVariant::Normal)
+                    .item(copyright_item()),
+            )
     }
 }
 
@@ -1196,17 +1223,16 @@ pub(crate) fn save(
 
 impl Render for SettingsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .min_h_0()
-            .child(Settings::new("syon-settings").pages([
-                self.general_page(),
-                self.appearance_page(),
-                self.connections_page(cx),
-                self.about_page(cx),
-            ]))
+        div().flex().flex_col().size_full().min_h_0().child(
+            Settings::new("syon-settings")
+                .with_group_variant(GroupBoxVariant::Fill)
+                .pages([
+                    self.general_page(cx),
+                    self.appearance_page(),
+                    self.connections_page(cx),
+                    self.about_page(cx),
+                ]),
+        )
     }
 }
 

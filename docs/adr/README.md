@@ -83,6 +83,7 @@ stateDiagram-v2
 | [0056](0056-zip-e-image-para-los-reportes.md) | `zip` e `image` para empaquetar los reportes | Aceptado |
 | [0058](0058-firmar-sha256sums-en-github-actions.md) | Firmar `SHA256SUMS` en GitHub Actions | Aceptado |
 | [0057](0057-envio-de-reportes-por-netlify-con-clave-incrustada.md) | Enviar los reportes a una función de Netlify con una clave incrustada | Aceptado |
+| [0059](0059-controles-multimedia-y-salida-de-audio.md) | Controles multimedia de Windows y salida de audio elegible | Aceptado |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el
 siguiente número libre y añadir la fila a esta tabla en el mismo commit.

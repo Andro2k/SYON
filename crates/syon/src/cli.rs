@@ -247,7 +247,7 @@ Uso:
                           importa recompensas, comandos y temporizadores del respaldo JSON de MiniKick;
                           sin --apply solo muestra la vista previa y no escribe nada. Lo que ya existe se
                           omite, salvo con --replace. Antes de escribir copia settings.toml como
-                          settings.toml.antes-de-importar
+                          settings.toml.bak
   syon overlay urls       muestra las direcciones de las 14 páginas de overlay, con su token
   syon overlay token --regenerate
                           crea un token nuevo; las direcciones pegadas en OBS dejan de servir

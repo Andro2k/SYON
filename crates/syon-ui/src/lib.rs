@@ -12,6 +12,7 @@ mod appearance;
 mod assets;
 mod badge;
 pub mod bridge;
+mod confirm;
 mod i18n;
 mod import_edit;
 pub mod models;

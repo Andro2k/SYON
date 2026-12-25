@@ -8164,6 +8164,7 @@ dependencies = [
  "syon-assets-http",
  "syon-domain",
  "syon-import-minikick",
+ "syon-media-windows",
  "syon-music-rodio",
  "syon-music-youtube",
  "syon-overlay-http",
@@ -8194,9 +8195,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "syon-media-windows"
+version = "0.11.2"
+dependencies = [
+ "log",
+ "syon-app",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "syon-music-rodio"
 version = "0.11.2"
 dependencies = [
+ "log",
  "rodio",
  "syon-app",
  "tokio",
@@ -8321,6 +8332,7 @@ dependencies = [
 name = "syon-tts-rodio"
 version = "0.11.2"
 dependencies = [
+ "log",
  "rodio",
  "syon-app",
  "tokio",

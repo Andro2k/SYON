@@ -9,8 +9,11 @@ use std::{
     time::Duration,
 };
 
-use rodio::{Decoder, DeviceSinkBuilder, DeviceSinkError, Player};
-use syon_app::{MAX_VOLUME, MusicPlayFuture, MusicPlayer, MusicPlayerError, TrackAudio};
+use rodio::cpal::traits::{DeviceTrait as _, HostTrait as _};
+use rodio::{Decoder, DeviceSinkBuilder, DeviceSinkError, MixerDeviceSink, Player, cpal};
+use syon_app::{
+    MAX_VOLUME, MusicPlayFuture, MusicPlayer, MusicPlayerError, OutputSelection, TrackAudio,
+};
 use tokio::sync::oneshot;
 
 /// Cada cuánto el hilo de audio mira si terminó la pista o si hay que cortarla.
@@ -31,12 +34,22 @@ type Source = Decoder<Cursor<Arc<[u8]>>>;
 #[derive(Default)]
 pub struct RodioMusicPlayer {
     shared: Arc<Shared>,
+    output: OutputSelection,
 }
 
 impl RodioMusicPlayer {
     /// Crea el reproductor. No toca el dispositivo.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Suena en el dispositivo de `output`; un cambio vale desde la pista siguiente.
+    #[must_use]
+    pub fn with_output(output: OutputSelection) -> Self {
+        Self {
+            output,
+            ..Self::default()
+        }
     }
 }
 
@@ -96,7 +109,8 @@ impl MusicPlayer for RodioMusicPlayer {
     fn play<'a>(&'a self, audio: &'a TrackAudio, volume: u8) -> MusicPlayFuture<'a> {
         let bytes = audio.shared_bytes();
         let shared = Arc::clone(&self.shared);
-        Box::pin(async move { play_on_thread(shared, bytes, volume).await })
+        let device = self.output.get();
+        Box::pin(async move { play_on_thread(shared, bytes, volume, device).await })
     }
 
     fn pause(&self) {
@@ -139,6 +153,7 @@ async fn play_on_thread(
     shared: Arc<Shared>,
     bytes: Arc<[u8]>,
     volume: u8,
+    device: Option<String>,
 ) -> Result<(), MusicPlayerError> {
     let token = shared.next_token.fetch_add(1, Ordering::Relaxed);
     let cancel = Arc::new(AtomicBool::new(false));
@@ -153,7 +168,14 @@ async fn play_on_thread(
         .name("syon-music".to_owned())
         .spawn(move || {
             // Si nadie espera ya, el envío falla y no hay nada que hacer.
-            let _ = tx.send(play_blocking(&shared, &bytes, volume, token, &cancel));
+            let _ = tx.send(play_blocking(
+                &shared,
+                &bytes,
+                volume,
+                device.as_deref(),
+                token,
+                &cancel,
+            ));
         })
         .map_err(|err| {
             MusicPlayerError::Failed(format!("no se pudo crear el hilo de audio: {err}"))
@@ -171,11 +193,12 @@ fn play_blocking(
     shared: &Shared,
     bytes: &Arc<[u8]>,
     volume: u8,
+    device: Option<&str>,
     token: u64,
     cancel: &AtomicBool,
 ) -> Result<(), MusicPlayerError> {
     let source = decode(bytes)?;
-    let mut sink = DeviceSinkBuilder::open_default_sink().map_err(device_error)?;
+    let mut sink = open_sink(device).map_err(device_error)?;
     // Al soltar el dispositivo `rodio` escribe un aviso en la salida de errores, que ensucia la TUI. Aquí se
     // suelta a propósito al terminar la pista.
     sink.log_on_drop(false);
@@ -201,6 +224,27 @@ fn play_blocking(
 
 /// Decodifica el audio desde memoria. Los bytes se leen con un `Cursor`, así que no hay ni archivo ni
 /// copia.
+/// Abre el dispositivo llamado `name`; si no está o no se puede abrir, el predeterminado.
+fn open_sink(name: Option<&str>) -> Result<MixerDeviceSink, DeviceSinkError> {
+    if let Some(name) = name {
+        let chosen = cpal::default_host()
+            .output_devices()
+            .ok()
+            .and_then(|mut devices| {
+                devices.find(|device| device.description().is_ok_and(|found| found.name() == name))
+            });
+        match chosen.map(|device| {
+            DeviceSinkBuilder::from_device(device)
+                .and_then(|builder| builder.open_sink_or_fallback())
+        }) {
+            Some(Ok(sink)) => return Ok(sink),
+            Some(Err(error)) => log::warn!("audio: no se pudo abrir «{name}»: {error}"),
+            None => log::warn!("audio: «{name}» no está conectado; suena en el predeterminado"),
+        }
+    }
+    DeviceSinkBuilder::open_default_sink()
+}
+
 fn decode(bytes: &Arc<[u8]>) -> Result<Source, MusicPlayerError> {
     if bytes.is_empty() {
         return Err(MusicPlayerError::Decode);

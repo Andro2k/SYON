@@ -21,6 +21,7 @@ syon-engine = { path = "crates/syon-engine" }
 syon-tts-edge = { path = "crates/syon-tts-edge" }
 syon-tts-supertonic = { path = "crates/syon-tts-supertonic" }
 syon-tts-windows = { path = "crates/syon-tts-windows" }
+syon-media-windows = { path = "crates/syon-media-windows" }
 syon-tts-rodio = { path = "crates/syon-tts-rodio" }
 syon-music-rodio = { path = "crates/syon-music-rodio" }
 syon-music-youtube = { path = "crates/syon-music-youtube" }

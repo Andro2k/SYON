@@ -8,6 +8,7 @@
 use crate::i18n::t;
 use crate::press::pressable;
 use crate::views::music_limits::MusicLimitsPanel;
+use crate::views::output_device::output_device_picker;
 use crate::views::{
     grid_fillers,
     layout::{Missing, saved_grid},
@@ -601,7 +602,25 @@ impl MusicView {
                     .text_color(muted),
                 )
                 .child(div().w(px(160.0)).child(Slider::new(&self.volume)))
-                .child(div().w(px(44.0)).text_sm().child(format!("{volume}%"))),
+                .child(div().w(px(44.0)).text_sm().child(format!("{volume}%")))
+                .child({
+                    let current = self
+                        .state
+                        .read(cx)
+                        .settings
+                        .settings
+                        .music
+                        .output_device
+                        .clone();
+                    let bridge = self.bridge.clone();
+                    output_device_picker("music-output", current, move |name| {
+                        if let Err(error) =
+                            bridge.save_music_options(move |music| music.output_device = name)
+                        {
+                            log::warn!("música: no se pudo guardar la salida de audio: {error}");
+                        }
+                    })
+                }),
         );
 
         let mut left = v_flex().gap_2().child(

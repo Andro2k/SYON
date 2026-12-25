@@ -80,7 +80,13 @@ fn batch(user_ids: &[String]) -> Vec<String> {
 fn trusted(found: Vec<(String, String)>, asked: &[String]) -> Vec<AvatarUrl> {
     found
         .into_iter()
-        .filter(|(id, url)| asked.contains(id) && is_trusted_avatar_url(PLATFORM, url))
+        .filter(|(id, url)| {
+            let trusted = is_trusted_avatar_url(PLATFORM, url);
+            if !trusted {
+                log::warn!("avatares: dirección de foto no admitida: {url}");
+            }
+            trusted && asked.contains(id)
+        })
         .map(|(user_id, url)| AvatarUrl { user_id, url })
         .collect()
 }

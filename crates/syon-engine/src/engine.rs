@@ -40,8 +40,8 @@ use std::{
 use syon_app::{
     AlertOverlay, AvatarKey, BuiltinCommand, BuiltinRule, CatalogError, ChatCommand, ChatSender,
     ChatSettings, ChatTimer, ConnectionStatus, EmoteImage, GifConfig, ImageError, MinimumChatRole,
-    NewReward, OverlayEvent, OverlayPublisher, PlatformConnector, PlatformReward, ReportSink,
-    Resolution, RewardCatalog, RewardStore, Settings, SettingsStore as _, SystemVoice,
+    NewReward, OutputSelection, OverlayEvent, OverlayPublisher, PlatformConnector, PlatformReward,
+    ReportSink, Resolution, RewardCatalog, RewardStore, Settings, SettingsStore as _, SystemVoice,
     TtsEngineKind, TtsError, TtsSettings, VideoId, WebhookEndpoint, WebhookEndpointStore,
     WebhookStoreError,
 };
@@ -89,6 +89,8 @@ pub struct Engine {
     voice_library: VoiceLibrary,
     voice_choices: VoiceChoices,
     voice_volume: VoiceVolume,
+    voice_output: OutputSelection,
+    music_output: OutputSelection,
     /// El motor con el que se crearon los servicios de voz.
     tts_engine: TtsEngineKind,
     rewards: RewardService,
@@ -278,6 +280,10 @@ async fn send_due_timers(
 }
 
 /// Crea la música con los adaptadores reales y la suscribe al chat.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "son las piezas del engine que la música necesita"
+)]
 fn spawn_music(
     runtime: &Handle,
     settings: &Settings,
@@ -286,10 +292,11 @@ fn spawn_music(
     overlay: Option<Arc<dyn OverlayPublisher>>,
     chat: &SenderRegistry,
     rules: watch::Receiver<ChatSettings>,
+    output: &OutputSelection,
 ) -> MusicService {
     let sender = ChatHandle::new(chat.clone(), runtime.clone());
     let mut service =
-        MusicService::with_adapters(runtime, &settings.music, paths, overlay, &sender);
+        MusicService::with_adapters(runtime, &settings.music, paths, overlay, &sender, output);
     service.read_chat(runtime, bus, &settings.music, rules, sender);
     service
 }
@@ -381,6 +388,8 @@ impl Engine {
         });
         let voice_choices = VoiceChoices::new(&loaded.settings.tts);
         let voice_volume = VoiceVolume::new(&loaded.settings.tts.audio);
+        let voice_output = OutputSelection::new(&loaded.settings.tts.audio.output_device);
+        let music_output = OutputSelection::new(&loaded.settings.music.output_device);
         let tts_engine = loaded.settings.tts.engine;
         let voice_library = VoiceLibrary::new(
             paths.cache_dir().join("tts").join("voices"),
@@ -395,6 +404,7 @@ impl Engine {
                 &voice_library,
                 &voice_choices,
                 &voice_volume,
+                &voice_output,
             );
             // Siempre suscrita: la lectura se enciende y se apaga en caliente desde la interfaz.
             service.read_chat(
@@ -442,6 +452,7 @@ impl Engine {
                 overlay.as_ref().map(OverlayRuntime::publisher),
                 &chat,
                 chat_settings.subscribe(),
+                &music_output,
             )
         });
         let images = ImageService::start(paths.cache_dir());
@@ -463,6 +474,8 @@ impl Engine {
             voice_library,
             voice_choices,
             voice_volume,
+            voice_output,
+            music_output,
             tts_engine,
             rewards,
             music,
@@ -705,6 +718,7 @@ impl Engine {
                         &self.voice_library,
                         &self.voice_choices,
                         &self.voice_volume,
+                        &self.voice_output,
                     )
                 })
                 .handle()
@@ -759,6 +773,7 @@ impl Engine {
             &self.voice_library,
             &self.voice_choices,
             &self.voice_volume,
+            &self.voice_output,
         );
         service.read_chat(
             self.runtime.handle(),
@@ -790,6 +805,7 @@ impl Engine {
             self.overlay.as_ref().map(OverlayRuntime::publisher),
             &self.chat,
             self.chat_settings.subscribe(),
+            &self.music_output,
         );
         let handle = service.handle();
         self.music = Some(service);
@@ -913,6 +929,9 @@ impl Engine {
             self.settings.tts.timeout_seconds != loaded.settings.tts.timeout_seconds;
         self.settings = loaded.settings;
         self.voice_volume.set(&self.settings.tts.audio);
+        self.voice_output
+            .set(&self.settings.tts.audio.output_device);
+        self.music_output.set(&self.settings.music.output_device);
         for service in [&self.tts, &self.preview_tts].into_iter().flatten() {
             service.set_capacity(self.settings.tts.queue_size);
         }
@@ -941,6 +960,7 @@ impl Engine {
                 &self.voice_library,
                 &self.voice_choices,
                 &self.voice_volume,
+                &self.voice_output,
             );
             service.read_chat(
                 self.runtime.handle(),
@@ -968,6 +988,7 @@ impl Engine {
                 self.overlay.as_ref().map(OverlayRuntime::publisher),
                 &self.chat,
                 self.chat_settings.subscribe(),
+                &self.music_output,
             ));
             link_ducking = true;
         } else if !self.settings.music.enabled && self.music.is_some() {
