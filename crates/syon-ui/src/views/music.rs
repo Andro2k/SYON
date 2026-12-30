@@ -52,17 +52,17 @@ const NARROW: f32 = 1100.0;
 /// izquierda y el medio); a la derecha, la cola y las playlists.
 fn default_areas() -> [GridArea; 6] {
     [
-        GridArea::new("now").col_span(8).row_span(5).min_span(5, 5),
+        GridArea::new("now").col_span(8).row_span(6).min_span(5, 6),
         GridArea::new("request")
-            .row(5)
+            .row(6)
             .col_span(4)
             .row_span(3)
             .min_span(4, 3),
         GridArea::new("recent")
             .col(4)
-            .row(5)
+            .row(6)
             .col_span(4)
-            .row_span(11)
+            .row_span(10)
             .min_span(3, 6),
         GridArea::new("queue")
             .col(8)
@@ -70,9 +70,9 @@ fn default_areas() -> [GridArea; 6] {
             .row_span(8)
             .min_span(3, 5),
         GridArea::new("trending")
-            .row(8)
+            .row(9)
             .col_span(4)
-            .row_span(8)
+            .row_span(7)
             .min_span(4, 4),
         GridArea::new("playlists")
             .col(8)
@@ -1214,8 +1214,10 @@ impl Render for MusicView {
             h_flex()
                 .gap_3()
                 .items_center()
+                .flex_wrap()
                 .child(toggle)
                 .child(notice)
+                .child(sizes)
                 .when_some(copy, |row, copy| row.child(copy))
                 .child(pressable(
                     "press-music-reset",
@@ -1234,7 +1236,6 @@ impl Render for MusicView {
                         }),
                 )),
         )
-        .child(sizes)
         .child(self.limits.clone())
         .child(grid)
         .into_any_element()
