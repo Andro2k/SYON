@@ -87,7 +87,7 @@ ratatui = "0.30"
 crossterm = "0.29"
 # Interfaz gráfica (ADR-0036): GPUI con su sistema de componentes, solo en syon-ui. Exacta porque es 0.x, su API cambia
 # entre versiones menores y fija la versión de GPUI que le corresponde.
-gpui-kit = "=1.0.0"
+gpui-kit = "=1.1.0"
 # Textos de la interfaz con Fluent (ADR-0040): solo en syon-ui.
 fluent-bundle = "0.16"
 unic-langid = "0.9"
@@ -95,7 +95,7 @@ unic-langid = "0.9"
 # GPUI lo usa; aquí se pide como dependencia directa.
 sys-locale = "0.3"
 # Icono en la bandeja de Windows (ADR-0053): solo en syon-ui. Sin sus funciones por defecto, que son de Linux.
-tray-icon = { version = "0.28", default-features = false }
+tray-icon = { version = "0.29", default-features = false }
 # Reportes (ADR-0056): el `.zip` del reporte y la reducción de las capturas, solo en syon-engine. Ya estaban en Cargo.lock
 # (zip por sherpa-onnx-sys, image por GPUI); aquí se piden solo con lo que hace falta.
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
