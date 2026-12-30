@@ -16,15 +16,15 @@
         "reveal": "always",
     },
     {
-        "label": "run syon (.env + time) [Windows]",
+        "label": "run syon (.env + time) [Windows - Zsh]",
         "command": "&",
         "args": [
-            "\"C:/Program Files/Git/usr/bin/bash.exe\"",
-            "-lc",
-            "\"set -a && source .env && set +a && time cargo run -p syon\"",
+          "'C:/Program Files/Git/usr/bin/zsh.exe'",
+          "-lc",
+          "'set -a && [ -f .env ] && source .env; set +a && time cargo run -p syon'"
         ],
         "use_new_terminal": false,
         "allow_concurrent_runs": false,
-        "reveal": "always",
-    },
+        "reveal": "always"
+      },
 ]
