@@ -70,7 +70,7 @@ pub(crate) const SYON_MARK: &str = "icons/syon-mark.svg";
 pub(crate) const KICK_ICON: &str = "icons/kick.svg";
 /// Ruta del símbolo de Twitch.
 pub(crate) const TWITCH_ICON: &str = "icons/twitch.svg";
-/// Ruta del símbolo de YouTube (un triángulo de reproducción propio, no su logotipo).
+/// Ruta del símbolo de YouTube.
 pub(crate) const YOUTUBE_ICON: &str = "icons/youtube.svg";
 
 /// Nombre, icono y color de marca (`0xrrggbb`) de cada plataforma.
