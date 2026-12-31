@@ -43,7 +43,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
-| Interfaz (0.11.3): aclarar Voz, simplificar Widgets y compactar el Panel, a petición del autor | En curso | `syon-ui` (`voice.rs`, `widgets.rs`, `dashboard.rs`), `voice.ftl`, `widgets.ftl`, WT-0.11.3_01 | Claude-D |
+| Interfaz (0.11.3): aclarar Voz, simplificar Widgets y compactar el Panel, a petición del autor | Cerrado ([WT-0.11.3_01](walkthroughs/WT-0.11.3_01.md)): falta compilarlo y probarlo | `syon-ui` (`voice.rs`, `widgets.rs`, `dashboard.rs`), `voice.ftl`, `widgets.ftl`, WT-0.11.3_01 | Claude-D |
 | YouTube: leer el chat de un directo, a petición del autor | En curso: engine y tarjeta en Ajustes (enlace o `@usuario`); falta validarlo en la app y contar sus mensajes en el panel | `syon-platform-youtube`, `syon-engine`, `syon-ui`, ADR-0060 | Claude-B |
 | Distribución (F10): preparar la versión 0.11.2 (notas del release y copia de ajustes como `.bak`), a petición del autor | Cerrado ([WT-0.11.2_07](walkthroughs/WT-0.11.2_07.md)): falta la CI del PR, mezclar en `master` y publicar el borrador | `syon-engine` (`import.rs`), `syon` (`cli.rs`), diseño 030, `v0.11.2.md`, WT-0.11.2_07 | Claude-C |
 | Música (0.11.2): controles multimedia de Windows y salida de audio elegible, a petición del autor | Cerrado ([WT-0.11.2_06](walkthroughs/WT-0.11.2_06.md)): falta probarlo en Windows | `syon-media-windows` (nuevo), `syon-app`, adaptadores de audio, `syon-engine`, `syon-ui` (`voice.rs`, `music.rs`), ADR-0059, WT-0.11.2_06 | Claude-C |
@@ -54,7 +54,6 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 | Interfaz (0.11.2): desplazamiento sin rueda, ventana aparte del chat, enlaces y avatares, a petición del autor | Cerrado ([WT-0.11.2_01](walkthroughs/WT-0.11.2_01.md)): falta probarlo en Windows | `syon-ui`, `syon-app` (`find_link`, tope de avatar), `chat.ftl`, ADR-0043, WT-0.11.2_01 | Claude-C |
 | Documentación: reglas de `AGENTS.md` para después de la primera versión y cierre de P141, a petición del autor | Cerrado ([WT-0.11.1_03](walkthroughs/WT-0.11.1_03.md)) | `AGENTS.md`, `docs/estado.md`, `docs/fases.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.11.1_03 | Claude-D |
 | Documentación: aligerar `docs/estado.md` para leerlo mejor (p. ej. en Obsidian), a petición del autor | Cerrado ([WT-0.11.1_02](walkthroughs/WT-0.11.1_02.md)) | `docs/estado.md`, `docs/fases.md`, `AGENTS.md`, `docs/frentes-hechos.md`, WT-0.11.1_02 | Claude-D |
-| Distribución (F10): preparar la versión 0.11.1 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.1_01](walkthroughs/WT-0.11.1_01.md)): falta la CI del PR y publicar el borrador (lo hace el autor) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.1.md`, WT-0.11.1_01 | Claude-B |
 
 ## Pendientes por tomar
 
