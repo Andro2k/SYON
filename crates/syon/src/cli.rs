@@ -446,7 +446,7 @@ fn parse_webhook_add(args: &[&str]) -> Result<WebhookAdd, String> {
                             value,
                             "--platforms",
                             WebhookPlatform::parse,
-                            "kick, twitch o app",
+                            "kick, twitch, youtube o app",
                         )?);
                     }
                 }
@@ -1399,8 +1399,8 @@ mod tests {
                 "slack no es válido",
             ),
             (
-                &["Casa", "--events", "chat", "--platforms", "youtube"],
-                "youtube no es válido",
+                &["Casa", "--events", "chat", "--platforms", "tiktok"],
+                "tiktok no es válido",
             ),
             (
                 &["Casa", "--events", "chat", "--url", "http://x"],

@@ -5,9 +5,11 @@
 #![warn(missing_docs)]
 
 mod client;
+mod connector;
 mod error;
 mod parse;
 
 pub use client::LiveChat;
+pub use connector::YouTubeConnector;
 pub use error::ChatError;
 pub use parse::{ChatMessage, video_id};

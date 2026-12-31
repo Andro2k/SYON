@@ -1,4 +1,7 @@
-use crate::{ChatError, ChatMessage, parse, video_id};
+use crate::{
+    ChatError, ChatMessage,
+    parse::{self, Source},
+};
 use reqwest::{Client, RequestBuilder, header, redirect};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -17,9 +20,9 @@ pub struct LiveChat {
 }
 
 impl LiveChat {
-    /// Abre el chat de un directo a partir de su enlace o identificador.
+    /// Abre el chat de un directo a partir de su enlace o identificador, o del `@usuario` del canal.
     pub async fn connect(video: &str) -> Result<Self, ChatError> {
-        let id = video_id(video).ok_or(ChatError::InvalidVideo)?;
+        let source = Source::parse(video).ok_or(ChatError::InvalidVideo)?;
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         // Las redirecciones solo pueden quedarse en youtube.com.
         let policy = redirect::Policy::custom(|attempt| {
@@ -36,6 +39,14 @@ impl LiveChat {
             .timeout(Duration::from_secs(20))
             .build()
             .map_err(network)?;
+        let id = match source {
+            Source::Video(id) => id,
+            Source::Handle(handle) => {
+                let page = http.get(format!("{BASE}/@{handle}/live"));
+                parse::live_video(&String::from_utf8_lossy(&read(page).await?))
+                    .ok_or(ChatError::NoChat)?
+            }
+        };
         let page = http.get(format!("{BASE}/live_chat?is_popout=1&v={id}"));
         let (version, continuation) =
             parse::chat_page(&String::from_utf8_lossy(&read(page).await?))?;

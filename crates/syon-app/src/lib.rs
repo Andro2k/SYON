@@ -115,7 +115,7 @@ pub use settings::{
     OverlayExplosionSettings, OverlayMusicLayout, OverlayMusicSettings, OverlaySettings,
     OverlayTheme, OverlayWidgetStyle, OverlayWidgetsSettings, SCHEMA_VERSION, Settings,
     TtsAudioSettings, TtsEngineKind, TtsSettings, TtsSupertonicSettings, TtsVoiceChoice,
-    TwitchSettings,
+    TwitchSettings, YouTubeSettings,
 };
 pub use settings_store::{SettingsError, SettingsLoad, SettingsStore};
 pub use system_voice::{SharedVoiceChoice, SystemVoice};

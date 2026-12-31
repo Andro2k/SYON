@@ -75,6 +75,7 @@ pub fn is_trusted_avatar_url(platform: Platform, url: &str) -> bool {
     let domain = match platform {
         Platform::Kick => "kick.com",
         Platform::Twitch => "jtvnw.net",
+        Platform::YouTube => "ggpht.com",
     };
     host == domain
         || host

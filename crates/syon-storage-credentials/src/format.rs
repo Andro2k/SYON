@@ -52,6 +52,8 @@ impl CredentialsFile {
         let entry = match platform {
             Platform::Kick => self.kick.as_ref(),
             Platform::Twitch => self.twitch.as_ref(),
+            // YouTube se lee sin cuenta (ADR-0060): no hay credenciales que guardar.
+            Platform::YouTube => None,
         }?;
         Some(Credentials {
             access_token: entry.access_token.clone(),
@@ -72,6 +74,7 @@ impl CredentialsFile {
         match platform {
             Platform::Kick => self.kick = entry,
             Platform::Twitch => self.twitch = entry,
+            Platform::YouTube => {}
         }
     }
 }

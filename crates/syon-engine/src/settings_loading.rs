@@ -137,6 +137,13 @@ impl Engine {
                 }
             }
             Platform::Twitch => settings.twitch.enabled = enabled,
+            // En YouTube el «canal» es el enlace del directo.
+            Platform::YouTube => {
+                settings.youtube.enabled = enabled;
+                if let Some(video) = channel.map(str::trim).filter(|video| !video.is_empty()) {
+                    video.clone_into(&mut settings.youtube.video);
+                }
+            }
         }
         TomlSettingsStore::check(&settings)?;
         store.save(&settings).map_err(|error| error.to_string())?;

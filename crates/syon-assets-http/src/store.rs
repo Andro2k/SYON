@@ -174,6 +174,7 @@ fn platform_folder(platform: Platform) -> &'static str {
     match platform {
         Platform::Kick => "kick",
         Platform::Twitch => "twitch",
+        Platform::YouTube => "youtube",
     }
 }
 

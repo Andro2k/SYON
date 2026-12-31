@@ -20,6 +20,8 @@ pub enum WebhookPlatform {
     Kick,
     /// Twitch.
     Twitch,
+    /// YouTube.
+    YouTube,
     /// Eventos que no vienen de una plataforma.
     App,
 }
@@ -30,6 +32,7 @@ impl WebhookPlatform {
         match self {
             Self::Kick => "kick",
             Self::Twitch => "twitch",
+            Self::YouTube => "youtube",
             Self::App => "app",
         }
     }
@@ -39,6 +42,7 @@ impl WebhookPlatform {
         match text {
             "kick" => Some(Self::Kick),
             "twitch" => Some(Self::Twitch),
+            "youtube" => Some(Self::YouTube),
             "app" => Some(Self::App),
             _ => None,
         }
@@ -50,6 +54,7 @@ impl From<Platform> for WebhookPlatform {
         match platform {
             Platform::Kick => Self::Kick,
             Platform::Twitch => Self::Twitch,
+            Platform::YouTube => Self::YouTube,
         }
     }
 }
@@ -657,7 +662,7 @@ mod tests {
         }
         assert_eq!(WebhookEventType::parse("raid"), None);
         assert_eq!(WebhookEventType::parse("resub"), None);
-        assert_eq!(WebhookPlatform::parse("youtube"), None);
+        assert_eq!(WebhookPlatform::parse("tiktok"), None);
         assert_eq!(WebhookFormat::parse("slack"), None);
     }
 

@@ -256,8 +256,8 @@ mod tests {
                 "formato desconocido «slack»",
             ),
             (
-                "events = [\"chat\"]\nplatforms = [\"youtube\"]\n",
-                "plataforma desconocida «youtube»",
+                "events = [\"chat\"]\nplatforms = [\"tiktok\"]\n",
+                "plataforma desconocida «tiktok»",
             ),
             (
                 "events = [\"chat\"]\nplatforms = []\n",

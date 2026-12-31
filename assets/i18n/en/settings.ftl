@@ -6,6 +6,8 @@ settings-page-general = General
 settings-connections-group = Platforms
 settings-connections-description = Connect each platform separately. Whatever stays connected reconnects by itself when SYON opens.
 settings-connections-connect = Connect
+settings-youtube-help = Paste the stream link, or @handle to follow the channel's streams. Read-only chat.
+settings-youtube-placeholder = Stream link or @handle
 settings-connections-disconnect = Disconnect
 
 settings-webhooks-group = Outgoing webhooks

@@ -43,7 +43,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
-| YouTube: leer el chat de un directo, a petición del autor | En curso: lector y ejemplo (ADR-0060); falta probarlo contra un directo y conectarlo al engine y a la interfaz | `syon-platform-youtube` (nuevo), ADR-0060 | Claude-B |
+| YouTube: leer el chat de un directo, a petición del autor | En curso: engine y tarjeta en Ajustes (enlace o `@usuario`); falta validarlo en la app y contar sus mensajes en el panel | `syon-platform-youtube`, `syon-engine`, `syon-ui`, ADR-0060 | Claude-B |
 | Distribución (F10): preparar la versión 0.11.2 (notas del release y copia de ajustes como `.bak`), a petición del autor | Cerrado ([WT-0.11.2_07](walkthroughs/WT-0.11.2_07.md)): falta la CI del PR, mezclar en `master` y publicar el borrador | `syon-engine` (`import.rs`), `syon` (`cli.rs`), diseño 030, `v0.11.2.md`, WT-0.11.2_07 | Claude-C |
 | Música (0.11.2): controles multimedia de Windows y salida de audio elegible, a petición del autor | Cerrado ([WT-0.11.2_06](walkthroughs/WT-0.11.2_06.md)): falta probarlo en Windows | `syon-media-windows` (nuevo), `syon-app`, adaptadores de audio, `syon-engine`, `syon-ui` (`voice.rs`, `music.rs`), ADR-0059, WT-0.11.2_06 | Claude-C |
 | Interfaz (0.11.2): alinear avisos y notificaciones y mejorar las confirmaciones, a petición del autor | Cerrado ([WT-0.11.2_05](walkthroughs/WT-0.11.2_05.md)): falta compilarlo y probarlo | `syon-ui` (`shell.rs`, `confirm.rs`, diálogos de confirmación, `notifications.rs`), WT-0.11.2_05 | Claude-B |

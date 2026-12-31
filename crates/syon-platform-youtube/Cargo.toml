@@ -8,10 +8,13 @@ license.workspace = true
 description = "Adaptador de YouTube para SYON: lectura del chat de un directo"
 
 [dependencies]
+syon-app.workspace = true
+syon-domain.workspace = true
+log.workspace = true
 serde_json.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["time", "rt"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt"] }

@@ -79,6 +79,7 @@ pub(crate) fn encode(event: &OverlayEvent, media: &MediaRegistry) -> Result<Enco
                 "platforms": settings.platforms.iter().map(|p| match p {
                     Platform::Kick => "kick",
                     Platform::Twitch => "twitch",
+                    Platform::YouTube => "youtube",
                 }).collect::<Vec<_>>(),
                 "commands": !settings.hide_commands,
                 "roles": settings.show_roles,
@@ -99,7 +100,7 @@ pub(crate) fn encode(event: &OverlayEvent, media: &MediaRegistry) -> Result<Enco
             snapshot_key: None,
             json: json!({
                 "type": "avatar",
-                "platform": match platform { Platform::Kick => "kick", Platform::Twitch => "twitch" },
+                "platform": match platform { Platform::Kick => "kick", Platform::Twitch => "twitch", Platform::YouTube => "youtube" },
                 "author_id": author_id,
                 "url": url,
             })
@@ -113,7 +114,7 @@ pub(crate) fn encode(event: &OverlayEvent, media: &MediaRegistry) -> Result<Enco
             snapshot_key: None,
             json: json!({
                 "type": "delete",
-                "platform": match platform { Platform::Kick => "kick", Platform::Twitch => "twitch" },
+                "platform": match platform { Platform::Kick => "kick", Platform::Twitch => "twitch", Platform::YouTube => "youtube" },
                 "id": message_id,
             })
             .to_string(),
@@ -123,7 +124,7 @@ pub(crate) fn encode(event: &OverlayEvent, media: &MediaRegistry) -> Result<Enco
             snapshot_key: None,
             json: json!({
                 "type": "ban",
-                "platform": match platform { Platform::Kick => "kick", Platform::Twitch => "twitch" },
+                "platform": match platform { Platform::Kick => "kick", Platform::Twitch => "twitch", Platform::YouTube => "youtube" },
                 "author": name,
             })
             .to_string(),
@@ -138,7 +139,7 @@ pub(crate) fn encode(event: &OverlayEvent, media: &MediaRegistry) -> Result<Enco
             snapshot_key: None,
             json: json!({
                 "type": "notice",
-                "platform": match platform { Platform::Kick => "kick", Platform::Twitch => "twitch" },
+                "platform": match platform { Platform::Kick => "kick", Platform::Twitch => "twitch", Platform::YouTube => "youtube" },
                 "author": user,
                 "gift": gift,
                 "count": count,
@@ -337,6 +338,7 @@ fn platform(platform: Platform) -> &'static str {
     match platform {
         Platform::Kick => "kick",
         Platform::Twitch => "twitch",
+        Platform::YouTube => "youtube",
     }
 }
 
