@@ -447,7 +447,7 @@ impl MusicView {
         let mut info = v_flex()
             .flex_1()
             .min_w(px(0.0))
-            .h(px(NOW))
+            .min_h(px(NOW))
             .justify_between();
         match playing {
             Some(playing) => {
@@ -589,39 +589,46 @@ impl MusicView {
             controls =
                 controls.child(self.save_button(0, playing.entry.track.clone(), &names, &open, cx));
         }
-        info = info.child(
-            controls
-                .child(div().w(px(12.0)))
-                .child(
-                    Icon::new(if volume == 0 {
-                        CatalogIcon::VolumeX
-                    } else {
-                        CatalogIcon::Volume2
-                    })
-                    .size_4()
-                    .text_color(muted),
-                )
-                .child(div().w(px(160.0)).child(Slider::new(&self.volume)))
-                .child(div().w(px(44.0)).text_sm().child(format!("{volume}%")))
-                .child({
-                    let current = self
-                        .state
-                        .read(cx)
-                        .settings
-                        .settings
-                        .music
-                        .output_device
-                        .clone();
-                    let bridge = self.bridge.clone();
-                    output_device_picker("music-output", current, move |name| {
-                        if let Err(error) =
-                            bridge.save_music_options(move |music| music.output_device = name)
-                        {
-                            log::warn!("música: no se pudo guardar la salida de audio: {error}");
-                        }
-                    })
-                }),
-        );
+        // El volumen y la salida van en su propia línea: junto a los botones, el deslizador se encogía.
+        let sound = h_flex()
+            .gap_2()
+            .items_center()
+            .flex_wrap()
+            .child(
+                Icon::new(if volume == 0 {
+                    CatalogIcon::VolumeX
+                } else {
+                    CatalogIcon::Volume2
+                })
+                .size_4()
+                .text_color(muted),
+            )
+            .child(
+                div()
+                    .w(px(160.0))
+                    .flex_shrink_0()
+                    .child(Slider::new(&self.volume)),
+            )
+            .child(div().w(px(44.0)).text_sm().child(format!("{volume}%")))
+            .child({
+                let current = self
+                    .state
+                    .read(cx)
+                    .settings
+                    .settings
+                    .music
+                    .output_device
+                    .clone();
+                let bridge = self.bridge.clone();
+                output_device_picker("music-output", current, move |name| {
+                    if let Err(error) =
+                        bridge.save_music_options(move |music| music.output_device = name)
+                    {
+                        log::warn!("música: no se pudo guardar la salida de audio: {error}");
+                    }
+                })
+            });
+        info = info.child(controls).child(sound);
 
         let mut left = v_flex().gap_2().child(
             h_flex()
