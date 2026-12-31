@@ -4,7 +4,7 @@ use syon_app::{
     KickSettings, LogLevel, LoggingSettings, MAX_COMMAND_COOLDOWN_SECONDS, MAX_SPEECH_CHARS,
     MinimumChatRole, MusicSettings, OverlaySettings, Settings, SettingsLoad, TtsAudioSettings,
     TtsEngineKind, TtsSettings, TtsSupertonicSettings, TtsVoiceChoice, TwitchSettings, UiSettings,
-    check_command, resolve_command_names, validate_timers,
+    YouTubeSettings, check_command, resolve_command_names, validate_timers,
 };
 use syon_domain::Platform;
 use toml::{Table, Value};
@@ -26,6 +26,7 @@ struct SettingsFile {
     logging: LoggingSection,
     kick: KickSection,
     twitch: TwitchSection,
+    youtube: YouTubeSection,
     chat: ChatSection,
     tts: TtsSection,
     overlay: OverlaySection,
@@ -45,6 +46,13 @@ struct LoggingSection {
 #[derive(Serialize)]
 struct TwitchSection {
     enabled: bool,
+}
+
+/// Sección `[youtube]`: el directo cuyo chat se lee.
+#[derive(Serialize)]
+struct YouTubeSection {
+    enabled: bool,
+    video: String,
 }
 
 /// Sección `[kick]`. Los ids opcionales se omiten cuando no están definidos.
@@ -129,6 +137,7 @@ impl TimerSection {
             let platform = match name.as_str() {
                 "kick" => Platform::Kick,
                 "twitch" => Platform::Twitch,
+                "youtube" => Platform::YouTube,
                 _ => {
                     return Err(format!(
                         "chat.timers.{}.platforms: plataforma desconocida {name}",
@@ -188,6 +197,7 @@ impl BuiltinSection {
                 .map(|platform| match platform {
                     Platform::Kick => "kick".to_owned(),
                     Platform::Twitch => "twitch".to_owned(),
+                    Platform::YouTube => "youtube".to_owned(),
                 })
                 .collect(),
             cooldown_seconds: rule.cooldown_seconds,
@@ -221,6 +231,7 @@ impl BuiltinSection {
             .map(|name| match name.as_str() {
                 "kick" => Ok(Platform::Kick),
                 "twitch" => Ok(Platform::Twitch),
+                "youtube" => Ok(Platform::YouTube),
                 _ => Err(format!(
                     "chat.builtins.{key}: plataforma desconocida {name}"
                 )),
@@ -333,6 +344,7 @@ impl From<&ChatSettings> for ChatSection {
                             match p {
                                 Platform::Kick => "kick",
                                 Platform::Twitch => "twitch",
+                                Platform::YouTube => "youtube",
                             }
                             .to_string()
                         })
@@ -418,6 +430,7 @@ impl TryFrom<ChatSection> for ChatSettings {
                 let parsed = match platform.as_str() {
                     "kick" => Platform::Kick,
                     "twitch" => Platform::Twitch,
+                    "youtube" => Platform::YouTube,
                     _ => {
                         return Err(format!(
                             "chat.commands.{}.platforms: plataforma desconocida {platform}",
@@ -709,6 +722,7 @@ impl TryFrom<TtsSection> for TtsSettings {
             .map(|platform| match platform.as_str() {
                 "kick" => Ok(Platform::Kick),
                 "twitch" => Ok(Platform::Twitch),
+                "youtube" => Ok(Platform::YouTube),
                 _ => Err(format!("tts.platforms: plataforma desconocida {platform}")),
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -784,6 +798,7 @@ fn platform_name(platform: &Platform) -> String {
     match platform {
         Platform::Kick => "kick",
         Platform::Twitch => "twitch",
+        Platform::YouTube => "youtube",
     }
     .into()
 }
@@ -841,6 +856,10 @@ pub(crate) fn render(settings: &Settings) -> Result<String, toml::ser::Error> {
         twitch: TwitchSection {
             enabled: settings.twitch.enabled,
         },
+        youtube: YouTubeSection {
+            enabled: settings.youtube.enabled,
+            video: settings.youtube.video.clone(),
+        },
         chat: ChatSection::from(&settings.chat),
         tts: TtsSection::from(&settings.tts),
         overlay: OverlaySection::from(&settings.overlay),
@@ -875,6 +894,9 @@ pub(crate) fn parse(text: &str) -> Result<SettingsLoad, String> {
     }
     if let Some(twitch) = keep(&mut warnings, "twitch", twitch_section(&table)) {
         settings.twitch = twitch;
+    }
+    if let Some(youtube) = keep(&mut warnings, "youtube", youtube_section(&table)) {
+        settings.youtube = youtube;
     }
     if let Some(chat) = keep(&mut warnings, "chat", chat_section(&table)) {
         settings.chat = chat;
@@ -953,6 +975,17 @@ fn twitch_section(table: &Table) -> Result<TwitchSettings, String> {
         twitch.enabled = enabled;
     }
     Ok(twitch)
+}
+
+fn youtube_section(table: &Table) -> Result<YouTubeSettings, String> {
+    let mut youtube = YouTubeSettings::default();
+    if let Some(enabled) = read::<bool>(table, &["youtube", "enabled"])? {
+        youtube.enabled = enabled;
+    }
+    if let Some(video) = read::<String>(table, &["youtube", "video"])? {
+        youtube.video = video;
+    }
+    Ok(youtube)
 }
 
 fn chat_section(table: &Table) -> Result<ChatSettings, String> {

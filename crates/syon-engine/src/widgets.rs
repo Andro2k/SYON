@@ -70,7 +70,7 @@ pub(crate) struct WidgetState {
     persistent: WidgetPersistentState,
     countdown: Countdown,
     stopwatch: Stopwatch,
-    combos: [Option<ComboRun>; 2],
+    combos: [Option<ComboRun>; 3],
     last_emote: Option<EmoteRef>,
     last_burst_ms: Option<i64>,
     chatters_dirty: bool,
@@ -112,7 +112,7 @@ impl WidgetState {
             persistent,
             countdown: Countdown::new(),
             stopwatch: Stopwatch::new(),
-            combos: [None, None],
+            combos: [None, None, None],
             last_emote: None,
             builtin_cooldowns: BuiltinCooldowns::default(),
             last_burst_ms: None,
@@ -435,6 +435,7 @@ impl WidgetState {
         let link = match target {
             Platform::Kick => format!("https://kick.com/{channel}"),
             Platform::Twitch => format!("https://www.twitch.tv/{channel}"),
+            Platform::YouTube => format!("https://www.youtube.com/@{channel}"),
         };
         reaction.events.push(WidgetEvent::Shoutout(Shoutout {
             channel: channel.to_owned(),
@@ -817,6 +818,7 @@ fn platform_index(platform: Platform) -> usize {
     match platform {
         Platform::Kick => 0,
         Platform::Twitch => 1,
+        Platform::YouTube => 2,
     }
 }
 

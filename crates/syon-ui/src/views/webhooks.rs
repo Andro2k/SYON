@@ -49,6 +49,7 @@ fn platform_label(platform: WebhookPlatform) -> String {
     match platform {
         WebhookPlatform::Kick => "Kick".to_owned(),
         WebhookPlatform::Twitch => "Twitch".to_owned(),
+        WebhookPlatform::YouTube => "YouTube".to_owned(),
         WebhookPlatform::App => t!("webhooks-platform-app"),
     }
 }

@@ -13,8 +13,7 @@ librerías revisadas (`youtube_chat`, `brainrot`, `innertube-rs`) usan la misma 
 1. Adaptador propio `syon-platform-youtube`, que lee el chat como invitado, sin cuenta ni clave.
 2. Solo lectura. Enviar mensajes o moderar necesitaría OAuth y otro ADR.
 3. No añade dependencias externas y solo habla con `www.youtube.com`.
-4. La primera entrega es el lector aislado con un ejemplo. Se conecta al engine y a la interfaz después de
-   probarlo contra directos reales.
+4. El lector se probó contra directos reales y el engine lo usa como plataforma; la interfaz va después.
 
 ## Consecuencias
 

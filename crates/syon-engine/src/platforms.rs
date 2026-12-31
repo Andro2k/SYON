@@ -10,6 +10,8 @@ pub const fn required_scopes(platform: Platform) -> &'static [&'static str] {
     match platform {
         Platform::Kick => &syon_platform_kick::DEFAULT_SCOPES,
         Platform::Twitch => &twitch::DEFAULT_SCOPES,
+        // YouTube se lee sin cuenta (ADR-0060).
+        Platform::YouTube => &[],
     }
 }
 

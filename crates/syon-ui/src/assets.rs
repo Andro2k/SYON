@@ -70,12 +70,15 @@ pub(crate) const SYON_MARK: &str = "icons/syon-mark.svg";
 pub(crate) const KICK_ICON: &str = "icons/kick.svg";
 /// Ruta del símbolo de Twitch.
 pub(crate) const TWITCH_ICON: &str = "icons/twitch.svg";
+/// Ruta del símbolo de YouTube (un triángulo de reproducción propio, no su logotipo).
+pub(crate) const YOUTUBE_ICON: &str = "icons/youtube.svg";
 
 /// Nombre, icono y color de marca (`0xrrggbb`) de cada plataforma.
 pub(crate) const fn brand(platform: Platform) -> (&'static str, &'static str, u32) {
     match platform {
         Platform::Kick => ("Kick", KICK_ICON, 0x0053_fc18),
         Platform::Twitch => ("Twitch", TWITCH_ICON, 0x0091_46ff),
+        Platform::YouTube => ("YouTube", YOUTUBE_ICON, 0x00ff_0033),
     }
 }
 
@@ -95,6 +98,10 @@ const TWITCH_SVG: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../assets/icons/twitch.svg"
 ));
+const YOUTUBE_SVG: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../assets/icons/youtube.svg"
+));
 
 /// Los recursos de la aplicación: primero los de SYON, después los de GPUI Kit.
 pub(crate) struct AppAssets;
@@ -106,6 +113,7 @@ impl AssetSource for AppAssets {
             SYON_MARK => Ok(Some(Cow::Borrowed(SYON_MARK_SVG))),
             KICK_ICON => Ok(Some(Cow::Borrowed(KICK_SVG))),
             TWITCH_ICON => Ok(Some(Cow::Borrowed(TWITCH_SVG))),
+            YOUTUBE_ICON => Ok(Some(Cow::Borrowed(YOUTUBE_SVG))),
             _ => match ExtraIcons.load(path)? {
                 Some(bytes) => Ok(Some(bytes)),
                 None => Assets.load(path),
@@ -117,7 +125,7 @@ impl AssetSource for AppAssets {
         let mut paths = Assets.list(path)?;
         paths.extend(ExtraIcons.list(path)?);
         paths.extend(
-            [SYON_ICON, SYON_MARK, KICK_ICON, TWITCH_ICON]
+            [SYON_ICON, SYON_MARK, KICK_ICON, TWITCH_ICON, YOUTUBE_ICON]
                 .into_iter()
                 .filter(|icon| icon.starts_with(path))
                 .map(SharedString::from),

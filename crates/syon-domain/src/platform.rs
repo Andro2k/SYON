@@ -5,4 +5,6 @@ pub enum Platform {
     Kick,
     /// Twitch.
     Twitch,
+    /// YouTube (solo lectura del chat, ADR-0060).
+    YouTube,
 }

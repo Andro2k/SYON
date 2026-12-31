@@ -39,6 +39,7 @@ pub(crate) const fn platform_slot(platform: Platform) -> usize {
     match platform {
         Platform::Kick => 0,
         Platform::Twitch => 1,
+        Platform::YouTube => 2,
     }
 }
 
@@ -107,7 +108,7 @@ pub struct ChatModel {
     capacity: usize,
     evicted: u64,
     /// Descartados por el tope, por plataforma (en el orden de [`PLATFORMS`]).
-    evicted_by: [u64; PLATFORMS.len()],
+    evicted_by: [u64; 3],
     filter: ChatFilter,
     last_send: Vec<ChatSendReport>,
     /// GIF añadidos a filas: la vista lo compara para volver a medirlas.
@@ -121,7 +122,7 @@ impl ChatModel {
             lines: VecDeque::new(),
             capacity: capacity.max(1),
             evicted: 0,
-            evicted_by: [0; PLATFORMS.len()],
+            evicted_by: [0; 3],
             filter: ChatFilter::All,
             last_send: Vec::new(),
             gif_count: 0,
@@ -237,7 +238,7 @@ impl ChatModel {
     /// Mensajes descartados por el tope que el filtro actual habría mostrado. La lista del chat lo compara entre
     /// dos actualizaciones para saber cuántas filas salieron por arriba.
     pub fn evicted_visible(&self) -> u64 {
-        PLATFORMS
+        [Platform::Kick, Platform::Twitch, Platform::YouTube]
             .iter()
             .filter(|platform| self.filter.admits(**platform))
             .map(|platform| self.evicted_by[platform_slot(*platform)])
@@ -582,7 +583,7 @@ pub struct RewardsModel {
     mappings: MappingsState,
     /// Por qué falló el último cambio de una asociación (alta, edición o baja).
     error: Option<String>,
-    catalogs: [CatalogState; 2],
+    catalogs: [CatalogState; 3],
     /// Cómo acabó el último guardado en una plataforma.
     saved: Option<SaveOutcome>,
     activity: VecDeque<RewardActivity>,
@@ -649,6 +650,7 @@ fn slot(platform: Platform) -> usize {
     match platform {
         Platform::Kick => 0,
         Platform::Twitch => 1,
+        Platform::YouTube => 2,
     }
 }
 
@@ -1037,8 +1039,11 @@ impl SessionStats {
         if message.is_self == Some(true) {
             return;
         }
-        self.messages[platform_slot(event.platform)] += 1;
-        self.record_minute(event.platform, event.received_at.as_unix_ms());
+        // El panel solo tiene casillas para Kick y Twitch; YouTube llega con su interfaz.
+        if event.platform != Platform::YouTube {
+            self.messages[platform_slot(event.platform)] += 1;
+            self.record_minute(event.platform, event.received_at.as_unix_ms());
+        }
         let key = (event.platform, message.author.name.clone());
         if self.chatters.len() < MAX_CHATTERS || self.chatters.contains_key(&key) {
             *self.chatters.entry(key).or_default() += 1;

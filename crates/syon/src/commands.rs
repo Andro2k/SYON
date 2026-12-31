@@ -70,6 +70,7 @@ pub(crate) fn platform_label(platform: Platform) -> &'static str {
     match platform {
         Platform::Kick => "Kick",
         Platform::Twitch => "Twitch",
+        Platform::YouTube => "YouTube",
     }
 }
 

@@ -8171,6 +8171,7 @@ dependencies = [
  "syon-overlay-http",
  "syon-platform-kick",
  "syon-platform-twitch",
+ "syon-platform-youtube",
  "syon-report-http",
  "syon-storage-credentials",
  "syon-storage-sqlite",
@@ -8283,9 +8284,12 @@ dependencies = [
 name = "syon-platform-youtube"
 version = "0.11.2"
 dependencies = [
+ "log",
  "reqwest 0.13.5",
  "rustls",
  "serde_json",
+ "syon-app",
+ "syon-domain",
  "tokio",
 ]
 

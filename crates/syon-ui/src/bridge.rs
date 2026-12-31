@@ -851,6 +851,7 @@ impl EngineBridge {
             let app = match platform {
                 Platform::Kick => credentials.kick.as_ref(),
                 Platform::Twitch => credentials.twitch.as_ref(),
+                Platform::YouTube => None,
             };
             let forgotten = guard.forget_session(platform, app);
             let saved = forgotten.and(guard.save_platform(platform, false, None));

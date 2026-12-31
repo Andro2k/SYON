@@ -628,6 +628,7 @@ fn author_avatar(line: &ChatLine, avatars: &AvatarsModel) -> Badge {
     let icon_color = match line.platform {
         Platform::Kick => rgb(0x000000),
         Platform::Twitch => rgb(0xffffff),
+        Platform::YouTube => rgb(0xffffff),
     };
     Badge::new()
         .icon(

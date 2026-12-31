@@ -15,6 +15,8 @@ pub struct Settings {
     pub kick: KickSettings,
     /// Ajustes de la conexión a Twitch.
     pub twitch: TwitchSettings,
+    /// Ajustes de la lectura del chat de YouTube.
+    pub youtube: YouTubeSettings,
     /// Ajustes de comandos, filtros y antispam del chat.
     pub chat: ChatSettings,
     /// Ajustes de la voz (TTS).
@@ -34,6 +36,7 @@ impl Default for Settings {
             logging: LoggingSettings::default(),
             kick: KickSettings::default(),
             twitch: TwitchSettings::default(),
+            youtube: YouTubeSettings::default(),
             chat: ChatSettings::default(),
             tts: TtsSettings::default(),
             music: MusicSettings::default(),
@@ -88,6 +91,15 @@ pub struct KickSettings {
 pub struct TwitchSettings {
     /// Si el engine debe conectar con Twitch al arrancar las plataformas.
     pub enabled: bool,
+}
+
+/// Lectura del chat de un directo de YouTube (ADR-0060). No inicia sesión.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct YouTubeSettings {
+    /// Si el engine debe leer el chat al arrancar las plataformas.
+    pub enabled: bool,
+    /// Enlace o identificador del directo.
+    pub video: String,
 }
 
 /// Configuración de automatización del chat. Sin comandos configurados permanece inerte.
