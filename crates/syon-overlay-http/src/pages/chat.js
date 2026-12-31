@@ -3,7 +3,7 @@
   var O = window.Overlay;
   var MAX_LINES = 100;
   var ROLES = { broadcaster: 'HOST', moderator: 'MOD', vip: 'VIP', subscriber: 'SUB' };
-  var platforms = (O.params.get('platforms') || 'kick,twitch').split(',')
+  var platforms = (O.params.get('platforms') || 'kick,twitch,youtube').split(',')
     .map(function (name) { return name.trim().toLowerCase(); })
     .filter(Boolean);
   var showCommands = O.params.get('commands') === 'show';

@@ -35,9 +35,10 @@ use syon_app::{SUBSCRIBABLE_WEBHOOK_EVENTS, WebhookEventType, WebhookFormat, Web
 use syon_engine::generate_webhook_secret;
 
 /// Orígenes que puede pedir un destino, en el orden en que se muestran.
-const PLATFORMS: [WebhookPlatform; 3] = [
+const PLATFORMS: [WebhookPlatform; 4] = [
     WebhookPlatform::Kick,
     WebhookPlatform::Twitch,
+    WebhookPlatform::YouTube,
     WebhookPlatform::App,
 ];
 

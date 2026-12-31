@@ -139,7 +139,7 @@ mod tests {
     #[test]
     fn chat_filters_platforms_and_hides_commands() {
         let chat = page("chat");
-        assert!(chat.contains("O.params.get('platforms') || 'kick,twitch'"));
+        assert!(chat.contains("O.params.get('platforms') || 'kick,twitch,youtube'"));
         assert!(chat.contains("platforms.indexOf(message.platform) < 0"));
         assert!(chat.contains("O.params.get('commands') === 'show'"));
         assert!(chat.contains("message.is_command && !showCommands"));
