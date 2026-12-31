@@ -204,7 +204,9 @@ mod tests {
             !chat_source.contains("https://"),
             "la página de chat no arma URL por su cuenta"
         );
-        assert!(!CHAT_JS.contains("https://") && !CHAT_CSS.contains("https://"));
+        // La única excepción son las dos insignias globales de Twitch, de dirección fija.
+        let chat = CHAT_JS.replace("'https://static-cdn.jtvnw.net/badges/v1/", "'");
+        assert!(!chat.contains("https://") && !CHAT_CSS.contains("https://"));
         // Los desplazamientos son bytes UTF-8.
         assert!(common.contains("new TextEncoder()") && common.contains("bytes.subarray"));
     }
