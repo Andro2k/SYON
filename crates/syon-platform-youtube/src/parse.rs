@@ -35,7 +35,9 @@ pub(crate) struct Batch {
 
 /// Extrae el identificador de un enlace (`watch?v=`, `youtu.be/`, `/live/`) o lo devuelve si ya lo es.
 pub fn video_id(input: &str) -> Option<String> {
-    let input = input.trim();
+    // La terminal puede dejar barras de escape al pegar (`watch\?v\=`); un enlace no las lleva.
+    let input = input.trim().replace('\\', "");
+    let input = input.as_str();
     let id = ["?v=", "&v=", "youtu.be/", "/live/"]
         .iter()
         .find_map(|mark| input.split_once(mark).map(|(_, rest)| rest))
@@ -82,8 +84,9 @@ fn next_continuation(chat: &Value) -> Option<(String, Duration)> {
     let entry = chat["continuations"][0].as_object()?;
     let data = entry.values().next()?;
     let token = data["continuation"].as_str()?.to_owned();
-    // YouTube indica cuánto esperar; se acota para no saturarlo ni quedarse parado.
-    let millis = data["timeoutMs"].as_u64().unwrap_or(3000).clamp(1000, 6000);
+    // YouTube propone esperas largas porque su web además recibe avisos de mensajes nuevos, que aquí no
+    // hay: se acota a 1,5 s para que el chat no llegue tarde.
+    let millis = data["timeoutMs"].as_u64().unwrap_or(1500).clamp(1000, 1500);
     Some((token, Duration::from_millis(millis)))
 }
 
@@ -174,6 +177,7 @@ mod tests {
             "dQw4w9WgXcQ",
             "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1",
             "https://youtu.be/dQw4w9WgXcQ?si=x",
+            r"https://www.youtube.com/watch\?v\=dQw4w9WgXcQ",
             "https://www.youtube.com/live/dQw4w9WgXcQ",
         ] {
             assert_eq!(video_id(input).as_deref(), Some("dQw4w9WgXcQ"), "{input}");
