@@ -20,6 +20,8 @@ body{display:flex;flex-direction:column;justify-content:flex-end}
 .head{display:flex;align-items:center;gap:.4rem}
 .author{color:var(--c);font-size:.85rem;font-weight:700;text-transform:uppercase}
 .msg .badge{margin:0;border:0;background:var(--c);color:#14141f;text-shadow:none}
+.msg img.badge{width:1.1rem;height:1.1rem;padding:0;background:none;object-fit:contain}
+.avatar>img.plat{background:none;inset:auto -.25rem -.25rem auto;width:1.1rem;height:1.1rem;padding:0;object-fit:contain}
 .time{margin-left:auto;color:var(--muted);font-size:.7rem}
 .big .emote{height:3rem}
 @keyframes in{from{opacity:0;transform:translateX(-1.75rem)}}

@@ -1,6 +1,7 @@
 //! Servidor local: escucha solo en `127.0.0.1`, sirve el `Router` de Axum con el parser HTTP/1 de Hyper
 //! (para fijar sus límites) y publica los eventos a las pantallas conectadas.
 
+use crate::badges;
 use crate::{
     hub::{Hub, Queue},
     json::{self, Topic},
@@ -279,6 +280,7 @@ fn router(shared: Arc<Shared>) -> Router {
         .route("/ws", get(websocket))
         .route("/media/{id}", get(media))
         .route("/widgets/{slug}", get(widget_page))
+        .route("/badges/{file}", get(badge))
         .route("/{page}", get(page))
         .fallback(not_found)
         .layer(middleware::from_fn_with_state(Arc::clone(&shared), guard))
@@ -361,6 +363,13 @@ fn with_security_headers(mut response: Response) -> Response {
 
 async fn not_found() -> StatusCode {
     StatusCode::NOT_FOUND
+}
+
+async fn badge(Path(file): Path<String>) -> Response {
+    match badges::lookup(&file) {
+        Some((kind, bytes)) => ([(header::CONTENT_TYPE, kind)], bytes).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn page(Path(page): Path<String>) -> Response {
