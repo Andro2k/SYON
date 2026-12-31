@@ -118,28 +118,28 @@ fn default_areas() -> [GridArea; 7] {
         GridArea::new("activity")
             .row(3)
             .col_span(8)
-            .row_span(7)
+            .row_span(6)
             .min_span(4, 5),
         GridArea::new("platforms")
             .col(8)
             .row(3)
             .col_span(4)
-            .row_span(7)
+            .row_span(6)
             .min_span(3, 6),
         GridArea::new("player")
-            .row(10)
+            .row(9)
             .col_span(4)
             .row_span(6)
             .min_span(3, 6),
         GridArea::new("chatters")
             .col(4)
-            .row(10)
+            .row(9)
             .col_span(4)
             .row_span(6)
             .min_span(3, 4),
         GridArea::new("commands")
             .col(8)
-            .row(10)
+            .row(9)
             .col_span(4)
             .row_span(6)
             .min_span(3, 4),
@@ -513,7 +513,7 @@ impl DashboardView {
                     .child(div().flex_1().font_semibold().child(name))
                     .children(tag),
             )
-            .when(height >= 36.0, |row| {
+            .when(height >= 36.0 && total > 0, |row| {
                 row.child(bar(share as f32 / 100.0, rgb(color).into(), cx))
             })
             .children((height >= 64.0).then(|| {
