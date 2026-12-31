@@ -50,6 +50,39 @@ pub fn video_id(input: &str) -> Option<String> {
     valid.then(|| id.to_owned())
 }
 
+/// De dónde sacar el chat: un directo concreto o el que esté emitiendo un canal.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Source {
+    Video(String),
+    Handle(String),
+}
+
+impl Source {
+    /// Acepta un enlace o identificador de directo, `@usuario` o el enlace de un canal con `@usuario`.
+    pub(crate) fn parse(input: &str) -> Option<Self> {
+        let input = input.trim();
+        let handle = input
+            .strip_prefix('@')
+            .or_else(|| input.split_once("youtube.com/@").map(|(_, rest)| rest));
+        let Some(handle) = handle else {
+            return video_id(input).map(Self::Video);
+        };
+        let handle = handle.split(['/', '?', '#']).next().unwrap_or_default();
+        let valid = !handle.is_empty()
+            && handle
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_'));
+        valid.then(|| Self::Handle(handle.to_owned()))
+    }
+}
+
+/// El directo al que apunta la página `/@usuario/live`; `None` si el canal no está emitiendo.
+pub(crate) fn live_video(html: &str) -> Option<String> {
+    let (_, rest) = html.split_once("<link rel=\"canonical\" href=\"")?;
+    let (url, _) = rest.split_once('"')?;
+    url.contains("/watch?v=").then(|| video_id(url)).flatten()
+}
+
 /// Versión del cliente web y primera continuación, leídas de la página `live_chat`.
 pub(crate) fn chat_page(html: &str) -> Result<(String, String), ChatError> {
     let version = html
@@ -183,6 +216,29 @@ mod tests {
             assert_eq!(video_id(input).as_deref(), Some("dQw4w9WgXcQ"), "{input}");
         }
         assert_eq!(video_id("https://example.com/"), None);
+    }
+
+    #[test]
+    fn distingue_un_canal_de_un_video() {
+        let channel = Some(Source::Handle("TheAndro2K".to_owned()));
+        assert_eq!(Source::parse("@TheAndro2K"), channel);
+        assert_eq!(
+            Source::parse("https://www.youtube.com/@TheAndro2K/live"),
+            channel
+        );
+        assert_eq!(
+            Source::parse("https://www.youtube.com/live/JD-kMIpDfnY"),
+            Some(Source::Video("JD-kMIpDfnY".to_owned()))
+        );
+        assert_eq!(Source::parse("@"), None);
+    }
+
+    #[test]
+    fn solo_un_canal_en_directo_apunta_a_un_video() {
+        let live = r#"<link rel="canonical" href="https://www.youtube.com/watch?v=JD-kMIpDfnY">"#;
+        assert_eq!(live_video(live).as_deref(), Some("JD-kMIpDfnY"));
+        let off = r#"<link rel="canonical" href="https://www.youtube.com/channel/UCabc">"#;
+        assert_eq!(live_video(off), None);
     }
 
     #[test]

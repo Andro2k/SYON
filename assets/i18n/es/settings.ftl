@@ -6,6 +6,8 @@ settings-page-general = General
 settings-connections-group = Plataformas
 settings-connections-description = Conecta cada plataforma por separado. Lo que quede conectado se vuelve a conectar solo al abrir SYON.
 settings-connections-connect = Conectar
+settings-youtube-help = Pega el enlace del directo, o @usuario para seguir los directos del canal. Solo lee el chat.
+settings-youtube-placeholder = Enlace del directo o @usuario
 settings-connections-disconnect = Desconectar
 
 settings-webhooks-group = Webhooks salientes

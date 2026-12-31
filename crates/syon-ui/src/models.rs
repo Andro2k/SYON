@@ -331,7 +331,8 @@ pub struct ConnectionsModel {
 
 impl Default for ConnectionsModel {
     fn default() -> Self {
-        let entries = PLATFORMS
+        // YouTube no está en `PLATFORMS` (no se le puede escribir), pero sí tiene conexión.
+        let entries = [Platform::Kick, Platform::Twitch, Platform::YouTube]
             .map(|platform| PlatformConnection {
                 platform,
                 status: ConnectionStatus::Disconnected,
@@ -1703,7 +1704,7 @@ mod tests {
     fn las_conexiones_empiezan_desconectadas_en_el_orden_de_la_interfaz() {
         let connections = ConnectionsModel::default();
         let order: Vec<_> = connections.entries().iter().map(|e| e.platform).collect();
-        assert_eq!(order, PLATFORMS);
+        assert_eq!(order, [Platform::Kick, Platform::Twitch, Platform::YouTube]);
         assert!(
             connections
                 .entries()

@@ -811,7 +811,16 @@ impl EngineBridge {
                 }
             }
             let mut guard = engine.write().unwrap_or_else(PoisonError::into_inner);
-            if platform == Platform::Kick {
+            if platform == Platform::YouTube {
+                // Quita el conector de un directo anterior y guarda el enlace nuevo antes de arrancar.
+                guard.stop_platform(platform);
+                if let Err(reason) = guard.save_platform(platform, false, channel.as_deref()) {
+                    drop(guard);
+                    fail(reason);
+                    return;
+                }
+            }
+            if matches!(platform, Platform::Kick | Platform::YouTube) {
                 let _ = guard.reload_settings();
             }
             let start = guard.start_platform(platform, &credentials, &|which, url| {

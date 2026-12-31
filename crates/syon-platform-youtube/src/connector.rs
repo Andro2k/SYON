@@ -1,6 +1,6 @@
 //! Mantiene la lectura del chat y publica cada mensaje nuevo en el [`EventSink`].
 
-use crate::{ChatError, ChatMessage, LiveChat, video_id};
+use crate::{ChatError, ChatMessage, LiveChat, parse::Source};
 use std::{
     sync::{Arc, Mutex, PoisonError},
     time::{Duration, SystemTime},
@@ -27,14 +27,15 @@ pub struct YouTubeConnector {
 }
 
 impl YouTubeConnector {
-    /// Empieza a leer en el runtime de `handle` y vuelve enseguida. Falla si `video` no es un enlace
-    /// ni un identificador de vídeo.
+    /// Empieza a leer en el runtime de `handle` y vuelve enseguida. Falla si `video` no es un enlace,
+    /// un identificador de vídeo ni un `@usuario`.
     pub fn start(
         handle: &Handle,
         video: &str,
         sink: Arc<dyn EventSink>,
     ) -> Result<Self, ChatError> {
-        let video = video_id(video).ok_or(ChatError::InvalidVideo)?;
+        Source::parse(video).ok_or(ChatError::InvalidVideo)?;
+        let video = video.trim().to_owned();
         let status = Arc::new(Mutex::new(ConnectionStatus::Connecting));
         let task = handle
             .spawn(run(video, sink, Arc::clone(&status)))
@@ -84,7 +85,9 @@ async fn run(video: String, sink: Arc<dyn EventSink>, status: Status) {
             }
             Err(error) => error,
         };
-        if matches!(error, ChatError::Ended) {
+        // Con un `@usuario` se sigue esperando: el canal puede abrir otro directo.
+        let one_video = matches!(Source::parse(&video), Some(Source::Video(_)));
+        if one_video && matches!(error, ChatError::Ended) {
             log::info!("youtube: el chat terminó");
             set(&status, ConnectionStatus::Disconnected);
             return;

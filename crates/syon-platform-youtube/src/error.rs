@@ -22,7 +22,7 @@ pub enum ChatError {
 impl fmt::Display for ChatError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::InvalidVideo => f.write_str("no es un enlace ni un identificador de vídeo"),
+            Self::InvalidVideo => f.write_str("no es el enlace de un directo ni un @usuario"),
             Self::Network(detail) => write!(f, "no se pudo hablar con YouTube: {detail}"),
             Self::Status(status) => write!(f, "YouTube respondió {status}"),
             Self::TooLarge => f.write_str("la respuesta de YouTube es demasiado grande"),
