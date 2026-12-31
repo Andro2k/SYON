@@ -346,7 +346,7 @@ impl ChatSidePanel {
             .map(|page| page.url.clone())
             .filter(|_| enabled);
 
-        let mut platforms = h_flex().gap_1();
+        let mut platforms = h_flex().gap_1().flex_wrap();
         // El overlay solo muestra mensajes, así que aquí YouTube también cuenta.
         let shown = [Platform::Kick, Platform::Twitch, Platform::YouTube];
         let options = std::iter::once(None).chain(shown.into_iter().map(Some));

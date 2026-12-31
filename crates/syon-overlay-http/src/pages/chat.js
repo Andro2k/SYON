@@ -5,7 +5,13 @@
   var ROLES = { broadcaster: 'HOST', moderator: 'MOD', vip: 'VIP', subscriber: 'SUB' };
   // Insignia propia de cada plataforma; el rol que no tenga imagen se muestra como texto.
   var BADGES = {
-    twitch: { moderator: 'twitch_mod.png', vip: 'twitch_vip.png' },
+    twitch: {
+      // Las globales de Twitch; la insignia propia de suscriptor del canal exige su API.
+      broadcaster: 'https://static-cdn.jtvnw.net/badges/v1/5527c58c-fb7d-422d-b71b-f309dcb85cc1/2',
+      subscriber: 'https://static-cdn.jtvnw.net/badges/v1/5d9f2208-5dd8-11e7-8513-2ff4adfae661/2',
+      moderator: 'twitch_mod.png',
+      vip: 'twitch_vip.png'
+    },
     kick: { moderator: 'kick_mod.svg', vip: 'kick_vip.svg' },
     youtube: { broadcaster: 'youtube_owner.svg', moderator: 'youtube_mod.svg', subscriber: 'youtube_member.svg' }
   };
@@ -43,7 +49,9 @@
   // Si la imagen no carga, queda el texto en su lugar.
   function badgeImage(file, className, label) {
     var image = O.el('img', className);
-    image.src = '/badges/' + file + '?token=' + encodeURIComponent(O.params.get('token') || '');
+    image.src = file.indexOf('https:') === 0
+      ? file
+      : '/badges/' + file + '?token=' + encodeURIComponent(O.params.get('token') || '');
     image.alt = label;
     image.title = label;
     image.onerror = function () { image.replaceWith(O.el('span', className, label)); };
