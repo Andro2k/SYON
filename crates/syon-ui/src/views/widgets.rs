@@ -1,8 +1,8 @@
-//! Pantalla de Widgets: un carrusel de sugerencias, los once widgets del overlay en una cuadrícula y, al abrir uno, otra
+//! Pantalla de Widgets: los once widgets del overlay en una cuadrícula y, al abrir uno, otra
 //! pantalla con su configuración y una vista previa dibujada con componentes nativos (D4 del diseño 016).
 //!
 //! La vista solo convierte el texto de los campos en `OverlaySettings` y se lo entrega al engine, que valida los rangos y
-//! guarda `settings.toml`. Esa conversión, la lista de sugerencias y los valores iniciales se prueban sin GPUI. Los
+//! guarda `settings.toml`. Esa conversión y los valores iniciales se prueban sin GPUI. Los
 //! widgets se aplican en vivo al guardar; el servidor de overlays lee su puerto y su token al arrancar.
 
 use crate::i18n::t;
@@ -18,13 +18,9 @@ use gpui_kit::component::scroll::ScrollableElement as _;
 use gpui_kit::component::{
     ActiveTheme, Icon, IconName, Selectable as _, Sizable as _, StyledExt,
     button::{Button, ButtonVariants as _},
-    carousel::{
-        Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, CarouselState,
-    },
     h_flex,
     input::{Input, InputEvent, InputState, NumberInput},
     switch::Switch,
-    tag::Tag,
     v_flex,
 };
 use gpui_kit::{
@@ -41,19 +37,6 @@ use syon_domain::Platform;
 /// Medidas de las tarjetas de la cuadrícula.
 const CARD_WIDTH: f32 = 240.0;
 const CARD_HEIGHT: f32 = 210.0;
-/// Ancho de cada sugerencia del carrusel; caben varias a la vez y el resto se ve al desplazarlo.
-const SUGGESTION_WIDTH: f32 = 300.0;
-/// Sugerencias que muestra el carrusel como mucho.
-const MAX_SUGGESTIONS: usize = 6;
-/// Widgets que se sugieren cuando ya están todos activos, en este orden.
-const FEATURED: [Widget; 6] = [
-    Widget::Chatters,
-    Widget::Poll,
-    Widget::Deaths,
-    Widget::Timer,
-    Widget::EmoteCombo,
-    Widget::Shoutout,
-];
 /// Roles que se pueden exigir para los comandos de los widgets, de menos a más.
 const ROLES: [MinimumChatRole; 5] = [
     MinimumChatRole::Everyone,
@@ -260,22 +243,6 @@ fn manual_note(widget: Widget) -> Option<String> {
         Widget::EmoteExplosion => Some(t!("widgets-note-explosion")),
         _ => None,
     }
-}
-
-/// Sugerencias del carrusel: primero los widgets desactivados (para descubrirlos), después los destacados; sin repetir y
-/// como mucho [`MAX_SUGGESTIONS`].
-fn suggestions(enabled: &[Widget]) -> Vec<Widget> {
-    let mut list: Vec<Widget> = Widget::ALL
-        .into_iter()
-        .filter(|widget| !enabled.contains(widget))
-        .collect();
-    for widget in FEATURED {
-        if !list.contains(&widget) {
-            list.push(widget);
-        }
-    }
-    list.truncate(MAX_SUGGESTIONS);
-    list
 }
 
 /// Los bots del top de chatters tras editar el campo de nombres (separados por comas). Las entradas con id no se
@@ -567,7 +534,6 @@ fn page_url(state: &UiState, widget: Widget) -> Option<String> {
 pub(crate) struct WidgetsView {
     state: Entity<UiState>,
     bridge: Rc<EngineBridge>,
-    carousel: Entity<CarouselState>,
     /// Configuración del widget abierto; `None` muestra la lista.
     open: Option<Entity<WidgetDetail>>,
     /// Widget cuya dirección se acaba de copiar desde la lista.
@@ -581,20 +547,10 @@ impl WidgetsView {
         bridge: Rc<EngineBridge>,
         cx: &mut Context<Self>,
     ) -> Self {
-        let count = suggestions(&state.read(cx).settings.settings.overlay.widgets.enabled).len();
-        let carousel = cx.new(|_| CarouselState::new(count));
-        // Activar o desactivar un widget cambia las sugerencias; el carrusel se entera aquí y no al dibujar.
-        let observe = cx.observe(&state, |this, state, cx| {
-            let count =
-                suggestions(&state.read(cx).settings.settings.overlay.widgets.enabled).len();
-            this.carousel
-                .update(cx, |carousel, cx| carousel.set_item_count(count, cx));
-            cx.notify();
-        });
+        let observe = cx.observe(&state, |_, _, cx| cx.notify());
         Self {
             state,
             bridge,
-            carousel,
             open: None,
             copied: None,
             _observe: observe,
@@ -637,104 +593,6 @@ impl WidgetsView {
             None if overlays.enabled => t!("widgets-server-stopped"),
             None => t!("widgets-server-disabled"),
         }
-    }
-
-    fn suggestion_card(
-        &self,
-        index: usize,
-        widget: Widget,
-        enabled: bool,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let theme = cx.theme();
-        let (muted, border, cover, hover) = (
-            theme.muted_foreground,
-            theme.border,
-            theme.secondary,
-            theme.secondary_hover,
-        );
-        CarouselItem::new(("widget-suggestion", index), index, &self.carousel)
-            .w(px(SUGGESTION_WIDTH))
-            .child(
-                h_flex()
-                    .id(("widget-suggestion-card", index))
-                    .h(px(96.0))
-                    .gap_3()
-                    .p_3()
-                    .items_center()
-                    .border_1()
-                    .border_color(border)
-                    .rounded_lg()
-                    .cursor_pointer()
-                    .hover(move |style| style.bg(hover))
-                    .child(
-                        div()
-                            .flex_none()
-                            .size(px(56.0))
-                            .rounded_md()
-                            .bg(cover)
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(Icon::new(widget_icon(widget)).size_6()),
-                    )
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .gap_1()
-                            .child(
-                                h_flex()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .font_semibold()
-                                            .truncate()
-                                            .child(widget_title(widget)),
-                                    )
-                                    .when(!enabled, |this| {
-                                        this.child(Tag::warning().small().child(t!("widgets-off")))
-                                    }),
-                            )
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(muted)
-                                    .line_clamp(2)
-                                    .child(widget_description(widget)),
-                            ),
-                    )
-                    .on_click(
-                        cx.listener(move |this, _, window, cx| {
-                            this.open_widget(widget, window, cx)
-                        }),
-                    ),
-            )
-            .into_any_element()
-    }
-
-    fn suggestions_section(&self, enabled: &[Widget], cx: &mut Context<Self>) -> impl IntoElement {
-        let list = suggestions(enabled);
-        let items: Vec<AnyElement> = list
-            .iter()
-            .enumerate()
-            .map(|(index, widget)| {
-                self.suggestion_card(index, *widget, enabled.contains(widget), cx)
-            })
-            .collect();
-        v_flex()
-            .gap_2()
-            .child(div().font_semibold().child(t!("widgets-suggestions")))
-            // Los botones de anterior y siguiente se dibujan fuera del marco: el margen les deja sitio.
-            .child(
-                div().px_12().child(
-                    Carousel::new("widgets-carousel", &self.carousel)
-                        .accessibility_label(t!("widgets-suggestions"))
-                        .child(CarouselContent::new(&self.carousel).children(items))
-                        .child(CarouselPrevious::new(&self.carousel).small())
-                        .child(CarouselNext::new(&self.carousel).small()),
-                ),
-            )
     }
 
     fn widget_card(
@@ -789,27 +647,20 @@ impl WidgetsView {
                     .p_3()
                     .gap_1()
                     .child(
-                        h_flex()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w(px(0.0))
-                                    .font_semibold()
-                                    .truncate()
-                                    .child(widget_title(widget)),
-                            )
-                            .child(if enabled {
-                                Tag::success().small().child(t!("widgets-on"))
-                            } else {
-                                Tag::secondary().small().child(t!("widgets-off"))
-                            }),
+                        h_flex().gap_2().child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .font_semibold()
+                                .truncate()
+                                .child(widget_title(widget)),
+                        ),
                     )
                     .child(
                         div()
                             .text_sm()
                             .text_color(muted)
-                            .truncate()
+                            .line_clamp(2)
                             .child(widget_description(widget)),
                     )
                     .child(
@@ -870,7 +721,6 @@ impl Render for WidgetsView {
             .pb_4()
             .gap_4()
             .child(div().text_sm().text_color(muted).child(server))
-            .child(self.suggestions_section(&enabled, cx))
             .child(
                 v_flex()
                     .gap_2()
@@ -1692,23 +1542,6 @@ mod tests {
 
     use super::*;
     use std::collections::HashSet;
-
-    #[test]
-    fn las_sugerencias_empiezan_por_los_desactivados_y_no_se_repiten() {
-        let enabled: Vec<Widget> = Widget::ALL
-            .into_iter()
-            .filter(|w| !matches!(w, Widget::Clock | Widget::Score))
-            .collect();
-        let list = suggestions(&enabled);
-        assert_eq!(&list[..2], &[Widget::Score, Widget::Clock]);
-        assert_eq!(list.len(), MAX_SUGGESTIONS);
-        assert_eq!(list.iter().collect::<HashSet<_>>().len(), list.len());
-    }
-
-    #[test]
-    fn con_todos_activos_se_sugieren_los_destacados() {
-        assert_eq!(suggestions(&Widget::ALL), FEATURED.to_vec());
-    }
 
     #[test]
     fn el_formulario_sin_tocar_no_cambia_nada() {
