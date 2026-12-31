@@ -5,7 +5,7 @@
   var size = parseInt(query.get('size') || '100', 10);
   if (!(size >= 25 && size <= 200)) size = 100;
   var theme = query.get('theme');
-  if (['dark', 'light', 'minimal'].indexOf(theme) < 0) theme = 'dark';
+  if (['dark', 'light', 'minimal', 'glass'].indexOf(theme) < 0) theme = 'dark';
   document.documentElement.setAttribute('data-theme', theme);
   document.documentElement.style.fontSize = (16 * size / 100) + 'px';
 

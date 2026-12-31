@@ -221,7 +221,7 @@ mod tests {
     fn query_parameters_control_theme_size_and_token() {
         let common = COMMON_JS;
         assert!(common.contains("query.get('theme')"));
-        assert!(common.contains("['dark', 'light', 'minimal']"));
+        assert!(common.contains("['dark', 'light', 'minimal', 'glass']"));
         assert!(common.contains("size >= 25 && size <= 200"));
         assert!(common.contains("data-theme"));
         assert!(common.contains("'&token=' + encodeURIComponent(token)"));
@@ -232,6 +232,13 @@ mod tests {
                 "{theme}"
             );
         }
+    }
+
+    #[test]
+    fn el_tema_glass_del_chat_no_depende_de_backdrop_filter() {
+        // En OBS `backdrop-filter` no ve lo que hay detrás de la fuente de navegador.
+        assert!(CHAT_CSS.contains(":root[data-theme=\"glass\"] .msg{"));
+        assert!(!CHAT_CSS.contains("backdrop-filter"));
     }
 
     #[test]
