@@ -1,6 +1,8 @@
 (function () {
   'use strict';
   var O = window.Overlay;
+  // Solo el chat: sin ?theme= se dibuja con glass.
+  if (!O.params.has('theme')) document.documentElement.setAttribute('data-theme', 'glass');
   var MAX_LINES = 100;
   var ROLES = { broadcaster: 'HOST', moderator: 'MOD', vip: 'VIP', subscriber: 'SUB' };
   // Insignia propia de cada plataforma; el rol que no tenga imagen se muestra como texto.

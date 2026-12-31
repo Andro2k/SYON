@@ -242,6 +242,11 @@ mod tests {
     }
 
     #[test]
+    fn el_chat_usa_glass_si_la_direccion_no_pide_otro_tema() {
+        assert!(CHAT_JS.contains("if (!O.params.has('theme')) document.documentElement.setAttribute('data-theme', 'glass');"));
+    }
+
+    #[test]
     fn page_sources_never_use_inner_html() {
         let mut checked = 0;
         for (route, source) in SOURCES {
