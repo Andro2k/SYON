@@ -985,7 +985,7 @@ mod tests {
         store.record_history(&history(A, 1)).unwrap();
         let connection = Connection::open(dir.file()).unwrap();
         connection
-            .execute("UPDATE music_queue SET platform = 'youtube'", [])
+            .execute("UPDATE music_queue SET platform = 'tiktok'", [])
             .unwrap();
         connection
             .execute("UPDATE music_history SET outcome = 'explotó'", [])

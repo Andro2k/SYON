@@ -500,7 +500,11 @@ impl OverlayChatFlow {
 impl Default for OverlayChatSettings {
     fn default() -> Self {
         Self {
-            platforms: vec![syon_domain::Platform::Kick, syon_domain::Platform::Twitch],
+            platforms: vec![
+                syon_domain::Platform::Kick,
+                syon_domain::Platform::Twitch,
+                syon_domain::Platform::YouTube,
+            ],
             hide_commands: true,
             show_roles: true,
             show_platform: true,
