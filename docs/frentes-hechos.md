@@ -7,6 +7,7 @@ solo el nombre de la IA y no se reescriben.
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Interfaz (0.11.2): desplazamiento sin rueda, ventana aparte del chat, enlaces y avatares, a petición del autor | Cerrado ([WT-0.11.2_01](walkthroughs/WT-0.11.2_01.md)): falta probarlo en Windows | `syon-ui`, `syon-app` (`find_link`, tope de avatar), `chat.ftl`, ADR-0043, WT-0.11.2_01 | Claude-C |
 | Documentación: reglas de `AGENTS.md` para después de la primera versión y cierre de P141, a petición del autor | Cerrado ([WT-0.11.1_03](walkthroughs/WT-0.11.1_03.md)) | `AGENTS.md`, `docs/estado.md`, `docs/fases.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.11.1_03 | Claude-D |
 | Documentación: aligerar `docs/estado.md` para leerlo mejor (p. ej. en Obsidian), a petición del autor | Cerrado ([WT-0.11.1_02](walkthroughs/WT-0.11.1_02.md)) | `docs/estado.md`, `docs/fases.md`, `AGENTS.md`, `docs/frentes-hechos.md`, WT-0.11.1_02 | Claude-D |
 | Distribución (F10): preparar la versión 0.11.1 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.1_01](walkthroughs/WT-0.11.1_01.md)): falta la CI del PR y publicar el borrador (lo hace el autor) | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.1.md`, WT-0.11.1_01 | Claude-B |

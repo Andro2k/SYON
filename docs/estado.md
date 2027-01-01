@@ -43,8 +43,8 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
-| YouTube (0.11.3): fotos de perfil en el chat, a petición del autor | En curso | `syon-platform-youtube`, `syon-engine` (`engine.rs`), `syon-overlay-http`, WT-0.11.3_04 | Claude-C |
-| Chat (0.11.3): insignias más legibles y ventana aparte compacta, a petición del autor | Cerrado ([WT-0.11.3_03](walkthroughs/WT-0.11.3_03.md)): falta compilarlo y probarlo | `syon-ui` (`chat.rs`, `badge.rs`), WT-0.11.3_03 | Claude-C |
+| YouTube (0.11.3): fotos de perfil en el chat, a petición del autor | Cerrado ([WT-0.11.3_04](walkthroughs/WT-0.11.3_04.md)): falta compilar el engine y probarlo | `syon-platform-youtube`, `syon-engine` (`engine.rs`), `syon-overlay-http`, WT-0.11.3_04 | Claude-C |
+| Chat (0.11.3): insignias más legibles y ventana aparte compacta, a petición del autor | Cerrado ([WT-0.11.3_03](walkthroughs/WT-0.11.3_03.md)): el autor confirmó que funciona | `syon-ui` (`chat.rs`, `badge.rs`), WT-0.11.3_03 | Claude-C |
 | Overlay de chat (0.11.3): tema glass, a petición del autor | Cerrado ([WT-0.11.3_02](walkthroughs/WT-0.11.3_02.md)): falta probarlo en OBS | `syon-overlay-http` (`chat.css`, `common.js`, `pages.rs`), WT-0.11.3_02 | Claude-C |
 | Interfaz (0.11.3): aclarar Voz, simplificar Widgets y compactar el Panel, a petición del autor | Cerrado ([WT-0.11.3_01](walkthroughs/WT-0.11.3_01.md)): falta compilarlo y probarlo | `syon-ui` (`voice.rs`, `widgets.rs`, `dashboard.rs`), `voice.ftl`, `widgets.ftl`, WT-0.11.3_01 | Claude-D |
 | YouTube: leer el chat de un directo, a petición del autor | En curso: engine y tarjeta en Ajustes (enlace o `@usuario`); falta validarlo en la app y contar sus mensajes en el panel | `syon-platform-youtube`, `syon-engine`, `syon-ui`, ADR-0060 | Claude-B |
@@ -54,7 +54,6 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 | Interfaz (0.11.2): notificaciones en una ventanita, a petición del autor | Cerrado ([WT-0.11.2_04](walkthroughs/WT-0.11.2_04.md)): falta compilarlo y probarlo | `syon-ui` (`shell.rs`, `router.rs`, `notifications.rs`, `welcome.rs`), `notifications.ftl`, `nav.ftl`, WT-0.11.2_04 | Claude-B |
 | Interfaz (0.11.2): organizar la pantalla de Ajustes, a petición del autor | Cerrado ([WT-0.11.2_03](walkthroughs/WT-0.11.2_03.md)): falta compilarlo y probarlo | `syon-ui` (`settings.rs`, `overlay_server.rs`, `appearance.rs`), `settings.ftl`, WT-0.11.2_03 | Claude-B |
 | Interfaz (0.11.2): avatares que no salen y atajos para las IAs, a petición del autor | Cerrado ([WT-0.11.2_02](walkthroughs/WT-0.11.2_02.md)): el autor confirma que las fotos ya se ven | avatares (`syon-app`, `syon-engine`, adaptadores), `scripts/`, `AGENTS.md`, guías, WT-0.11.2_02 | Claude-C |
-| Interfaz (0.11.2): desplazamiento sin rueda, ventana aparte del chat, enlaces y avatares, a petición del autor | Cerrado ([WT-0.11.2_01](walkthroughs/WT-0.11.2_01.md)): falta probarlo en Windows | `syon-ui`, `syon-app` (`find_link`, tope de avatar), `chat.ftl`, ADR-0043, WT-0.11.2_01 | Claude-C |
 
 ## Pendientes por tomar
 

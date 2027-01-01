@@ -38,6 +38,10 @@ los avatares.
 Línea propuesta para las notas de la 0.11.3: «Las insignias del chat se ven mejor y la ventana aparte se compacta al
 estrecharla».
 
+## Resultado
+
+El autor confirmó el 2026-12-31 que compila y funciona.
+
 ## Firma
 
-Firmado: Claude-C · 2026-12-31 · base 3041572 · parches 0001 a 0004 · parcial: falta compilarlo y probarlo (anotado en docs/estado.md)
+Firmado: Claude-C · 2026-12-31 · base 3041572 · parches 0001 a 0004 · concluido
