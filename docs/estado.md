@@ -43,6 +43,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| YouTube (0.11.3): fotos de perfil en el chat, a petición del autor | En curso | `syon-platform-youtube`, `syon-engine` (`engine.rs`), `syon-overlay-http`, WT-0.11.3_04 | Claude-C |
 | Chat (0.11.3): insignias más legibles y ventana aparte compacta, a petición del autor | Cerrado ([WT-0.11.3_03](walkthroughs/WT-0.11.3_03.md)): falta compilarlo y probarlo | `syon-ui` (`chat.rs`, `badge.rs`), WT-0.11.3_03 | Claude-C |
 | Overlay de chat (0.11.3): tema glass, a petición del autor | Cerrado ([WT-0.11.3_02](walkthroughs/WT-0.11.3_02.md)): falta probarlo en OBS | `syon-overlay-http` (`chat.css`, `common.js`, `pages.rs`), WT-0.11.3_02 | Claude-C |
 | Interfaz (0.11.3): aclarar Voz, simplificar Widgets y compactar el Panel, a petición del autor | Cerrado ([WT-0.11.3_01](walkthroughs/WT-0.11.3_01.md)): falta compilarlo y probarlo | `syon-ui` (`voice.rs`, `widgets.rs`, `dashboard.rs`), `voice.ftl`, `widgets.ftl`, WT-0.11.3_01 | Claude-D |
