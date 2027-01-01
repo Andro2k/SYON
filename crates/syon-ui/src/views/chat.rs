@@ -12,7 +12,7 @@
 //! al engine las imágenes que aún no se han pedido.
 
 use crate::assets::brand;
-use crate::badge::icon_badge;
+use crate::badge::solid_badge;
 use crate::i18n::t;
 use crate::press::pressable;
 use crate::scroll::MiddleScroll;
@@ -463,10 +463,11 @@ fn chat_row(
             .items_center()
             .pl(px(AVATAR_COLUMN + AVATAR_GAP));
         for (slot, role) in role_badges(line.roles).into_iter().enumerate() {
-            header = header.child(icon_badge(
+            header = header.child(solid_badge(
                 ("chat-role", index * 4 + slot),
-                Icon::new(role.icon).size_3p5(),
+                Icon::new(role.icon).size_3(),
                 rgb(role.color).into(),
+                rgb(0xffffff).into(),
                 role.label,
             ));
         }
