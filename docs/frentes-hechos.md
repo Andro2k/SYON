@@ -7,6 +7,7 @@ solo el nombre de la IA y no se reescriben.
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Música (0.11.2): controles multimedia de Windows y salida de audio elegible, a petición del autor | Cerrado ([WT-0.11.2_06](walkthroughs/WT-0.11.2_06.md)): falta probarlo en Windows | `syon-media-windows` (nuevo), `syon-app`, adaptadores de audio, `syon-engine`, `syon-ui` (`voice.rs`, `music.rs`), ADR-0059, WT-0.11.2_06 | Claude-C |
 | Interfaz (0.11.2): alinear avisos y notificaciones y mejorar las confirmaciones, a petición del autor | Cerrado ([WT-0.11.2_05](walkthroughs/WT-0.11.2_05.md)): falta compilarlo y probarlo | `syon-ui` (`shell.rs`, `confirm.rs`, diálogos de confirmación, `notifications.rs`), WT-0.11.2_05 | Claude-B |
 | Interfaz (0.11.2): notificaciones en una ventanita, a petición del autor | Cerrado ([WT-0.11.2_04](walkthroughs/WT-0.11.2_04.md)): falta compilarlo y probarlo | `syon-ui` (`shell.rs`, `router.rs`, `notifications.rs`, `welcome.rs`), `notifications.ftl`, `nav.ftl`, WT-0.11.2_04 | Claude-B |
 | Interfaz (0.11.2): organizar la pantalla de Ajustes, a petición del autor | Cerrado ([WT-0.11.2_03](walkthroughs/WT-0.11.2_03.md)): falta compilarlo y probarlo | `syon-ui` (`settings.rs`, `overlay_server.rs`, `appearance.rs`), `settings.ftl`, WT-0.11.2_03 | Claude-B |

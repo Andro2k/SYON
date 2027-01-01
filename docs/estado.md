@@ -43,7 +43,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
-| Herramientas (0.11.3): límite de tiempo por prueba en `xtask verify`, a petición del autor | En curso | `xtask` (`verify.rs`), `.config/nextest.toml`, `ci.yml`, ADR-0062, `docs/desarrollo.md` | Claude-D |
+| Herramientas (0.11.3): límite de tiempo por prueba en `xtask verify`, a petición del autor | Cerrado ([WT-0.11.3_09](walkthroughs/WT-0.11.3_09.md)): falta ejecutar `verify` | `xtask` (`verify.rs`), `.config/nextest.toml`, `ci.yml`, ADR-0062, `docs/desarrollo.md` | Claude-D |
 | Documentación: cerrar issues desde la PR (`AGENTS.md`), a petición del autor | Cerrado ([WT-0.11.3_08](walkthroughs/WT-0.11.3_08.md)) | `AGENTS.md`, WT-0.11.3_08 | Claude-B |
 | Distribución (F10): preparar la versión 0.11.3 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.3_07](walkthroughs/WT-0.11.3_07.md)): falta la CI del PR, mezclar en `master` y publicar el borrador | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.3.md`, WT-0.11.3_07 | Claude-B |
 | Panel y OBS (0.11.3): estadísticas de YouTube y recarga de overlays, a petición del autor | Cerrado ([WT-0.11.3_06](walkthroughs/WT-0.11.3_06.md)): falta compilarlo y probarlo | `syon-ui`, `syon-engine`, `syon-app`, `syon-storage-credentials`, `syon-overlay-obs` (nuevo), diseño 032, ADR-0061, WT-0.11.3_06 | Claude-B |
@@ -54,7 +54,6 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 | Interfaz (0.11.3): aclarar Voz, simplificar Widgets y compactar el Panel, a petición del autor | Cerrado ([WT-0.11.3_01](walkthroughs/WT-0.11.3_01.md)): falta compilarlo y probarlo | `syon-ui` (`voice.rs`, `widgets.rs`, `dashboard.rs`), `voice.ftl`, `widgets.ftl`, WT-0.11.3_01 | Claude-D |
 | YouTube: leer el chat de un directo, a petición del autor | En curso: engine y tarjeta en Ajustes (enlace o `@usuario`); falta validarlo en la app y contar sus mensajes en el panel | `syon-platform-youtube`, `syon-engine`, `syon-ui`, ADR-0060 | Claude-B |
 | Distribución (F10): preparar la versión 0.11.2 (notas del release y copia de ajustes como `.bak`), a petición del autor | Cerrado ([WT-0.11.2_07](walkthroughs/WT-0.11.2_07.md)): falta la CI del PR, mezclar en `master` y publicar el borrador | `syon-engine` (`import.rs`), `syon` (`cli.rs`), diseño 030, `v0.11.2.md`, WT-0.11.2_07 | Claude-C |
-| Música (0.11.2): controles multimedia de Windows y salida de audio elegible, a petición del autor | Cerrado ([WT-0.11.2_06](walkthroughs/WT-0.11.2_06.md)): falta probarlo en Windows | `syon-media-windows` (nuevo), `syon-app`, adaptadores de audio, `syon-engine`, `syon-ui` (`voice.rs`, `music.rs`), ADR-0059, WT-0.11.2_06 | Claude-C |
 
 ## Pendientes por tomar
 
