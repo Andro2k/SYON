@@ -238,6 +238,10 @@ Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `carg
 
     El último campo es `concluido` o `parcial: <qué falta y dónde está anotado>`. Si el encargo dice que otra
     persona integra el walkthrough, la firma va en el mensaje final.
+12. **Issues y pull requests.** Antes de entregar, mira si el cambio resuelve algún issue. Si lo resuelve, la
+    descripción de la PR lleva una línea `Closes #N` por cada uno (`Closes #12` y `Closes #15`, no `Closes #12, 15`);
+    GitHub los cierra al mezclar en `master`, la rama por defecto. Si solo avanza una parte, usa `Refs #N`. La IA no
+    abre la PR si no se lo piden: deja esas líneas en su mensaje final y en el walkthrough.
 
 ## Numeración y documentos únicos
 
