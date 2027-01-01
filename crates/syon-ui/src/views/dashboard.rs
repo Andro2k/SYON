@@ -9,7 +9,7 @@ use crate::views::music::{clock as track_clock, cover, requested_by};
 use crate::{
     assets::brand,
     bridge::EngineBridge,
-    models::{ACTIVITY_MINUTES, PLATFORMS, UiState, platform_slot},
+    models::{ACTIVITY_MINUTES, PLATFORMS, STATS_PLATFORMS, UiState, platform_slot},
     router::Destination,
     shell::Shell,
     views::{
@@ -426,13 +426,13 @@ impl DashboardView {
             return empty(IconName::Activity, t!("dashboard-no-activity"), cx);
         }
         let mut chart = AreaChart::new(points)
-            .x(|(time, _): &(String, [u64; PLATFORMS.len()])| time.clone())
+            .x(|(time, _): &(String, [u64; STATS_PLATFORMS.len()])| time.clone())
             .linear()
             .tick_margin((ACTIVITY_MINUTES / 6) as usize)
             .y_axis(true)
             .accessibility_label(t!("dashboard-activity"));
         let mut legend = h_flex().gap_3().text_sm();
-        for platform in PLATFORMS {
+        for platform in STATS_PLATFORMS {
             let (name, _, color) = brand(platform);
             let color: Hsla = rgb(color).into();
             let slot = platform_slot(platform);
@@ -460,8 +460,7 @@ impl DashboardView {
     /// Estado de cada plataforma y su parte de los mensajes.
     fn platforms(&self, cx: &mut Context<Self>) -> AnyElement {
         let (width, height) = self.room("platforms");
-        // Las de `PLATFORMS` y YouTube, que solo se lee y por eso no está en esa lista.
-        let count = (PLATFORMS.len() + 1) as f32;
+        let count = STATS_PLATFORMS.len() as f32;
         // Bajo y ancho: las plataformas van lado a lado.
         let side_by_side = height < 76.0 * count && width >= 200.0 * count;
         let row_height = if side_by_side { height } else { height / count };
@@ -470,7 +469,7 @@ impl DashboardView {
         } else {
             v_flex().size_full().justify_center().gap_2()
         };
-        for platform in PLATFORMS {
+        for platform in STATS_PLATFORMS {
             let row = self.platform_row(platform, row_height, cx);
             list = list.child(
                 div()
@@ -479,58 +478,11 @@ impl DashboardView {
                     .child(row),
             );
         }
-        let youtube = self.youtube_row(cx);
-        list = list.child(
-            div()
-                .when(side_by_side, |cell| cell.flex_1())
-                .min_w(px(0.0))
-                .child(youtube),
-        );
         list.into_any_element()
     }
 
-    /// YouTube en el panel: su estado y un acceso para conectar. Con un canal o enlace ya guardado conecta
-    /// directamente; sin él, lleva a Ajustes, que es donde se escribe.
-    fn youtube_row(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let status = self
-            .state
-            .read(cx)
-            .connections
-            .get(Platform::YouTube)
-            .map_or(ConnectionStatus::Disconnected, |entry| entry.status);
-        let disconnected = status == ConnectionStatus::Disconnected;
-        let (text, tone) = status_label(status);
-        let tag = match tone {
-            Tone::Good => Tag::success(),
-            Tone::Pending => Tag::warning(),
-            Tone::Idle => Tag::secondary(),
-        }
-        .rounded_full()
-        .child(text);
-        let (name, icon, color) = brand(Platform::YouTube);
-        let label = if disconnected {
-            t!("settings-connections-connect")
-        } else {
-            t!("dashboard-manage")
-        };
-        h_flex()
-            .gap_2()
-            .items_center()
-            .child(Icon::default().path(icon).size_5().text_color(rgb(color)))
-            .child(div().flex_1().font_semibold().child(name))
-            .child(pressable(
-                "press-dashboard-youtube",
-                Button::new("dashboard-youtube")
-                    .ghost()
-                    .xsmall()
-                    .label(label)
-                    .on_click(
-                        cx.listener(move |this, _, _, cx| this.open_youtube(disconnected, cx)),
-                    ),
-            ))
-            .child(tag)
-    }
-
+    /// Acceso de YouTube: con un canal o enlace ya guardado conecta directamente; sin él, lleva a Ajustes, que es
+    /// donde se escribe.
     fn open_youtube(&mut self, disconnected: bool, cx: &mut Context<Self>) {
         let video = self
             .state
@@ -567,10 +519,11 @@ impl DashboardView {
             state.session.messages(platform),
             state.session.total_messages(),
         );
-        let status = state
-            .connections
-            .get(platform)
-            .map(|entry| status_label(entry.status));
+        let entry = state.connections.get(platform);
+        // YouTube no inicia sesión: desconectada, su botón conecta en vez de administrar.
+        let connect_youtube = platform == Platform::YouTube
+            && entry.is_none_or(|entry| entry.status == ConnectionStatus::Disconnected);
+        let status = entry.map(|entry| status_label(entry.status));
         let (name, icon, color) = brand(platform);
         let tag = status.map(|(text, tone)| {
             match tone {
@@ -615,11 +568,21 @@ impl DashboardView {
                         Button::new(("dashboard-manage", platform as usize))
                             .ghost()
                             .xsmall()
-                            .label(t!("dashboard-manage"))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.shell
-                                    .update(cx, |shell, cx| shell.select(Destination::Settings, cx))
-                                    .ok();
+                            .label(if connect_youtube {
+                                t!("settings-connections-connect")
+                            } else {
+                                t!("dashboard-manage")
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if connect_youtube {
+                                    this.open_youtube(true, cx);
+                                } else {
+                                    this.shell
+                                        .update(cx, |shell, cx| {
+                                            shell.select(Destination::Settings, cx)
+                                        })
+                                        .ok();
+                                }
                             })),
                     ))
             }))

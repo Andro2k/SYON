@@ -34,7 +34,10 @@ pub const ACTIVITY_CAPACITY: usize = 50;
 /// Plataformas que muestra la interfaz, en este orden.
 pub const PLATFORMS: [Platform; 2] = [Platform::Kick, Platform::Twitch];
 
-/// Posición de la plataforma en [`PLATFORMS`].
+/// Plataformas que cuentan en las estadísticas: las de [`PLATFORMS`] y YouTube, que solo se lee.
+pub const STATS_PLATFORMS: [Platform; 3] = [Platform::Kick, Platform::Twitch, Platform::YouTube];
+
+/// Posición de la plataforma en [`STATS_PLATFORMS`].
 pub(crate) const fn platform_slot(platform: Platform) -> usize {
     match platform {
         Platform::Kick => 0,
@@ -1021,11 +1024,11 @@ const MAX_CHATTERS: usize = 10_000;
 /// Contadores de lo visto en el chat desde que se abrió la aplicación.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionStats {
-    messages: [u64; PLATFORMS.len()],
+    messages: [u64; STATS_PLATFORMS.len()],
     chatters: HashMap<(Platform, String), u64>,
     commands: HashMap<String, u64>,
     /// Mensajes por minuto y plataforma, del minuto más antiguo al más reciente.
-    activity: VecDeque<(i64, [u64; PLATFORMS.len()])>,
+    activity: VecDeque<(i64, [u64; STATS_PLATFORMS.len()])>,
 }
 
 /// Cuántos minutos de actividad del chat se guardan.
@@ -1040,11 +1043,8 @@ impl SessionStats {
         if message.is_self == Some(true) {
             return;
         }
-        // El panel solo tiene casillas para Kick y Twitch; YouTube llega con su interfaz.
-        if event.platform != Platform::YouTube {
-            self.messages[platform_slot(event.platform)] += 1;
-            self.record_minute(event.platform, event.received_at.as_unix_ms());
-        }
+        self.messages[platform_slot(event.platform)] += 1;
+        self.record_minute(event.platform, event.received_at.as_unix_ms());
         let key = (event.platform, message.author.name.clone());
         if self.chatters.len() < MAX_CHATTERS || self.chatters.contains_key(&key) {
             *self.chatters.entry(key).or_default() += 1;
@@ -1072,7 +1072,8 @@ impl SessionStats {
         let slot = platform_slot(platform);
         let latest = self.activity.back().map(|(last, _)| *last);
         if latest.is_none_or(|last| minute > last) {
-            self.activity.push_back((minute, [0; PLATFORMS.len()]));
+            self.activity
+                .push_back((minute, [0; STATS_PLATFORMS.len()]));
         }
         // Los eventos de dos plataformas pueden llegar desordenados alrededor del cambio de minuto.
         if let Some((_, counts)) = self.activity.iter_mut().rev().find(|(m, _)| *m <= minute) {
@@ -1091,7 +1092,7 @@ impl SessionStats {
     /// Los últimos [`ACTIVITY_MINUTES`] minutos hasta el del último mensaje, con ceros en los
     /// minutos sin chat: inicio del minuto en milisegundos Unix y mensajes por plataforma.
     /// Vacío si todavía no ha llegado ningún mensaje.
-    pub fn activity(&self) -> Vec<(i64, [u64; PLATFORMS.len()])> {
+    pub fn activity(&self) -> Vec<(i64, [u64; STATS_PLATFORMS.len()])> {
         let Some(&(newest, _)) = self.activity.back() else {
             return Vec::new();
         };
@@ -1101,7 +1102,7 @@ impl SessionStats {
                     .activity
                     .iter()
                     .find(|(m, _)| *m == minute)
-                    .map_or([0; PLATFORMS.len()], |(_, counts)| *counts);
+                    .map_or([0; STATS_PLATFORMS.len()], |(_, counts)| *counts);
                 (minute * 60_000, counts)
             })
             .collect()
@@ -2155,6 +2156,13 @@ mod tests {
     }
 
     #[test]
+    fn los_mensajes_de_youtube_tambien_cuentan() {
+        let mut session = SessionStats::default();
+        session.record_minute(Platform::YouTube, 0);
+        assert_eq!(session.activity().last().map(|(_, c)| c[2]), Some(1));
+    }
+
+    #[test]
     fn la_actividad_rellena_los_minutos_sin_chat_y_olvida_los_viejos() {
         let mut session = SessionStats::default();
         assert!(session.activity().is_empty());
@@ -2162,7 +2170,7 @@ mod tests {
         session.record_minute(Platform::Kick, 0);
         session.record_minute(Platform::Kick, 120_000);
         let activity = session.activity();
-        let total = |counts: &[u64; PLATFORMS.len()]| counts.iter().sum::<u64>();
+        let total = |counts: &[u64; STATS_PLATFORMS.len()]| counts.iter().sum::<u64>();
         assert_eq!(activity.len(), ACTIVITY_MINUTES as usize);
         assert_eq!(activity.iter().map(|(_, c)| total(c)).sum::<u64>(), 2);
         assert_eq!(activity.last().map(|(ms, _)| *ms), Some(120_000));
