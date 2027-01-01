@@ -1,6 +1,6 @@
 //! Mantiene la lectura del chat y publica cada mensaje nuevo en el [`EventSink`].
 
-use crate::{ChatError, ChatMessage, LiveChat, parse::Source};
+use crate::{ChatError, ChatMessage, LiveChat, YouTubeAvatars, parse::Source};
 use std::{
     sync::{Arc, Mutex, PoisonError},
     time::{Duration, SystemTime},
@@ -24,6 +24,7 @@ fn set(status: &Status, value: ConnectionStatus) {
 pub struct YouTubeConnector {
     status: Status,
     task: AbortHandle,
+    avatars: Arc<YouTubeAvatars>,
 }
 
 impl YouTubeConnector {
@@ -37,10 +38,21 @@ impl YouTubeConnector {
         Source::parse(video).ok_or(ChatError::InvalidVideo)?;
         let video = video.trim().to_owned();
         let status = Arc::new(Mutex::new(ConnectionStatus::Connecting));
+        let avatars = Arc::new(YouTubeAvatars::default());
         let task = handle
-            .spawn(run(video, sink, Arc::clone(&status)))
+            .spawn(run(video, sink, Arc::clone(&status), Arc::clone(&avatars)))
             .abort_handle();
-        Ok(Self { status, task })
+        Ok(Self {
+            status,
+            task,
+            avatars,
+        })
+    }
+
+    /// Consulta de las fotos de quienes escriben en este chat.
+    #[must_use]
+    pub fn avatars(&self) -> Arc<YouTubeAvatars> {
+        Arc::clone(&self.avatars)
     }
 }
 
@@ -66,7 +78,12 @@ impl Drop for YouTubeConnector {
 }
 
 /// Lee hasta que el chat termina; ante cualquier otro fallo reintenta con espera creciente.
-async fn run(video: String, sink: Arc<dyn EventSink>, status: Status) {
+async fn run(
+    video: String,
+    sink: Arc<dyn EventSink>,
+    status: Status,
+    avatars: Arc<YouTubeAvatars>,
+) {
     let mut attempt = 0;
     let mut delay = FIRST_DELAY;
     loop {
@@ -78,7 +95,7 @@ async fn run(video: String, sink: Arc<dyn EventSink>, status: Status) {
                         set(&status, ConnectionStatus::Connected);
                         attempt = 0;
                         delay = FIRST_DELAY;
-                        forward(&mut chat, sink.as_ref()).await
+                        forward(&mut chat, sink.as_ref(), &avatars).await
                     }
                     Err(error) => error,
                 }
@@ -101,11 +118,13 @@ async fn run(video: String, sink: Arc<dyn EventSink>, status: Status) {
 }
 
 /// Publica los mensajes hasta el primer fallo, que devuelve.
-async fn forward(chat: &mut LiveChat, sink: &dyn EventSink) -> ChatError {
+async fn forward(chat: &mut LiveChat, sink: &dyn EventSink, avatars: &YouTubeAvatars) -> ChatError {
     loop {
         match chat.next_messages().await {
             Ok(messages) => {
                 for message in messages {
+                    // Antes de publicar: quien reciba el mensaje pide la foto enseguida.
+                    avatars.remember(&message.author_channel_id, &message.author_photo);
                     sink.publish(event(message));
                 }
             }

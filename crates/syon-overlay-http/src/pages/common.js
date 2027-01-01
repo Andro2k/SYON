@@ -9,7 +9,8 @@
   document.documentElement.setAttribute('data-theme', theme);
   document.documentElement.style.fontSize = (16 * size / 100) + 'px';
 
-  var EMOTE_HOSTS = ['https://static-cdn.jtvnw.net/', 'https://files.kick.com/'];
+  var EMOTE_HOSTS = ['https://static-cdn.jtvnw.net/', 'https://files.kick.com/',
+    'https://yt3.ggpht.com/', 'https://yt4.ggpht.com/'];
   var encoder = new TextEncoder();
   var decoder = new TextDecoder();
 
@@ -25,7 +26,7 @@
     return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value : null;
   }
 
-  // Solo las imágenes de los CDN fijos de Kick y de Twitch.
+  // Solo las imágenes de los CDN fijos de Kick, Twitch y YouTube.
   function emoteSrc(url) {
     if (typeof url !== 'string') return null;
     for (var i = 0; i < EMOTE_HOSTS.length; i++) {

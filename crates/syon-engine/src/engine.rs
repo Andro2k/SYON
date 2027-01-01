@@ -1412,6 +1412,7 @@ impl Engine {
         let sink = Arc::new(self.bus.clone());
         let connector = YouTubeConnector::start(&self.runtime.handle().clone(), video, sink)
             .map_err(|error| PlatformStartError::Connect(error.to_string()))?;
+        self.avatars.add_directory(connector.avatars());
         self.connectors.add(Box::new(connector));
         Ok(())
     }

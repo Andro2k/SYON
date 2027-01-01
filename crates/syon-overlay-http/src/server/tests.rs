@@ -394,7 +394,7 @@ async fn security_headers_are_present() {
         assert!(lower.contains("media-src 'self'"));
         assert!(
             lower.contains(
-                "img-src 'self' data: https://static-cdn.jtvnw.net https://files.kick.com https://i.ytimg.com"
+                "img-src 'self' data: https://static-cdn.jtvnw.net https://files.kick.com https://i.ytimg.com https://yt3.ggpht.com https://yt4.ggpht.com"
             )
         );
         assert!(lower.contains("frame-ancestors 'none'"));

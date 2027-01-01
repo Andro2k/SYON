@@ -13,6 +13,8 @@ pub struct ChatMessage {
     pub author: String,
     /// Identificador del canal del autor.
     pub author_channel_id: String,
+    /// Dirección de la foto de perfil del autor; vacía si no llegó.
+    pub author_photo: String,
     /// Texto; los emojis propios del canal salen como `:atajo:`.
     pub text: String,
     /// El autor es el dueño del canal.
@@ -159,6 +161,12 @@ fn message(item: &Value) -> Option<ChatMessage> {
         author: string(&renderer["authorName"]["simpleText"]),
         author_channel_id: string(&renderer["authorExternalChannelId"]),
         text: text(body),
+        // Las miniaturas vienen de menor a mayor.
+        author_photo: renderer["authorPhoto"]["thumbnails"]
+            .as_array()
+            .and_then(|sizes| sizes.last())
+            .map(|size| string(&size["url"]))
+            .unwrap_or_default(),
         amount: renderer["purchaseAmountText"]["simpleText"]
             .as_str()
             .map(str::to_owned),
@@ -263,6 +271,10 @@ mod tests {
                 {"addChatItemAction": {"item": {"liveChatPaidMessageRenderer": {
                     "id": "1",
                     "authorName": {"simpleText": "Ana"},
+                    "authorPhoto": {"thumbnails": [
+                        {"url": "https://yt4.ggpht.com/a=s32"},
+                        {"url": "https://yt4.ggpht.com/a=s64"},
+                    ]},
                     "purchaseAmountText": {"simpleText": "$5.00"},
                     "authorBadges": [{"liveChatAuthorBadgeRenderer": {"icon": {"iconType": "MODERATOR"}}}],
                     "message": {"runs": [
@@ -279,6 +291,7 @@ mod tests {
         assert_eq!(batch.messages.len(), 1);
         let message = &batch.messages[0];
         assert_eq!(message.text, "hola :syon:");
+        assert_eq!(message.author_photo, "https://yt4.ggpht.com/a=s64");
         assert_eq!(message.amount.as_deref(), Some("$5.00"));
         assert!(message.is_moderator && !message.is_member);
     }
