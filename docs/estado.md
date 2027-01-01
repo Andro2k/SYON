@@ -43,7 +43,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
-| Chat (0.11.3): insignias más legibles y ventana aparte compacta, a petición del autor | En curso | `syon-ui` (`chat.rs`, `badge.rs`), WT-0.11.3_03 | Claude-C |
+| Chat (0.11.3): insignias más legibles y ventana aparte compacta, a petición del autor | Cerrado ([WT-0.11.3_03](walkthroughs/WT-0.11.3_03.md)): falta compilarlo y probarlo | `syon-ui` (`chat.rs`, `badge.rs`), WT-0.11.3_03 | Claude-C |
 | Overlay de chat (0.11.3): tema glass, a petición del autor | Cerrado ([WT-0.11.3_02](walkthroughs/WT-0.11.3_02.md)): falta probarlo en OBS | `syon-overlay-http` (`chat.css`, `common.js`, `pages.rs`), WT-0.11.3_02 | Claude-C |
 | Interfaz (0.11.3): aclarar Voz, simplificar Widgets y compactar el Panel, a petición del autor | Cerrado ([WT-0.11.3_01](walkthroughs/WT-0.11.3_01.md)): falta compilarlo y probarlo | `syon-ui` (`voice.rs`, `widgets.rs`, `dashboard.rs`), `voice.ftl`, `widgets.ftl`, WT-0.11.3_01 | Claude-D |
 | YouTube: leer el chat de un directo, a petición del autor | En curso: engine y tarjeta en Ajustes (enlace o `@usuario`); falta validarlo en la app y contar sus mensajes en el panel | `syon-platform-youtube`, `syon-engine`, `syon-ui`, ADR-0060 | Claude-B |
@@ -54,7 +54,6 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 | Interfaz (0.11.2): organizar la pantalla de Ajustes, a petición del autor | Cerrado ([WT-0.11.2_03](walkthroughs/WT-0.11.2_03.md)): falta compilarlo y probarlo | `syon-ui` (`settings.rs`, `overlay_server.rs`, `appearance.rs`), `settings.ftl`, WT-0.11.2_03 | Claude-B |
 | Interfaz (0.11.2): avatares que no salen y atajos para las IAs, a petición del autor | Cerrado ([WT-0.11.2_02](walkthroughs/WT-0.11.2_02.md)): el autor confirma que las fotos ya se ven | avatares (`syon-app`, `syon-engine`, adaptadores), `scripts/`, `AGENTS.md`, guías, WT-0.11.2_02 | Claude-C |
 | Interfaz (0.11.2): desplazamiento sin rueda, ventana aparte del chat, enlaces y avatares, a petición del autor | Cerrado ([WT-0.11.2_01](walkthroughs/WT-0.11.2_01.md)): falta probarlo en Windows | `syon-ui`, `syon-app` (`find_link`, tope de avatar), `chat.ftl`, ADR-0043, WT-0.11.2_01 | Claude-C |
-| Documentación: reglas de `AGENTS.md` para después de la primera versión y cierre de P141, a petición del autor | Cerrado ([WT-0.11.1_03](walkthroughs/WT-0.11.1_03.md)) | `AGENTS.md`, `docs/estado.md`, `docs/fases.md`, `docs/pendientes-hechos.md`, `docs/frentes-hechos.md`, WT-0.11.1_03 | Claude-D |
 
 ## Pendientes por tomar
 
