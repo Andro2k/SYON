@@ -5,6 +5,7 @@
 //! selector reflejan siempre lo guardado.
 
 use crate::scroll::bounded;
+use crate::views::obs::ObsPanel;
 use crate::views::overlay_server::OverlayServerPanel;
 use crate::{
     appearance,
@@ -273,6 +274,9 @@ pub(crate) struct SettingsView {
     /// La importación de un respaldo de MiniKick: Ajustes tiene el botón y el diálogo es de esta vista.
     import: Entity<ImportPanel>,
     overlay_server: Entity<OverlayServerPanel>,
+    obs: Entity<ObsPanel>,
+    /// El estado de OBS se dibuja en esta pantalla.
+    _obs_changes: Subscription,
     /// El enlace del directo o el `@usuario` de YouTube.
     youtube: Entity<InputState>,
     /// Redibuja la pantalla cuando cambian los modelos (el estado de las conexiones y los ajustes recargados).
@@ -314,6 +318,11 @@ impl SettingsView {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|_| ImportPanel::new(state, bridge))
         };
+        let obs = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| ObsPanel::new(state, bridge, window, cx))
+        };
+        let obs_changes = cx.observe(&obs, |_, _, cx| cx.notify());
         let overlay_server = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| OverlayServerPanel::new(state, bridge, window, cx))
@@ -326,6 +335,8 @@ impl SettingsView {
         let mut view = Self {
             youtube,
             overlay_server,
+            obs,
+            _obs_changes: obs_changes,
             _overlay_changes: overlay_changes,
             state,
             bridge,
@@ -427,6 +438,14 @@ impl SettingsView {
                     .description(t!("settings-connections-description"))
                     .items(items),
             )
+            .group(ObsPanel::rows(
+                &self.obs,
+                group()
+                    .variant(GroupBoxVariant::Normal)
+                    .title(t!("obs-group"))
+                    .description(t!("obs-description")),
+                cx,
+            ))
             .group(
                 group()
                     .variant(GroupBoxVariant::Normal)

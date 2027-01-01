@@ -18,7 +18,7 @@ use std::{
     sync::Arc,
 };
 use syon_app::{
-    AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, Contributor, EmoteImage,
+    AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, Contributor, EmoteImage, ObsStatus,
     PlatformReward, PlaylistSummary, QueueEntry, RepeatMode, RewardMapping, Settings, SystemVoice,
     TopTrack, Track, TtsEngineKind, UpdateStatus, VideoId, VoiceEntry, WebhookEndpoint,
     WebhookEventType, WebhookFormat, WebhookPlatform,
@@ -1235,6 +1235,8 @@ pub struct UiState {
     pub overlays: OverlaysModel,
     /// Eventos perdidos.
     pub bus: BusLoad,
+    /// La conexión con OBS.
+    pub obs: ObsStatus,
     /// Imágenes de los emotes del chat.
     pub images: EmoteImagesModel,
     /// Miniaturas de los vídeos de las recompensas.
@@ -1269,6 +1271,7 @@ impl UiState {
             covers: CoversModel::default(),
             overlays: OverlaysModel::default(),
             bus: BusLoad::default(),
+            obs: ObsStatus::default(),
             images: EmoteImagesModel::default(),
             thumbnails: ThumbnailsModel::default(),
             avatars: AvatarsModel::default(),
@@ -1282,6 +1285,7 @@ impl UiState {
         match message {
             UiMessage::Event(event) => self.apply_event(&event),
             UiMessage::Bus(load) => replace(&mut self.bus, load),
+            UiMessage::Obs(status) => replace(&mut self.obs, status),
             UiMessage::Connections(statuses) => {
                 let connected = ConnectionStatus::Connected;
                 let newly_connected: Vec<Platform> = statuses
