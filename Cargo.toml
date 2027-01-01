@@ -27,6 +27,7 @@ syon-tts-rodio = { path = "crates/syon-tts-rodio" }
 syon-music-rodio = { path = "crates/syon-music-rodio" }
 syon-music-youtube = { path = "crates/syon-music-youtube" }
 syon-overlay-http = { path = "crates/syon-overlay-http" }
+syon-overlay-obs = { path = "crates/syon-overlay-obs" }
 syon-webhook-reqwest = { path = "crates/syon-webhook-reqwest" }
 syon-report-http = { path = "crates/syon-report-http" }
 syon-assets-http = { path = "crates/syon-assets-http" }

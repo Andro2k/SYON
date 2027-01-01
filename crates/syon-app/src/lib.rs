@@ -28,6 +28,7 @@ mod music;
 mod music_player;
 mod music_source;
 mod music_store;
+mod obs;
 mod overlay;
 mod platform_connector;
 mod report;
@@ -87,6 +88,7 @@ pub use music_store::{
     MAX_PLAYLIST_NAME_CHARS, MAX_PLAYLIST_TRACKS, MusicState, MusicStore, MusicStoreError,
     Playlist, PlaylistNameError, PlaylistSummary, TopTrack,
 };
+pub use obs::{OBS_DEFAULT_PORT, ObsSettings, ObsStatus};
 pub use overlay::{
     NowPlaying, OverlayChatLine, OverlayEvent, OverlayPublisher, OverlayToken, OverlayTokenError,
 };
