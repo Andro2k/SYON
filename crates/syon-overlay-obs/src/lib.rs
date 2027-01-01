@@ -235,6 +235,7 @@ mod tests {
                 json!({ "op": 0, "d": { "authentication": { "challenge": "c", "salt": "s" } } });
             socket.send(Message::text(hello.to_string())).await.unwrap();
             let mut pressed = Vec::new();
+            let mut finished = false;
             while let Some(Ok(Message::Text(text))) = socket.next().await {
                 let received: Value = serde_json::from_str(text.as_str()).unwrap();
                 let data = &received["d"];
@@ -251,6 +252,8 @@ mod tests {
                             json!({ "inputSettings": { "url": "http://127.0.0.1:8090/chat" } })
                         }
                         "GetInputSettings" => {
+                            // La fuente ajena es la última que pregunta el cliente.
+                            finished = true;
                             json!({ "inputSettings": { "url": "https://example.com" } })
                         }
                         _ => {
@@ -261,11 +264,12 @@ mod tests {
                     json!({ "op": 7, "d": { "requestStatus": { "result": true }, "responseData": response } })
                 };
                 socket.send(Message::text(reply.to_string())).await.unwrap();
-                if !pressed.is_empty() {
+                if finished {
                     break;
                 }
             }
-            pressed
+            // El socket se devuelve para que la conexión siga abierta mientras se comprueba el estado.
+            (pressed, socket)
         });
         let (status, mut seen) = watch::channel(ObsStatus::Off);
         let target = ObsTarget {
@@ -274,9 +278,19 @@ mod tests {
             overlay_port: 8090,
         };
         let _link = ObsLink::start(&Handle::current(), target, status);
-        assert_eq!(obs.await.unwrap(), vec![json!("chat")]);
-        seen.wait_for(|status| *status == ObsStatus::Connected { refreshed: 1 })
+        // Con tiempo límite: un fallo del protocolo debe romper la prueba, no colgar la CI.
+        let limit = Duration::from_secs(10);
+        let (pressed, _socket) = tokio::time::timeout(limit, obs)
             .await
+            .expect("el OBS falso no recibió todas las peticiones")
             .unwrap();
+        assert_eq!(pressed, vec![json!("chat")]);
+        tokio::time::timeout(
+            limit,
+            seen.wait_for(|status| *status == ObsStatus::Connected { refreshed: 1 }),
+        )
+        .await
+        .expect("el adaptador no llegó a conectarse")
+        .unwrap();
     }
 }
