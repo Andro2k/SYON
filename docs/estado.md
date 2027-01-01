@@ -43,6 +43,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Herramientas (0.11.3): límite de tiempo por prueba en `xtask verify`, a petición del autor | En curso | `xtask` (`verify.rs`), `.config/nextest.toml`, `ci.yml`, ADR-0062, `docs/desarrollo.md` | Claude-D |
 | Documentación: cerrar issues desde la PR (`AGENTS.md`), a petición del autor | Cerrado ([WT-0.11.3_08](walkthroughs/WT-0.11.3_08.md)) | `AGENTS.md`, WT-0.11.3_08 | Claude-B |
 | Distribución (F10): preparar la versión 0.11.3 (versión del workspace y notas del release), a petición del autor | Cerrado ([WT-0.11.3_07](walkthroughs/WT-0.11.3_07.md)): falta la CI del PR, mezclar en `master` y publicar el borrador | `Cargo.toml`, `Cargo.lock`, `docs/releases/v0.11.3.md`, WT-0.11.3_07 | Claude-B |
 | Panel y OBS (0.11.3): estadísticas de YouTube y recarga de overlays, a petición del autor | Cerrado ([WT-0.11.3_06](walkthroughs/WT-0.11.3_06.md)): falta compilarlo y probarlo | `syon-ui`, `syon-engine`, `syon-app`, `syon-storage-credentials`, `syon-overlay-obs` (nuevo), diseño 032, ADR-0061, WT-0.11.3_06 | Claude-B |
