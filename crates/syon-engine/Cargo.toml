@@ -20,6 +20,7 @@ syon-music-rodio.workspace = true
 syon-music-youtube.workspace = true
 syon-storage-sqlite.workspace = true
 syon-overlay-http.workspace = true
+syon-overlay-obs.workspace = true
 syon-tts-edge.workspace = true
 syon-tts-supertonic.workspace = true
 syon-tts-windows.workspace = true

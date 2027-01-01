@@ -8169,6 +8169,7 @@ dependencies = [
  "syon-music-rodio",
  "syon-music-youtube",
  "syon-overlay-http",
+ "syon-overlay-obs",
  "syon-platform-kick",
  "syon-platform-twitch",
  "syon-platform-youtube",

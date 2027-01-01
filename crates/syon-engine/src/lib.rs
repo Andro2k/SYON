@@ -24,6 +24,7 @@ mod log_reader;
 mod logging;
 mod login;
 mod music;
+mod obs;
 mod overlay;
 mod overlay_chat;
 mod overlay_token;

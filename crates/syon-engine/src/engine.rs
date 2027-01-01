@@ -13,6 +13,7 @@ use crate::{
     kick_session::KickSession,
     layout::{migrate_data, migrate_logs},
     music::MusicService,
+    obs::ObsService,
     overlay::{OverlayAlerts, OverlayRuntime},
     platforms::{apply_kick_identity, kick_channel},
     reports::Reports,
@@ -40,10 +41,10 @@ use std::{
 use syon_app::{
     AlertOverlay, AvatarKey, BuiltinCommand, BuiltinRule, CatalogError, ChatCommand, ChatSender,
     ChatSettings, ChatTimer, ConnectionStatus, EmoteImage, GifConfig, ImageError, MinimumChatRole,
-    NewReward, OutputSelection, OverlayEvent, OverlayPublisher, PlatformConnector, PlatformReward,
-    ReportSink, Resolution, RewardCatalog, RewardStore, Settings, SettingsStore as _, SystemVoice,
-    TtsEngineKind, TtsError, TtsSettings, VideoId, WebhookEndpoint, WebhookEndpointStore,
-    WebhookStoreError,
+    NewReward, ObsSettings, ObsStatus, OutputSelection, OverlayEvent, OverlayPublisher,
+    PlatformConnector, PlatformReward, ReportSink, Resolution, RewardCatalog, RewardStore,
+    Settings, SettingsStore as _, SystemVoice, TtsEngineKind, TtsError, TtsSettings, VideoId,
+    WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
@@ -97,6 +98,7 @@ pub struct Engine {
     rewards: RewardService,
     music: Option<MusicService>,
     overlay: Option<OverlayRuntime>,
+    obs: ObsService,
     webhooks: Option<WebhookService>,
     images: ImageService,
     gifs: Option<GifService>,
@@ -430,6 +432,11 @@ impl Engine {
             },
             avatars.clone(),
         );
+        let obs = ObsService::start(
+            &paths,
+            runtime.handle(),
+            overlay.as_ref().map(|running| running.local_addr().port()),
+        );
         // Con servidor, las alertas van a las pantallas; sin él (desactivado o con el puerto ocupado)
         // solo se registran.
         let alerts: Arc<dyn AlertOverlay> = match &overlay {
@@ -481,6 +488,7 @@ impl Engine {
             rewards,
             music,
             overlay,
+            obs,
             webhooks,
             images,
             gifs: None,
@@ -812,6 +820,22 @@ impl Engine {
         self.music = Some(service);
         self.link_ducking();
         Some(handle)
+    }
+
+    /// Lo guardado sobre la conexión con OBS.
+    pub fn obs_settings(&self) -> ObsSettings {
+        self.obs.settings()
+    }
+
+    /// Cómo va la conexión con OBS.
+    pub fn obs_status(&self) -> ObsStatus {
+        self.obs.status()
+    }
+
+    /// Guarda la conexión con OBS y la aplica sin reiniciar.
+    pub fn save_obs(&self, settings: &ObsSettings) -> Result<(), String> {
+        let overlay_port = self.overlay_addr().map(|addr| addr.port());
+        self.obs.save(self.runtime.handle(), settings, overlay_port)
     }
 
     /// Publicador hacia las pantallas de overlay, si el servidor está en marcha. Publicar no espera
