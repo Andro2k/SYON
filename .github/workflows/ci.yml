@@ -143,6 +143,10 @@ jobs:
           workspaces: |
             .
           save-if: ${{ github.ref == 'refs/heads/master' }}
+      # `xtask verify` ejecuta las pruebas con nextest (ADR-0062). La misma versión que `NEXTEST` en xtask.
+      - uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
+        with:
+          tool: nextest@0.9.154
       - run: cargo xtask verify
 
   ci-ok:

@@ -86,6 +86,7 @@ stateDiagram-v2
 | [0059](0059-controles-multimedia-y-salida-de-audio.md) | Controles multimedia de Windows y salida de audio elegible | Aceptado |
 | [0060](0060-lectura-del-chat-de-youtube.md) | Cliente propio para leer el chat de YouTube | Aceptado |
 | [0061](0061-recarga-de-overlays-con-obs-websocket.md) | Recargar los overlays con el WebSocket de OBS | Aceptado |
+| [0062](0062-pruebas-con-cargo-nextest.md) | Pruebas de `verify` con cargo-nextest | Aceptado |
 
 Para crear uno nuevo: copiar [0000-plantilla.md](0000-plantilla.md), usar el
 siguiente número libre y añadir la fila a esta tabla en el mismo commit.

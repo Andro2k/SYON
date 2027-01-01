@@ -11,6 +11,7 @@ estilo, entregas y trabajo entre varias IAs) están en [AGENTS.md](../AGENTS.md)
 | Git | Código y parches (`git format-patch`, `git am`) | Siempre |
 | `rustup` con Rust 1.100.1 | Compilar; `rust-toolchain.toml` fija la versión, `rustfmt`, `clippy` y `rust-analyzer` | Siempre |
 | Compilador de C | SQLite se compila con el proyecto. Windows: Build Tools de Visual Studio con «Desarrollo para el escritorio con C++». Linux: `build-essential` | Siempre |
+| [`cargo-nextest`](https://nexte.st/) 0.9.154 | Ejecutar las pruebas con límite de tiempo: `cargo install cargo-nextest --version 0.9.154 --locked` | Para `cargo xtask verify` |
 | [`cargo-deny`](https://github.com/EmbarkStudios/cargo-deny) | Licencias, avisos de seguridad y origen de las dependencias | Al tocar dependencias |
 | [`cargo-machete`](https://github.com/bnjbvr/cargo-machete) | Dependencias sin usar | Al tocar dependencias o quitar `use` |
 | [`cargo-sweep`](https://github.com/holmgr/cargo-sweep) | `cargo xtask sweep` borra lo compilado hace más de 3 días | Opcional |

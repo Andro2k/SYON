@@ -6,6 +6,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Versión de cargo-nextest que usa la CI (`.github/workflows/ci.yml`).
+const NEXTEST: &str = "0.9.154";
+
 /// Ejecuta las comprobaciones del workspace. Con `announce`, avisa con una notificación del sistema al terminar, sea cual
 /// sea el resultado; que el aviso falle no cambia el código de salida.
 pub fn run(root: &Path, jobs: Option<&str>, announce: bool) -> ExitCode {
@@ -67,7 +70,12 @@ fn run_steps(root: &Path, jobs: Option<&str>) -> bool {
                 cargo_command(step),
                 output.status.code()
             );
-            let excerpt = if step.name == "test" {
+            if stderr.contains("no such command") && step.name == "test" {
+                eprintln!(
+                    "falta cargo-nextest: cargo install cargo-nextest --version {NEXTEST} --locked"
+                );
+            }
+            let excerpt = if matches!(step.name, "test" | "doctest") {
                 test_failure_excerpt(&stdout, &stderr)
             } else {
                 let details = format!("{stdout}\n{stderr}");
@@ -142,7 +150,7 @@ fn format_duration(elapsed: Duration) -> String {
 }
 
 /// Comandos Cargo que deben completarse antes de los chequeos documentales y arquitectónicos.
-fn cargo_steps() -> [CargoStep; 3] {
+fn cargo_steps() -> [CargoStep; 4] {
     [
         CargoStep {
             name: "fmt",
@@ -162,7 +170,13 @@ fn cargo_steps() -> [CargoStep; 3] {
         },
         CargoStep {
             name: "test",
-            args: &["test", "--workspace", "--locked"],
+            // nextest corta la prueba que se cuelga y dice cuál es (límite en `.config/nextest.toml`).
+            args: &["nextest", "run", "--workspace", "--locked"],
+        },
+        CargoStep {
+            name: "doctest",
+            // nextest no ejecuta los ejemplos de la documentación.
+            args: &["test", "--workspace", "--doc", "--locked"],
         },
     ]
 }
@@ -185,7 +199,8 @@ fn failure_excerpt(output: &str) -> String {
     lines.join("\n")
 }
 
-/// En `cargo test`, omite líneas `... ok` de `stdout` y añade el cierre de `stderr`.
+/// En las pruebas, omite las que pasaron (`... ok` en `stdout` y `PASS` de nextest en `stderr`) y deja el
+/// final de cada salida, donde están los fallos y las pruebas cortadas por tiempo.
 fn test_failure_excerpt(stdout: &str, stderr: &str) -> String {
     let stdout_lines: Vec<&str> = stdout
         .trim_end()
@@ -194,7 +209,13 @@ fn test_failure_excerpt(stdout: &str, stderr: &str) -> String {
         .collect();
     let start = stdout_lines.len().saturating_sub(80);
     let stdout_tail = stdout_lines[start..].join("\n");
-    let stderr_tail = failure_excerpt(stderr);
+    let stderr_lines: Vec<&str> = stderr
+        .trim_end()
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("PASS "))
+        .collect();
+    let start = stderr_lines.len().saturating_sub(80);
+    let stderr_tail = stderr_lines[start..].join("\n");
     match (stdout_tail.is_empty(), stderr_tail.is_empty()) {
         (true, true) => String::new(),
         (false, true) => stdout_tail,
@@ -234,7 +255,8 @@ mod tests {
                         "warnings"
                     ]
                 ),
-                ("test", vec!["test", "--workspace", "--locked"]),
+                ("test", vec!["nextest", "run", "--workspace", "--locked"]),
+                ("doctest", vec!["test", "--workspace", "--doc", "--locked"]),
             ]
         );
     }
@@ -263,6 +285,16 @@ mod tests {
         assert_eq!(
             test_failure_excerpt(stdout, stderr),
             "failures:\npanicked\ntest result: FAILED.\nRunning unittests\nerror: test failed"
+        );
+    }
+
+    #[test]
+    fn test_failure_excerpt_omits_passed_nextest_tests() {
+        let stderr = "    PASS [ 0.1s] a\n TIMEOUT [120.0s] b\nerror: test run failed";
+
+        assert_eq!(
+            test_failure_excerpt("", stderr),
+            " TIMEOUT [120.0s] b\nerror: test run failed"
         );
     }
 
