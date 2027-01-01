@@ -5,6 +5,7 @@
 //! selector reflejan siempre lo guardado.
 
 use crate::scroll::bounded;
+use crate::views::obs::ObsPanel;
 use crate::views::overlay_server::OverlayServerPanel;
 use crate::{
     appearance,
@@ -29,6 +30,7 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants as _},
     group_box::GroupBoxVariant,
     h_flex,
+    input::{Input, InputState},
     separator::Separator,
     setting::{SettingField, SettingGroup, SettingItem, SettingPage, Settings},
     tag::Tag,
@@ -99,23 +101,7 @@ struct ConnectionActions {
 
 /// La tarjeta de una plataforma: el símbolo con su color de marca, el nombre, el estado y el botón.
 fn platform_card(card: &PlatformCard, actions: &ConnectionActions, cx: &App) -> Div {
-    let theme = cx.theme();
-    let (border, muted, danger, secondary) = (
-        theme.border,
-        theme.muted_foreground,
-        theme.danger,
-        theme.secondary,
-    );
     let platform = card.platform;
-    let (name, icon, color) = brand(platform);
-    let brand_color: Hsla = rgb(color).into();
-    let (label, tone) = status_label(card.status);
-    let tag = match tone {
-        Tone::Good => Tag::success(),
-        Tone::Pending => Tag::warning(),
-        Tone::Idle => Tag::secondary(),
-    }
-    .child(label);
     let button = if card.status == ConnectionStatus::Disconnected {
         let ConnectionActions {
             state,
@@ -148,6 +134,66 @@ fn platform_card(card: &PlatformCard, actions: &ConnectionActions, cx: &App) -> 
                 }
             })
     };
+    card_frame(card, button, cx)
+}
+
+/// La tarjeta de YouTube: en lugar de iniciar sesión se pega el enlace del directo o el `@usuario`.
+fn youtube_card(
+    card: &PlatformCard,
+    input: &Entity<InputState>,
+    actions: &ConnectionActions,
+    cx: &App,
+) -> Div {
+    let bridge = Rc::clone(&actions.bridge);
+    let credentials = actions.credentials.clone();
+    let connected = card.status != ConnectionStatus::Disconnected;
+    let button = if connected {
+        Button::new("settings-youtube-disconnect")
+            .small()
+            .label(t!("settings-connections-disconnect"))
+            .on_click(move |_, _, _| {
+                if let Err(error) =
+                    bridge.disconnect_platform(Platform::YouTube, credentials.clone())
+                {
+                    log::warn!("conexiones: no se pudo desconectar: {error}");
+                }
+            })
+    } else {
+        let input = input.clone();
+        Button::new("settings-youtube-connect")
+            .small()
+            .primary()
+            .label(t!("settings-connections-connect"))
+            .on_click(move |_, _, cx| {
+                let video = input.read(cx).value().trim().to_owned();
+                if let Err(error) =
+                    bridge.connect_platform(Platform::YouTube, credentials.clone(), Some(video))
+                {
+                    log::warn!("conexiones: no se pudo conectar: {error}");
+                }
+            })
+    };
+    card_frame(card, button, cx).child(Input::new(input).disabled(connected))
+}
+
+/// El marco común de las tarjetas.
+fn card_frame(card: &PlatformCard, button: Button, cx: &App) -> Div {
+    let theme = cx.theme();
+    let (border, muted, danger, secondary) = (
+        theme.border,
+        theme.muted_foreground,
+        theme.danger,
+        theme.secondary,
+    );
+    let (name, icon, color) = brand(card.platform);
+    let brand_color: Hsla = rgb(color).into();
+    let (label, tone) = status_label(card.status);
+    let tag = match tone {
+        Tone::Good => Tag::success(),
+        Tone::Pending => Tag::warning(),
+        Tone::Idle => Tag::secondary(),
+    }
+    .child(label);
     let mut panel = v_flex()
         .flex_1()
         .min_w(px(280.0))
@@ -228,6 +274,11 @@ pub(crate) struct SettingsView {
     /// La importación de un respaldo de MiniKick: Ajustes tiene el botón y el diálogo es de esta vista.
     import: Entity<ImportPanel>,
     overlay_server: Entity<OverlayServerPanel>,
+    obs: Entity<ObsPanel>,
+    /// El estado de OBS se dibuja en esta pantalla.
+    _obs_changes: Subscription,
+    /// El enlace del directo o el `@usuario` de YouTube.
+    youtube: Entity<InputState>,
     /// Redibuja la pantalla cuando cambian los modelos (el estado de las conexiones y los ajustes recargados).
     _changes: Subscription,
     /// El aviso del servidor de overlays se dibuja aquí, así que sus cambios también redibujan la pantalla.
@@ -267,13 +318,25 @@ impl SettingsView {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|_| ImportPanel::new(state, bridge))
         };
+        let obs = {
+            let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            cx.new(|cx| ObsPanel::new(state, bridge, window, cx))
+        };
+        let obs_changes = cx.observe(&obs, |_, _, cx| cx.notify());
         let overlay_server = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
             cx.new(|cx| OverlayServerPanel::new(state, bridge, window, cx))
         };
+        let saved = state.read(cx).settings.settings.youtube.video.clone();
+        let youtube = cx
+            .new(|cx| InputState::new(window, cx).placeholder(t!("settings-youtube-placeholder")));
+        youtube.update(cx, |input, cx| input.set_value(saved, window, cx));
         let overlay_changes = cx.observe(&overlay_server, |_, _, cx| cx.notify());
         let mut view = Self {
+            youtube,
             overlay_server,
+            obs,
+            _obs_changes: obs_changes,
             _overlay_changes: overlay_changes,
             state,
             bridge,
@@ -296,6 +359,25 @@ impl SettingsView {
                     self.outdated.push(platform);
                 }
             }
+        }
+    }
+
+    /// El estado de YouTube y lo que le pasa. No tiene permisos ni inicio de sesión.
+    fn youtube_card(&self, cx: &App) -> PlatformCard {
+        let entry = self.state.read(cx).connections.get(Platform::YouTube);
+        let mut lines = vec![(t!("settings-youtube-help"), false)];
+        if let Some(entry) = entry {
+            let failed = matches!(entry.start, StartState::Failed(_));
+            lines.extend(
+                start_lines(&entry.start)
+                    .into_iter()
+                    .map(|line| (line, failed)),
+            );
+        }
+        PlatformCard {
+            platform: Platform::YouTube,
+            status: entry.map_or(ConnectionStatus::Disconnected, |entry| entry.status),
+            lines,
         }
     }
 
@@ -338,12 +420,14 @@ impl SettingsView {
             bridge: Rc::clone(&self.bridge),
             credentials: self.credentials.clone(),
         };
+        let youtube = self.youtube_card(cx);
+        let input = self.youtube.clone();
         let items = [SettingItem::render(move |_, _, cx| {
             let mut grid = h_flex().w_full().gap_3().flex_wrap().items_start();
             for card in &cards {
                 grid = grid.child(platform_card(card, &actions, cx));
             }
-            grid
+            grid.child(youtube_card(&youtube, &input, &actions, cx))
         })];
         SettingPage::new(t!("settings-page-connections"))
             .icon(IconName::Network)
@@ -354,6 +438,14 @@ impl SettingsView {
                     .description(t!("settings-connections-description"))
                     .items(items),
             )
+            .group(ObsPanel::rows(
+                &self.obs,
+                group()
+                    .variant(GroupBoxVariant::Normal)
+                    .title(t!("obs-group"))
+                    .description(t!("obs-description")),
+                cx,
+            ))
             .group(
                 group()
                     .variant(GroupBoxVariant::Normal)

@@ -13,6 +13,7 @@ const DATABASE_FILE: &str = "syon.sqlite3";
 const LOG_FILE: &str = "syon.log";
 const CREDENTIALS_FILE: &str = "credentials.toml";
 const WEBHOOKS_FILE: &str = "webhooks.toml";
+const OBS_FILE: &str = "obs.toml";
 
 /// Carpetas donde SYON guarda sus archivos: configuración, datos, caché y registros.
 ///
@@ -111,6 +112,11 @@ impl AppPaths {
     /// porque lo edita el usuario; ADR-0048). Lleva direcciones y secretos de firma.
     pub fn webhooks_file(&self) -> PathBuf {
         self.config_dir.join(WEBHOOKS_FILE)
+    }
+
+    /// Conexión con OBS (`obs.toml`, en la carpeta de configuración). Lleva la contraseña.
+    pub fn obs_file(&self) -> PathBuf {
+        self.config_dir.join(OBS_FILE)
     }
 }
 

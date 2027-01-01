@@ -25,6 +25,7 @@ pub(crate) const fn platform_name(platform: Platform) -> &'static str {
     match platform {
         Platform::Kick => "Kick",
         Platform::Twitch => "Twitch",
+        Platform::YouTube => "YouTube",
     }
 }
 

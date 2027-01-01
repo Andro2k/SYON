@@ -1,9 +1,24 @@
 (function () {
   'use strict';
   var O = window.Overlay;
+  // Solo el chat: sin ?theme= se dibuja con glass.
+  if (!O.params.has('theme')) document.documentElement.setAttribute('data-theme', 'glass');
   var MAX_LINES = 100;
   var ROLES = { broadcaster: 'HOST', moderator: 'MOD', vip: 'VIP', subscriber: 'SUB' };
-  var platforms = (O.params.get('platforms') || 'kick,twitch').split(',')
+  // Insignia propia de cada plataforma; el rol que no tenga imagen se muestra como texto.
+  var BADGES = {
+    twitch: {
+      // Las globales de Twitch; la insignia propia de suscriptor del canal exige su API.
+      broadcaster: 'https://static-cdn.jtvnw.net/badges/v1/5527c58c-fb7d-422d-b71b-f309dcb85cc1/2',
+      subscriber: 'https://static-cdn.jtvnw.net/badges/v1/5d9f2208-5dd8-11e7-8513-2ff4adfae661/2',
+      moderator: 'twitch_mod.png',
+      vip: 'twitch_vip.png'
+    },
+    kick: { moderator: 'kick_mod.svg', vip: 'kick_vip.svg' },
+    youtube: { broadcaster: 'youtube_owner.svg', moderator: 'youtube_mod.svg', subscriber: 'youtube_member.svg' }
+  };
+  var MARKS = { twitch: 'twitch_icon.png', kick: 'kick_icon.png', youtube: 'youtube_icon.svg' };
+  var platforms = (O.params.get('platforms') || 'kick,twitch,youtube').split(',')
     .map(function (name) { return name.trim().toLowerCase(); })
     .filter(Boolean);
   var showCommands = O.params.get('commands') === 'show';
@@ -33,6 +48,18 @@
     return !!body.querySelector('.emote') && body.textContent.trim() === '';
   }
 
+  // Si la imagen no carga, queda el texto en su lugar.
+  function badgeImage(file, className, label) {
+    var image = O.el('img', className);
+    image.src = file.indexOf('https:') === 0
+      ? file
+      : '/badges/' + file + '?token=' + encodeURIComponent(O.params.get('token') || '');
+    image.alt = label;
+    image.title = label;
+    image.onerror = function () { image.replaceWith(O.el('span', className, label)); };
+    return image;
+  }
+
   function addLine(message) {
     var roles = (Array.isArray(message.roles) ? message.roles : [])
       .filter(function (role) { return ROLES.hasOwnProperty(role); });
@@ -44,11 +71,18 @@
     var avatar = O.el('div', 'avatar', (Array.from(author)[0] || '?').toUpperCase());
     avatar.dataset.user = message.platform + ':' + message.author_id;
     paintAvatar(avatar, avatars.get(avatar.dataset.user));
-    avatar.appendChild(O.el('span', 'plat ' + message.platform, message.platform.charAt(0).toUpperCase()));
+    var mark = MARKS[message.platform];
+    if (mark) avatar.appendChild(badgeImage(mark, 'plat ' + message.platform, message.platform.charAt(0).toUpperCase()));
 
     var head = O.el('div', 'head');
+    var images = BADGES[message.platform] || {};
+    roles.forEach(function (role) {
+      if (images[role]) head.appendChild(badgeImage(images[role], 'badge', ROLES[role]));
+    });
     head.appendChild(O.el('span', 'author', author));
-    roles.forEach(function (role) { head.appendChild(O.el('span', 'badge', ROLES[role])); });
+    roles.forEach(function (role) {
+      if (!images[role]) head.appendChild(O.el('span', 'badge', ROLES[role]));
+    });
     // El mensaje no trae hora: se usa la de llegada a la página.
     head.appendChild(O.el('span', 'time', new Date().toTimeString().slice(0, 5)));
 
@@ -73,7 +107,7 @@
   // Sin foto, o si no carga, queda la inicial.
   function paintAvatar(node, url) {
     var src = O.emoteSrc(url);
-    if (!src || node.querySelector('img')) return;
+    if (!src || node.querySelector('img:not(.plat)')) return;
     var image = O.el('img');
     image.src = src;
     image.alt = '';

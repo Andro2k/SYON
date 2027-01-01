@@ -80,6 +80,7 @@ const fn platform_label(platform: WebhookPlatform) -> &'static str {
     match platform {
         WebhookPlatform::Kick => "Kick",
         WebhookPlatform::Twitch => "Twitch",
+        WebhookPlatform::YouTube => "YouTube",
         WebhookPlatform::App => "SYON",
     }
 }

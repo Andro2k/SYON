@@ -1,7 +1,7 @@
 # Pantalla de Chat.
 chat-target-all = Enviar a: todas las plataformas
 chat-target-one = Enviar a: { $platform }
-chat-both-platforms = Ambas plataformas
+chat-both-platforms = Todas las plataformas
 chat-send = Enviar
 chat-choose-platform = Elegir a qué plataforma enviar
 chat-placeholder = Escribe un mensaje…

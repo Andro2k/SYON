@@ -139,7 +139,7 @@ mod tests {
     #[test]
     fn chat_filters_platforms_and_hides_commands() {
         let chat = page("chat");
-        assert!(chat.contains("O.params.get('platforms') || 'kick,twitch'"));
+        assert!(chat.contains("O.params.get('platforms') || 'kick,twitch,youtube'"));
         assert!(chat.contains("platforms.indexOf(message.platform) < 0"));
         assert!(chat.contains("O.params.get('commands') === 'show'"));
         assert!(chat.contains("message.is_command && !showCommands"));
@@ -204,7 +204,9 @@ mod tests {
             !chat_source.contains("https://"),
             "la página de chat no arma URL por su cuenta"
         );
-        assert!(!CHAT_JS.contains("https://") && !CHAT_CSS.contains("https://"));
+        // La única excepción son las dos insignias globales de Twitch, de dirección fija.
+        let chat = CHAT_JS.replace("'https://static-cdn.jtvnw.net/badges/v1/", "'");
+        assert!(!chat.contains("https://") && !CHAT_CSS.contains("https://"));
         // Los desplazamientos son bytes UTF-8.
         assert!(common.contains("new TextEncoder()") && common.contains("bytes.subarray"));
     }
@@ -219,7 +221,7 @@ mod tests {
     fn query_parameters_control_theme_size_and_token() {
         let common = COMMON_JS;
         assert!(common.contains("query.get('theme')"));
-        assert!(common.contains("['dark', 'light', 'minimal']"));
+        assert!(common.contains("['dark', 'light', 'minimal', 'glass']"));
         assert!(common.contains("size >= 25 && size <= 200"));
         assert!(common.contains("data-theme"));
         assert!(common.contains("'&token=' + encodeURIComponent(token)"));
@@ -230,6 +232,18 @@ mod tests {
                 "{theme}"
             );
         }
+    }
+
+    #[test]
+    fn el_tema_glass_del_chat_no_depende_de_backdrop_filter() {
+        // En OBS `backdrop-filter` no ve lo que hay detrás de la fuente de navegador.
+        assert!(CHAT_CSS.contains(":root[data-theme=\"glass\"] .msg{"));
+        assert!(!CHAT_CSS.contains("backdrop-filter"));
+    }
+
+    #[test]
+    fn el_chat_usa_glass_si_la_direccion_no_pide_otro_tema() {
+        assert!(CHAT_JS.contains("if (!O.params.has('theme')) document.documentElement.setAttribute('data-theme', 'glass');"));
     }
 
     #[test]

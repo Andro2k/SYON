@@ -53,6 +53,7 @@ crates/
   syon-storage-sqlite/  adaptadores SQLite: asociaciones de recompensas, música, widgets y avatares (syon.sqlite3)
   syon-platform-kick/   adaptador de Kick: feed en tiempo real con reconexión, traducción de eventos y OAuth
   syon-platform-twitch/ adaptador de Twitch: OAuth, API de Helix y conexión a EventSub
+  syon-platform-youtube/ adaptador de YouTube: solo lectura del chat de un directo (ADR-0060)
   syon-tts-edge/        adaptador de voz opcional: voces en línea de Microsoft Edge (ADR-0052)
   syon-tts-windows/     adaptador de voz opcional: voces instaladas en Windows (ADR-0051)
   syon-tts-supertonic/  adaptador de voz: Supertonic-3 integrado en el proceso con sherpa-onnx (OfflineTts), sin programa externo
@@ -61,6 +62,7 @@ crates/
   syon-music-rodio/     adaptador de reproducción de la música con rodio y symphonia
   syon-media-windows/   adaptador de los controles multimedia de Windows (ADR-0059)
   syon-overlay-http/    adaptador del servidor local de overlays: páginas, medios y WebSocket en 127.0.0.1 (Axum sobre Hyper)
+  syon-overlay-obs/     adaptador de OBS: recarga las fuentes de navegador de SYON por obs-websocket (ADR-0061)
   syon-webhook-reqwest/ adaptador de los webhooks salientes: da formato a la carga (genérica o de Discord), la firma con HMAC-SHA256 y la envía con reqwest
   syon-update-github/   adaptador de actualizaciones: pregunta a GitHub Releases por la última versión publicada
   syon-import-minikick/ adaptador de importación (diseño 030): lee el respaldo JSON de MiniKick y lo traduce a un `ImportPlan`
@@ -236,6 +238,10 @@ Para auditar dependencias instala `cargo-deny` y `cargo-machete` y ejecuta `carg
 
     El último campo es `concluido` o `parcial: <qué falta y dónde está anotado>`. Si el encargo dice que otra
     persona integra el walkthrough, la firma va en el mensaje final.
+12. **Issues y pull requests.** Antes de entregar, mira si el cambio resuelve algún issue. Si lo resuelve, la
+    descripción de la PR lleva una línea `Closes #N` por cada uno (`Closes #12` y `Closes #15`, no `Closes #12, 15`);
+    GitHub los cierra al mezclar en `master`, la rama por defecto. Si solo avanza una parte, usa `Refs #N`. La IA no
+    abre la PR si no se lo piden: deja esas líneas en su mensaje final y en el walkthrough.
 
 ## Numeración y documentos únicos
 

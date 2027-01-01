@@ -47,6 +47,8 @@ const fn docs_url(platform: Platform) -> &'static str {
     match platform {
         Platform::Kick => "https://docs.kick.com/scopes/scopes",
         Platform::Twitch => "https://dev.twitch.tv/docs/authentication/scopes/",
+        // YouTube no abre este diálogo: no inicia sesión.
+        Platform::YouTube => "https://www.youtube.com",
     }
 }
 
@@ -131,6 +133,7 @@ impl ConnectDialog {
         match self.platform {
             Platform::Kick => self.credentials.kick.as_ref(),
             Platform::Twitch => self.credentials.twitch.as_ref(),
+            Platform::YouTube => None,
         }
     }
 
@@ -186,6 +189,7 @@ impl Render for ConnectDialog {
         let can_connect = match platform {
             Platform::Kick => self.app_credentials().is_some() || has_saved_kick_channel,
             Platform::Twitch => self.app_credentials().is_some(),
+            Platform::YouTube => false,
         };
 
         let header = v_flex()
@@ -220,6 +224,7 @@ impl Render for ConnectDialog {
                     .child(match platform {
                         Platform::Kick => t!("connect-description-kick"),
                         Platform::Twitch => t!("connect-description-twitch"),
+                        Platform::YouTube => String::new(),
                     }),
             );
 

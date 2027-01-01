@@ -9,7 +9,7 @@ use crate::views::music::{clock as track_clock, cover, requested_by};
 use crate::{
     assets::brand,
     bridge::EngineBridge,
-    models::{ACTIVITY_MINUTES, PLATFORMS, UiState, platform_slot},
+    models::{ACTIVITY_MINUTES, PLATFORMS, STATS_PLATFORMS, UiState, platform_slot},
     router::Destination,
     shell::Shell,
     views::{
@@ -45,8 +45,9 @@ use jiff::tz::TimeZone;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use syon_app::{AvatarKey, RepeatMode};
+use syon_app::{AvatarKey, ConnectionStatus, RepeatMode};
 use syon_domain::Platform;
+use syon_engine::PlatformCredentials;
 
 /// Cuántas filas muestra cada clasificación.
 const TOP: usize = 5;
@@ -118,28 +119,28 @@ fn default_areas() -> [GridArea; 7] {
         GridArea::new("activity")
             .row(3)
             .col_span(8)
-            .row_span(7)
+            .row_span(6)
             .min_span(4, 5),
         GridArea::new("platforms")
             .col(8)
             .row(3)
             .col_span(4)
-            .row_span(7)
+            .row_span(6)
             .min_span(3, 6),
         GridArea::new("player")
-            .row(10)
+            .row(9)
             .col_span(4)
             .row_span(6)
             .min_span(3, 6),
         GridArea::new("chatters")
             .col(4)
-            .row(10)
+            .row(9)
             .col_span(4)
             .row_span(6)
             .min_span(3, 4),
         GridArea::new("commands")
             .col(8)
-            .row(10)
+            .row(9)
             .col_span(4)
             .row_span(6)
             .min_span(3, 4),
@@ -205,6 +206,7 @@ pub(crate) struct DashboardView {
     shell: WeakEntity<Shell>,
     grid: Entity<GridLayoutState>,
     bridge: Rc<EngineBridge>,
+    credentials: PlatformCredentials,
     zone: TimeZone,
     /// Las plataformas conectadas la última vez que se pidieron las cuentas.
     accounts_for: Vec<Platform>,
@@ -223,6 +225,7 @@ impl DashboardView {
         state: Entity<UiState>,
         shell: WeakEntity<Shell>,
         bridge: Rc<EngineBridge>,
+        credentials: PlatformCredentials,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -261,6 +264,7 @@ impl DashboardView {
             shell,
             grid,
             bridge,
+            credentials,
             _grid_events: grid_events,
             accounts_for: Vec::new(),
             zone: TimeZone::system(),
@@ -422,13 +426,13 @@ impl DashboardView {
             return empty(IconName::Activity, t!("dashboard-no-activity"), cx);
         }
         let mut chart = AreaChart::new(points)
-            .x(|(time, _): &(String, [u64; PLATFORMS.len()])| time.clone())
+            .x(|(time, _): &(String, [u64; STATS_PLATFORMS.len()])| time.clone())
             .linear()
             .tick_margin((ACTIVITY_MINUTES / 6) as usize)
             .y_axis(true)
             .accessibility_label(t!("dashboard-activity"));
         let mut legend = h_flex().gap_3().text_sm();
-        for platform in PLATFORMS {
+        for platform in STATS_PLATFORMS {
             let (name, _, color) = brand(platform);
             let color: Hsla = rgb(color).into();
             let slot = platform_slot(platform);
@@ -456,7 +460,7 @@ impl DashboardView {
     /// Estado de cada plataforma y su parte de los mensajes.
     fn platforms(&self, cx: &mut Context<Self>) -> AnyElement {
         let (width, height) = self.room("platforms");
-        let count = PLATFORMS.len() as f32;
+        let count = STATS_PLATFORMS.len() as f32;
         // Bajo y ancho: las plataformas van lado a lado.
         let side_by_side = height < 76.0 * count && width >= 200.0 * count;
         let row_height = if side_by_side { height } else { height / count };
@@ -465,7 +469,7 @@ impl DashboardView {
         } else {
             v_flex().size_full().justify_center().gap_2()
         };
-        for platform in PLATFORMS {
+        for platform in STATS_PLATFORMS {
             let row = self.platform_row(platform, row_height, cx);
             list = list.child(
                 div()
@@ -475,6 +479,33 @@ impl DashboardView {
             );
         }
         list.into_any_element()
+    }
+
+    /// Acceso de YouTube: con un canal o enlace ya guardado conecta directamente; sin él, lleva a Ajustes, que es
+    /// donde se escribe.
+    fn open_youtube(&mut self, disconnected: bool, cx: &mut Context<Self>) {
+        let video = self
+            .state
+            .read(cx)
+            .settings
+            .settings
+            .youtube
+            .video
+            .trim()
+            .to_owned();
+        if disconnected && !video.is_empty() {
+            if let Err(error) = self.bridge.connect_platform(
+                Platform::YouTube,
+                self.credentials.clone(),
+                Some(video),
+            ) {
+                log::warn!("conexiones: no se pudo conectar: {error}");
+            }
+            return;
+        }
+        self.shell
+            .update(cx, |shell, cx| shell.select(Destination::Settings, cx))
+            .ok();
     }
 
     fn platform_row(
@@ -488,10 +519,11 @@ impl DashboardView {
             state.session.messages(platform),
             state.session.total_messages(),
         );
-        let status = state
-            .connections
-            .get(platform)
-            .map(|entry| status_label(entry.status));
+        let entry = state.connections.get(platform);
+        // YouTube no inicia sesión: desconectada, su botón conecta en vez de administrar.
+        let connect_youtube = platform == Platform::YouTube
+            && entry.is_none_or(|entry| entry.status == ConnectionStatus::Disconnected);
+        let status = entry.map(|entry| status_label(entry.status));
         let (name, icon, color) = brand(platform);
         let tag = status.map(|(text, tone)| {
             match tone {
@@ -513,7 +545,7 @@ impl DashboardView {
                     .child(div().flex_1().font_semibold().child(name))
                     .children(tag),
             )
-            .when(height >= 36.0, |row| {
+            .when(height >= 36.0 && total > 0, |row| {
                 row.child(bar(share as f32 / 100.0, rgb(color).into(), cx))
             })
             .children((height >= 64.0).then(|| {
@@ -536,11 +568,21 @@ impl DashboardView {
                         Button::new(("dashboard-manage", platform as usize))
                             .ghost()
                             .xsmall()
-                            .label(t!("dashboard-manage"))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.shell
-                                    .update(cx, |shell, cx| shell.select(Destination::Settings, cx))
-                                    .ok();
+                            .label(if connect_youtube {
+                                t!("settings-connections-connect")
+                            } else {
+                                t!("dashboard-manage")
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if connect_youtube {
+                                    this.open_youtube(true, cx);
+                                } else {
+                                    this.shell
+                                        .update(cx, |shell, cx| {
+                                            shell.select(Destination::Settings, cx)
+                                        })
+                                        .ok();
+                                }
                             })),
                     ))
             }))

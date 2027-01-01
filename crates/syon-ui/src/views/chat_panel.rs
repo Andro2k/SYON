@@ -5,7 +5,7 @@ use crate::i18n::t;
 use crate::press::{pressable, pressable_block};
 use crate::{
     bridge::EngineBridge,
-    models::{ChatFilter, PLATFORMS, UiState},
+    models::{ChatFilter, UiState},
     views::{
         chat::{HEADER_HEIGHT, send_choices},
         connections::platform_name,
@@ -27,6 +27,7 @@ use gpui_kit::{
 };
 use std::rc::Rc;
 use syon_app::{ChatSettings, ChatUserFilter, OverlayChatFlow, OverlayChatSettings};
+use syon_domain::Platform;
 
 /// Añade a la lista de silenciados el usuario con ese identificador y nombre. `false` si ya estaba
 /// o si no hay ninguno de los dos.
@@ -345,10 +346,12 @@ impl ChatSidePanel {
             .map(|page| page.url.clone())
             .filter(|_| enabled);
 
-        let mut platforms = h_flex().gap_1();
-        let options = std::iter::once(None).chain(PLATFORMS.into_iter().map(Some));
+        let mut platforms = h_flex().gap_1().flex_wrap();
+        // El overlay solo muestra mensajes, así que aquí YouTube también cuenta.
+        let shown = [Platform::Kick, Platform::Twitch, Platform::YouTube];
+        let options = std::iter::once(None).chain(shown.into_iter().map(Some));
         for (index, only) in options.enumerate() {
-            let wanted = only.map_or_else(|| PLATFORMS.to_vec(), |platform| vec![platform]);
+            let wanted = only.map_or_else(|| shown.to_vec(), |platform| vec![platform]);
             let label = only.map_or_else(
                 || t!("chat-both-platforms"),
                 |platform| platform_name(platform).to_owned(),

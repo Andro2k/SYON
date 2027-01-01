@@ -22,10 +22,10 @@ pub(crate) struct ChatAutomation {
     fingerprints: VecDeque<(Platform, String, Instant)>,
     cooldowns: VecDeque<(Platform, String, String, Instant)>,
     response_cooldowns: VecDeque<(Platform, String, Instant)>,
-    last_send: [Option<Instant>; 2],
+    last_send: [Option<Instant>; 3],
     /// Valor que tenía `last_send` antes de la última decisión de cada plataforma, para devolverlo
     /// si el envío falla (véase [`ChatAutomation::release_send_slot`]).
-    prior_send: [Option<Instant>; 2],
+    prior_send: [Option<Instant>; 3],
     echoes: VecDeque<(Platform, String, Option<String>, Instant)>,
     unknown_identity_skips: u64,
     /// Expresiones regulares ya compiladas; `None` si no son válidas.
@@ -82,6 +82,7 @@ impl ChatAutomation {
         let platform_name = match event.platform {
             Platform::Kick => "kick",
             Platform::Twitch => "twitch",
+            Platform::YouTube => "youtube",
         };
         let text = expand(
             &command.response,
@@ -494,12 +495,14 @@ fn platform_index(platform: Platform) -> usize {
     match platform {
         Platform::Kick => 0,
         Platform::Twitch => 1,
+        Platform::YouTube => 2,
     }
 }
 
 /// Explica por qué un chat con identidad desconocida se excluye de la automatización.
 fn unknown_identity_warning(platform: Platform) -> String {
     let (name, reason) = match platform {
+        Platform::YouTube => ("YouTube", "revisa la forma de la respuesta del chat"),
         Platform::Kick => (
             "Kick",
             "sin las credenciales de la aplicación no se verifica la identidad propia; si las credenciales sí están presentes, revisa los campos del feed",

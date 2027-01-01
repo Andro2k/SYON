@@ -14,7 +14,7 @@ use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, Selectable as _, Sizable as _, StyledExt as _,
     button::{Button, ButtonVariants as _},
     h_flex,
-    input::{Input, InputState},
+    input::{Input, InputEvent, InputState},
     slider::{Slider, SliderEvent, SliderState},
     switch::Switch,
     tab::{Tab, TabBar},
@@ -37,7 +37,7 @@ fn engine_speed(tts: &TtsSettings) -> f32 {
 }
 
 /// Ancho mínimo de la tarjeta de una voz; crece hasta llenar la fila.
-const TILE_WIDTH: f32 = 220.0;
+const TILE_WIDTH: f32 = 260.0;
 
 /// Las pestañas de la pantalla: lo que depende del motor y lo que vale para los tres.
 const TAB_VOICE: usize = 0;
@@ -133,6 +133,60 @@ struct VoiceTile {
     availability: Availability,
 }
 
+/// El país de un código de idioma como `es-CO`. Si no se conoce, el código tal cual.
+fn place(language: &str) -> String {
+    let region = language.rsplit('-').next().unwrap_or(language);
+    match region {
+        "AR" => t!("voice-country-ar"),
+        "BO" => t!("voice-country-bo"),
+        "CL" => t!("voice-country-cl"),
+        "CO" => t!("voice-country-co"),
+        "CR" => t!("voice-country-cr"),
+        "CU" => t!("voice-country-cu"),
+        "DO" => t!("voice-country-do"),
+        "EC" => t!("voice-country-ec"),
+        "ES" => t!("voice-country-es"),
+        "GB" => t!("voice-country-gb"),
+        "GQ" => t!("voice-country-gq"),
+        "GT" => t!("voice-country-gt"),
+        "HN" => t!("voice-country-hn"),
+        "MX" => t!("voice-country-mx"),
+        "NI" => t!("voice-country-ni"),
+        "PA" => t!("voice-country-pa"),
+        "PE" => t!("voice-country-pe"),
+        "PR" => t!("voice-country-pr"),
+        "PY" => t!("voice-country-py"),
+        "SV" => t!("voice-country-sv"),
+        "US" => t!("voice-country-us"),
+        "UY" => t!("voice-country-uy"),
+        "VE" => t!("voice-country-ve"),
+        _ => language.to_owned(),
+    }
+}
+
+/// Minúsculas y sin tildes, para que «peru» encuentre «Perú».
+fn folded(text: &str) -> String {
+    text.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' => 'a',
+            'é' => 'e',
+            'í' => 'i',
+            'ó' => 'o',
+            'ú' => 'u',
+            other => other,
+        })
+        .collect()
+}
+
+/// Si la voz tiene `query` en su nombre, su código de idioma o su país.
+fn matches_search(voice: &SystemVoice, query: &str) -> bool {
+    let query = folded(query.trim());
+    [&voice.name, &voice.language, &place(&voice.language)]
+        .into_iter()
+        .any(|text| folded(text).contains(&query))
+}
+
 fn model_tile(entry: &VoiceEntry, selected: u32, downloading: bool) -> VoiceTile {
     let availability = match (entry.installed, entry.built_in) {
         (false, _) => Availability::Missing(entry.id, downloading),
@@ -154,7 +208,7 @@ fn system_tile(index: usize, voice: SystemVoice, chosen: &str) -> VoiceTile {
     VoiceTile {
         index,
         title: voice.name,
-        subtitle: voice.language,
+        subtitle: place(&voice.language),
         preview: voice.id.clone(),
         selected: voice.id == chosen,
         pick: Pick::System(voice.id),
@@ -188,6 +242,9 @@ pub(crate) struct VoiceView {
     state: Entity<UiState>,
     bridge: Rc<EngineBridge>,
     phrase: Entity<InputState>,
+    /// Buscador de las voces de Windows y de Edge.
+    search: Entity<InputState>,
+    _search_typed: Subscription,
     speed: Entity<SliderState>,
     /// Motor, velocidad, pasos y volumen que muestran los deslizadores.
     saved_tuning: (TtsEngineKind, f32, u32, f32),
@@ -216,6 +273,12 @@ impl VoiceView {
         cx: &mut Context<Self>,
     ) -> Self {
         let phrase = cx.new(|cx| InputState::new(window, cx).placeholder(t!("voice-phrase-hint")));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("voice-search")));
+        let search_typed = cx.subscribe(&search, |_, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        });
         let settings = state.read(cx).settings.settings.tts.clone();
         let tts = settings.supertonic.clone();
         let speed = cx.new(|_| {
@@ -286,6 +349,8 @@ impl VoiceView {
             state,
             bridge,
             phrase,
+            search,
+            _search_typed: search_typed,
             saved_tuning: (
                 settings.engine,
                 engine_speed(&settings),
@@ -597,15 +662,32 @@ impl VoiceView {
                     ));
             }
         };
-        let tiles = list
+        let query = self.search.read(cx).value().to_string();
+        let tiles: Vec<VoiceTile> = list
             .into_iter()
             .enumerate()
+            .filter(|(_, voice)| matches_search(voice, &query))
             .map(|(index, voice)| system_tile(index, voice, chosen))
             .collect();
+        let empty = tiles.is_empty() && !query.trim().is_empty();
         v_flex()
             .gap_3()
-            .child(div().child(t!("voice-available")))
+            .child(
+                h_flex()
+                    .gap_3()
+                    .items_center()
+                    .child(div().flex_1().child(t!("voice-available")))
+                    .child(div().w(px(TILE_WIDTH)).child(Input::new(&self.search))),
+            )
             .child(self.grid(tiles, cx))
+            .when(empty, |this| {
+                this.child(
+                    div()
+                        .text_sm()
+                        .text_color(muted)
+                        .child(t!("voice-search-empty")),
+                )
+            })
     }
 
     /// Las tarjetas de voz, en filas que se reparten el ancho.
@@ -662,8 +744,9 @@ impl VoiceView {
                 let pick = tile.pick.clone();
                 actions = actions.child(pressable(
                     ("press-voice-use", index),
-                    icon_button("voice-use", index, CatalogIcon::Check, t!("voice-use"))
-                        .primary()
+                    Button::new(("voice-use", index))
+                        .small()
+                        .label(t!("voice-use"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             let result = match &pick {
                                 Pick::Model(id) => this.bridge.save_voice(*id),
@@ -696,30 +779,33 @@ impl VoiceView {
                 }
             }
         }
-        frame
-            .child(
-                h_flex()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w(px(0.0))
-                            .truncate()
-                            .font_semibold()
-                            .child(SharedString::from(tile.title)),
-                    )
-                    .when(tile.selected, |this| {
-                        this.child(Icon::new(CatalogIcon::Check).size_4().text_color(primary))
-                    }),
-            )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(SharedString::from(tile.subtitle)),
-            )
-            .child(actions)
+        frame.child(
+            h_flex()
+                .items_center()
+                .gap_2()
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .child(
+                            div()
+                                .truncate()
+                                .font_semibold()
+                                .child(SharedString::from(tile.title)),
+                        )
+                        .child(
+                            div()
+                                .truncate()
+                                .text_xs()
+                                .text_color(muted)
+                                .child(SharedString::from(tile.subtitle)),
+                        ),
+                )
+                .child(actions)
+                .when(tile.selected, |this| {
+                    this.child(Icon::new(CatalogIcon::Check).size_4().text_color(primary))
+                }),
+        )
     }
 }
 
@@ -949,5 +1035,18 @@ mod tests {
         assert!(Filter::Female.shows(&female) && !Filter::Female.shows(&male));
         assert!(Filter::Male.shows(&male) && !Filter::Male.shows(&female));
         assert!(Filter::Installed.shows(&male) && !Filter::Installed.shows(&female));
+    }
+
+    #[test]
+    fn el_buscador_encuentra_por_nombre_codigo_y_pais_sin_tildes() {
+        let voice = SystemVoice {
+            id: "es-PE-CamilaNeural".to_owned(),
+            name: "Camila".to_owned(),
+            language: "es-PE".to_owned(),
+        };
+        for query in ["", "cami", "es-pe", "peru", "Perú"] {
+            assert!(matches_search(&voice, query), "{query}");
+        }
+        assert!(!matches_search(&voice, "chile"));
     }
 }

@@ -838,7 +838,7 @@ mod tests {
             ("[tts.audio]\nvolume = 1.5\n", "tts.audio.volume"),
             ("[tts.audio]\nvolume = -0.1\n", "tts.audio.volume"),
             ("[tts]\nmin_role = \"owner\"\n", "tts.min_role"),
-            ("[tts]\nplatforms = [\"youtube\"]\n", "tts.platforms"),
+            ("[tts]\nplatforms = [\"tiktok\"]\n", "tts.platforms"),
             ("[[tts.ignored_users]]\n", "tts.ignored_users"),
             ("[tts]\nmax_chars = \"mucho\"\n", "tts"),
         ] {
@@ -863,7 +863,7 @@ mod tests {
                 "chat.commands",
             ),
             (
-                "[[chat.commands]]\nname = \"x\"\nresponse = \"r\"\nplatforms = [\"youtube\"]\n",
+                "[[chat.commands]]\nname = \"x\"\nresponse = \"r\"\nplatforms = [\"tiktok\"]\n",
                 "platforms",
             ),
             (
@@ -960,8 +960,8 @@ mod tests {
                 "el intervalo debe estar entre 1 y 1440 minutos",
             ),
             (
-                format!("{base}platforms = [\"youtube\"]\n"),
-                "plataforma desconocida youtube",
+                format!("{base}platforms = [\"tiktok\"]\n"),
+                "plataforma desconocida tiktok",
             ),
             (
                 format!("{base}platforms = []\n"),
@@ -1056,7 +1056,7 @@ mod tests {
             ("[overlay]\nport = -1\n", "overlay.port"),
             ("[overlay.chat]\nplatforms = []\n", "overlay.chat.platforms"),
             (
-                "[overlay.chat]\nplatforms = [\"youtube\"]\n",
+                "[overlay.chat]\nplatforms = [\"tiktok\"]\n",
                 "overlay.chat.platforms",
             ),
             (

@@ -400,6 +400,7 @@ fn send_chat(
             let label = match result.platform {
                 Platform::Kick => "Kick",
                 Platform::Twitch => "Twitch",
+                Platform::YouTube => "YouTube",
             };
             let msg = match result.outcome {
                 Ok(_) => UiMsg::Line {

@@ -434,6 +434,7 @@ fn platform_text(platform: Platform) -> &'static str {
     match platform {
         Platform::Kick => "kick",
         Platform::Twitch => "twitch",
+        Platform::YouTube => "youtube",
     }
 }
 
@@ -441,6 +442,7 @@ fn parse_platform(text: &str) -> Result<Platform, DbError> {
     match text {
         "kick" => Ok(Platform::Kick),
         "twitch" => Ok(Platform::Twitch),
+        "youtube" => Ok(Platform::YouTube),
         _ => Err(DbError::Invalid(
             "la base de datos trae una plataforma desconocida".to_owned(),
         )),
@@ -983,7 +985,7 @@ mod tests {
         store.record_history(&history(A, 1)).unwrap();
         let connection = Connection::open(dir.file()).unwrap();
         connection
-            .execute("UPDATE music_queue SET platform = 'youtube'", [])
+            .execute("UPDATE music_queue SET platform = 'tiktok'", [])
             .unwrap();
         connection
             .execute("UPDATE music_history SET outcome = 'explotó'", [])

@@ -52,17 +52,17 @@ const NARROW: f32 = 1100.0;
 /// izquierda y el medio); a la derecha, la cola y las playlists.
 fn default_areas() -> [GridArea; 6] {
     [
-        GridArea::new("now").col_span(8).row_span(5).min_span(5, 5),
+        GridArea::new("now").col_span(8).row_span(6).min_span(5, 6),
         GridArea::new("request")
-            .row(5)
+            .row(6)
             .col_span(4)
             .row_span(3)
             .min_span(4, 3),
         GridArea::new("recent")
             .col(4)
-            .row(5)
+            .row(6)
             .col_span(4)
-            .row_span(11)
+            .row_span(10)
             .min_span(3, 6),
         GridArea::new("queue")
             .col(8)
@@ -70,9 +70,9 @@ fn default_areas() -> [GridArea; 6] {
             .row_span(8)
             .min_span(3, 5),
         GridArea::new("trending")
-            .row(8)
+            .row(9)
             .col_span(4)
-            .row_span(8)
+            .row_span(7)
             .min_span(4, 4),
         GridArea::new("playlists")
             .col(8)
@@ -447,7 +447,7 @@ impl MusicView {
         let mut info = v_flex()
             .flex_1()
             .min_w(px(0.0))
-            .h(px(NOW))
+            .min_h(px(NOW))
             .justify_between();
         match playing {
             Some(playing) => {
@@ -589,39 +589,46 @@ impl MusicView {
             controls =
                 controls.child(self.save_button(0, playing.entry.track.clone(), &names, &open, cx));
         }
-        info = info.child(
-            controls
-                .child(div().w(px(12.0)))
-                .child(
-                    Icon::new(if volume == 0 {
-                        CatalogIcon::VolumeX
-                    } else {
-                        CatalogIcon::Volume2
-                    })
-                    .size_4()
-                    .text_color(muted),
-                )
-                .child(div().w(px(160.0)).child(Slider::new(&self.volume)))
-                .child(div().w(px(44.0)).text_sm().child(format!("{volume}%")))
-                .child({
-                    let current = self
-                        .state
-                        .read(cx)
-                        .settings
-                        .settings
-                        .music
-                        .output_device
-                        .clone();
-                    let bridge = self.bridge.clone();
-                    output_device_picker("music-output", current, move |name| {
-                        if let Err(error) =
-                            bridge.save_music_options(move |music| music.output_device = name)
-                        {
-                            log::warn!("música: no se pudo guardar la salida de audio: {error}");
-                        }
-                    })
-                }),
-        );
+        // El volumen y la salida van en su propia línea: junto a los botones, el deslizador se encogía.
+        let sound = h_flex()
+            .gap_2()
+            .items_center()
+            .flex_wrap()
+            .child(
+                Icon::new(if volume == 0 {
+                    CatalogIcon::VolumeX
+                } else {
+                    CatalogIcon::Volume2
+                })
+                .size_4()
+                .text_color(muted),
+            )
+            .child(
+                div()
+                    .w(px(160.0))
+                    .flex_shrink_0()
+                    .child(Slider::new(&self.volume)),
+            )
+            .child(div().w(px(44.0)).text_sm().child(format!("{volume}%")))
+            .child({
+                let current = self
+                    .state
+                    .read(cx)
+                    .settings
+                    .settings
+                    .music
+                    .output_device
+                    .clone();
+                let bridge = self.bridge.clone();
+                output_device_picker("music-output", current, move |name| {
+                    if let Err(error) =
+                        bridge.save_music_options(move |music| music.output_device = name)
+                    {
+                        log::warn!("música: no se pudo guardar la salida de audio: {error}");
+                    }
+                })
+            });
+        info = info.child(controls).child(sound);
 
         let mut left = v_flex().gap_2().child(
             h_flex()
@@ -1214,8 +1221,10 @@ impl Render for MusicView {
             h_flex()
                 .gap_3()
                 .items_center()
+                .flex_wrap()
                 .child(toggle)
                 .child(notice)
+                .child(sizes)
                 .when_some(copy, |row, copy| row.child(copy))
                 .child(pressable(
                     "press-music-reset",
@@ -1234,7 +1243,6 @@ impl Render for MusicView {
                         }),
                 )),
         )
-        .child(sizes)
         .child(self.limits.clone())
         .child(grid)
         .into_any_element()

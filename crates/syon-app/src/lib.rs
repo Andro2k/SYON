@@ -28,6 +28,7 @@ mod music;
 mod music_player;
 mod music_source;
 mod music_store;
+mod obs;
 mod overlay;
 mod platform_connector;
 mod report;
@@ -87,6 +88,7 @@ pub use music_store::{
     MAX_PLAYLIST_NAME_CHARS, MAX_PLAYLIST_TRACKS, MusicState, MusicStore, MusicStoreError,
     Playlist, PlaylistNameError, PlaylistSummary, TopTrack,
 };
+pub use obs::{OBS_DEFAULT_PORT, ObsSettings, ObsStatus};
 pub use overlay::{
     NowPlaying, OverlayChatLine, OverlayEvent, OverlayPublisher, OverlayToken, OverlayTokenError,
 };
@@ -115,7 +117,7 @@ pub use settings::{
     OverlayExplosionSettings, OverlayMusicLayout, OverlayMusicSettings, OverlaySettings,
     OverlayTheme, OverlayWidgetStyle, OverlayWidgetsSettings, SCHEMA_VERSION, Settings,
     TtsAudioSettings, TtsEngineKind, TtsSettings, TtsSupertonicSettings, TtsVoiceChoice,
-    TwitchSettings,
+    TwitchSettings, YouTubeSettings,
 };
 pub use settings_store::{SettingsError, SettingsLoad, SettingsStore};
 pub use system_voice::{SharedVoiceChoice, SystemVoice};

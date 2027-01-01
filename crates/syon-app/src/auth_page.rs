@@ -24,6 +24,8 @@ pub fn auth_page(platform: Platform, page: AuthPage, script: &str) -> String {
     let (name, color, icon) = match platform {
         Platform::Kick => ("Kick", "#53FC18", KICK_ICON),
         Platform::Twitch => ("Twitch", "#A970FF", TWITCH_ICON),
+        // YouTube no inicia sesión (ADR-0060): no llega a usarse.
+        Platform::YouTube => ("YouTube", "#FF0033", ""),
     };
     let (title, detail, status, note) = match page {
         AuthPage::Received => (

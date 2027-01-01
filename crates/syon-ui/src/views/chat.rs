@@ -12,7 +12,7 @@
 //! al engine las imágenes que aún no se han pedido.
 
 use crate::assets::brand;
-use crate::badge::icon_badge;
+use crate::badge::solid_badge;
 use crate::i18n::t;
 use crate::press::pressable;
 use crate::scroll::MiddleScroll;
@@ -417,18 +417,43 @@ const PANEL_WIDTH: f32 = 320.0;
 /// Alto de la franja superior, igual en la lista y en el panel.
 pub(crate) const HEADER_HEIGHT: f32 = 44.0;
 
+/// Por debajo de este ancho, la ventana aparte quita los avatares.
+const COMPACT_WIDTH: f32 = 480.0;
+
+/// Si la vista se dibuja compacta; solo la ventana aparte lo hace.
+fn is_compact(popped: bool, width: f32) -> bool {
+    popped && width < COMPACT_WIDTH
+}
+
+/// Cómo se dibuja una fila.
+#[derive(Debug, Clone, Copy)]
+struct RowLayout {
+    group: GroupPos,
+    /// Sin avatar: la plataforma se indica con su icono en la cabecera.
+    compact: bool,
+}
+
+/// Color del icono de una plataforma sobre el color de su marca.
+fn platform_ink(platform: Platform) -> Hsla {
+    match platform {
+        Platform::Kick => rgb(0x000000).into(),
+        Platform::Twitch | Platform::YouTube => rgb(0xffffff).into(),
+    }
+}
+
 /// Una fila del chat, siempre alineada a la izquierda: avatar con el badge de su plataforma, cabecera
 /// con los roles, el nombre y la hora, y la burbuja con el texto y sus emotes. Los mensajes seguidos
 /// del mismo usuario se agrupan bajo una sola cabecera.
 fn chat_row(
     index: usize,
     line: &ChatLine,
-    group: GroupPos,
+    layout: RowLayout,
     images: &EmoteImagesModel,
     avatars: &AvatarsModel,
     moderation: &Moderation,
     cx: &App,
 ) -> impl IntoElement {
+    let RowLayout { group, compact } = layout;
     let theme = cx.theme();
     let muted = theme.muted_foreground;
     let is_dark = theme.is_dark();
@@ -461,12 +486,23 @@ fn chat_row(
         let mut header = h_flex()
             .gap_1p5()
             .items_center()
-            .pl(px(AVATAR_COLUMN + AVATAR_GAP));
+            .when(!compact, |this| this.pl(px(AVATAR_COLUMN + AVATAR_GAP)));
+        if compact {
+            let (name, icon, color) = brand(line.platform);
+            header = header.child(solid_badge(
+                ("chat-platform", index),
+                Icon::default().path(icon).size_3(),
+                rgb(color).into(),
+                platform_ink(line.platform),
+                name,
+            ));
+        }
         for (slot, role) in role_badges(line.roles).into_iter().enumerate() {
-            header = header.child(icon_badge(
+            header = header.child(solid_badge(
                 ("chat-role", index * 4 + slot),
-                Icon::new(role.icon).size_3p5(),
+                Icon::new(role.icon).size_3(),
                 rgb(role.color).into(),
+                rgb(0xffffff).into(),
                 role.label,
             ));
         }
@@ -495,7 +531,7 @@ fn chat_row(
     // La primera burbuja mide al menos lo que el avatar, con el texto centrado.
     let bubble = v_flex()
         .max_w_full()
-        .when(group.is_first(), |this| {
+        .when(group.is_first() && !compact, |this| {
             this.min_h(px(AVATAR_COLUMN)).justify_center()
         })
         .px_3()
@@ -529,7 +565,8 @@ fn chat_row(
         .w_full()
         .gap_1()
         .px_3()
-        .when(group.is_first(), |this| this.pt_3())
+        .when(group.is_first() && !compact, |this| this.pt_3())
+        .when(group.is_first() && compact, |this| this.pt_2())
         .when(!group.is_first(), |this| this.pt_1())
         .when(group.is_last(), |this| this.pb_1())
         .children(header)
@@ -538,7 +575,7 @@ fn chat_row(
                 .w_full()
                 .items_start()
                 .gap(px(AVATAR_GAP))
-                .child(avatar)
+                .when(!compact, |this| this.child(avatar))
                 .child(content),
         )
 }
@@ -625,16 +662,12 @@ fn author_avatar(line: &ChatLine, avatars: &AvatarsModel) -> Badge {
         None => avatar,
     };
     let (_, platform_icon, platform_color) = brand(line.platform);
-    let icon_color = match line.platform {
-        Platform::Kick => rgb(0x000000),
-        Platform::Twitch => rgb(0xffffff),
-    };
     Badge::new()
         .icon(
             Icon::default()
                 .path(platform_icon)
                 .size_2p5()
-                .text_color(icon_color),
+                .text_color(platform_ink(line.platform)),
         )
         .color(rgb(platform_color))
         .child(avatar)
@@ -925,30 +958,36 @@ impl Render for ChatView {
         };
         let (border, muted) = (cx.theme().border, cx.theme().muted_foreground);
         let empty = self.state.read(cx).chat.visible_at(0).is_none();
-        let feed = MessageScroller::new("chat-feed", self.scroller.clone(), move |index, _, cx| {
-            let model = state.read(cx);
-            match model.chat.visible_at(index) {
-                Some(line) => {
-                    let prev = index.checked_sub(1).and_then(|i| model.chat.visible_at(i));
-                    let next = model.chat.visible_at(index + 1);
-                    let group = GroupPos {
-                        continues_prev: prev.is_some_and(|p| same_message_group(p, line)),
-                        continues_next: next.is_some_and(|n| same_message_group(line, n)),
-                    };
-                    chat_row(
-                        index,
-                        line,
-                        group,
-                        &model.images,
-                        &model.avatars,
-                        &moderation,
-                        cx,
-                    )
-                    .into_any_element()
+        let popped = self.popped;
+        let feed = MessageScroller::new(
+            "chat-feed",
+            self.scroller.clone(),
+            move |index, window, cx| {
+                let compact = is_compact(popped, f32::from(window.viewport_size().width));
+                let model = state.read(cx);
+                match model.chat.visible_at(index) {
+                    Some(line) => {
+                        let prev = index.checked_sub(1).and_then(|i| model.chat.visible_at(i));
+                        let next = model.chat.visible_at(index + 1);
+                        let group = GroupPos {
+                            continues_prev: prev.is_some_and(|p| same_message_group(p, line)),
+                            continues_next: next.is_some_and(|n| same_message_group(line, n)),
+                        };
+                        chat_row(
+                            index,
+                            line,
+                            RowLayout { group, compact },
+                            &model.images,
+                            &model.avatars,
+                            &moderation,
+                            cx,
+                        )
+                        .into_any_element()
+                    }
+                    None => div().into_any_element(),
                 }
-                None => div().into_any_element(),
-            }
-        })
+            },
+        )
         .with_row_style(StyleRefinement::default().pb_0())
         .with_jump_button_label(t!("chat-jump-to-latest"));
         let chat = v_flex()
@@ -1000,7 +1039,7 @@ pub(crate) mod popout {
 
     const WIDTH: f32 = 420.0;
     const HEIGHT: f32 = 640.0;
-    const MIN_WIDTH: f32 = 340.0;
+    const MIN_WIDTH: f32 = 280.0;
     const MIN_HEIGHT: f32 = 360.0;
 
     struct Open(AnyWindowHandle);
@@ -1078,6 +1117,13 @@ pub(crate) mod popout {
 mod tests {
     use super::*;
     use syon_domain::MessageId;
+
+    #[test]
+    fn solo_la_ventana_aparte_estrecha_se_compacta() {
+        assert!(is_compact(true, 420.0));
+        assert!(!is_compact(true, COMPACT_WIDTH));
+        assert!(!is_compact(false, 420.0));
+    }
 
     fn snap(filter: ChatFilter, len: usize, evicted: u64) -> Snapshot {
         Snapshot {

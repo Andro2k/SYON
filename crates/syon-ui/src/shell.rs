@@ -294,8 +294,9 @@ impl Shell {
         let applied_ui = state.read(cx).settings.settings.ui.clone();
         let dashboard = {
             let (state, bridge) = (state.clone(), Rc::clone(&bridge));
+            let credentials = credentials.clone();
             let shell = cx.weak_entity();
-            cx.new(|cx| DashboardView::new(state, shell, bridge, window, cx))
+            cx.new(|cx| DashboardView::new(state, shell, bridge, credentials, window, cx))
         };
         let logs = {
             let path = info.paths.log_file();

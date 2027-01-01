@@ -29,10 +29,7 @@ widgets-server-running = Server at { $addr } · { $count ->
 }
 widgets-server-stopped = The overlay server is not running (is the port in use?).
 widgets-server-disabled = The overlay server is turned off in the settings.
-widgets-suggestions = Suggestions
 widgets-all = All widgets
-widgets-on = Active
-widgets-off = Inactive
 widgets-configure = Configure
 widgets-back = Widgets
 widgets-enabled = Show this widget

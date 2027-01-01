@@ -78,6 +78,7 @@ fn print_result(result: &SendResult) {
     let label = match result.platform {
         Platform::Kick => "Kick",
         Platform::Twitch => "Twitch",
+        Platform::YouTube => "YouTube",
     };
     match &result.outcome {
         Ok(_) => println!("{label}: enviado."),

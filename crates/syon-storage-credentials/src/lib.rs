@@ -6,9 +6,11 @@
 #![warn(missing_docs)]
 
 mod format;
+mod obs;
 mod store;
 mod webhooks;
 mod webhooks_format;
 
+pub use obs::TomlObsStore;
 pub use store::TomlCredentialStore;
 pub use webhooks::TomlWebhookStore;

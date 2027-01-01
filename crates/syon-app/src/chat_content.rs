@@ -121,12 +121,17 @@ pub fn emote_image_url(platform: Platform, id: &str) -> Option<String> {
         && id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
-    valid.then(|| match platform {
-        Platform::Twitch => {
-            format!("https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/2.0")
-        }
-        Platform::Kick => format!("https://files.kick.com/emotes/{id}/fullsize"),
-    })
+    if !valid {
+        return None;
+    }
+    match platform {
+        Platform::Twitch => Some(format!(
+            "https://static-cdn.jtvnw.net/emoticons/v2/{id}/default/dark/2.0"
+        )),
+        Platform::Kick => Some(format!("https://files.kick.com/emotes/{id}/fullsize")),
+        // Los emojis de YouTube llegan como texto, sin identificador con el que armar una URL.
+        Platform::YouTube => None,
+    }
 }
 
 #[cfg(test)]

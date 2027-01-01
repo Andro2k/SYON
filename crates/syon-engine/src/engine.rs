@@ -13,6 +13,7 @@ use crate::{
     kick_session::KickSession,
     layout::{migrate_data, migrate_logs},
     music::MusicService,
+    obs::ObsService,
     overlay::{OverlayAlerts, OverlayRuntime},
     platforms::{apply_kick_identity, kick_channel},
     reports::Reports,
@@ -40,14 +41,15 @@ use std::{
 use syon_app::{
     AlertOverlay, AvatarKey, BuiltinCommand, BuiltinRule, CatalogError, ChatCommand, ChatSender,
     ChatSettings, ChatTimer, ConnectionStatus, EmoteImage, GifConfig, ImageError, MinimumChatRole,
-    NewReward, OutputSelection, OverlayEvent, OverlayPublisher, PlatformConnector, PlatformReward,
-    ReportSink, Resolution, RewardCatalog, RewardStore, Settings, SettingsStore as _, SystemVoice,
-    TtsEngineKind, TtsError, TtsSettings, VideoId, WebhookEndpoint, WebhookEndpointStore,
-    WebhookStoreError,
+    NewReward, ObsSettings, ObsStatus, OutputSelection, OverlayEvent, OverlayPublisher,
+    PlatformConnector, PlatformReward, ReportSink, Resolution, RewardCatalog, RewardStore,
+    Settings, SettingsStore as _, SystemVoice, TtsEngineKind, TtsError, TtsSettings, VideoId,
+    WebhookEndpoint, WebhookEndpointStore, WebhookStoreError,
 };
 use syon_domain::Platform;
 use syon_platform_kick as kick;
 use syon_platform_twitch as twitch;
+use syon_platform_youtube::YouTubeConnector;
 use syon_report_http::HttpReportSink;
 use syon_storage_credentials::{TomlCredentialStore, TomlWebhookStore};
 use syon_storage_sqlite::SqliteRewardStore;
@@ -96,6 +98,7 @@ pub struct Engine {
     rewards: RewardService,
     music: Option<MusicService>,
     overlay: Option<OverlayRuntime>,
+    obs: ObsService,
     webhooks: Option<WebhookService>,
     images: ImageService,
     gifs: Option<GifService>,
@@ -429,6 +432,11 @@ impl Engine {
             },
             avatars.clone(),
         );
+        let obs = ObsService::start(
+            &paths,
+            runtime.handle(),
+            overlay.as_ref().map(|running| running.local_addr().port()),
+        );
         // Con servidor, las alertas van a las pantallas; sin él (desactivado o con el puerto ocupado)
         // solo se registran.
         let alerts: Arc<dyn AlertOverlay> = match &overlay {
@@ -480,6 +488,7 @@ impl Engine {
             rewards,
             music,
             overlay,
+            obs,
             webhooks,
             images,
             gifs: None,
@@ -813,6 +822,22 @@ impl Engine {
         Some(handle)
     }
 
+    /// Lo guardado sobre la conexión con OBS.
+    pub fn obs_settings(&self) -> ObsSettings {
+        self.obs.settings()
+    }
+
+    /// Cómo va la conexión con OBS.
+    pub fn obs_status(&self) -> ObsStatus {
+        self.obs.status()
+    }
+
+    /// Guarda la conexión con OBS y la aplica sin reiniciar.
+    pub fn save_obs(&self, settings: &ObsSettings) -> Result<(), String> {
+        let overlay_port = self.overlay_addr().map(|addr| addr.port());
+        self.obs.save(self.runtime.handle(), settings, overlay_port)
+    }
+
     /// Publicador hacia las pantallas de overlay, si el servidor está en marcha. Publicar no espera
     /// a ninguna pantalla.
     pub fn overlay_publisher(&self) -> Option<Arc<dyn OverlayPublisher>> {
@@ -1092,7 +1117,7 @@ impl Engine {
         on_login_url: impl Fn(Platform, &str),
     ) -> Vec<PlatformStart> {
         let mut results = Vec::new();
-        for platform in [Platform::Kick, Platform::Twitch] {
+        for platform in [Platform::Kick, Platform::Twitch, Platform::YouTube] {
             if self.is_enabled(platform) {
                 results.push(self.start_platform(platform, credentials, &on_login_url));
             }
@@ -1126,6 +1151,7 @@ impl Engine {
                 let outcome = self.start_twitch(credentials.twitch.as_ref(), on_login_url);
                 report(Platform::Twitch, outcome, Vec::new())
             }
+            Platform::YouTube => report(Platform::YouTube, self.start_youtube(), Vec::new()),
         }
     }
 
@@ -1194,6 +1220,7 @@ impl Engine {
         match platform {
             Platform::Kick => self.settings.kick.enabled,
             Platform::Twitch => self.settings.twitch.enabled,
+            Platform::YouTube => self.settings.youtube.enabled,
         }
     }
 
@@ -1217,6 +1244,8 @@ impl Engine {
                 let outcome = match platform {
                     Platform::Kick => self.restore_kick_catalog(credentials.kick.as_ref()),
                     Platform::Twitch => self.restore_twitch_catalog(credentials.twitch.as_ref()),
+                    // YouTube no tiene recompensas ni sesión.
+                    Platform::YouTube => Err(CatalogStartError::NoSession),
                 };
                 if let Err(error) = &outcome {
                     log::warn!(
@@ -1260,6 +1289,7 @@ impl Engine {
             Platform::Twitch => self
                 .twitch_session(credentials, on_url)
                 .map(|(_tokens, source)| LoginOutcome::from(source)),
+            Platform::YouTube => Err("YouTube no necesita iniciar sesión".to_owned()),
         };
         match result {
             Ok(outcome) => {
@@ -1280,6 +1310,7 @@ impl Engine {
         let required: &[&str] = match platform {
             Platform::Kick => &kick::DEFAULT_SCOPES,
             Platform::Twitch => &twitch::DEFAULT_SCOPES,
+            Platform::YouTube => &[],
         };
         let store = TomlCredentialStore::new(self.paths.credentials_file());
         matches!(store.load(platform), Ok(Some(saved))
@@ -1391,6 +1422,23 @@ impl Engine {
                 self.chat.mark_logged_out(Platform::Kick);
             }
         }
+    }
+
+    /// Arranca la lectura del chat del directo que indican los ajustes.
+    fn start_youtube(&mut self) -> Result<(), PlatformStartError> {
+        if self.connectors.contains(Platform::YouTube) {
+            return Err(PlatformStartError::AlreadyRunning);
+        }
+        let video = self.settings.youtube.video.trim();
+        if video.is_empty() {
+            return Err(PlatformStartError::MissingChannel);
+        }
+        let sink = Arc::new(self.bus.clone());
+        let connector = YouTubeConnector::start(&self.runtime.handle().clone(), video, sink)
+            .map_err(|error| PlatformStartError::Connect(error.to_string()))?;
+        self.avatars.add_directory(connector.avatars());
+        self.connectors.add(Box::new(connector));
+        Ok(())
     }
 
     /// Deja lista la sesión de Twitch, arranca su conector y lo registra.

@@ -42,9 +42,9 @@ use std::{
 use syon_app::{
     AdminError, AvatarKey, ChatCommand, ChatSettings, ChatTimer, ConnectionStatus, Contributor,
     EmoteImage, ImportOptions, ImportOutcome, ImportPlan, MappingEdit, MusicSettings, NewMapping,
-    NewReward, OverlaySettings, RepeatMode, RewardStore, Settings, SystemVoice, Track,
-    TtsEngineKind, TtsSettings, TtsVoiceChoice, UiSettings, UpdateStatus, Version, VideoId,
-    VoiceEntry, WebhookEndpointStore, WidgetPlacement,
+    NewReward, ObsSettings, ObsStatus, OverlaySettings, RepeatMode, RewardStore, Settings,
+    SystemVoice, Track, TtsEngineKind, TtsSettings, TtsVoiceChoice, UiSettings, UpdateStatus,
+    Version, VideoId, VoiceEntry, WebhookEndpointStore, WidgetPlacement,
 };
 use syon_domain::{Event, EventKind, Platform};
 use syon_engine::{
@@ -195,6 +195,8 @@ pub enum UiMessage {
     },
     /// La cola del bus y los eventos perdidos.
     Bus(BusLoad),
+    /// Cómo va la conexión con OBS.
+    Obs(ObsStatus),
     /// Estado de la conexión de cada plataforma registrada.
     Connections(Vec<(Platform, ConnectionStatus)>),
     /// Avance del inicio de sesión de una plataforma.
@@ -548,6 +550,7 @@ struct Snapshots {
     music: Latest<MusicModel>,
     overlays: Latest<OverlaysModel>,
     bus: Latest<BusLoad>,
+    obs: Latest<ObsStatus>,
 }
 
 /// Texto del resultado de un canje para la actividad de recompensas; `None` si el evento no era un canje.
@@ -663,6 +666,7 @@ impl EngineBridge {
             music: Latest::new(),
             overlays: Latest::new(),
             bus: Latest::new(),
+            obs: Latest::new(),
         };
         let tick_engine = Arc::clone(&engine);
         let tick_sender = sender.clone();
@@ -811,7 +815,16 @@ impl EngineBridge {
                 }
             }
             let mut guard = engine.write().unwrap_or_else(PoisonError::into_inner);
-            if platform == Platform::Kick {
+            if platform == Platform::YouTube {
+                // Quita el conector de un directo anterior y guarda el enlace nuevo antes de arrancar.
+                guard.stop_platform(platform);
+                if let Err(reason) = guard.save_platform(platform, false, channel.as_deref()) {
+                    drop(guard);
+                    fail(reason);
+                    return;
+                }
+            }
+            if matches!(platform, Platform::Kick | Platform::YouTube) {
                 let _ = guard.reload_settings();
             }
             let start = guard.start_platform(platform, &credentials, &|which, url| {
@@ -851,6 +864,7 @@ impl EngineBridge {
             let app = match platform {
                 Platform::Kick => credentials.kick.as_ref(),
                 Platform::Twitch => credentials.twitch.as_ref(),
+                Platform::YouTube => None,
             };
             let forgotten = guard.forget_session(platform, app);
             let saved = forgotten.and(guard.save_platform(platform, false, None));
@@ -966,6 +980,21 @@ impl EngineBridge {
     /// Sustituye el token de los overlays; se aplica al reiniciar.
     pub fn regenerate_overlay_token(&self) -> io::Result<()> {
         self.save_settings("overlays", Engine::regenerate_overlay_token)
+    }
+
+    /// Lo guardado sobre OBS; `None` si el engine está ocupado.
+    pub fn obs_settings(&self) -> Option<ObsSettings> {
+        Some(try_read(&self.engine)?.obs_settings())
+    }
+
+    /// Guarda la conexión con OBS y la aplica al momento.
+    pub fn save_obs(&self, settings: ObsSettings) -> io::Result<()> {
+        self.spawn_task("obs", move |engine, sender| {
+            let guard = engine.read().unwrap_or_else(PoisonError::into_inner);
+            if let Err(reason) = guard.save_obs(&settings) {
+                sender.send(UiMessage::SettingsFailed(reason));
+            }
+        })
     }
 
     fn save_settings(
@@ -1957,6 +1986,7 @@ fn tick(
         return;
     };
     let statuses = guard.connection_status();
+    let obs = guard.obs_status();
     // Se pide en cada paso: la música se puede activar o apagar con SYON ya abierto.
     let music = guard.music();
     let overlays = OverlaysModel {
@@ -1971,6 +2001,10 @@ fn tick(
         .into_iter()
         .find(|stats| stats.name == CONSUMER_NAME);
     drop(guard);
+
+    if last.obs.changed(&obs) {
+        sender.send(UiMessage::Obs(obs));
+    }
 
     let music = music
         .as_ref()

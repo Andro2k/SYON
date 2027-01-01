@@ -80,3 +80,4 @@ flowchart LR
 | [029](029-acerca-de-y-actualizaciones.md) | «Acerca de» y actualizaciones | F9, F10 | Aceptado |
 | [030](030-importar-configuracion-de-minikick.md) | Importar la configuración de MiniKick | F9 | Implementado |
 | [031](031-mensajes-periodicos.md) | Mensajes periódicos (temporizadores de chat) | F3, F9 | Aceptado |
+| [032](032-recarga-de-overlays-con-obs.md) | Recarga de overlays con el WebSocket de OBS | F6, F9 | Aceptado |

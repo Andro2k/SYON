@@ -6,6 +6,7 @@
 
 #![warn(missing_docs)]
 
+mod badges;
 mod hub;
 mod json;
 mod media;

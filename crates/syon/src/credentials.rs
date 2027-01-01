@@ -16,6 +16,8 @@ pub fn variable_names(platform: Platform) -> (&'static str, &'static str) {
     match platform {
         Platform::Kick => ("SYON_KICK_CLIENT_ID", "SYON_KICK_CLIENT_SECRET"),
         Platform::Twitch => ("SYON_TWITCH_CLIENT_ID", "SYON_TWITCH_CLIENT_SECRET"),
+        // YouTube se lee sin cuenta (ADR-0060): no tiene credenciales de aplicación.
+        Platform::YouTube => ("", ""),
     }
 }
 
@@ -30,6 +32,7 @@ fn embedded(platform: Platform) -> (Option<&'static str>, Option<&'static str>) 
             option_env!("SYON_TWITCH_CLIENT_ID"),
             option_env!("SYON_TWITCH_CLIENT_SECRET"),
         ),
+        Platform::YouTube => (None, None),
     }
 }
 

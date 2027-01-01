@@ -526,6 +526,7 @@ fn platforms(values: &[String], key: &str) -> Result<Vec<Platform>, String> {
         let platform = match value.as_str() {
             "kick" => Platform::Kick,
             "twitch" => Platform::Twitch,
+            "youtube" => Platform::YouTube,
             _ => return Err(format!("{key}: plataforma desconocida {value}")),
         };
         if !unique.contains(&platform) {

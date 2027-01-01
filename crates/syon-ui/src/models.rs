@@ -18,7 +18,7 @@ use std::{
     sync::Arc,
 };
 use syon_app::{
-    AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, Contributor, EmoteImage,
+    AvatarFormat, AvatarKey, ChatSettings, ConnectionStatus, Contributor, EmoteImage, ObsStatus,
     PlatformReward, PlaylistSummary, QueueEntry, RepeatMode, RewardMapping, Settings, SystemVoice,
     TopTrack, Track, TtsEngineKind, UpdateStatus, VideoId, VoiceEntry, WebhookEndpoint,
     WebhookEventType, WebhookFormat, WebhookPlatform,
@@ -34,11 +34,15 @@ pub const ACTIVITY_CAPACITY: usize = 50;
 /// Plataformas que muestra la interfaz, en este orden.
 pub const PLATFORMS: [Platform; 2] = [Platform::Kick, Platform::Twitch];
 
-/// Posición de la plataforma en [`PLATFORMS`].
+/// Plataformas que cuentan en las estadísticas: las de [`PLATFORMS`] y YouTube, que solo se lee.
+pub const STATS_PLATFORMS: [Platform; 3] = [Platform::Kick, Platform::Twitch, Platform::YouTube];
+
+/// Posición de la plataforma en [`STATS_PLATFORMS`].
 pub(crate) const fn platform_slot(platform: Platform) -> usize {
     match platform {
         Platform::Kick => 0,
         Platform::Twitch => 1,
+        Platform::YouTube => 2,
     }
 }
 
@@ -107,7 +111,7 @@ pub struct ChatModel {
     capacity: usize,
     evicted: u64,
     /// Descartados por el tope, por plataforma (en el orden de [`PLATFORMS`]).
-    evicted_by: [u64; PLATFORMS.len()],
+    evicted_by: [u64; 3],
     filter: ChatFilter,
     last_send: Vec<ChatSendReport>,
     /// GIF añadidos a filas: la vista lo compara para volver a medirlas.
@@ -121,7 +125,7 @@ impl ChatModel {
             lines: VecDeque::new(),
             capacity: capacity.max(1),
             evicted: 0,
-            evicted_by: [0; PLATFORMS.len()],
+            evicted_by: [0; 3],
             filter: ChatFilter::All,
             last_send: Vec::new(),
             gif_count: 0,
@@ -237,7 +241,7 @@ impl ChatModel {
     /// Mensajes descartados por el tope que el filtro actual habría mostrado. La lista del chat lo compara entre
     /// dos actualizaciones para saber cuántas filas salieron por arriba.
     pub fn evicted_visible(&self) -> u64 {
-        PLATFORMS
+        [Platform::Kick, Platform::Twitch, Platform::YouTube]
             .iter()
             .filter(|platform| self.filter.admits(**platform))
             .map(|platform| self.evicted_by[platform_slot(*platform)])
@@ -330,7 +334,8 @@ pub struct ConnectionsModel {
 
 impl Default for ConnectionsModel {
     fn default() -> Self {
-        let entries = PLATFORMS
+        // YouTube no está en `PLATFORMS` (no se le puede escribir), pero sí tiene conexión.
+        let entries = [Platform::Kick, Platform::Twitch, Platform::YouTube]
             .map(|platform| PlatformConnection {
                 platform,
                 status: ConnectionStatus::Disconnected,
@@ -582,7 +587,7 @@ pub struct RewardsModel {
     mappings: MappingsState,
     /// Por qué falló el último cambio de una asociación (alta, edición o baja).
     error: Option<String>,
-    catalogs: [CatalogState; 2],
+    catalogs: [CatalogState; 3],
     /// Cómo acabó el último guardado en una plataforma.
     saved: Option<SaveOutcome>,
     activity: VecDeque<RewardActivity>,
@@ -649,6 +654,7 @@ fn slot(platform: Platform) -> usize {
     match platform {
         Platform::Kick => 0,
         Platform::Twitch => 1,
+        Platform::YouTube => 2,
     }
 }
 
@@ -1018,11 +1024,11 @@ const MAX_CHATTERS: usize = 10_000;
 /// Contadores de lo visto en el chat desde que se abrió la aplicación.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SessionStats {
-    messages: [u64; PLATFORMS.len()],
+    messages: [u64; STATS_PLATFORMS.len()],
     chatters: HashMap<(Platform, String), u64>,
     commands: HashMap<String, u64>,
     /// Mensajes por minuto y plataforma, del minuto más antiguo al más reciente.
-    activity: VecDeque<(i64, [u64; PLATFORMS.len()])>,
+    activity: VecDeque<(i64, [u64; STATS_PLATFORMS.len()])>,
 }
 
 /// Cuántos minutos de actividad del chat se guardan.
@@ -1066,7 +1072,8 @@ impl SessionStats {
         let slot = platform_slot(platform);
         let latest = self.activity.back().map(|(last, _)| *last);
         if latest.is_none_or(|last| minute > last) {
-            self.activity.push_back((minute, [0; PLATFORMS.len()]));
+            self.activity
+                .push_back((minute, [0; STATS_PLATFORMS.len()]));
         }
         // Los eventos de dos plataformas pueden llegar desordenados alrededor del cambio de minuto.
         if let Some((_, counts)) = self.activity.iter_mut().rev().find(|(m, _)| *m <= minute) {
@@ -1085,7 +1092,7 @@ impl SessionStats {
     /// Los últimos [`ACTIVITY_MINUTES`] minutos hasta el del último mensaje, con ceros en los
     /// minutos sin chat: inicio del minuto en milisegundos Unix y mensajes por plataforma.
     /// Vacío si todavía no ha llegado ningún mensaje.
-    pub fn activity(&self) -> Vec<(i64, [u64; PLATFORMS.len()])> {
+    pub fn activity(&self) -> Vec<(i64, [u64; STATS_PLATFORMS.len()])> {
         let Some(&(newest, _)) = self.activity.back() else {
             return Vec::new();
         };
@@ -1095,7 +1102,7 @@ impl SessionStats {
                     .activity
                     .iter()
                     .find(|(m, _)| *m == minute)
-                    .map_or([0; PLATFORMS.len()], |(_, counts)| *counts);
+                    .map_or([0; STATS_PLATFORMS.len()], |(_, counts)| *counts);
                 (minute * 60_000, counts)
             })
             .collect()
@@ -1228,6 +1235,8 @@ pub struct UiState {
     pub overlays: OverlaysModel,
     /// Eventos perdidos.
     pub bus: BusLoad,
+    /// La conexión con OBS.
+    pub obs: ObsStatus,
     /// Imágenes de los emotes del chat.
     pub images: EmoteImagesModel,
     /// Miniaturas de los vídeos de las recompensas.
@@ -1262,6 +1271,7 @@ impl UiState {
             covers: CoversModel::default(),
             overlays: OverlaysModel::default(),
             bus: BusLoad::default(),
+            obs: ObsStatus::default(),
             images: EmoteImagesModel::default(),
             thumbnails: ThumbnailsModel::default(),
             avatars: AvatarsModel::default(),
@@ -1275,6 +1285,7 @@ impl UiState {
         match message {
             UiMessage::Event(event) => self.apply_event(&event),
             UiMessage::Bus(load) => replace(&mut self.bus, load),
+            UiMessage::Obs(status) => replace(&mut self.obs, status),
             UiMessage::Connections(statuses) => {
                 let connected = ConnectionStatus::Connected;
                 let newly_connected: Vec<Platform> = statuses
@@ -1698,7 +1709,7 @@ mod tests {
     fn las_conexiones_empiezan_desconectadas_en_el_orden_de_la_interfaz() {
         let connections = ConnectionsModel::default();
         let order: Vec<_> = connections.entries().iter().map(|e| e.platform).collect();
-        assert_eq!(order, PLATFORMS);
+        assert_eq!(order, [Platform::Kick, Platform::Twitch, Platform::YouTube]);
         assert!(
             connections
                 .entries()
@@ -2149,6 +2160,13 @@ mod tests {
     }
 
     #[test]
+    fn los_mensajes_de_youtube_tambien_cuentan() {
+        let mut session = SessionStats::default();
+        session.record_minute(Platform::YouTube, 0);
+        assert_eq!(session.activity().last().map(|(_, c)| c[2]), Some(1));
+    }
+
+    #[test]
     fn la_actividad_rellena_los_minutos_sin_chat_y_olvida_los_viejos() {
         let mut session = SessionStats::default();
         assert!(session.activity().is_empty());
@@ -2156,7 +2174,7 @@ mod tests {
         session.record_minute(Platform::Kick, 0);
         session.record_minute(Platform::Kick, 120_000);
         let activity = session.activity();
-        let total = |counts: &[u64; PLATFORMS.len()]| counts.iter().sum::<u64>();
+        let total = |counts: &[u64; STATS_PLATFORMS.len()]| counts.iter().sum::<u64>();
         assert_eq!(activity.len(), ACTIVITY_MINUTES as usize);
         assert_eq!(activity.iter().map(|(_, c)| total(c)).sum::<u64>(), 2);
         assert_eq!(activity.last().map(|(ms, _)| *ms), Some(120_000));
