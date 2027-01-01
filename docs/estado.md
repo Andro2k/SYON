@@ -43,6 +43,7 @@ anotar una fila «Cerrado» nueva, las más antiguas pasan enteras, con su orden
 
 | Frente | Estado | Crates y archivos que toca | Responsable |
 |--------|--------|----------------------------|-------------|
+| Panel y OBS (0.11.3): estadísticas de YouTube y recarga de overlays, a petición del autor | En curso | `syon-ui`, `syon-engine`, `syon-app`, `syon-storage-credentials`, `syon-overlay-obs` (nuevo), diseño 032, ADR-0061, WT-0.11.3_06 | Claude-B |
 | Panel (0.11.3): acceso directo a YouTube en «Plataformas», a petición del autor | Cerrado ([WT-0.11.3_05](walkthroughs/WT-0.11.3_05.md)): falta compilarlo y probarlo | `syon-ui` (`dashboard.rs`, `shell.rs`), WT-0.11.3_05 | Claude-B |
 | YouTube (0.11.3): fotos de perfil en el chat, a petición del autor | Cerrado ([WT-0.11.3_04](walkthroughs/WT-0.11.3_04.md)): falta compilar el engine y probarlo | `syon-platform-youtube`, `syon-engine` (`engine.rs`), `syon-overlay-http`, WT-0.11.3_04 | Claude-C |
 | Chat (0.11.3): insignias más legibles y ventana aparte compacta, a petición del autor | Cerrado ([WT-0.11.3_03](walkthroughs/WT-0.11.3_03.md)): el autor confirmó que funciona | `syon-ui` (`chat.rs`, `badge.rs`), WT-0.11.3_03 | Claude-C |
