@@ -45,8 +45,9 @@ use jiff::tz::TimeZone;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
-use syon_app::{AvatarKey, RepeatMode};
+use syon_app::{AvatarKey, ConnectionStatus, RepeatMode};
 use syon_domain::Platform;
+use syon_engine::PlatformCredentials;
 
 /// Cuántas filas muestra cada clasificación.
 const TOP: usize = 5;
@@ -205,6 +206,7 @@ pub(crate) struct DashboardView {
     shell: WeakEntity<Shell>,
     grid: Entity<GridLayoutState>,
     bridge: Rc<EngineBridge>,
+    credentials: PlatformCredentials,
     zone: TimeZone,
     /// Las plataformas conectadas la última vez que se pidieron las cuentas.
     accounts_for: Vec<Platform>,
@@ -223,6 +225,7 @@ impl DashboardView {
         state: Entity<UiState>,
         shell: WeakEntity<Shell>,
         bridge: Rc<EngineBridge>,
+        credentials: PlatformCredentials,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -261,6 +264,7 @@ impl DashboardView {
             shell,
             grid,
             bridge,
+            credentials,
             _grid_events: grid_events,
             accounts_for: Vec::new(),
             zone: TimeZone::system(),
@@ -456,7 +460,8 @@ impl DashboardView {
     /// Estado de cada plataforma y su parte de los mensajes.
     fn platforms(&self, cx: &mut Context<Self>) -> AnyElement {
         let (width, height) = self.room("platforms");
-        let count = PLATFORMS.len() as f32;
+        // Las de `PLATFORMS` y YouTube, que solo se lee y por eso no está en esa lista.
+        let count = (PLATFORMS.len() + 1) as f32;
         // Bajo y ancho: las plataformas van lado a lado.
         let side_by_side = height < 76.0 * count && width >= 200.0 * count;
         let row_height = if side_by_side { height } else { height / count };
@@ -474,7 +479,81 @@ impl DashboardView {
                     .child(row),
             );
         }
+        let youtube = self.youtube_row(cx);
+        list = list.child(
+            div()
+                .when(side_by_side, |cell| cell.flex_1())
+                .min_w(px(0.0))
+                .child(youtube),
+        );
         list.into_any_element()
+    }
+
+    /// YouTube en el panel: su estado y un acceso para conectar. Con un canal o enlace ya guardado conecta
+    /// directamente; sin él, lleva a Ajustes, que es donde se escribe.
+    fn youtube_row(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let status = self
+            .state
+            .read(cx)
+            .connections
+            .get(Platform::YouTube)
+            .map_or(ConnectionStatus::Disconnected, |entry| entry.status);
+        let disconnected = status == ConnectionStatus::Disconnected;
+        let (text, tone) = status_label(status);
+        let tag = match tone {
+            Tone::Good => Tag::success(),
+            Tone::Pending => Tag::warning(),
+            Tone::Idle => Tag::secondary(),
+        }
+        .rounded_full()
+        .child(text);
+        let (name, icon, color) = brand(Platform::YouTube);
+        let label = if disconnected {
+            t!("settings-connections-connect")
+        } else {
+            t!("dashboard-manage")
+        };
+        h_flex()
+            .gap_2()
+            .items_center()
+            .child(Icon::default().path(icon).size_5().text_color(rgb(color)))
+            .child(div().flex_1().font_semibold().child(name))
+            .child(pressable(
+                "press-dashboard-youtube",
+                Button::new("dashboard-youtube")
+                    .ghost()
+                    .xsmall()
+                    .label(label)
+                    .on_click(
+                        cx.listener(move |this, _, _, cx| this.open_youtube(disconnected, cx)),
+                    ),
+            ))
+            .child(tag)
+    }
+
+    fn open_youtube(&mut self, disconnected: bool, cx: &mut Context<Self>) {
+        let video = self
+            .state
+            .read(cx)
+            .settings
+            .settings
+            .youtube
+            .video
+            .trim()
+            .to_owned();
+        if disconnected && !video.is_empty() {
+            if let Err(error) = self.bridge.connect_platform(
+                Platform::YouTube,
+                self.credentials.clone(),
+                Some(video),
+            ) {
+                log::warn!("conexiones: no se pudo conectar: {error}");
+            }
+            return;
+        }
+        self.shell
+            .update(cx, |shell, cx| shell.select(Destination::Settings, cx))
+            .ok();
     }
 
     fn platform_row(
